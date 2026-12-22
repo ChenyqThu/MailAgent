@@ -33,5 +33,44 @@ export { FolderGlyph, type FolderGlyphProps } from './FolderGlyph'
 // 内建邮箱行共读，**不开放自定义**。
 export { MAILBOX_ICON_COMPONENT, type MailboxIconComponent } from './mailboxIcons'
 
-// 不动的图标：关闭和状态。
-export { CircleAlert, TriangleAlert, X } from 'lucide-react'
+// 不动的图标：关闭和状态。Loader2 配 `animate-spin` 表示进行中。
+export { CircleAlert, Globe, Loader2, TriangleAlert, X } from 'lucide-react'
+// 邮件列表每一行都有的几枚：虚拟列表里行会反复挂载，动画版每枚都要多挂一套动画钩子。
+export { Check, ChevronDown, Flag, Paperclip, Pin } from 'lucide-react'
+// 写邮件的格式工具栏和表格菜单：动态图标里只有其中几枚，一排里有的动有的不动更乱，整组用静态的。
+export {
+  ALargeSmall,
+  AlignVerticalSpaceAround,
+  AtSign,
+  Ban,
+  Baseline,
+  BetweenHorizontalEnd,
+  BetweenHorizontalStart,
+  BetweenVerticalEnd,
+  BetweenVerticalStart,
+  Bold,
+  Code,
+  Columns3,
+  Highlighter,
+  ImagePlus,
+  ImageUp,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Minus,
+  PanelTop,
+  Pilcrow,
+  Redo2,
+  Rows3,
+  SquareCode,
+  Strikethrough,
+  Table2,
+  TableCellsMerge,
+  TableCellsSplit,
+  TextQuote,
+  Type,
+  Underline,
+  Undo2,
+  Unlink
+} from 'lucide-react'

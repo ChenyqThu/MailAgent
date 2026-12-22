@@ -320,17 +320,6 @@
   outline: none;
   box-shadow: 0 0 0 2px rgb(var(--c-accent) / 0.6);
 }
-/* 主按钮，颜色同 .btn-cta。 */
-.gbtn-primary {
-  background: rgb(var(--c-cta-bg));
-  border-color: transparent;
-  color: rgb(var(--c-cta-fg));
-  font-weight: 500;
-}
-.gbtn-primary:hover:not(:disabled, [aria-disabled='true']) {
-  background: rgb(var(--c-cta-bg-hover));
-  color: rgb(var(--c-cta-fg));
-}
 /* Danger — neutral until hover, then fail-tinted (delete / discard). */
 .gbtn-danger:hover:not(:disabled) {
   color: rgb(var(--c-fail));
@@ -423,148 +412,66 @@
   border: 1px solid rgb(var(--c-accent) / 0.3);
 }
 
-/* ── Recipient chip — confirm-send recipient pills + composer To/Cc chips. ─ */
-.recipient-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 9px 3px 4px;
-  border-radius: 999px;
-  background: rgb(var(--ink-4));
-  border: 1px solid rgb(var(--ink-border));
-  font-size: 13px;
-  line-height: 1;
-  color: rgb(var(--ink-fg));
+/* ── 因为在正文里 @ 而自动加进来的收件人：亮一下再淡出。 ─────────────────── */
+.recipient-just-added {
+  animation: recipient-just-added 0.12s cubic-bezier(0.4, 0, 0.2, 1) 0.6s backwards;
 }
-.recipient-chip .rc-av {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: rgb(var(--ink-5));
-  display: grid;
-  place-items: center;
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 9.5px;
-  color: rgb(var(--ink-fg-1));
-  text-transform: uppercase;
-}
-.recipient-chip .rc-close {
-  position: relative;
-  margin-left: 2px;
-  padding: 2px;
-  border-radius: 50%;
-  color: rgb(var(--ink-fg-2));
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  transition:
-    color 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    background-color 0.12s cubic-bezier(0.4, 0, 0.2, 1);
-}
-/* #16: 伪元素扩可点区到 ~27×27, inset -6 不超过相邻 chip 半 gap (gap 6px),
- * 不与相邻 chip hit area 重叠。 */
-.recipient-chip .rc-close::after {
-  content: '';
-  position: absolute;
-  inset: -6px;
-}
-.recipient-chip .rc-close:hover {
-  color: rgb(var(--ink-fg));
-  background: rgb(var(--ink-fg) / 0.08);
-}
-.recipient-chip .rc-close:active {
-  background: rgb(var(--ink-fg) / 0.12);
-}
-
-/* 因为在正文里 @ 而自动加进来的人：亮一下再淡出。 */
-.recipient-chip.is-just-added {
-  animation: recipient-chip-added 0.12s cubic-bezier(0.4, 0, 0.2, 1) 0.6s backwards;
-}
-@keyframes recipient-chip-added {
+@keyframes recipient-just-added {
   from {
     background: rgb(var(--c-accent) / 0.22);
-    border-color: rgb(var(--c-accent) / 0.6);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .recipient-chip.is-just-added {
+  .recipient-just-added {
     animation: none;
   }
 }
 
-/* ── Composer field rows — From/To/Cc/Subject (mockup .field-row). ───────── */
+/* ── 撰写的字段行：发件人、收件人、抄送、密送、主题。 ───────────────────────
+ * 标签和右端按钮对齐第一行；收件人多行时往下长。焦点所在的行标签变深、下边线加重。 */
 .folder-field-row {
   display: grid;
-  grid-template-columns: 64px 1fr auto;
-  gap: 12px;
-  align-items: center;
-  padding: 9px 14px;
-  border-bottom: 1px solid rgb(var(--ink-border-soft));
-  background: rgb(var(--ink-2) / 0.4);
-  transition: background-color 0.12s;
-}
-.folder-field-row:hover {
-  background: rgb(var(--ink-fg) / 0.04);
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: start;
+  margin: 0 16px;
+  padding: 8px 0 7px;
+  border-bottom: 1px solid var(--hairline);
+  transition: border-color 0.12s;
 }
 .folder-field-row:focus-within {
-  background: rgb(var(--ink-3) / 0.78);
+  border-bottom-color: rgb(var(--ink-fg-3));
 }
 .folder-field-row .field-label {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
-  line-height: 14px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 13px;
+  line-height: 24px;
   color: rgb(var(--ink-fg-2));
-  font-weight: 500;
+  transition: color 0.12s;
 }
-.folder-field-row input {
+.folder-field-row:focus-within .field-label {
+  color: rgb(var(--ink-fg));
+}
+.folder-field-row > input,
+.recipient-inline-input {
   background: transparent;
   border: 0;
   outline: 0;
   color: rgb(var(--ink-fg));
   font-size: 14px;
-  line-height: 22px;
-  width: 100%;
-  font-family: inherit;
+  line-height: 24px;
   min-width: 80px;
 }
-.folder-field-row input::placeholder {
+.folder-field-row > input {
+  width: 100%;
+}
+.folder-field-row > input::placeholder,
+.recipient-inline-input::placeholder {
   color: rgb(var(--ink-fg-3));
 }
 /* 收件人行内输入: 与 chips 同行续排 (width:100% 会把它挤成独占一行 —— dogfood
    反馈"只能在换行的地方输入")。flex 填满 chips 之后的剩余空间, 不够 96px 才换行。 */
-.folder-field-row .recipient-inline-input {
+.recipient-inline-input {
   width: auto;
   flex: 1 1 96px;
   min-width: 96px;
 }
-
-/* ── Composer format toolbar buttons (mockup .editor-btn). ───────────────── */
-.folder-editor-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-ctl);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: rgb(var(--ink-fg-1));
-  background: transparent;
-  /* #14: 确切属性 (勿 all) — 28×28 固定盒, 实际只动 color/background。 */
-  transition:
-    color 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    background-color 0.12s cubic-bezier(0.4, 0, 0.2, 1);
-  cursor: pointer;
-}
-.folder-editor-btn:hover {
-  background: rgb(var(--ink-fg) / 0.06);
-  color: rgb(var(--ink-fg));
-}
-.folder-editor-btn.is-on {
-  background: rgb(var(--c-accent) / 0.14);
-  color: rgb(var(--c-accent));
-}
-
-

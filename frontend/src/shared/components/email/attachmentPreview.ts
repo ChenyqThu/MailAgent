@@ -4,9 +4,10 @@
 
 import type { ComponentType } from 'react'
 import type { TFunction } from 'i18next'
-import { FileText, Image as ImageIcon, Paperclip } from 'lucide-react'
+import { FileText, Image as ImageIcon } from 'lucide-react'
 
 import type { EmailDetail } from '@shared/api/types'
+import { Paperclip } from '@shared/components/icons'
 
 type Attachment = NonNullable<EmailDetail['attachments']>[number]
 

@@ -8,9 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import {
-  AlertCircle,
   Archive,
-  ArrowLeft,
   CalendarPlus,
   CircleCheck,
   Flag,
@@ -22,7 +20,6 @@ import {
   MailOpen,
   Pin,
   PinOff,
-  RefreshCw,
   Reply,
   ReplyAll,
   Sparkles
@@ -60,9 +57,11 @@ import { openNewEvent } from '@shared/state/new-event'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import { ArrowLeftIcon, CircleAlert, MailIcon, RefreshCwIcon } from '@shared/components/icons'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Surface } from '@shared/components/ui/Surface'
 import type { ComposeMode } from '@shared/api/types'
 
 import { EmailBodyFrame } from './EmailBodyFrame'
@@ -110,14 +109,16 @@ function EmptyShell({ children }: { children: React.ReactNode }): React.ReactEle
     >
       {belowLg && activeId !== null && (
         <HoverTip text={t('toolbar.backToList', { defaultValue: '返回列表' })} asChild>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => setActive(null)}
             aria-label={t('toolbar.backToList', { defaultValue: '返回列表' })}
-            className="lg:hidden absolute top-2 left-2 inline-flex items-center justify-center w-8 h-8 rounded-md text-ink-fg-2 hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast"
+            className="absolute left-2 top-1.5 lg:hidden"
           >
-            <ArrowLeft size={16} strokeWidth={2} />
-          </button>
+            <ArrowLeftIcon active={false} />
+          </Button>
         </HoverTip>
       )}
       {children}
@@ -524,7 +525,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
     return (
       <EmptyShell>
         <EmptyState
-          icon={<Mail size={28} strokeWidth={1.5} className="opacity-40" />}
+          icon={<MailIcon size={28} strokeWidth={1.5} active={false} />}
           title={t('emailDetail.noSelection.title')}
           hint={t('emailDetail.noSelection.hint', {
             next: shortcutDisplay('nextEmail'),
@@ -556,7 +557,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             className="pb-2"
           />
           {!isDetachedWindow && (
-            <Button variant="ghost" size="sm" onClick={() => actions.setActive(null)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => actions.setActive(null)}>
               {t('toolbar.backToList')}
             </Button>
           )}
@@ -573,7 +574,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
       return (
         <EmptyShell>
           <EmptyState
-            icon={<Mail size={28} strokeWidth={1.5} className="opacity-40" />}
+            icon={<MailIcon size={28} strokeWidth={1.5} active={false} />}
             title={t('emailDetail.draftLeaving.title')}
             hint={t('emailDetail.draftLeaving.hint')}
           />
@@ -729,13 +730,16 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             onDismissTranslateError={translation.dismissTranslateError}
           />
 
-          <div className="px-4 pt-4 pb-6">
-            <EmailDetailMetaGrid
-              key={internalId}
-              email={email}
-              contactsEnabled={contactsEnabled}
-              resolvedContacts={resolvedContacts}
-            />
+          {/* 文字左右都对齐到 24px；带底色的块往外伸 12px，块里的文字仍落在这条线上。 */}
+          <div className="flex flex-col gap-3 px-6 pb-6 pt-3">
+            <div>
+              <EmailDetailMetaGrid
+                key={internalId}
+                email={email}
+                contactsEnabled={contactsEnabled}
+                resolvedContacts={resolvedContacts}
+              />
+            </div>
 
             {mattersEnabled && linkedMatters.length > 0 ? (
               <MatterBelongsCard entries={linkedMatters} />
@@ -750,7 +754,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
 
             {/* 切换邮件期间 ai 和 email 可能分属两封；key 让建议回复的编辑状态不带到下一封。 */}
             {ai?.internal_id === email.internal_id && (
-              <div className="mt-6 animate-in fade-in duration-150 motion-reduce:animate-none">
+              <div className="animate-in fade-in duration-150 motion-reduce:animate-none">
                 <AIFieldsBlock
                   key={email.internal_id}
                   fields={ai}
@@ -765,33 +769,32 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             {ai?.internal_id !== email.internal_id &&
               !aiQ.isError &&
               (aiQ.isLoading || (aiQ.isPlaceholderData && aiQ.isFetching)) && (
-                <div
+                <Surface
                   data-testid="ai-fields-skeleton"
                   aria-hidden
-                  className="mt-6 rounded-[var(--r-card)] border border-ink-border bg-ink-2/40"
+                  className="-mx-3 space-y-3 px-3 py-3 [&_.rounded]:bg-ink-4"
                 >
-                  <div className="px-4 py-2 border-b [border-bottom-color:var(--hairline)]">
-                    <Skeleton rows={1} width="1/2" />
-                  </div>
-                  <Skeleton rows={3} className="px-4 py-3" />
-                </div>
+                  <Skeleton rows={1} width="1/2" />
+                  <Skeleton rows={3} />
+                </Surface>
               )}
             {ai?.internal_id !== email.internal_id && aiQ.isError && (
-              <div className="mt-6 flex items-center justify-between gap-4 rounded-lg border border-ink-border-soft bg-ink-2/40 px-4 py-3">
-                <p className="flex items-center gap-2 text-aux text-ink-fg-2">
-                  <AlertCircle size={14} strokeWidth={1.75} className="shrink-0 text-coral" />
+              <Surface className="-mx-3 flex items-center justify-between gap-4 px-3 py-2">
+                <p className="flex items-center gap-1.5 text-aux text-ink-fg-1">
+                  <CircleAlert size={14} strokeWidth={2} className="shrink-0 text-fail" />
                   {t('ai.fields.loadError')}
                 </p>
                 <Button
-                  variant="secondary"
+                  type="button"
                   size="sm"
+                  variant="secondary"
                   disabled={aiQ.isFetching}
                   onClick={() => void aiQ.refetch()}
                 >
-                  <RefreshCw strokeWidth={2} />
+                  <RefreshCwIcon />
                   {t('common.reload')}
                 </Button>
-              </div>
+              </Surface>
             )}
 
             <ThreadAttachmentBar
@@ -803,7 +806,7 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
               activeAttachments={allAttachments}
             />
 
-            <div className="mt-7">
+            <div className="pt-1">
               <EmailBodyFrame
                 internalId={email.internal_id}
                 attachments={email.attachments ?? []}

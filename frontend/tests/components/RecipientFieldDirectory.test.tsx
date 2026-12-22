@@ -123,7 +123,7 @@ describe('SenderChip — 发件人也走同一条姓名口径', () => {
   })
 })
 
-/** 收件人芯片：芯片上显示名字（没有名字时显示地址），完整的「名字 <地址>」在悬停提示里。 */
+/** 收件人芯片：芯片上显示名字（没有名字时显示地址），完整的「名字 <地址>」在悬停提示的第一行。 */
 async function findChip(full: string): Promise<HTMLElement> {
   const shown = full.replace(/ <[^>]+>$/, '')
   const el = await waitFor(() => {
@@ -135,7 +135,7 @@ async function findChip(full: string): Promise<HTMLElement> {
     return found
   })
   fireEvent.mouseEnter(el)
-  await waitFor(() => expect(screen.getByRole('tooltip').textContent).toBe(full))
+  await waitFor(() => expect(screen.getByRole('tooltip').textContent?.split('\n')[0]).toBe(full))
   fireEvent.mouseLeave(el)
   return el
 }

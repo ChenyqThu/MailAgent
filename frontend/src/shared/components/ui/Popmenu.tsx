@@ -961,7 +961,7 @@ function Row({
   }
   if (item.kind === 'label') {
     return (
-      <div className="px-2 pb-0.5 pt-1.5 text-micro font-medium uppercase tracking-[0.08em] text-muted-foreground">
+      <div className="px-2 pb-0.5 pt-1.5 text-aux font-medium text-muted-foreground">
         {item.label}
       </div>
     )
@@ -1021,12 +1021,10 @@ function Row({
         </span>
       )}
       {item.hint !== undefined && (
-        <span className="flex-none text-xs tabular-nums text-muted-foreground">{item.hint}</span>
+        <span className="flex-none text-aux tabular-nums text-muted-foreground">{item.hint}</span>
       )}
       {'count' in item && item.count !== undefined && (
-        <span className="flex-none font-mono text-micro tabular-nums text-muted-foreground">
-          {item.count}
-        </span>
+        <span className="flex-none text-aux tabular-nums text-muted-foreground">{item.count}</span>
       )}
       {item.kind === 'radio' && item.icon !== undefined && item.checked && <CheckIcon />}
       {shortcut !== undefined && (

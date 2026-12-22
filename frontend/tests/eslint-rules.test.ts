@@ -94,15 +94,115 @@ const cases: Case[] = [
     ]
   },
   {
-    rule: 'no-large-radius',
-    tester: baseTester,
+    rule: 'radius-from-scale',
+    tester: tsxTester,
     valid: [
-      { code: "const c = 'rounded-lg rounded-full'" },
-      { code: "const c = 'rounded-[16px]'" }
+      { code: "const c = 'rounded-[var(--r-ctl)] rounded-full rounded-none rounded-[inherit]'", filename: NEW_TSX },
+      { code: "const c = 'rounded-md rounded-lg rounded-xl'", filename: NEW_TSX },
+      // 方向变体、状态前缀、同心写法。
+      { code: "const c = 'rounded-l-[var(--r-card)] rounded-t-md rounded-br-none first:rounded-t-full'", filename: NEW_TSX },
+      { code: "const c = 'data-[state=open]:rounded-lg [&_a]:rounded-full !rounded-md'", filename: NEW_TSX },
+      { code: "const c = 'rounded-[calc(var(--r-pop)-5px)] rounded-[min(var(--r-ctl),22%)]'", filename: NEW_TSX },
+      { code: "const x = <div className={cn('rounded-[var(--r-row)]', open && 'rounded-b-none')} />", filename: NEW_TSX },
+      { code: 'const x = <div className={`rounded-full ${tone}`} />', filename: NEW_TSX },
+      // 不是圆角类名。
+      { code: "const c = 'is-rounded roundedness surrounded'", filename: NEW_TSX },
+      // 行内：变量、圆形、0、读不出来的值。
+      { code: "const s = { borderRadius: 'var(--r-ctl)' }", filename: NEW_TSX },
+      { code: "const s = { borderRadius: 'calc(var(--r-card) - 4px)' }", filename: NEW_TSX },
+      { code: "const a = { borderRadius: '50%' }; const b = { borderRadius: 999 }; const c = { borderRadius: 0 }", filename: NEW_TSX },
+      { code: 'const s = { borderRadius: size }', filename: NEW_TSX },
+      { code: 'const s = { radius: 7 }', filename: NEW_TSX }
     ],
     invalid: [
-      { code: "const c = 'rounded-3xl'", errors: [{ messageId: 'named' }] },
-      { code: "const c = 'rounded-[24px]'", errors: [{ messageId: 'arbitrary' }] }
+      { code: "const c = 'rounded px-2'", filename: NEW_TSX, errors: [{ messageId: 'offScale', data: { cls: 'rounded' } }] },
+      {
+        code: "const c = 'rounded-sm rounded-2xl rounded-tl-sm'",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'offScale' }, { messageId: 'offScale' }, { messageId: 'offScale' }]
+      },
+      // 数值对得上也不写死。
+      { code: "const c = 'rounded-[8px]'", filename: NEW_TSX, errors: [{ messageId: 'offScale' }] },
+      { code: "const c = 'rounded-[4px_12px_12px_12px]'", filename: NEW_TSX, errors: [{ messageId: 'offScale' }] },
+      {
+        code: "const x = <div className={cn('p-1', open && 'hover:rounded-[10px]')} />",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'offScale', data: { cls: 'rounded-[10px]' } }]
+      },
+      {
+        code: "const x = <div className={`rounded px-2 ${accent ? 'rounded-sm' : ''}`} />",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'offScale' }, { messageId: 'offScale' }]
+      },
+      { code: "const c = 'rounded-3xl'", filename: NEW_TSX, errors: [{ messageId: 'tooLarge' }] },
+      { code: "const c = 'rounded-t-[24px]'", filename: NEW_TSX, errors: [{ messageId: 'tooLarge' }] },
+      { code: 'const x = <div style={{ borderRadius: 8 }} />', filename: NEW_TSX, errors: [{ messageId: 'inline' }] },
+      {
+        code: "const s = { borderRadius: '5px 5px 0 0', borderTopLeftRadius: small ? 4 : 'var(--r-ctl)' }",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'inline' }, { messageId: 'inline' }]
+      },
+      { code: 'const s: CSSProperties = { borderRadius: 10 as const }', filename: NEW_TSX, errors: [{ messageId: 'inline' }] }
+    ]
+  },
+  {
+    rule: 'no-raw-control',
+    tester: tsxTester,
+    valid: [
+      { code: 'const x = <Button variant="ghost" onClick={go}>{label}</Button>', filename: NEW_TSX },
+      { code: 'const x = <Input type="date" value={v} />', filename: NEW_TSX },
+      { code: 'const x = <Popmenu.button />', filename: NEW_TSX },
+      // 没有对应的统一组件。
+      { code: 'const x = <input ref={ref} type="file" hidden />', filename: NEW_TSX },
+      { code: "const x = <><input type={'hidden'} /><input type=\"color\" /></>", filename: NEW_TSX },
+      { code: 'const x = <button type="button" />', filename: 'src/shared/components/ui/Chip.tsx' }
+    ],
+    invalid: [
+      {
+        code: 'const x = <button type="button" className={cn("row", on && "is-on")} onClick={go}>{label}</button>',
+        filename: NEW_TSX,
+        errors: [{ messageId: 'rawControl' }]
+      },
+      {
+        code: 'const x = <><input value={v} /><input type={kind} /><select /><textarea /></>',
+        filename: NEW_TSX,
+        errors: Array.from({ length: 4 }, () => ({ messageId: 'rawControl' }))
+      },
+      {
+        code: 'const x = <input type="checkbox" checked={on} />',
+        filename: NEW_TSX,
+        errors: [{ message: /<Checkbox>/ }]
+      },
+      { code: 'const x = <motion.button whileTap={tap} />', filename: NEW_TSX, errors: [{ messageId: 'rawControl' }] },
+      // 相邻目录名不能借到 ui/ 的豁免。
+      { code: 'const x = <button />', filename: 'src/shared/components/uix/A.tsx', errors: [{ messageId: 'rawControl' }] }
+    ]
+  },
+  {
+    rule: 'no-direct-ui-library',
+    tester: tsxTester,
+    valid: [
+      { code: "import { X } from '@shared/components/icons'", filename: NEW_TSX },
+      { code: "import type { LucideIcon } from 'lucide-react'", filename: NEW_TSX },
+      { code: "import { type LucideIcon, type LucideProps } from 'lucide-react'", filename: NEW_TSX },
+      { code: "export type { LucideIcon } from 'lucide-react'", filename: NEW_TSX },
+      { code: "export { Check } from 'lucide-react'", filename: 'src/shared/components/icons/index.ts' },
+      { code: "import * as P from '@radix-ui/react-popover'", filename: 'src/shared/components/ui/popover.tsx' }
+    ],
+    invalid: [
+      // 按名字计数，类型不算。
+      {
+        code: "import { Check, X as Close, type LucideIcon } from 'lucide-react'",
+        filename: NEW_TSX,
+        errors: [{ messageId: 'lucide' }, { messageId: 'lucide' }]
+      },
+      { code: "import * as Dialog from '@radix-ui/react-dialog'", filename: NEW_TSX, errors: [{ messageId: 'radix' }] },
+      { code: "export { Check } from 'lucide-react'", filename: NEW_TSX, errors: [{ messageId: 'lucide' }] },
+      { code: "export * from '@radix-ui/react-tabs'", filename: NEW_TSX, errors: [{ messageId: 'radix' }] },
+      { code: "const load = () => import('lucide-react')", filename: NEW_TSX, errors: [{ messageId: 'lucide' }] },
+      // 两个库各有各的目录，不能互相借用。
+      { code: "import { X } from 'lucide-react'", filename: 'src/shared/components/ui/A.tsx', errors: [{ messageId: 'lucide' }] },
+      { code: "import { Slot } from '@radix-ui/react-slot'", filename: 'src/shared/components/icons/A.tsx', errors: [{ messageId: 'radix' }] }
     ]
   },
   {
@@ -1322,6 +1422,32 @@ describe('lib/baseline.cjs', () => {
           code: 'bad',
           filename: 'src/fresh.ts',
           errors: [{ messageId: 'hit' }]
+        }
+      ]
+    })
+  })
+
+  test('单行豁免的那一处不占名额，存量不会被挤出基线', () => {
+    const disable = '// eslint-disable-next-line rule-to-test/baseline-disabled -- why'
+    baseTester.run('baseline-disabled', probe, {
+      valid: [
+        { code: `${disable}\nbad\nbad\nbad`, filename: 'src/legacy.ts' },
+        {
+          code: 'bad // eslint-disable-line rule-to-test/baseline-disabled -- why\nbad\nbad',
+          filename: 'src/legacy.ts'
+        }
+      ],
+      invalid: [
+        {
+          code: `${disable}\nbad\nbad\nbad\nbad`,
+          filename: 'src/legacy.ts',
+          errors: [{ messageId: 'hit', line: 5 }]
+        },
+        {
+          // 豁免的是别的规则。
+          code: '// eslint-disable-next-line no-undef\nbad\nbad\nbad',
+          filename: 'src/legacy.ts',
+          errors: [{ messageId: 'hit', line: 4 }]
         }
       ]
     })

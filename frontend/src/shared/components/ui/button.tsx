@@ -11,6 +11,7 @@ import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Loader2 } from 'lucide-react'
 
+import { AnimatedIconActiveProvider } from '@shared/components/icons'
 import { cn } from '@shared/lib/cn'
 
 const buttonVariants = cva(
@@ -45,7 +46,7 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-8 px-3',
-        sm: 'h-7 px-2.5 text-meta',
+        sm: 'h-7 gap-1.5 px-2.5',
         lg: 'h-9 px-4',
         icon: 'h-8 w-8'
       }
@@ -90,14 +91,14 @@ function pendingContent(children: React.ReactNode, pendingLabel: React.ReactNode
   }
   // 原内容留在同一格里占位：进行中的文字比原来短时，按钮不会缩一下。
   return (
-    <span className="grid">
+    <span className="grid [gap:inherit]">
       <span
         aria-hidden
-        className="invisible col-start-1 row-start-1 flex items-center justify-center gap-2"
+        className="invisible col-start-1 row-start-1 flex items-center justify-center [gap:inherit]"
       >
         {children}
       </span>
-      <span className="col-start-1 row-start-1 flex items-center justify-center gap-2">
+      <span className="col-start-1 row-start-1 flex items-center justify-center [gap:inherit]">
         {spinner}
         {pendingLabel}
       </span>
@@ -115,22 +116,53 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       pending = false,
       pendingLabel,
       onClick,
+      onPointerEnter,
+      onPointerLeave,
+      onFocus,
+      onBlur,
       children,
       ...props
     },
     ref
   ) => {
     const Comp = asChild ? Slot : 'button'
+    // 指针移入或键盘聚焦整个按钮时，里面的动态图标播一次；静态图标不读这个状态。
+    const [iconActive, setIconActive] = React.useState(false)
+    // 小号按钮里和文字并排的图标用 14px；只有图标的按钮仍是 16px。
+    const smallIcon =
+      size === 'sm' && React.Children.toArray(children).some((c) => typeof c === 'string')
     return (
-      <Comp
-        ref={ref}
-        className={cn(buttonVariants({ variant, size }), className)}
-        {...props}
-        {...(pending && { 'aria-disabled': true, 'aria-busy': true })}
-        onClick={pending ? blockClick : onClick}
-      >
-        {pending && !asChild ? pendingContent(children, pendingLabel) : children}
-      </Comp>
+      <AnimatedIconActiveProvider active={iconActive}>
+        <Comp
+          ref={ref}
+          className={cn(
+            buttonVariants({ variant, size }),
+            smallIcon && '[&_svg]:size-3.5',
+            className
+          )}
+          {...props}
+          {...(pending && { 'aria-disabled': true, 'aria-busy': true })}
+          onClick={pending ? blockClick : onClick}
+          onPointerEnter={(e: React.PointerEvent<HTMLButtonElement>) => {
+            setIconActive(true)
+            onPointerEnter?.(e)
+          }}
+          onPointerLeave={(e: React.PointerEvent<HTMLButtonElement>) => {
+            setIconActive(false)
+            onPointerLeave?.(e)
+          }}
+          onFocus={(e: React.FocusEvent<HTMLButtonElement>) => {
+            setIconActive(true)
+            onFocus?.(e)
+          }}
+          onBlur={(e: React.FocusEvent<HTMLButtonElement>) => {
+            setIconActive(false)
+            onBlur?.(e)
+          }}
+        >
+          {pending && !asChild ? pendingContent(children, pendingLabel) : children}
+        </Comp>
+      </AnimatedIconActiveProvider>
     )
   }
 )

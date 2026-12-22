@@ -35,13 +35,17 @@ export function EmailListSkeleton(): React.ReactElement {
         <div
           key={`email-skeleton-${i}`}
           aria-hidden
-          className="flex gap-3 py-3 pl-7 pr-4"
+          className="flex gap-2 py-[11px] pl-10 pr-3.5"
           style={{ height: ROW_HEIGHT }}
         >
           <span className="h-8 w-8 shrink-0 rounded-full bg-ink-3" />
           <span className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
             {BAR_WIDTHS[i % BAR_WIDTHS.length].map((width, line) => (
-              <span key={`bar-${line}`} className="h-2.5 rounded bg-ink-3" style={{ width }} />
+              <span
+                key={`bar-${line}`}
+                className="h-2.5 rounded-[var(--r-small)] bg-ink-3"
+                style={{ width }}
+              />
             ))}
           </span>
         </div>

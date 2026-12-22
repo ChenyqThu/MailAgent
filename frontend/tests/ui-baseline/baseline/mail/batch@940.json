@@ -11,7 +11,7 @@
     "button「标为已读」 快捷键 U",
     "button「标旗」 快捷键 S",
     "button「标记完成」 快捷键 E",
-    "button「归档」 快捷键 ⇧E",
+    "button「归档」 快捷键 Shift+E",
     "button「移到…」",
     "button「更多」",
     "button「退出批量模式」 快捷键 Escape"
@@ -28,6 +28,7 @@
     "button「已置顶 1」",
     "button「〈人名行〉」",
     "button「今天 1」",
-    "button「昨天 7」"
+    "button「昨天 7」",
+    "button「本周早些时候 9」"
   ]
 }

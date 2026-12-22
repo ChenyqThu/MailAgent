@@ -155,7 +155,7 @@ export default defineConfig(
       // REVIEW-LOG H-08 / DESIGN.md §14 + §16.6 + §17 non-negotiables.
       'mailagent/no-raw-hex': 'error',
       'mailagent/no-banned-colors': 'error',
-      'mailagent/no-large-radius': 'error',
+      'mailagent/radius-from-scale': 'error',
       'mailagent/no-gradient-bg': 'error',
       'mailagent/no-heavy-shadow': 'error',
       'mailagent/no-grayscale-surface': 'error',
@@ -183,6 +183,8 @@ export default defineConfig(
       'mailagent/no-title-on-interactive': 'error',
       'mailagent/icon-button-needs-tip': 'error',
       'mailagent/no-adhoc-scrim': 'error',
+      'mailagent/no-raw-control': 'error',
+      'mailagent/no-direct-ui-library': 'error',
       'no-restricted-imports': restrictedImports()
     }
   },

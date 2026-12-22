@@ -177,14 +177,14 @@ describe('AttachmentTray — 汇总行', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /24 个附件/ }))
     const grid = screen.getByTestId('attachment-tray-grid')
-    // 两行卡片 + 一个行间距 = 131*2+10; 高度上限与内部滚动缺一不可。
-    expect(grid.style.maxHeight).toBe('272px')
+    // 两行格子 + 一个行间距 = 60*2+8; 高度上限与内部滚动缺一不可。
+    expect(grid.style.maxHeight).toBe('128px')
     expect(grid.className).toContain('overflow-y-auto')
   })
 })
 
 describe('AttachmentTray — 卡片', () => {
-  test('图片类且有 previewUrl → 渲染 <img>; 其余显类型图标+扩展名角标', () => {
+  test('图片类且有 previewUrl → 渲染 <img>; 其余显类型图标和类型名称', () => {
     render(
       <AttachmentTray
         items={[
@@ -198,7 +198,7 @@ describe('AttachmentTray — 卡片', () => {
     )
     const img = screen.getByAltText('') as HTMLImageElement
     expect(img.src).toContain('blob:xyz')
-    expect(screen.getByText('XLSX')).toBeTruthy()
+    expect(screen.getByText(/^Excel 表格/)).toBeTruthy()
   })
 
   test('删除钮点击 → onRemove(localId)', () => {

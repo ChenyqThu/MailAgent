@@ -4,7 +4,7 @@
 // priority / category multi-select) and the meta count line.
 // Contract: `useEmailFilter` / `useBatch` stores are read & written directly
 // in here (no parent relay); only the pipeline-derived counts arrive as props.
-// CSS classes (.inbox-tabs / .filter-btn / .list-cta) live in index.css。
+// 分栏切换的外观是分段控件的 .seg，差异在 inbox.css 的 .inbox-tabs。
 //
 // task 08-27 P1 Lane B —— 两行列表头（原型 TabAnatomy「列表头：邮件双行」）：
 //   第一行  文件夹选择器（下拉，取代常驻文件夹树）· pin 的文件夹图标（有未读带红点）
@@ -28,7 +28,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownUp, ChevronDown, Filter, Inbox, ListChecks } from 'lucide-react'
+import { ArrowDownUp, Inbox, ListChecks } from 'lucide-react'
 
 import {
   ALL_CATEGORIES,
@@ -53,7 +53,14 @@ import { qk } from '@shared/lib/queryKeys'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
-import { FolderGlyph, SquarePenIcon } from '@shared/components/icons'
+import {
+  ChevronDown,
+  FilterIcon,
+  FolderGlyph,
+  ListChecksIcon,
+  SquarePenIcon
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { navLabel } from '@shared/navigation/registry'
 import { useComposeStore } from '@shared/state/compose'
 import { openNewCompose, useComposeNewStore } from '@shared/state/compose-new'
@@ -118,6 +125,9 @@ export function EmailListHeader({
   const setTab = useEmailFilter((s) => s.setTab)
   // 点行语义（内建视图 / 自定义文件夹）与折叠态 peek 的邮箱列表共用同一个 hook。
   const { selectView, selectFolder } = useSelectMailbox()
+  // 计数那一行有没有被裁掉一段：裁掉时悬停给全文。
+  const [countClipped, setCountClipped] = useState(false)
+  const countText = `${counts.unread} ${t('list.meta.unread')} · ${t('list.meta.total')} ${counts.all}`
   /** 收件箱视图（有分栏的那一档）—— 自定义文件夹与其余内建视图都没有重点/其他。 */
   const isInboxView = customMailbox === null && view === 'inbox'
 
@@ -132,7 +142,7 @@ export function EmailListHeader({
       const list = tabListRef.current
       const indicator = tabIndicatorRef.current
       if (!list || !indicator) return
-      const activeEl = list.querySelector<HTMLElement>('.inbox-tab.is-active')
+      const activeEl = list.querySelector<HTMLElement>('.seg-active')
       if (!activeEl) return
       const listRect = list.getBoundingClientRect()
       const activeRect = activeEl.getBoundingClientRect()
@@ -507,13 +517,12 @@ export function EmailListHeader({
       {/* ── 第一行 ─────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-1">
         <HoverTip asChild text={currentTitle} side="bottom" portal>
-          <button
+          <Button
             ref={folderTriggerRef}
             type="button"
-            className={cn(
-              'flex items-center gap-1.5 min-w-0 h-7 pl-1.5 pr-2 rounded-[var(--r-ctl)]',
-              'text-ink-fg hover:bg-ink-3 transition-colors duration-fast'
-            )}
+            variant="ghost"
+            size="sm"
+            className="min-w-0 gap-1.5 px-1.5 text-body font-semibold text-ink-fg"
             aria-expanded={folderOpen}
             onClick={() => {
               setFolderOpen((o) => !o)
@@ -521,10 +530,10 @@ export function EmailListHeader({
             }}
           >
             {currentIcon}
-            <span className="truncate text-aux font-semibold">{currentLabel}</span>
-            <ChevronDown size={13} strokeWidth={2} className="shrink-0 text-ink-fg-2" />
+            <span className="truncate">{currentLabel}</span>
+            <ChevronDown strokeWidth={2} className="!size-3.5 text-ink-fg-2" />
             <span className="sr-only">{t('list.folder.trigger')}</span>
-          </button>
+          </Button>
         </HoverTip>
         <div className="flex-1" />
         {pinChips.map((chip) => {
@@ -534,32 +543,29 @@ export function EmailListHeader({
             : chip.label
           return (
             <HoverTip key={pinnedFolderKey(chip.pin)} asChild text={chipName} side="bottom" portal>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={chip.onClick}
                 aria-label={chipName}
                 aria-current={chip.active ? 'true' : undefined}
                 className={cn(
-                  'relative shrink-0 w-7 h-7 rounded-[var(--r-ctl)] flex items-center justify-center',
-                  'transition-colors duration-fast',
-                  chip.active
-                    ? 'text-coral bg-coral/10'
-                    : 'text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3'
+                  'relative w-7 shrink-0 px-0',
+                  chip.active ? 'bg-ink-fg/[0.08] text-ink-fg' : 'text-ink-fg-2'
                 )}
               >
                 {chip.icon}
                 {chip.unread && (
-                  // 未读点 —— 6px accent 圆点，与 rail 的 `.railbadge[data-shape=dot]` 和列表
-                  // 行的未读点同一套 token 与尺寸（不显数字：chip 只有 28px，数字在下拉与
-                  // peek 浮窗里已经有了）。2px 底色描边把它从图标笔画里切出来，同 rail。
+                  // 数字在下拉和折叠态的邮箱列表里，这里 28px 放不下，只给一个点。底色描边把点从
+                  // 图标笔画里切出来。
                   <span
                     data-pin-unread-dot
                     aria-hidden="true"
-                    className="absolute top-[3px] right-[3px] w-1.5 h-1.5 rounded-full bg-coral/100"
-                    style={{ boxShadow: '0 0 0 2px rgb(var(--ink-0) / 0.6)' }}
+                    className="absolute right-[3px] top-[3px] size-1.5 rounded-full bg-coral/100 ring-2 ring-ink-1"
                   />
                 )}
-              </button>
+              </Button>
             </HoverTip>
           )
         })}
@@ -568,43 +574,46 @@ export function EmailListHeader({
         )}
         {unsentCount > 0 && (
           <HoverTip asChild text={t('list.unsentHint')} side="bottom" portal>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={reopenUnsentSend}
               data-testid="unsent-sends"
-              className="shrink-0 h-7 flex items-center px-2 rounded-[var(--r-ctl)] text-aux font-medium text-fail bg-fail/10 hover:bg-fail/15 transition-colors duration-fast"
+              className="shrink-0 px-2 text-fail hover:text-fail"
             >
               {t('list.unsent', { n: unsentCount })}
-            </button>
+            </Button>
           </HoverTip>
         )}
         <HoverTip asChild shortcut="composeNew" side="bottom" portal>
-          <button
+          <Button
             type="button"
+            size="sm"
             onClick={() => openNewCompose()}
-            className="list-cta shrink-0 h-7 flex items-center gap-1.5 px-2.5 rounded-[var(--r-ctl)] text-aux font-medium transition-[filter] duration-fast"
+            className="shrink-0 gap-1.5"
             aria-label={t('nav.composeNew')}
           >
-            <SquarePenIcon size={13} strokeWidth={2} className="shrink-0" />
+            <SquarePenIcon strokeWidth={2} className="!size-3.5" />
             <span>{t('nav.composeNew')}</span>
-          </button>
+          </Button>
         </HoverTip>
       </div>
 
       {/* ── 第二行 —— 🔴 行高由右端 28px 工具钮定，与有没有分栏无关（切文件夹不跳）─ */}
-      <div className="mt-2 flex items-center gap-2.5">
+      <div className="mt-2 flex items-center gap-2">
         {isInboxView && (
           <div
             ref={tabListRef}
-            className="inbox-tabs shrink-0"
+            className="seg inbox-tabs shrink-0"
             role="tablist"
             aria-label={t('list.tab.aria')}
           >
-            {/* §8 滑动 indicator — 胶囊背景跟随激活 tab 滑动 (JS 测量 + GSAP x/width)。 */}
-            <span ref={tabIndicatorRef} className="inbox-tab-indicator" aria-hidden="true" />
+            {/* §8 滑动 indicator — 滑块跟随激活 tab 滑动 (JS 测量 + GSAP x/width)。 */}
+            <span ref={tabIndicatorRef} className="seg-indicator" aria-hidden="true" />
             <button
               type="button"
-              className={tab === 'focused' ? 'inbox-tab is-active' : 'inbox-tab'}
+              className={tab === 'focused' ? 'seg-active' : undefined}
               role="tab"
               aria-selected={tab === 'focused'}
               onClick={() => setTab('focused')}
@@ -613,7 +622,7 @@ export function EmailListHeader({
             </button>
             <button
               type="button"
-              className={tab === 'other' ? 'inbox-tab is-active' : 'inbox-tab'}
+              className={tab === 'other' ? 'seg-active' : undefined}
               role="tab"
               aria-selected={tab === 'other'}
               onClick={() => setTab('other')}
@@ -622,25 +631,34 @@ export function EmailListHeader({
             </button>
           </div>
         )}
-        <div className="flex items-center gap-1.5 min-w-0 text-meta font-mono text-ink-fg-2">
-          <span className="tabular-nums">
-            {counts.unread} {t('list.meta.unread')}
-          </span>
-          <span className="text-ink-fg-3">·</span>
-          <span className="tabular-nums">
-            {t('list.meta.total')} {counts.all}
-          </span>
+        <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-aux text-ink-fg-2">
+          {/* 放不下的那一段整个折到下一行、被裁掉，不会只露半个数字。开头的空格子让第一段也能折下去。 */}
+          <HoverTip text={countClipped ? countText : ''} side="bottom" portal className="min-w-0">
+            <span
+              onPointerEnter={(e) =>
+                setCountClipped(e.currentTarget.scrollHeight > e.currentTarget.clientHeight)
+              }
+              className="relative flex h-5 min-w-0 flex-wrap overflow-hidden tabular-nums"
+            >
+              <span className="sr-only">{countText}</span>
+              <span aria-hidden className="h-5 w-0" />
+              <span aria-hidden>
+                {counts.unread} {t('list.meta.unread')}
+              </span>
+              <span aria-hidden>
+                <span className="mx-1.5 text-ink-fg-3">·</span>
+                {t('list.meta.total')} {counts.all}
+              </span>
+            </span>
+          </HoverTip>
           {filterActive && (
-            <>
-              <span className="text-ink-fg-3">·</span>
-              <button
-                type="button"
-                className="shrink-0 text-coral hover:text-coral-hover transition-colors duration-fast"
-                onClick={() => resetAll()}
-              >
-                {t('list.filter.reset')}
-              </button>
-            </>
+            <button
+              type="button"
+              className="shrink-0 text-coral hover:text-coral-hover transition-colors duration-fast"
+              onClick={() => resetAll()}
+            >
+              {t('list.filter.reset')}
+            </button>
           )}
         </div>
         <div className="flex-1" />
@@ -651,26 +669,32 @@ export function EmailListHeader({
           side="bottom"
           portal
         >
-          <button
+          <Button
             type="button"
-            className={
-              // 主题 v3 C8/批 4: 工具钮档 rounded-md(6) → token 化 --r-ctl
-              batchMode === 'on'
-                ? 'shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-coral bg-coral/10 flex items-center justify-center transition-colors duration-fast'
-                : 'shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 flex items-center justify-center transition-colors duration-fast'
-            }
+            variant="ghost"
+            size="sm"
+            className={cn(
+              'w-7 shrink-0 px-0',
+              batchMode === 'on' ? 'text-coral hover:text-coral' : 'text-ink-fg-2'
+            )}
             aria-label={batchMode === 'on' ? t('list.batch.exit') : t('list.batch.enter')}
             aria-pressed={batchMode === 'on'}
             onClick={() => (batchMode === 'on' ? exitBatch() : enterBatch())}
           >
-            <ListChecks size={13} strokeWidth={2} />
-          </button>
+            <ListChecksIcon />
+          </Button>
         </HoverTip>
         <HoverTip asChild text={t('list.filter.button')} side="bottom" portal>
-          <button
+          <Button
             ref={filterTriggerRef}
             type="button"
-            className="filter-btn shrink-0 w-7 h-7 rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 flex items-center justify-center transition-colors duration-fast"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              'relative w-7 shrink-0 px-0',
+              filterActive ? 'text-coral hover:text-coral' : 'text-ink-fg-2',
+              filterOpen && 'bg-ink-3'
+            )}
             aria-label={t('list.filter.button')}
             aria-haspopup="menu"
             aria-expanded={filterOpen}
@@ -681,8 +705,14 @@ export function EmailListHeader({
               setFolderOpen(false)
             }}
           >
-            <Filter size={13} strokeWidth={2} />
-          </button>
+            <FilterIcon />
+            {filterActive && (
+              <span
+                aria-hidden
+                className="absolute right-[3px] top-[3px] size-1.5 rounded-full bg-coral/100 ring-2 ring-ink-1"
+              />
+            )}
+          </Button>
         </HoverTip>
       </div>
 

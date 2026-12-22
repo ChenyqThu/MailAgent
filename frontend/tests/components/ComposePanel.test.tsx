@@ -199,7 +199,7 @@ describe('ComposePanel — pre-fill + send flow', () => {
     await waitFor(() => expect(screen.getByText('carol@acme.com')).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: /^发送$/ }))
     const dialog = await screen.findByRole('dialog')
-    const rows = Array.from(dialog.querySelectorAll('.recipient-chip')).map(
+    const rows = Array.from(dialog.querySelectorAll('[data-recipient-chip]')).map(
       (chip) => chip.parentElement?.previousElementSibling?.textContent
     )
     expect(rows).toEqual(['收件人', '抄送'])

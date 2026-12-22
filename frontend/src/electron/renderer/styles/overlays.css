@@ -46,47 +46,6 @@
   box-shadow: var(--reorder-shadow-lift);
 }
 
-/* Filter button — quiet by default, loud when a filter narrows the view.
- * Two-layer treatment: accent surface tint for the mode + red badge dot
- * for the alert (different roles, different colors). */
-.filter-btn {
-  position: relative;
-}
-.filter-btn[data-active='true'] {
-  color: rgb(var(--c-accent));
-  background: rgb(var(--c-accent) / 0.14);
-}
-.filter-btn[data-active='true']:hover {
-  background: rgb(var(--c-accent) / 0.22);
-}
-.filter-btn[data-active='true']::after {
-  content: '';
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  /* 主题 v2: 激活指示点是 accent 性质的强调, 从写死 v1 coral 改跟主题色。 */
-  background: rgb(var(--c-accent));
-  box-shadow: 0 0 0 2px rgb(var(--ink-2));
-}
-
-/* 列表头的实心主 CTA（task 08-27 P1 Lane B：写邮件从二级栏搬到列表头第一行，
- * 原 nav shell 的 .app-nav-compose-btn 随邮件域面板退役删除）。配色层 = accent
- * 填充 + hover 提亮，几何在 TSX utility。 */
-.list-cta {
-  background: rgb(var(--c-accent));
-  color: rgb(var(--c-accent-fg));
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
-}
-.list-cta:hover {
-  filter: brightness(1.08);
-}
-.list-cta:active {
-  filter: brightness(0.96);
-}
-
 /* ─── AI Chat panel — tool-row + qchip + draft-card ─────────────────── */
 /* AI tool-call row — mono one-liner showing a backend tool invocation
  * inside an assistant message (DESIGN.md §6.3). */

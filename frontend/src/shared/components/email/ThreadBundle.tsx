@@ -23,12 +23,14 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@shared/lib/queryKeys'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { ChevronDown, ChevronRight, MessageSquare } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { formatRelativeTime } from '@shared/format'
 import { parseSender } from '@shared/lib/mail_parse'
@@ -67,42 +69,33 @@ function ThreadItem({ email, expanded, onToggle }: ItemProps): React.ReactElemen
   })
 
   return (
-    <div
-      className={cn('border-b border-ink-border-soft last:border-b-0', expanded && 'bg-ink-3/40')}
-    >
+    <div className="border-t [border-color:var(--hairline)]">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={expanded}
         className={cn(
-          'w-full text-left px-3 py-2 flex items-center gap-3',
-          'hover:bg-ink-4/40 transition-colors duration-fast',
-          'focus:outline-none focus-visible:ring-1 focus-visible:ring-coral/70'
+          'flex w-full items-center gap-2 px-3 py-2 text-left text-aux',
+          'transition-colors duration-fast hover:bg-ink-fg/[0.04]',
+          'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70'
         )}
       >
-        <span className="shrink-0 text-ink-fg-2">
-          {expanded ? (
-            <ChevronDown size={12} strokeWidth={2} />
-          ) : (
-            <ChevronRight size={12} strokeWidth={2} />
-          )}
-        </span>
+        <CollapseChevron expanded={expanded} className="text-ink-fg-2" />
         <span
           className={cn(
-            'shrink-0 text-aux truncate max-w-[180px]',
+            'max-w-[180px] shrink-0 truncate',
             email.is_read ? 'text-ink-fg-1' : 'text-ink-fg font-semibold'
           )}
         >
           {senderName}
         </span>
-        <span className="text-ink-fg-3 shrink-0 text-meta">·</span>
-        <span className="flex-1 text-aux text-ink-fg-1 truncate">
+        <span className="flex-1 truncate text-ink-fg-1">
           {email.subject || t('emailRow.noSubject')}
         </span>
-        <span className="shrink-0 text-meta font-mono text-ink-fg-2 tabular-nums">{time}</span>
+        <span className="shrink-0 tabular-nums text-ink-fg-2">{time}</span>
       </button>
       {expanded && (
-        <div className="px-3 pb-4 pt-1">
+        <div className="px-3 pb-3 pt-2">
           {detailQ.isLoading && <Skeleton rows={3} className="py-2" />}
           {detailQ.isError && (
             <QueryErrorState
@@ -126,7 +119,6 @@ function ThreadItem({ email, expanded, onToggle }: ItemProps): React.ReactElemen
 
 export function ThreadBundle({ threadId, currentInternalId }: Props): React.ReactElement | null {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const mailApi = useMailApi()
 
   const q = useQuery({
@@ -149,21 +141,17 @@ export function ThreadBundle({ threadId, currentInternalId }: Props): React.Reac
   if (typeof threadId !== 'string' || threadId.length === 0) return null
   if (q.isLoading) {
     return (
-      <section
-        aria-label="thread-bundle"
-        className="border border-ink-border-soft rounded-md bg-ink-3/40 px-3 py-2 text-aux text-ink-fg-2 animate-pulse"
-      >
-        {t('thread.loading')}
+      <section aria-label="thread-bundle">
+        <Surface className="px-3 py-2 text-aux text-ink-fg-2">{t('thread.loading')}</Surface>
       </section>
     )
   }
   if (q.isError) {
     return (
-      <section
-        aria-label="thread-bundle"
-        className="border border-fail/30 rounded-md bg-fail/10 px-3 py-2 text-aux text-fail"
-      >
-        {t('thread.loadFailed')}
+      <section aria-label="thread-bundle">
+        <Surface className="px-3 py-2">
+          <StatusText tone="fail">{t('thread.loadFailed')}</StatusText>
+        </Surface>
       </section>
     )
   }
@@ -181,44 +169,33 @@ export function ThreadBundle({ threadId, currentInternalId }: Props): React.Reac
   }
 
   return (
-    <section
-      aria-label="thread-bundle"
-      className="border border-ink-border-soft rounded-md bg-ink-2/40 overflow-hidden"
-    >
-      <header className="px-3 py-2 flex items-center gap-2 border-b border-ink-border-soft">
-        <MessageSquare size={12} strokeWidth={2} className="text-ink-fg-2" />
-        <span className="text-aux font-medium text-ink-fg-1">{t('thread.bundleTitle')}</span>
-        <span className="text-meta font-mono text-ink-fg-3 tabular-nums">
-          {t('thread.bundleSummary', { n: siblings.length })}
-        </span>
-        <button
-          type="button"
-          onClick={toggleAll}
-          className={cn(
-            'ml-auto text-ink-fg-2 px-2 py-0.5 rounded',
-            metaCls,
-            'hover:text-ink-fg hover:bg-ink-4 transition-colors duration-fast',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
-          )}
-        >
-          {allExpanded ? t('thread.collapseAll') : t('thread.expandAll')}
-        </button>
-      </header>
-      <div className="divide-y divide-ink-border-soft">
-        {siblings.map((m) => (
-          <ThreadItem
-            key={m.internal_id}
-            email={m}
-            expanded={expanded[m.internal_id] === true}
-            onToggle={() =>
-              setExpanded((prev) => ({
-                ...prev,
-                [m.internal_id]: !(prev[m.internal_id] === true)
-              }))
-            }
-          />
-        ))}
-      </div>
+    <section aria-label="thread-bundle">
+      <Surface padding="none">
+        <header className="flex items-center gap-2 py-1 pl-3 pr-1 text-aux">
+          <span className="font-medium text-ink-fg">{t('thread.bundleTitle')}</span>
+          <span className="tabular-nums text-ink-fg-2">
+            {t('thread.bundleSummary', { n: siblings.length })}
+          </span>
+          <Button type="button" variant="ghost" size="sm" onClick={toggleAll} className="ml-auto">
+            {allExpanded ? t('thread.collapseAll') : t('thread.expandAll')}
+          </Button>
+        </header>
+        <div>
+          {siblings.map((m) => (
+            <ThreadItem
+              key={m.internal_id}
+              email={m}
+              expanded={expanded[m.internal_id] === true}
+              onToggle={() =>
+                setExpanded((prev) => ({
+                  ...prev,
+                  [m.internal_id]: !(prev[m.internal_id] === true)
+                }))
+              }
+            />
+          ))}
+        </div>
+      </Surface>
     </section>
   )
 }

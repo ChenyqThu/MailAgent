@@ -3,10 +3,11 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Send } from 'lucide-react'
 
-import { cn } from '@shared/lib/cn'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { Globe, SendIcon, TriangleAlert } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import {
   Dialog,
   DialogContent,
@@ -18,14 +19,10 @@ import {
 
 import { isExternalAddress } from './externalAddress'
 import { SEND_UNDO_SECONDS } from './pendingSends'
+import { RecipientAvatar } from './recipient-avatar'
 
 /** 收件人（含抄送、密送）超过这个数，发送前要确认。 */
 export const MANY_RECIPIENTS = 10
-
-function chipInitials(addr: string): string {
-  const at = addr.split('@')[0] ?? addr
-  return (at.slice(0, 2) || '?').toUpperCase()
-}
 
 interface SendProps {
   open: boolean
@@ -109,95 +106,81 @@ export function SendConfirmDialog({
         }}
       >
         <DialogHeader>
-          <div className="flex items-start gap-4">
-            <div
-              className={cn(
-                'w-[42px] h-[42px] rounded-[var(--r-card)] grid place-items-center shrink-0',
-                'text-coral bg-coral/[0.12] border border-coral/30'
-              )}
-            >
-              <Send size={20} strokeWidth={1.9} />
-            </div>
-            <div className="min-w-0">
-              <DialogTitle>{t('compose.sendConfirm.title', { n: recipientCount })}</DialogTitle>
-              <DialogDescription className="mt-1.5 leading-relaxed">
-                {reasons.map((line) => (
-                  <span key={line} className="block">
-                    {line}
-                  </span>
-                ))}
-              </DialogDescription>
-            </div>
-          </div>
+          <DialogTitle>{t('compose.sendConfirm.title', { n: recipientCount })}</DialogTitle>
+          <DialogDescription className="leading-relaxed">
+            {reasons.map((line) => (
+              <span key={line} className="block">
+                {line}
+              </span>
+            ))}
+          </DialogDescription>
         </DialogHeader>
 
         {/* 中段 (1fr 行) 可滚动：min-h-0 让 grid 子项允许收缩到内容以下,
             overflow-y-auto 在收件人超量时给 chip 区滚动条而非撑高弹窗。 */}
         <div className="min-h-0 overflow-y-auto">
           {recipientCount > 0 && (
-            <div className="flex flex-col gap-2 pl-[58px]">
+            <div className="flex flex-col gap-2">
               {groups.map((g) => (
-                <div key={g.key} className="flex items-baseline gap-2">
-                  <span className="w-10 shrink-0 text-meta text-ink-fg-3">{g.label}</span>
+                <div key={g.key} className="flex items-start gap-2">
+                  <span className="w-12 shrink-0 text-aux leading-6 text-ink-fg-2">{g.label}</span>
                   <div className="flex flex-wrap gap-1.5 min-w-0">
                     {g.shown.map((addr, i) => (
-                      <span key={`${addr}-${i}`} className="recipient-chip">
-                        <span className="rc-av">{chipInitials(addr)}</span>
-                        <span className="break-all">{addr}</span>
-                        {isExternalAddress(addr) && (
-                          <span className="shrink-0 text-micro text-warn">
-                            {t('compose.sendConfirm.external')}
-                          </span>
-                        )}
-                      </span>
+                      <Chip
+                        key={`${addr}-${i}`}
+                        data-recipient-chip
+                        leading={<RecipientAvatar name="" email={addr} size={16} />}
+                        trailing={
+                          isExternalAddress(addr) && (
+                            <span className="inline-flex items-center gap-1 text-warn">
+                              <Globe aria-hidden />
+                              {t('compose.sendConfirm.external')}
+                            </span>
+                          )
+                        }
+                        title={addr}
+                      >
+                        {addr}
+                      </Chip>
                     ))}
                   </div>
                 </div>
               ))}
               {recipientCount > VISIBLE && !showAll && (
-                <button
-                  type="button"
-                  className="recipient-chip self-start ml-12"
-                  onClick={() => setShowAll(true)}
-                >
+                <Chip className="ml-14 self-start" onClick={() => setShowAll(true)}>
                   {t('compose.sendConfirm.moreRecipients', { n: hiddenCount })}
-                </button>
+                </Chip>
               )}
             </div>
           )}
 
           {attachments > 0 && (
-            <div className="pl-[58px] mt-1.5 text-aux text-ink-fg-2">
+            <div className="mt-3 text-aux text-ink-fg-2">
               {t('compose.sendConfirm.attachments', { n: attachments })}
             </div>
           )}
           {failedAttachments > 0 && (
-            <div className="pl-[58px] mt-1.5 text-aux text-warn">
+            <div className="mt-1.5 flex items-start gap-1.5 text-aux text-ink-fg-1">
+              <TriangleAlert size={14} aria-hidden className="mt-[3px] shrink-0 text-warn" />
               {t('compose.sendConfirm.failedAttachments', { n: failedAttachments })}
             </div>
           )}
         </div>
 
         <DialogFooter>
-          <button type="button" className="gbtn gbtn-bare" onClick={onCancel} disabled={pending}>
+          <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
             {t('compose.cancel')}
-          </button>
-          <button
+          </Button>
+          <Button
             ref={confirmRef}
             type="button"
-            className="gbtn gbtn-primary"
             onClick={onConfirm}
-            disabled={pending}
+            pending={pending}
+            pendingLabel={t('compose.toast.sending')}
           >
-            {pending ? (
-              <Loader2 size={13} strokeWidth={2} className="animate-spin" />
-            ) : (
-              <Send size={13} strokeWidth={2} />
-            )}
-            {pending
-              ? t('compose.toast.sending')
-              : t('compose.sendConfirm.confirm', { n: recipientCount })}
-          </button>
+            <SendIcon />
+            {t('compose.sendConfirm.confirm', { n: recipientCount })}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -480,6 +480,7 @@
     "editor": {
       "toolbarAria": "Formatting toolbar",
       "moreFormats": "More formatting",
+      "bodyAria": "Message body",
       "bodyPlaceholder": "Write your message…",
       "bold": "Bold",
       "italic": "Italic",

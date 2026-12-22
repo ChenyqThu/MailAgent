@@ -19,13 +19,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
   />
   <span
     aria-hidden="true"
-    class="cb"
-  />
-  <span
-    aria-hidden="true"
-    class="avatar avatar-5"
+    class="row-lead"
   >
-    AL
+    <span
+      aria-hidden="true"
+      class="inline-grid shrink-0 select-none overflow-hidden font-medium leading-none rounded-full"
+      style="width: 32px; height: 32px; font-size: 12px;"
+    >
+      <span
+        class="grid size-full place-items-center [background:hsl(var(--avatar-hue)_var(--avatar-bg-sl))] [color:hsl(var(--avatar-hue)_var(--avatar-fg-sl))]"
+        style="--avatar-hue: 222;"
+      >
+        AL
+      </span>
+    </span>
   </span>
   <div
     class="row-content"
@@ -82,19 +89,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-flag"
               fill="none"
+              height="24"
               stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-              />
-              <line
-                x1="4"
-                x2="4"
-                y1="22"
-                y2="15"
+                d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"
               />
             </svg>
           </button>
@@ -109,15 +117,23 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-pin"
               fill="none"
+              height="24"
               stroke="currentColor"
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+                d="M12 17v5"
+              />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
               />
             </svg>
           </button>
@@ -127,13 +143,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
           class="ricon ricon-attach"
         >
           <svg
+            aria-hidden="true"
+            class="lucide lucide-paperclip"
             fill="none"
+            height="24"
             stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             stroke-width="2"
             viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
             />
           </svg>
         </span>
@@ -162,13 +185,21 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
       class="ai-strip"
     >
       <span
-        aria-hidden="true"
-        class="pdot"
-      />
-      <span
-        class="pname"
+        class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-crit shrink-0"
       >
-        Critical
+        <span
+          aria-hidden="true"
+          class="inline-flex shrink-0 [&_svg]:size-3.5"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+          />
+        </span>
+        <span
+          class="min-w-0 truncate"
+        >
+          Critical
+        </span>
       </span>
       <span
         class="sep"
@@ -176,25 +207,25 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
         ·
       </span>
       <span
-        class="ai-reply ai-bit"
+        class="truncate"
         title="Reply needed"
       >
         Reply needed
       </span>
       <span
-        class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
+        class="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-paperclip"
           fill="none"
-          height="10"
+          height="12"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="2"
           viewBox="0 0 24 24"
-          width="10"
+          width="12"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path
@@ -231,13 +262,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
   />
   <span
     aria-hidden="true"
-    class="cb"
-  />
-  <span
-    aria-hidden="true"
-    class="avatar avatar-5"
+    class="row-lead"
   >
-    AL
+    <span
+      aria-hidden="true"
+      class="inline-grid shrink-0 select-none overflow-hidden font-medium leading-none rounded-full"
+      style="width: 32px; height: 32px; font-size: 12px;"
+    >
+      <span
+        class="grid size-full place-items-center [background:hsl(var(--avatar-hue)_var(--avatar-bg-sl))] [color:hsl(var(--avatar-hue)_var(--avatar-fg-sl))]"
+        style="--avatar-hue: 222;"
+      >
+        AL
+      </span>
+    </span>
   </span>
   <div
     class="row-content"
@@ -294,19 +332,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-flag"
               fill="none"
+              height="24"
               stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-              />
-              <line
-                x1="4"
-                x2="4"
-                y1="22"
-                y2="15"
+                d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"
               />
             </svg>
           </button>
@@ -321,15 +360,23 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-pin"
               fill="none"
+              height="24"
               stroke="currentColor"
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+                d="M12 17v5"
+              />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
               />
             </svg>
           </button>
@@ -339,13 +386,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
           class="ricon ricon-attach"
         >
           <svg
+            aria-hidden="true"
+            class="lucide lucide-paperclip"
             fill="none"
+            height="24"
             stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             stroke-width="2"
             viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
             />
           </svg>
         </span>
@@ -374,13 +428,21 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
       class="ai-strip"
     >
       <span
-        aria-hidden="true"
-        class="pdot"
-      />
-      <span
-        class="pname"
+        class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-crit shrink-0"
       >
-        Critical
+        <span
+          aria-hidden="true"
+          class="inline-flex shrink-0 [&_svg]:size-3.5"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+          />
+        </span>
+        <span
+          class="min-w-0 truncate"
+        >
+          Critical
+        </span>
       </span>
       <span
         class="sep"
@@ -388,25 +450,25 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · selec
         ·
       </span>
       <span
-        class="ai-reply ai-bit"
+        class="truncate"
         title="Reply needed"
       >
         Reply needed
       </span>
       <span
-        class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
+        class="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-paperclip"
           fill="none"
-          height="10"
+          height="12"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="2"
           viewBox="0 0 24 24"
-          width="10"
+          width="12"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path
@@ -443,13 +505,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
   />
   <span
     aria-hidden="true"
-    class="cb"
-  />
-  <span
-    aria-hidden="true"
-    class="avatar avatar-5"
+    class="row-lead"
   >
-    AL
+    <span
+      aria-hidden="true"
+      class="inline-grid shrink-0 select-none overflow-hidden font-medium leading-none rounded-full"
+      style="width: 32px; height: 32px; font-size: 12px;"
+    >
+      <span
+        class="grid size-full place-items-center [background:hsl(var(--avatar-hue)_var(--avatar-bg-sl))] [color:hsl(var(--avatar-hue)_var(--avatar-fg-sl))]"
+        style="--avatar-hue: 222;"
+      >
+        AL
+      </span>
+    </span>
   </span>
   <div
     class="row-content"
@@ -506,19 +575,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-flag"
               fill="none"
+              height="24"
               stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-              />
-              <line
-                x1="4"
-                x2="4"
-                y1="22"
-                y2="15"
+                d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"
               />
             </svg>
           </button>
@@ -533,15 +603,23 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-pin"
               fill="none"
+              height="24"
               stroke="currentColor"
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+                d="M12 17v5"
+              />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
               />
             </svg>
           </button>
@@ -551,13 +629,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
           class="ricon ricon-attach"
         >
           <svg
+            aria-hidden="true"
+            class="lucide lucide-paperclip"
             fill="none"
+            height="24"
             stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             stroke-width="2"
             viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
             />
           </svg>
         </span>
@@ -586,13 +671,21 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
       class="ai-strip"
     >
       <span
-        aria-hidden="true"
-        class="pdot"
-      />
-      <span
-        class="pname"
+        class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-crit shrink-0"
       >
-        Critical
+        <span
+          aria-hidden="true"
+          class="inline-flex shrink-0 [&_svg]:size-3.5"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+          />
+        </span>
+        <span
+          class="min-w-0 truncate"
+        >
+          Critical
+        </span>
       </span>
       <span
         class="sep"
@@ -600,25 +693,25 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
         ·
       </span>
       <span
-        class="ai-reply ai-bit"
+        class="truncate"
         title="Reply needed"
       >
         Reply needed
       </span>
       <span
-        class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
+        class="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-paperclip"
           fill="none"
-          height="10"
+          height="12"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="2"
           viewBox="0 0 24 24"
-          width="10"
+          width="12"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path
@@ -655,13 +748,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
   />
   <span
     aria-hidden="true"
-    class="cb"
-  />
-  <span
-    aria-hidden="true"
-    class="avatar avatar-5"
+    class="row-lead"
   >
-    AL
+    <span
+      aria-hidden="true"
+      class="inline-grid shrink-0 select-none overflow-hidden font-medium leading-none rounded-full"
+      style="width: 32px; height: 32px; font-size: 12px;"
+    >
+      <span
+        class="grid size-full place-items-center [background:hsl(var(--avatar-hue)_var(--avatar-bg-sl))] [color:hsl(var(--avatar-hue)_var(--avatar-fg-sl))]"
+        style="--avatar-hue: 222;"
+      >
+        AL
+      </span>
+    </span>
   </span>
   <div
     class="row-content"
@@ -718,19 +818,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-flag"
               fill="none"
+              height="24"
               stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-              />
-              <line
-                x1="4"
-                x2="4"
-                y1="22"
-                y2="15"
+                d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"
               />
             </svg>
           </button>
@@ -745,15 +846,23 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-pin"
               fill="none"
+              height="24"
               stroke="currentColor"
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+                d="M12 17v5"
+              />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
               />
             </svg>
           </button>
@@ -763,13 +872,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
           class="ricon ricon-attach"
         >
           <svg
+            aria-hidden="true"
+            class="lucide lucide-paperclip"
             fill="none"
+            height="24"
             stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             stroke-width="2"
             viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
             />
           </svg>
         </span>
@@ -798,13 +914,21 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
       class="ai-strip"
     >
       <span
-        aria-hidden="true"
-        class="pdot"
-      />
-      <span
-        class="pname"
+        class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-crit shrink-0"
       >
-        Critical
+        <span
+          aria-hidden="true"
+          class="inline-flex shrink-0 [&_svg]:size-3.5"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+          />
+        </span>
+        <span
+          class="min-w-0 truncate"
+        >
+          Critical
+        </span>
       </span>
       <span
         class="sep"
@@ -812,7 +936,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
         ·
       </span>
       <span
-        class="ai-reply ai-bit"
+        class="truncate"
         title="Reply needed"
       >
         Reply needed
@@ -823,28 +947,32 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > dark · unsel
         ·
       </span>
       <span
-        class="relative inline-flex items-center"
+        class="relative inline-flex items-center min-w-0"
       >
         <span
-          class="ai-failed ai-bit"
+          class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-fail"
         >
-          Not written to Notion
+          <span
+            class="min-w-0 truncate"
+          >
+            Not written to Notion
+          </span>
         </span>
       </span>
       <span
-        class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
+        class="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-paperclip"
           fill="none"
-          height="10"
+          height="12"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="2"
           viewBox="0 0 24 24"
-          width="10"
+          width="12"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path
@@ -881,13 +1009,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
   />
   <span
     aria-hidden="true"
-    class="cb"
-  />
-  <span
-    aria-hidden="true"
-    class="avatar avatar-5"
+    class="row-lead"
   >
-    AL
+    <span
+      aria-hidden="true"
+      class="inline-grid shrink-0 select-none overflow-hidden font-medium leading-none rounded-full"
+      style="width: 32px; height: 32px; font-size: 12px;"
+    >
+      <span
+        class="grid size-full place-items-center [background:hsl(var(--avatar-hue)_var(--avatar-bg-sl))] [color:hsl(var(--avatar-hue)_var(--avatar-fg-sl))]"
+        style="--avatar-hue: 222;"
+      >
+        AL
+      </span>
+    </span>
   </span>
   <div
     class="row-content"
@@ -944,19 +1079,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-flag"
               fill="none"
+              height="24"
               stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-              />
-              <line
-                x1="4"
-                x2="4"
-                y1="22"
-                y2="15"
+                d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"
               />
             </svg>
           </button>
@@ -971,15 +1107,23 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-pin"
               fill="none"
+              height="24"
               stroke="currentColor"
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+                d="M12 17v5"
+              />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
               />
             </svg>
           </button>
@@ -989,13 +1133,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
           class="ricon ricon-attach"
         >
           <svg
+            aria-hidden="true"
+            class="lucide lucide-paperclip"
             fill="none"
+            height="24"
             stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             stroke-width="2"
             viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
             />
           </svg>
         </span>
@@ -1024,13 +1175,21 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
       class="ai-strip"
     >
       <span
-        aria-hidden="true"
-        class="pdot"
-      />
-      <span
-        class="pname"
+        class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-crit shrink-0"
       >
-        Critical
+        <span
+          aria-hidden="true"
+          class="inline-flex shrink-0 [&_svg]:size-3.5"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+          />
+        </span>
+        <span
+          class="min-w-0 truncate"
+        >
+          Critical
+        </span>
       </span>
       <span
         class="sep"
@@ -1038,25 +1197,25 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
         ·
       </span>
       <span
-        class="ai-reply ai-bit"
+        class="truncate"
         title="Reply needed"
       >
         Reply needed
       </span>
       <span
-        class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
+        class="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-paperclip"
           fill="none"
-          height="10"
+          height="12"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="2"
           viewBox="0 0 24 24"
-          width="10"
+          width="12"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path
@@ -1093,13 +1252,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
   />
   <span
     aria-hidden="true"
-    class="cb"
-  />
-  <span
-    aria-hidden="true"
-    class="avatar avatar-5"
+    class="row-lead"
   >
-    AL
+    <span
+      aria-hidden="true"
+      class="inline-grid shrink-0 select-none overflow-hidden font-medium leading-none rounded-full"
+      style="width: 32px; height: 32px; font-size: 12px;"
+    >
+      <span
+        class="grid size-full place-items-center [background:hsl(var(--avatar-hue)_var(--avatar-bg-sl))] [color:hsl(var(--avatar-hue)_var(--avatar-fg-sl))]"
+        style="--avatar-hue: 222;"
+      >
+        AL
+      </span>
+    </span>
   </span>
   <div
     class="row-content"
@@ -1156,19 +1322,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-flag"
               fill="none"
+              height="24"
               stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-              />
-              <line
-                x1="4"
-                x2="4"
-                y1="22"
-                y2="15"
+                d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"
               />
             </svg>
           </button>
@@ -1183,15 +1350,23 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-pin"
               fill="none"
+              height="24"
               stroke="currentColor"
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+                d="M12 17v5"
+              />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
               />
             </svg>
           </button>
@@ -1201,13 +1376,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
           class="ricon ricon-attach"
         >
           <svg
+            aria-hidden="true"
+            class="lucide lucide-paperclip"
             fill="none"
+            height="24"
             stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             stroke-width="2"
             viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
             />
           </svg>
         </span>
@@ -1236,13 +1418,21 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
       class="ai-strip"
     >
       <span
-        aria-hidden="true"
-        class="pdot"
-      />
-      <span
-        class="pname"
+        class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-crit shrink-0"
       >
-        Critical
+        <span
+          aria-hidden="true"
+          class="inline-flex shrink-0 [&_svg]:size-3.5"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+          />
+        </span>
+        <span
+          class="min-w-0 truncate"
+        >
+          Critical
+        </span>
       </span>
       <span
         class="sep"
@@ -1250,25 +1440,25 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · sele
         ·
       </span>
       <span
-        class="ai-reply ai-bit"
+        class="truncate"
         title="Reply needed"
       >
         Reply needed
       </span>
       <span
-        class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
+        class="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-paperclip"
           fill="none"
-          height="10"
+          height="12"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="2"
           viewBox="0 0 24 24"
-          width="10"
+          width="12"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path
@@ -1305,13 +1495,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
   />
   <span
     aria-hidden="true"
-    class="cb"
-  />
-  <span
-    aria-hidden="true"
-    class="avatar avatar-5"
+    class="row-lead"
   >
-    AL
+    <span
+      aria-hidden="true"
+      class="inline-grid shrink-0 select-none overflow-hidden font-medium leading-none rounded-full"
+      style="width: 32px; height: 32px; font-size: 12px;"
+    >
+      <span
+        class="grid size-full place-items-center [background:hsl(var(--avatar-hue)_var(--avatar-bg-sl))] [color:hsl(var(--avatar-hue)_var(--avatar-fg-sl))]"
+        style="--avatar-hue: 222;"
+      >
+        AL
+      </span>
+    </span>
   </span>
   <div
     class="row-content"
@@ -1368,19 +1565,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-flag"
               fill="none"
+              height="24"
               stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-              />
-              <line
-                x1="4"
-                x2="4"
-                y1="22"
-                y2="15"
+                d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"
               />
             </svg>
           </button>
@@ -1395,15 +1593,23 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-pin"
               fill="none"
+              height="24"
               stroke="currentColor"
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+                d="M12 17v5"
+              />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
               />
             </svg>
           </button>
@@ -1413,13 +1619,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
           class="ricon ricon-attach"
         >
           <svg
+            aria-hidden="true"
+            class="lucide lucide-paperclip"
             fill="none"
+            height="24"
             stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             stroke-width="2"
             viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
             />
           </svg>
         </span>
@@ -1448,13 +1661,21 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
       class="ai-strip"
     >
       <span
-        aria-hidden="true"
-        class="pdot"
-      />
-      <span
-        class="pname"
+        class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-crit shrink-0"
       >
-        Critical
+        <span
+          aria-hidden="true"
+          class="inline-flex shrink-0 [&_svg]:size-3.5"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+          />
+        </span>
+        <span
+          class="min-w-0 truncate"
+        >
+          Critical
+        </span>
       </span>
       <span
         class="sep"
@@ -1462,25 +1683,25 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
         ·
       </span>
       <span
-        class="ai-reply ai-bit"
+        class="truncate"
         title="Reply needed"
       >
         Reply needed
       </span>
       <span
-        class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
+        class="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-paperclip"
           fill="none"
-          height="10"
+          height="12"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="2"
           viewBox="0 0 24 24"
-          width="10"
+          width="12"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path
@@ -1517,13 +1738,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
   />
   <span
     aria-hidden="true"
-    class="cb"
-  />
-  <span
-    aria-hidden="true"
-    class="avatar avatar-5"
+    class="row-lead"
   >
-    AL
+    <span
+      aria-hidden="true"
+      class="inline-grid shrink-0 select-none overflow-hidden font-medium leading-none rounded-full"
+      style="width: 32px; height: 32px; font-size: 12px;"
+    >
+      <span
+        class="grid size-full place-items-center [background:hsl(var(--avatar-hue)_var(--avatar-bg-sl))] [color:hsl(var(--avatar-hue)_var(--avatar-fg-sl))]"
+        style="--avatar-hue: 222;"
+      >
+        AL
+      </span>
+    </span>
   </span>
   <div
     class="row-content"
@@ -1580,19 +1808,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-flag"
               fill="none"
+              height="24"
               stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
-              />
-              <line
-                x1="4"
-                x2="4"
-                y1="22"
-                y2="15"
+                d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"
               />
             </svg>
           </button>
@@ -1607,15 +1836,23 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
             type="button"
           >
             <svg
+              aria-hidden="true"
+              class="lucide lucide-pin"
               fill="none"
+              height="24"
               stroke="currentColor"
               stroke-linecap="round"
               stroke-linejoin="round"
               stroke-width="2"
               viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
             >
               <path
-                d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z"
+                d="M12 17v5"
+              />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
               />
             </svg>
           </button>
@@ -1625,13 +1862,20 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
           class="ricon ricon-attach"
         >
           <svg
+            aria-hidden="true"
+            class="lucide lucide-paperclip"
             fill="none"
+            height="24"
             stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
             stroke-width="2"
             viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
           >
             <path
-              d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
             />
           </svg>
         </span>
@@ -1660,13 +1904,21 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
       class="ai-strip"
     >
       <span
-        aria-hidden="true"
-        class="pdot"
-      />
-      <span
-        class="pname"
+        class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-crit shrink-0"
       >
-        Critical
+        <span
+          aria-hidden="true"
+          class="inline-flex shrink-0 [&_svg]:size-3.5"
+        >
+          <span
+            class="size-1.5 rounded-full bg-current"
+          />
+        </span>
+        <span
+          class="min-w-0 truncate"
+        >
+          Critical
+        </span>
       </span>
       <span
         class="sep"
@@ -1674,7 +1926,7 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
         ·
       </span>
       <span
-        class="ai-reply ai-bit"
+        class="truncate"
         title="Reply needed"
       >
         Reply needed
@@ -1685,28 +1937,32 @@ exports[`EmailRow — 8 combo render snapshots (DESIGN.md §5.1) > light · unse
         ·
       </span>
       <span
-        class="relative inline-flex items-center"
+        class="relative inline-flex items-center min-w-0"
       >
         <span
-          class="ai-failed ai-bit"
+          class="inline-flex min-w-0 max-w-full items-center gap-1.5 align-top text-aux text-fail"
         >
-          Not written to Notion
+          <span
+            class="min-w-0 truncate"
+          >
+            Not written to Notion
+          </span>
         </span>
       </span>
       <span
-        class="ml-auto inline-flex items-center gap-1 text-ink-fg-3"
+        class="ml-auto inline-flex shrink-0 items-center gap-1"
       >
         <svg
           aria-hidden="true"
           class="lucide lucide-paperclip"
           fill="none"
-          height="10"
+          height="12"
           stroke="currentColor"
           stroke-linecap="round"
           stroke-linejoin="round"
           stroke-width="2"
           viewBox="0 0 24 24"
-          width="10"
+          width="12"
           xmlns="http://www.w3.org/2000/svg"
         >
           <path

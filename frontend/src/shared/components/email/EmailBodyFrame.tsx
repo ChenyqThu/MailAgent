@@ -16,7 +16,7 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { qk } from '@shared/lib/queryKeys'
 import { useTranslation } from 'react-i18next'
 import DOMPurify from 'dompurify'
-import { Minus, Plus, RotateCw, X } from 'lucide-react'
+import { Minus } from 'lucide-react'
 
 import { request } from '@shared/api/http_client'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -25,8 +25,11 @@ import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcu
 import { tryInvokeIpc } from '@shared/ipc/client'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { PlusIcon, RotateCwIcon, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
+import { Surface } from '@shared/components/ui/Surface'
 import type { ShortcutId } from '@shared/keymap'
 import { useAppearance, type BodyFont } from '@shared/state/appearance'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
@@ -637,32 +640,31 @@ export function EmailBodyFrame({
   return (
     <>
       {remoteImageCount > 0 && !remoteImagesAllowed && (
-        <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-ink-border-soft bg-ink-2/40 px-4 py-3">
+        <Surface className="-mx-3 mb-3 flex items-center justify-between gap-4 py-1.5 pl-3 pr-1.5">
           <p className="text-aux text-ink-fg-2">
             {remoteGrantFailedFor === internalId
               ? t('emailDetail.remoteImages.loadFailed')
               : t('emailDetail.remoteImages.notice', { n: remoteImageCount })}
           </p>
-          <button
+          <Button
             type="button"
-            className="shrink-0 rounded-md border border-ink-border-soft px-3 py-1.5 text-aux text-ink-fg transition-colors hover:bg-ink-3 disabled:cursor-wait disabled:opacity-60"
+            size="sm"
+            variant="secondary"
             disabled={remoteGrantPendingFor === internalId}
             onClick={() => {
               void loadRemoteImages()
             }}
           >
             {t('emailDetail.remoteImages.load')}
-          </button>
-        </div>
+          </Button>
+        </Surface>
       )}
       {remoteImagesAllowed && (remoteGrants?.missing ?? 0) > 0 && (
         // 换到票的已经显示了, 这几张换不到票 (脏 URL / 超过签发上限) 仍是占位 —— 说清有几张,
         // 别让「点了加载但有图出不来」看着像个 bug。
-        <div className="mb-4 rounded-lg border border-ink-border-soft bg-ink-2/40 px-4 py-3">
-          <p className="text-aux text-ink-fg-2">
-            {t('emailDetail.remoteImages.partial', { n: remoteGrants?.missing ?? 0 })}
-          </p>
-        </div>
+        <Surface className="-mx-3 mb-3 px-3 py-2 text-aux text-ink-fg-2">
+          {t('emailDetail.remoteImages.partial', { n: remoteGrants?.missing ?? 0 })}
+        </Surface>
       )}
       <BodyIframe
         srcDoc={srcDoc}
@@ -672,15 +674,16 @@ export function EmailBodyFrame({
         onUserActivity={onUserActivity}
       />
       {previewBodyQ.data?.truncated && !fullBodyQ.data && (
-        <div className="mt-4 flex items-center justify-between gap-4 rounded-lg border border-ink-border-soft bg-ink-2/40 px-4 py-3">
+        <Surface className="-mx-3 mt-3 flex items-center justify-between gap-4 py-1.5 pl-3 pr-1.5">
           <p className="text-aux text-ink-fg-2">
             {fullBodyQ.isError && !fullBodyQ.isFetching
               ? t('emailDetail.bodyFullError')
               : t('emailDetail.bodyPreviewTruncated')}
           </p>
-          <button
+          <Button
             type="button"
-            className="shrink-0 rounded-md border border-ink-border-soft px-3 py-1.5 text-aux text-ink-fg transition-colors hover:bg-ink-3 disabled:cursor-wait disabled:opacity-60"
+            size="sm"
+            variant="secondary"
             disabled={fullBodyQ.isFetching}
             onClick={() => {
               if (showFullBody) void fullBodyQ.refetch()
@@ -692,8 +695,8 @@ export function EmailBodyFrame({
               : fullBodyQ.isError
                 ? t('common.reload')
                 : t('emailDetail.bodyShowFull')}
-          </button>
-        </div>
+          </Button>
+        </Surface>
       )}
       {previewSrc !== null && <ImageLightbox src={previewSrc} onClose={closePreview} />}
     </>
@@ -1176,7 +1179,7 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
         />
       )}
       <div
-        className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-ink-border-soft bg-ink-1/85 px-2 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-md"
+        className="pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-[var(--r-pop)] bg-popover p-1 [box-shadow:var(--pop-shadow)]"
         onClick={(e) => e.stopPropagation()}
       >
         <HoverTip
@@ -1189,10 +1192,10 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
             label={t('emailDetail.lightbox.zoomOut')}
             onClick={() => setScale((s) => Math.max(SCALE_MIN, s / 1.25))}
           >
-            <Minus className="size-4" />
+            <Minus strokeWidth={1.75} />
           </LightboxBtn>
         </HoverTip>
-        <span className="min-w-[3.5rem] text-center font-mono text-aux text-ink-fg-1 tabular-nums">
+        <span className="min-w-[3.5rem] text-center text-aux tabular-nums text-ink-fg-1">
           {Math.round(scale * 100)}%
         </span>
         <HoverTip
@@ -1205,10 +1208,10 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
             label={t('emailDetail.lightbox.zoomIn')}
             onClick={() => setScale((s) => Math.min(SCALE_MAX, s * 1.25))}
           >
-            <Plus className="size-4" />
+            <PlusIcon />
           </LightboxBtn>
         </HoverTip>
-        <span className="mx-1 h-5 w-px bg-ink-border-soft" />
+        <span aria-hidden className="mx-1 h-4 w-px bg-[var(--hairline-strong)]" />
         <HoverTip
           text={t('emailDetail.lightbox.rotate')}
           shortcut="viewerRotate"
@@ -1219,22 +1222,18 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
             label={t('emailDetail.lightbox.rotate')}
             onClick={() => setRotation((r) => (r + 90) % 360)}
           >
-            <RotateCw className="size-4" />
+            <RotateCwIcon />
           </LightboxBtn>
         </HoverTip>
         <HoverTip shortcut="viewerReset" side="top" asChild>
-          <button
-            type="button"
-            onClick={reset}
-            className="rounded-md px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
-          >
+          <Button type="button" variant="ghost" size="default" onClick={reset}>
             {t('emailDetail.lightbox.reset')}
-          </button>
+          </Button>
         </HoverTip>
-        <span className="mx-1 h-5 w-px bg-ink-border-soft" />
+        <span aria-hidden className="mx-1 h-4 w-px bg-[var(--hairline-strong)]" />
         <HoverTip text={t('emailDetail.lightbox.close')} shortcut="viewerClose" side="top" asChild>
           <LightboxBtn label={t('emailDetail.lightbox.close')} onClick={onClose}>
-            <X className="size-4" />
+            <X strokeWidth={1.75} />
           </LightboxBtn>
         </HoverTip>
       </div>
@@ -1253,12 +1252,5 @@ function LightboxBtn({
   React.ButtonHTMLAttributes<HTMLButtonElement>,
   'type' | 'aria-label' | 'className'
 >): React.ReactElement {
-  return (
-    <button
-      type="button"
-      {...rest}
-      aria-label={label}
-      className="rounded-md p-1.5 text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg focus:outline-none focus:ring-2 focus:ring-coral/70"
-    />
-  )
+  return <Button type="button" variant="ghost" size="icon" {...rest} aria-label={label} />
 }

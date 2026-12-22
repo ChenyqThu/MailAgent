@@ -26,29 +26,28 @@
 // This is the only place the open message's attachments appear, so the strip
 // starts expanded when it has any.
 
-import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type QueryClient, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  CornerDownRight,
-  Download,
-  ExternalLink,
-  Eye,
-  FileDown,
-  FolderOpen,
-  LibraryBig,
-  Mail,
-  Paperclip
-} from 'lucide-react'
+import { LibraryBig } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import {
+  CornerDownRightIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  EyeIcon,
+  FileDownIcon,
+  FolderOpenIcon,
+  MailIcon
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useLibraryFileActions } from '@shared/components/library/useLibraryFileActions'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { isAttachmentOpenBlocked } from '@shared/lib/attachmentOpenPolicy'
 import { caps } from '@shared/lib/caps'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -73,6 +72,48 @@ import {
 } from './attachmentPreview'
 
 type Attachment = NonNullable<EmailDetail['attachments']>[number]
+
+/** 横滚条哪一侧还有没露出来的格子，那一侧就淡出。 */
+const STRIP_FADE = 32
+
+function AttachmentStrip({ children }: { children: React.ReactNode }): React.ReactElement {
+  const ref = useRef<HTMLDivElement>(null)
+  const [hidden, setHidden] = useState({ left: false, right: false })
+  const sync = useCallback(() => {
+    const el = ref.current
+    if (el === null) return
+    const left = el.scrollLeft > 1
+    const right = el.scrollWidth - el.clientWidth - el.scrollLeft > 1
+    setHidden((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [])
+  // 格子数和容器宽度都会改变能不能滚。
+  useEffect(sync)
+  useEffect(() => {
+    const el = ref.current
+    if (el === null) return
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [sync])
+  return (
+    <div
+      ref={ref}
+      onScroll={sync}
+      className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin"
+      style={
+        hidden.left || hidden.right
+          ? {
+              maskImage: `linear-gradient(to right, transparent, #000 ${hidden.left ? STRIP_FADE : 0}px, #000 calc(100% - ${hidden.right ? STRIP_FADE : 0}px), transparent)`
+            }
+          : undefined
+      }
+    >
+      {children}
+    </div>
+  )
+}
+
+const TILE_BUTTON = 'size-6 rounded-[var(--r-tag)] px-0 text-ink-fg-2 [&_svg]:size-3.5'
 
 interface Props {
   threadId: string | null
@@ -176,7 +217,6 @@ export function ThreadAttachmentBar({
   activeAttachments
 }: Props): React.ReactElement | null {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const mailApi = useMailApi()
   const queryClient = useQueryClient()
   const setActive = useActiveEmail((s) => s.setActive)
@@ -195,7 +235,6 @@ export function ThreadAttachmentBar({
     setExpandedFor(activeInternalId)
     setExpanded(hasOwn)
   }
-  const titleClass = useCjkMonoSwap('text-meta font-mono uppercase')
   const libraryActions = useLibraryFileActions()
   // 网页版拿不到本机文件，只有预览和下载。
   const canOpen = caps.nativeFiles
@@ -513,7 +552,7 @@ export function ThreadAttachmentBar({
             kind: 'action' as const,
             id: 'jump',
             label: t('emailDetail.attachmentBar.jumpToMessage'),
-            icon: <Mail size={13} />,
+            icon: <MailIcon size={16} />,
             onSelect: () => setActive(sourceId, { navTarget: true })
           }
         ]
@@ -524,7 +563,7 @@ export function ThreadAttachmentBar({
             kind: 'action' as const,
             id: 'reveal',
             label: t('emailDetail.attachmentBar.reveal'),
-            icon: <FolderOpen size={13} />,
+            icon: <FolderOpenIcon size={16} />,
             onSelect: () => void openInSystem(a, 'reveal')
           }
         ]
@@ -536,7 +575,7 @@ export function ThreadAttachmentBar({
         format: (d.derived_format ?? 'pdf').toUpperCase(),
         size: d.size_bytes != null ? formatFileSize(d.size_bytes) : '—'
       }),
-      icon: <FileDown size={13} />,
+      icon: <FileDownIcon size={16} />,
       onSelect: () => void download(d)
     })),
     ...(desktopMacEnabled()
@@ -545,7 +584,7 @@ export function ThreadAttachmentBar({
             kind: 'action' as const,
             id: 'keep',
             label: t('library.actions.keepToLibrary'),
-            icon: <LibraryBig size={13} />,
+            icon: <LibraryBig size={16} strokeWidth={1.75} />,
             onSelect: () =>
               libraryActions.keepAttachment({ attachmentId: a.id, filename: a.filename })
           }
@@ -558,14 +597,8 @@ export function ThreadAttachmentBar({
     // 没有这个依据就不占位，免得多数「有回复、无附件」的线程先插一条占位再收掉，正文跳两次。
     if (fullyLoaded || !earlierHasAttachments) return null
     return (
-      <div
-        data-testid="attachment-bar-placeholder"
-        aria-hidden
-        className="mt-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2/40 px-3 py-2"
-      >
-        <div className="flex min-h-[24px] items-center">
-          <Skeleton rows={1} width="1/2" className="flex-1" />
-        </div>
+      <div data-testid="attachment-bar-placeholder" aria-hidden className="flex h-7 items-center">
+        <Skeleton rows={1} width="1/2" className="flex-1" />
       </div>
     )
   }
@@ -573,16 +606,10 @@ export function ThreadAttachmentBar({
   return (
     <section
       aria-label={t('emailDetail.attachmentBar.title')}
-      // 主题 v3 圆角四档: 卡片档 = --r-card(12). 原 rounded-lg(8) 是 v1
-      // Tailwind 圆角表的遗留 (DESIGN.md §4.2 已标 superseded), 与同页
-      // AI Fields 卡 (--r-card) 对不齐 (owner 实机 review 点名)。
-      className="mt-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2/40 px-3 py-2 animate-in fade-in duration-150 motion-reduce:animate-none"
+      className="animate-in fade-in duration-150 motion-reduce:animate-none"
     >
-      {/* min-h 锁死行高 = 展开态最高子元素 ("全部下载" 按钮 py-1 + text-meta
-          = 24px)。不锁的话折叠态行高只有 16px (toggle 无 padding), 展开时
-          按钮一出现行高跳到 24px, items-center 把标题重新居中 → 标题视觉
-          下沉 4px (owner 实机 review)。 */}
-      <div className="flex min-h-[24px] items-center gap-2">
+      {/* 锁住行高：收起时「全部下载」不在了，标题不能跟着挪。 */}
+      <div className="flex h-7 items-center gap-2">
         {/* Whole header row toggles (flex-1), not just the chevron. "Download
             all" sits outside it as a sibling so we never nest buttons; when
             collapsed it's hidden and the toggle spans the full row. */}
@@ -592,48 +619,38 @@ export function ThreadAttachmentBar({
           aria-expanded={expanded}
           aria-controls={bodyId}
           className={cn(
-            'flex flex-1 min-w-0 items-center gap-2 text-left rounded',
-            'transition-colors duration-fast'
+            'flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[var(--r-ctl)] text-left text-aux',
+            'text-ink-fg-1 transition-colors duration-fast hover:text-ink-fg',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
           )}
         >
-          {/* 折叠标识走统一原语: 左置 ChevronDown, 折叠态 -rotate-90 (同
-              EmailRow 线程头 / AIFieldsBlock Reply Suggestion / ThreadBundle)。
-              原「右置 + rotate-180 上下翻」是全仓唯一的区块折叠头写法。 */}
-          <CollapseChevron expanded={expanded} className="text-ink-fg-3" />
-          <Paperclip size={13} strokeWidth={2} className="text-ink-fg-2 shrink-0" />
-          <span
-            className={cn(titleClass, 'text-ink-fg-1 truncate')}
-            style={{ letterSpacing: '0.06em' }}
-          >
+          <CollapseChevron expanded={expanded} />
+          <span className="truncate font-medium tabular-nums">
             {t('emailDetail.attachmentBar.title')} · {cards.length}
-            {!fullyLoaded && <span className="text-ink-fg-3"> …</span>}
+            {!fullyLoaded && <span> …</span>}
           </span>
         </button>
         {expanded && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => void downloadAll()}
             disabled={!fullyLoaded}
-            className={cn(
-              'shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded',
-              'text-ink-fg-2 hover:text-ink-fg-1 hover:bg-ink-4',
-              metaCls,
-              'transition-colors duration-fast',
-              'disabled:opacity-50 disabled:cursor-wait disabled:hover:bg-transparent disabled:hover:text-ink-fg-2'
-            )}
+            className="-mr-2.5 shrink-0"
           >
-            <Download size={12} strokeWidth={2} />
+            <DownloadIcon />
             {fullyLoaded
               ? t('emailDetail.attachmentBar.downloadAll')
               : t('emailDetail.attachmentBar.loading')}
-          </button>
+          </Button>
         )}
       </div>
 
       {/* 恒挂载 + grid-rows 高度过渡 (统一原语)。缩略图 IPC 仍由 `expanded`
           在 `thumbTargets` 那层门控 —— 省的是网络/磁盘读, 不是几个 DOM 节点。 */}
-      <CollapsibleRegion expanded={expanded} id={bodyId} bodyClassName="pt-2">
-        <div className="flex gap-2 overflow-x-auto scrollbar-thin pb-1">
+      <CollapsibleRegion expanded={expanded} id={bodyId} className="-mx-3" bodyClassName="pt-1">
+        <AttachmentStrip>
           {cards.map((c) => {
             const a = c.att
             const src = sourceById.get(c.sourceId)
@@ -641,16 +658,11 @@ export function ThreadAttachmentBar({
             const thumbUrl = thumbFailed.has(a.id) ? undefined : thumbById.get(a.id)
             const tone = pickIconTone(a)
             const I = tone.Icon
-            // The open message's own files vs. everything inherited from earlier
-            // replies. Marked with the accent border + a "this message" source
-            // label (theme v3: accent reads from --c-accent, so both themes and
-            // every accent swap follow for free). Deliberately NOT --sel-wash —
-            // that token is the *selection* signature (rows / nav), and these
-            // cards aren't selectable; reusing it would blur the vocabulary.
-            // Past cards keep their existing neutral treatment untouched.
+            // 这封邮件自己的附件写「本封」，较早回复里的写来自谁、什么时候。
             const isActiveSource = c.sourceId === activeInternalId
             const typeLabel = attachmentTypeLabel(a, t)
             const sizeLabel = a.size_bytes != null ? formatFileSize(a.size_bytes) : '—'
+            const actionCount = 2 + (isImage ? 1 : 0) + (canOpen ? 1 : 0)
             const openFile = (): void => {
               if (isImage) void preview(a)
               else if (canOpen) void openInSystem(a, 'open')
@@ -659,15 +671,8 @@ export function ThreadAttachmentBar({
             return (
               <div
                 key={`${c.sourceId}-${a.id}`}
-                className={cn(
-                  // w-32 (128px): compact end of the mac-mail attachment-strip
-                  // scale; still ~14 chars of filename at text-aux before
-                  // truncating, and fits both 24px action buttons comfortably.
-                  'group relative flex flex-col w-32 shrink-0 overflow-hidden bg-ink-2',
-                  // Card tier radius (§18.3 --r-card = tile/card).
-                  'rounded-[var(--r-card)] border',
-                  isActiveSource ? 'border-coral/45' : 'border-ink-border'
-                )}
+                data-testid="attachment-card"
+                className="relative w-52 shrink-0 rounded-[var(--r-card)] bg-[var(--surface-card)]"
               >
                 <HoverTip
                   text={[
@@ -691,138 +696,125 @@ export function ThreadAttachmentBar({
                     type="button"
                     onClick={openFile}
                     className={cn(
-                      'flex flex-col text-left w-full min-w-0',
-                      'hover:bg-ink-4 transition-colors duration-fast'
+                      'flex w-full min-w-0 flex-col gap-1.5 rounded-[var(--r-card)] px-3 py-2.5 text-left',
+                      'transition-colors duration-fast hover:bg-ink-fg/[0.04]',
+                      'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70'
                     )}
                   >
-                    {/* h-14 (56px): enough to recognise a thumbnail, ~30% of the
-                      old 80px card height reclaimed. */}
-                    <div className="h-14 w-full bg-ink-1/60 grid place-items-center overflow-hidden">
-                      {thumbUrl ? (
-                        <img
-                          src={thumbUrl}
-                          alt=""
-                          loading="lazy"
-                          onError={() =>
-                            setThumbFailed((prev) => {
-                              const next = new Set(prev)
-                              next.add(a.id)
-                              return next
-                            })
-                          }
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div
-                          className={cn(
-                            'w-8 h-8 rounded-md grid place-items-center border',
-                            tone.bg,
-                            tone.border
-                          )}
+                    <span className="flex w-full min-w-0 items-center gap-2.5">
+                      <span className="grid size-9 shrink-0 place-items-center">
+                        {thumbUrl ? (
+                          <img
+                            src={thumbUrl}
+                            alt=""
+                            loading="lazy"
+                            onError={() =>
+                              setThumbFailed((prev) => {
+                                const next = new Set(prev)
+                                next.add(a.id)
+                                return next
+                              })
+                            }
+                            className="size-full rounded-[var(--r-ctl)] object-cover"
+                          />
+                        ) : (
+                          <I size={24} strokeWidth={1.5} className={tone.text} />
+                        )}
+                      </span>
+                      <span className="block min-w-0 flex-1">
+                        <span
+                          data-testid="attachment-name"
+                          className="block truncate text-aux font-medium text-ink-fg"
                         >
-                          <I size={16} strokeWidth={2} className={tone.text} />
-                        </div>
-                      )}
-                    </div>
-                    <div className="w-full px-2 pt-1">
-                      <div
-                        data-testid="attachment-name"
-                        className="text-aux text-ink-fg font-medium truncate"
-                      >
-                        {a.filename}
-                      </div>
-                      <div className="flex text-meta text-ink-fg-2">
-                        <span className="truncate">{typeLabel}</span>
-                        <span className="shrink-0 whitespace-pre font-mono tabular-nums">
-                          {` · ${sizeLabel}`}
+                          {a.filename}
                         </span>
-                      </div>
-                      {/* Source line. For the open message, sender · date is
-                      redundant (the detail header right above already shows
-                      From / Date), so it's replaced by the explicit marker. */}
+                        <span className="flex text-aux text-ink-fg-2">
+                          <span className="truncate">{typeLabel}</span>
+                          <span className="shrink-0 whitespace-pre tabular-nums">
+                            {` · ${sizeLabel}`}
+                          </span>
+                        </span>
+                      </span>
+                    </span>
+                    {/* 右边让出操作按钮的位置，它们叠在这一行上。 */}
+                    <span
+                      className="flex h-6 w-full min-w-0 items-center text-aux"
+                      style={{ paddingRight: actionCount * 24 }}
+                    >
                       {isActiveSource ? (
-                        <div className="mt-0.5 text-meta text-coral truncate">
+                        <span className="truncate text-ink-fg-1">
                           {t('emailDetail.attachmentBar.thisMessage')}
-                        </div>
+                        </span>
                       ) : (
                         src && (
-                          <div className="mt-0.5 flex items-center gap-0.5 text-meta text-ink-fg-3 min-w-0">
-                            <CornerDownRight
-                              size={10}
-                              strokeWidth={2}
-                              aria-hidden
-                              className="shrink-0"
+                          <>
+                            <CornerDownRightIcon
+                              size={12}
+                              active={false}
+                              className="mr-1 shrink-0 text-ink-fg-3"
                             />
-                            <span className="truncate">
+                            <span className="truncate text-ink-fg-2">
                               {src.label}
                               {src.date && <span> · {formatRelativeTime(src.date)}</span>}
                             </span>
-                          </div>
+                          </>
                         )
                       )}
-                    </div>
+                    </span>
                   </button>
                 </HoverTip>
-                {/* Buttons stay w-6/h-6 (24px) — compaction must not shrink the
-                  hit area below the a11y floor. */}
-                <div className="flex items-center gap-0.5 px-1.5 pb-1 pt-0.5">
+                <div className="absolute bottom-2.5 right-2 flex items-center">
                   {isImage && (
                     <HoverTip asChild text={t('emailDetail.attachmentBar.preview')} portal>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         aria-label={t('emailDetail.attachmentBar.preview')}
                         onClick={() => void preview(a)}
-                        className={cn(
-                          'grid place-items-center w-6 h-6 rounded cursor-pointer',
-                          'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
-                          'transition-colors duration-fast'
-                        )}
+                        className={TILE_BUTTON}
                       >
-                        <Eye size={13} strokeWidth={2} />
-                      </button>
+                        <EyeIcon />
+                      </Button>
                     </HoverTip>
                   )}
                   {canOpen && (
                     <HoverTip asChild text={t('emailDetail.attachmentBar.open')} portal>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         aria-label={t('emailDetail.attachmentBar.open')}
                         onClick={() => void openInSystem(a, 'open')}
-                        className={cn(
-                          'grid place-items-center w-6 h-6 rounded cursor-pointer',
-                          'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
-                          'transition-colors duration-fast'
-                        )}
+                        className={TILE_BUTTON}
                       >
-                        <ExternalLink size={13} strokeWidth={2} />
-                      </button>
+                        <ExternalLinkIcon />
+                      </Button>
                     </HoverTip>
                   )}
                   <HoverTip asChild text={t('emailDetail.attachmentBar.download')} portal>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       aria-label={t('emailDetail.attachmentBar.download')}
                       onClick={() => void download(a)}
-                      className={cn(
-                        'grid place-items-center w-6 h-6 rounded cursor-pointer',
-                        'text-ink-fg-3 hover:text-ink-fg-1 hover:bg-ink-4',
-                        'transition-colors duration-fast'
-                      )}
+                      className={TILE_BUTTON}
                     >
-                      <Download size={13} strokeWidth={2} />
-                    </button>
+                      <DownloadIcon />
+                    </Button>
                   </HoverTip>
                   <OverflowMenu
                     label={t('emailDetail.attachmentBar.moreFor', { name: a.filename })}
                     items={moreItems(a, c.sourceId)}
                     width={248}
-                    className="h-6 w-6 rounded text-ink-fg-3"
+                    className="size-6 rounded-[var(--r-tag)]"
                   />
                 </div>
               </div>
             )
           })}
-        </div>
+        </AttachmentStrip>
       </CollapsibleRegion>
 
       {libraryActions.dialogs}

@@ -169,7 +169,8 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     emailCalendarLink.mockResolvedValue(null)
     const { container } = renderCard()
     await waitFor(() => expect(emailCalendarLink).toHaveBeenCalledTimes(1))
-    expect(container.querySelector('.cal-invite')).toBeNull()
+    await act(async () => {})
+    expect(container.textContent).toBe('')
   })
 
   test('反查失败：重试一次后给一行说明和「重新加载」，不静默消失', async () => {
@@ -207,10 +208,10 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
         occurrence_end_iso: '2026-07-20T04:00:00+00:00'
       })
     ])
-    const { container } = renderCard()
+    renderCard()
     expect(await screen.findByText('会议邀请')).toBeTruthy()
-    // 时间行存在 (确切文案依赖本机时区, 不做字面断言)
-    expect(container.querySelector('.cal-invite-time')).toBeTruthy()
+    // 时间行存在 (确切文案依赖本机时区, 只断言形状)
+    expect(screen.getByText(/^2026-07-\d\d.*\d\d:\d\d → /)).toBeTruthy()
     expect(screen.getByText('会议室 A · 3F')).toBeTruthy()
     // organizer 归一 (去 mailto: + lowercase)
     expect(screen.getByText('boss@example.test')).toBeTruthy()
@@ -375,7 +376,10 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     const chip = await screen.findByText('与 2 场日程重叠')
     fireEvent.mouseEnter(chip.parentElement!)
     expect(
-      screen.getByRole('tooltip').textContent?.split('\n').map((line) => line.slice(-3))
+      screen
+        .getByRole('tooltip')
+        .textContent?.split('\n')
+        .map((line) => line.slice(-3))
     ).toEqual(['会 2', '会 1'])
   })
 
@@ -385,11 +389,12 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
   ])('%s：不占时间，不显示冲突', async (_name, over) => {
     emailCalendarLink.mockResolvedValue(makeLink({ event: makeEvent(over) }))
     eventsList.mockResolvedValue([makeOccurrence()])
-    const { container } = renderCard()
+    renderCard()
     await screen.findByText('会议邀请')
     await waitFor(() => expect(settingsGet).toHaveBeenCalled())
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(container.querySelector('.cal-invite-chip')).toBeNull()
+    expect(screen.queryByText(/场日程重叠/)).toBeNull()
+    expect(screen.queryByText('无冲突')).toBeNull()
   })
 
   // 测试环境是洛杉矶时区：UTC 零点换算成本地时间会落到前一天。

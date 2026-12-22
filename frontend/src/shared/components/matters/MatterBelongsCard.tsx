@@ -1,6 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { BriefcaseBusiness, ChevronRight } from 'lucide-react'
+
+import { BriefcaseBusinessIcon, ChevronRightIcon } from '@shared/components/icons'
+import { Surface } from '@shared/components/ui/Surface'
 
 import type { LinkedMatterSummary } from './matterResource'
 import { useMatterNavigation } from './navigation'
@@ -33,25 +35,27 @@ export function MatterBelongsCard({
         : t('matters.capture.singleLinked')
 
   return (
-    <button
-      type="button"
-      onClick={() => {
-        openMatter(first.publicId)
-        void navigate({ to: '/matters' })
-      }}
-      className="mt-4 flex w-full items-center gap-2.5 rounded-[var(--r-card)] border border-info/25 bg-info/[0.06] px-3 py-2.5 text-left transition-colors duration-fast ease-standard hover:bg-info/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-    >
-      <BriefcaseBusiness size={14} className="shrink-0 text-info" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-aux text-ink-fg">
-          {t('matters.capture.belongsPrefix')} <b className="font-semibold">{first.title}</b>
-          {entries.length > 1 ? (
-            <span className="ml-1.5 font-mono text-micro text-ink-fg-3">+{entries.length - 1}</span>
-          ) : null}
+    <Surface padding="none" className="-mx-3">
+      <button
+        type="button"
+        onClick={() => {
+          openMatter(first.publicId)
+          void navigate({ to: '/matters' })
+        }}
+        className="flex w-full items-center gap-2 rounded-[inherit] px-3 py-2 text-left text-aux transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70"
+      >
+        <BriefcaseBusinessIcon size={14} active={false} className="shrink-0 text-ink-fg-2" />
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+          <span className="block min-w-0 truncate text-ink-fg">
+            {t('matters.capture.belongsPrefix')} <b className="font-semibold">{first.title}</b>
+            {entries.length > 1 ? (
+              <span className="ml-1.5 tabular-nums text-ink-fg-2">+{entries.length - 1}</span>
+            ) : null}
+          </span>
+          <span className="block min-w-0 truncate text-ink-fg-2">{subCopy}</span>
         </span>
-        <span className="mt-0.5 block truncate text-meta text-ink-fg-2">{subCopy}</span>
-      </span>
-      <ChevronRight size={14} className="shrink-0 text-ink-fg-3" />
-    </button>
+        <ChevronRightIcon size={14} active={false} className="shrink-0 text-ink-fg-3" />
+      </button>
+    </Surface>
   )
 }

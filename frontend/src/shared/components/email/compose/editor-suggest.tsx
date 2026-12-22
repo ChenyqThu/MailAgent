@@ -2,14 +2,13 @@
 //
 // TipTap v3 Suggestion 的 render() 桥（ReactRenderer 工厂 createSuggestionRender）
 // 在 editor-extensions.ts（本文件保持 components-only，react-refresh 约束）。
-// 浮层材质 .glass-pop + 菜单档圆角 --r-ctl（与 ui/popover.tsx 同族）。
+// 浮层材质 .glass-pop（与 ui/popover.tsx 同族）。
 //
 // 键盘导航：组件经 React 19 ref-as-prop 暴露 SuggestMenuHandle.onKeyDown
 // （↑/↓ 循环、Enter 选中）；Escape 在 render 工厂层直接销毁浮层。
 
 import { Fragment, useImperativeHandle, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { SuggestionKeyDownProps } from '@tiptap/suggestion'
 
 import { cn } from '@shared/lib/cn'
@@ -17,6 +16,7 @@ import type { ContactSuggestion } from '@shared/api/types'
 
 import type { SlashItem } from './editor-extensions'
 import { isFailedMentionLookup } from './mentionLookup'
+import { RecipientAvatar } from './recipient-avatar'
 
 /** 键盘导航句柄 — render 工厂的 onKeyDown 转发进来。 */
 export interface SuggestMenuHandle {
@@ -31,13 +31,10 @@ export interface MentionSelectAttrs {
 
 // 阴影由 .glass-pop 自带的 --pop-shadow 提供（index.css 浮层材质），不叠 ad-hoc shadow
 // （与 RecipientField 下拉同一配方，避免与材质体系漂移）。
-const MENU_SURFACE = cn(
-  'rounded-[var(--r-ctl)] glass-pop border border-ink-border-soft',
-  'py-1 overflow-y-auto scrollbar-thin'
-)
+const MENU_SURFACE = cn('glass-pop py-1 overflow-y-auto scrollbar-thin')
 
 const ITEM_ROW = cn(
-  'w-full text-left px-2.5 py-1.5 flex items-center gap-2',
+  'mx-1 flex w-[calc(100%-8px)] items-center gap-2.5 rounded-[var(--r-ctl)] px-2 py-1.5 text-left',
   'transition-colors duration-fast'
 )
 
@@ -87,8 +84,6 @@ export function SlashMenu({
   ref?: React.Ref<SuggestMenuHandle>
 }): React.ReactElement | null {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
-  const microCls = useCjkMonoSwap('text-micro')
   const [index, setIndex] = useSuggestKeyboard(items, command, ref)
   if (items.length === 0) return null
   return (
@@ -99,12 +94,7 @@ export function SlashMenu({
         return (
           <Fragment key={it.id}>
             {groupStart && (
-              <div
-                className={cn(
-                  'px-2.5 pt-1 pb-0.5 font-medium uppercase tracking-wide text-ink-fg-3',
-                  microCls
-                )}
-              >
+              <div className="px-3 pb-0.5 pt-1.5 text-aux font-medium text-ink-fg-2">
                 {t(
                   it.group === 'basic'
                     ? 'compose.editor.slashGroupBasic'
@@ -118,16 +108,16 @@ export function SlashMenu({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => command(it)}
               onMouseEnter={() => setIndex(i)}
-              className={cn(ITEM_ROW, i === index ? 'bg-ink-3' : 'hover:bg-ink-3')}
+              className={cn(ITEM_ROW, i === index ? 'bg-ink-fg/[0.06]' : 'hover:bg-ink-fg/[0.06]')}
             >
-              <span className="w-7 h-7 rounded-[var(--r-ctl)] border border-ink-border/60 bg-ink-2/50 grid place-items-center text-ink-fg-2 shrink-0">
-                <ItemIcon size={15} strokeWidth={2} />
+              <span className="grid size-5 shrink-0 place-items-center text-ink-fg-2">
+                <ItemIcon size={16} strokeWidth={1.75} />
               </span>
               <span className="flex flex-col min-w-0">
-                <span className={cn('text-ink-fg truncate', metaCls)}>
+                <span className="truncate text-aux text-ink-fg">
                   {t(`compose.editor.${it.labelKey}`)}
                 </span>
-                <span className={cn('text-ink-fg-3 truncate', microCls)}>
+                <span className="truncate text-aux text-ink-fg-2">
                   {t(`compose.editor.${it.subtitleKey}`)}
                 </span>
               </span>
@@ -139,12 +129,7 @@ export function SlashMenu({
   )
 }
 
-function contactInitials(c: ContactSuggestion): string {
-  const base = (c.name?.trim() || c.email.split('@')[0] || '?').slice(0, 2)
-  return base.toUpperCase()
-}
-
-/** @mention 联系人菜单 — 头像缩写 + 姓名 + 邮箱。选中 = 插 mention 节点 + onPick 回调。 */
+/** @mention 联系人菜单 — 头像 + 姓名 + 邮箱。选中 = 插 mention 节点 + onPick 回调。 */
 export function MentionMenu({
   items,
   command,
@@ -164,7 +149,6 @@ export function MentionMenu({
     command({ id: c.email, label: c.name?.trim() ? c.name : c.email })
   }
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const [index, setIndex] = useSuggestKeyboard(items, select, ref)
   if (items.length === 0) {
     // 只敲了 @ 还没输字时不出菜单；输了字却没结果要说清是没这个人还是查不到。
@@ -172,7 +156,7 @@ export function MentionMenu({
     if (!failed && query.trim() === '') return null
     return (
       <div className={cn(MENU_SURFACE, 'w-64')} role="status">
-        <p className={cn('px-2.5 py-1.5 text-ink-fg-2', metaCls)}>
+        <p className="px-3 py-1.5 text-aux text-ink-fg-2">
           {failed ? t('compose.editor.mentionFailed') : t('compose.recipient.noMatch')}
         </p>
       </div>
@@ -187,14 +171,14 @@ export function MentionMenu({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => select(c)}
           onMouseEnter={() => setIndex(i)}
-          className={cn(ITEM_ROW, i === index ? 'bg-ink-3' : 'hover:bg-ink-3')}
+          className={cn(ITEM_ROW, i === index ? 'bg-ink-fg/[0.06]' : 'hover:bg-ink-fg/[0.06]')}
         >
-          <span className="w-7 h-7 rounded-full bg-ink-3 grid place-items-center text-micro font-medium text-ink-fg-2 shrink-0">
-            {contactInitials(c)}
-          </span>
+          <RecipientAvatar name={c.name?.trim() ?? ''} email={c.email} size={28} />
           <span className="flex flex-col min-w-0">
-            <span className="text-meta text-ink-fg truncate">{c.name?.trim() || c.email}</span>
-            <span className="text-micro font-mono text-ink-fg-3 truncate">{c.email}</span>
+            <span className="truncate text-aux font-medium text-ink-fg">
+              {c.name?.trim() || c.email}
+            </span>
+            <span className="truncate text-aux text-ink-fg-2">{c.email}</span>
           </span>
         </button>
       ))}

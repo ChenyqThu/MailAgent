@@ -8,7 +8,7 @@ module.exports = {
   rules: {
     'no-raw-hex': require('./rules/no-raw-hex.cjs'),
     'no-banned-colors': require('./rules/no-banned-colors.cjs'),
-    'no-large-radius': require('./rules/no-large-radius.cjs'),
+    'radius-from-scale': require('./rules/radius-from-scale.cjs'),
     'no-gradient-bg': require('./rules/no-gradient-bg.cjs'),
     'no-heavy-shadow': require('./rules/no-heavy-shadow.cjs'),
     'no-grayscale-surface': require('./rules/no-grayscale-surface.cjs'),
@@ -34,6 +34,9 @@ module.exports = {
     'no-title-on-interactive': require('./rules/no-title-on-interactive.cjs'),
     'icon-button-needs-tip': require('./rules/icon-button-needs-tip.cjs'),
     'no-adhoc-scrim': require('./rules/no-adhoc-scrim.cjs'),
-    'no-literal-motion-timing': require('./rules/no-literal-motion-timing.cjs')
+    'no-literal-motion-timing': require('./rules/no-literal-motion-timing.cjs'),
+    // 统一组件：页面不手写控件，不绕过 components/ui 和 components/icons 直接用底层库。
+    'no-raw-control': require('./rules/no-raw-control.cjs'),
+    'no-direct-ui-library': require('./rules/no-direct-ui-library.cjs')
   }
 }

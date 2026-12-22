@@ -363,7 +363,7 @@ describe('不能发送时说明原因 (compose-12)', () => {
 
   test('chip 改成不完整的地址后按 ⌘↩：拦下，不按原来的地址发出去 (compose-n05)', async () => {
     await openReply()
-    fireEvent.click(chipOf(A))
+    fireEvent.click(within(chipOf(A)).getByText(A))
     fireEvent.click(within(await screen.findByRole('dialog')).getByText('编辑'))
     const edit = (await screen.findByLabelText(`编辑 ${A}`)) as HTMLInputElement
     fireEvent.change(edit, { target: { value: 'alice@' } })

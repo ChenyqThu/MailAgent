@@ -17,8 +17,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Maximize2, Minimize2, PenLine, X } from 'lucide-react'
 
+import { Maximize2Icon, MinimizeIcon, SquarePenIcon, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { cn } from '@shared/lib/cn'
@@ -39,6 +40,9 @@ import type { ComposeGuardHandle } from './useComposeGuard'
  *  =None → {}), 走 explicit_body 分支零线程派生。ComposePanelInner 所有 query 的
  *  `internalId >= 0` 守卫天然 false。 */
 const NEW_COMPOSE_SENTINEL = -1
+
+/** 标题栏右边的图标按钮。 */
+const TITLE_BUTTON = 'size-7 text-ink-fg-2 [&_svg]:size-3.5'
 
 export function ComposeNewModal(): React.ReactElement | null {
   const { t } = useTranslation()
@@ -141,7 +145,7 @@ export function ComposeNewModal(): React.ReactElement | null {
         className="max-w-full"
         style={maximized ? undefined : { transform: `translate(${pos.x}px, ${pos.y}px)` }}
       >
-        {/* 浮窗 — 真浮层材质 glass-pop + --r-pop (浮层铁律)。onClick stopPropagation
+        {/* 浮窗 — 真浮层材质 glass-pop, 只靠投影和遮罩区分, 不描边。onClick stopPropagation
             防点卡片冒泡到 scrim 误关。固定高度让正文 editor (flex-1) 有确定空间撑满。 */}
         <div
           ref={dialogRef}
@@ -152,7 +156,7 @@ export function ComposeNewModal(): React.ReactElement | null {
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => handleTab(e)}
           className={cn(
-            'relative flex flex-col rounded-[var(--r-pop)] glass-pop overflow-hidden',
+            'relative flex flex-col glass-pop !border-0 overflow-hidden',
             maximized ? 'w-[94vw] h-[88vh]' : 'w-[740px] max-w-[92vw] h-[min(760px,84vh)]'
           )}
         >
@@ -161,11 +165,11 @@ export function ComposeNewModal(): React.ReactElement | null {
             onMouseDown={onHeaderMouseDown}
             onDoubleClick={toggleMaximized}
             className={cn(
-              'h-10 shrink-0 flex items-center gap-2 px-3.5 border-b border-ink-border/60 select-none',
+              'flex h-11 shrink-0 select-none items-center gap-2 pl-4 pr-3',
               !maximized && 'cursor-move'
             )}
           >
-            <PenLine size={14} strokeWidth={2} className="text-ink-fg-2" />
+            <SquarePenIcon size={16} active={false} className="text-ink-fg-2" />
             <span className="text-aux font-medium text-ink-fg">{t('compose.newTitle')}</span>
             <div className="ml-auto flex items-center gap-1">
               <HoverTip
@@ -174,18 +178,16 @@ export function ComposeNewModal(): React.ReactElement | null {
                 side="bottom"
                 portal
               >
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   aria-label={maximized ? t('compose.floatRestore') : t('compose.floatMaximize')}
                   onClick={toggleMaximized}
-                  className="w-7 h-7 grid place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
+                  className={TITLE_BUTTON}
                 >
-                  {maximized ? (
-                    <Minimize2 size={13} strokeWidth={2} />
-                  ) : (
-                    <Maximize2 size={13} strokeWidth={2} />
-                  )}
-                </button>
+                  {maximized ? <MinimizeIcon /> : <Maximize2Icon />}
+                </Button>
               </HoverTip>
               <HoverTip
                 asChild
@@ -194,14 +196,16 @@ export function ComposeNewModal(): React.ReactElement | null {
                 side="bottom"
                 portal
               >
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   aria-label={t('compose.close')}
                   onClick={guardedClose}
-                  className="w-7 h-7 grid place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3/60 transition-colors duration-fast"
+                  className={TITLE_BUTTON}
                 >
-                  <X size={14} strokeWidth={2} />
-                </button>
+                  <X aria-hidden />
+                </Button>
               </HoverTip>
             </div>
           </div>

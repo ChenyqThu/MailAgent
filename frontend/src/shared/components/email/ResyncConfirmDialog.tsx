@@ -5,9 +5,9 @@ import { useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
-import { cn } from '@shared/lib/cn'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { Button } from '@shared/components/ui/button'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 
 interface ResyncConfirmProps {
@@ -65,61 +65,32 @@ export function ResyncConfirmDialog({
         ref={dialogRef}
         data-anim-card
         onClick={(e) => e.stopPropagation()}
-        className={cn(
-          'w-[440px] rounded-lg bg-ink-2 border border-ink-border p-5',
-          'shadow-[0_8px_24px_rgba(0,0,0,0.35)]'
-        )}
+        className="glass-pop w-[440px] rounded-[var(--r-pop)] border border-ink-border-soft p-6"
       >
-        <h2 id="resync-confirm-title" className="text-lead text-ink-fg font-semibold mb-2">
+        <h2 id="resync-confirm-title" className="mb-1.5 text-lead font-semibold text-ink-fg">
           {count === undefined
             ? t('toolbarConfirm.resyncTitle')
             : t('toolbarConfirm.resyncBatchTitle', { n: count })}
         </h2>
-        <p className="text-aux text-ink-fg-1 mb-5 leading-relaxed">
+        <p className="mb-5 text-aux text-ink-fg-1">
           {count === undefined
             ? t('toolbarConfirm.resyncBody')
             : t('toolbarConfirm.resyncBatchBody', { n: count })}
         </p>
         <div className="flex items-center gap-2 justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            className={cn(
-              'px-3 py-1.5 rounded-md text-aux text-ink-fg-1',
-              'hover:bg-ink-4 transition-colors duration-fast',
-              'focus:outline-none focus:ring-2 focus:ring-coral/60'
-            )}
-          >
+          <Button type="button" variant="ghost" onClick={onCancel}>
             {t('toolbarConfirm.cancel')}
-          </button>
+          </Button>
           {onDry && (
-            <button
-              type="button"
-              onClick={onDry}
-              className={cn(
-                'px-3 py-1.5 rounded-md text-aux',
-                'text-ink-fg border border-ink-border',
-                'hover:bg-ink-4 transition-colors duration-fast',
-                'focus:outline-none focus:ring-2 focus:ring-coral/60'
-              )}
-            >
+            <Button type="button" variant="outline" onClick={onDry}>
               {t('toolbarConfirm.resyncDry')}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            onClick={onPush}
-            className={cn(
-              'px-3 py-1.5 rounded-md text-aux font-medium',
-              'bg-coral/100 text-accent-fg hover:bg-coral-hover',
-              'transition-colors duration-fast',
-              'focus:outline-none focus:ring-2 focus:ring-accent-fg/40'
-            )}
-          >
+          <Button type="button" onClick={onPush}>
             {count === undefined
               ? t('toolbarConfirm.resyncReal')
               : t('toolbarConfirm.resyncBatchReal', { n: count })}
-          </button>
+          </Button>
         </div>
       </div>
     </OverlayScrim>,

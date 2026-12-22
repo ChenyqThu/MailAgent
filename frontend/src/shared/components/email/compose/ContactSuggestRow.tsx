@@ -1,6 +1,6 @@
 // 联系人补全下拉的行形态（compose 收件人 / 日历与会者共用）。
 //
-// 行内容 = 头像 · 姓名（无姓名时 local-part 斜体降级）· 组织 · 邮箱三段，对齐通讯录
+// 行内容 = 头像 · 姓名（无姓名时用邮箱 @ 前面那段，不加粗）· 组织 · 邮箱三段，对齐通讯录
 // 既有的 PersonPicker。名字与邮箱都打命中高亮 —— 用户刚敲的那几个字可能落在任意一段。
 //
 // 抽出来的理由：第二处（日历与会者）要用同一套行形态。抄一份的话，下一次改行内容
@@ -18,7 +18,7 @@ function highlightMatch(text: string, q: string): React.ReactNode {
   return (
     <>
       {text.slice(0, idx)}
-      <mark className="bg-transparent text-ink-fg font-medium">
+      <mark className="bg-transparent p-0 font-semibold text-ink-fg">
         {text.slice(idx, idx + q.length)}
       </mark>
       {text.slice(idx + q.length)}
@@ -31,7 +31,7 @@ function localPart(addr: string): string {
 }
 
 const ROW_CLASS =
-  'w-full text-left px-2.5 py-1.5 flex items-center gap-2.5 transition-colors duration-fast'
+  'mx-1 flex w-[calc(100%-8px)] items-center gap-2.5 rounded-[var(--r-ctl)] px-2 py-1.5 text-left transition-colors duration-fast'
 
 interface ContactSuggestRowProps {
   contact: ContactSuggestion
@@ -42,7 +42,7 @@ interface ContactSuggestRowProps {
   optionId: string
   onPick: () => void
   onHover: () => void
-  /** 行尾标记（compose 的「外部联系人」黄点）。不给就不占位。 */
+  /** 行尾标记（compose 的「外部联系人」）。不给就不占位。 */
   badge?: React.ReactNode
 }
 
@@ -63,27 +63,22 @@ export function ContactSuggestRow({
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPick}
         onMouseMove={onHover}
-        className={cn(ROW_CLASS, active ? 'bg-ink-3' : 'hover:bg-ink-3')}
+        className={cn(ROW_CLASS, active ? 'bg-ink-fg/[0.06]' : 'hover:bg-ink-fg/[0.06]')}
       >
-        <RecipientAvatar name={contact.name ?? ''} email={contact.email} size={30} />
+        <RecipientAvatar name={contact.name ?? ''} email={contact.email} size={28} />
         <span className="flex flex-col min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span
-              className={cn(
-                'truncate text-body text-ink-fg',
-                contact.name ? 'font-medium' : 'italic text-ink-fg-1'
-              )}
-            >
+            <span className={cn('truncate text-aux text-ink-fg', contact.name && 'font-medium')}>
               {highlightMatch(contact.name || localPart(contact.email), query)}
             </span>
             {contact.org && (
-              <span className="min-w-0 flex-1 truncate text-meta text-ink-fg-2">
+              <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-2">
                 {highlightMatch(contact.org, query)}
               </span>
             )}
-            {badge}
+            {badge && <span className="ml-auto flex shrink-0">{badge}</span>}
           </span>
-          <span className="text-micro font-mono text-ink-fg-3 truncate">
+          <span className="truncate text-aux text-ink-fg-2">
             {highlightMatch(contact.email, query)}
           </span>
         </span>
@@ -101,7 +96,7 @@ interface ContactSuggestAddRowProps {
   optionId: string
   onPick: () => void
   onHover: () => void
-  /** 左侧 30px 槽（与候选行的头像同宽，换控件不位移）。 */
+  /** 左侧 28px 槽（与候选行的头像同宽，换控件不位移）。 */
   icon: React.ReactNode
 }
 
@@ -122,14 +117,14 @@ export function ContactSuggestAddRow({
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPick}
         onMouseMove={onHover}
-        className={cn(ROW_CLASS, active ? 'bg-ink-3' : 'hover:bg-ink-3')}
+        className={cn(ROW_CLASS, active ? 'bg-ink-fg/[0.06]' : 'hover:bg-ink-fg/[0.06]')}
       >
-        <span className="w-[30px] h-[30px] rounded-full bg-ink-4 grid place-items-center text-ink-fg-2 shrink-0">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-ink-fg/[0.06] text-ink-fg-2">
           {icon}
         </span>
         <span className="flex flex-col min-w-0">
           <span className="text-aux text-ink-fg truncate">{label}</span>
-          <span className="text-aux text-ink-fg-3 truncate">{hint}</span>
+          <span className="truncate text-aux text-ink-fg-2">{hint}</span>
         </span>
       </button>
     </li>

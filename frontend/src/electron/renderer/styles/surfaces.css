@@ -101,20 +101,12 @@ kbd,
 
 /* ─── Language pip (EN / JP — never used for CJK content) ───────────── */
 .lang-pip {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 10px;
-  line-height: 1;
-  padding: 2px 4px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  padding: 0 4px;
   border-radius: var(--r-small);
-  /* Sprint 4 a11y — pip pulls from --c-info so the lighter dark-mode
-   * variant + darker light-mode variant both clear AA over their
-   * /10 wash. Sprint 3 hard-coded #6FA8DC (light blue) which read OK
-   * on dark but failed on light (lavender on near-white). */
-  background: rgb(var(--c-info) / 0.16);
-  border: 1px solid rgb(var(--c-info) / 0.42);
-  color: rgb(var(--c-info));
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  background: rgb(var(--ink-fg) / 0.07);
+  color: rgb(var(--ink-fg-2));
   display: inline-flex;
   align-items: center;
 }

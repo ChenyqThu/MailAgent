@@ -23,8 +23,8 @@
 //                                 commits a chip.
 //  4. paste-split               — pasting text with multiple addresses splits
 //                                 into one chip each.
-//  5. internal / external       — external chips take a --c-warn wash + border +
-//                                 yellow dot; internal domains come from the
+//  5. internal / external       — external chips carry a yellow globe icon;
+//                                 internal domains come from the
 //                                 `internalDomains` prop, else the fixed org
 //                                 whitelist (DEFAULT_INTERNAL_DOMAINS).
 //  6. chip detail popover       — avatar / name / email / badge + edit·copy·remove
@@ -40,8 +40,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, X } from 'lucide-react'
 
+import { CircleAlert, Globe, PlusIcon, TriangleAlert } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import type { ContactSuggestion } from '@shared/api/types'
@@ -75,6 +77,8 @@ interface Props {
   locate?: (email: string) => string | null
   /** 把另一栏里的这个人挪到这一栏。 */
   onMoveHere?: (email: string) => void
+  /** 这一行右端的按钮（显示抄送、收起）。 */
+  trailing?: React.ReactNode
 }
 
 /** 加不进来的地址：本人，或已经在另一栏（field = 那一栏的名字）。 */
@@ -155,7 +159,8 @@ export function RecipientField({
   error,
   justAdded,
   locate,
-  onMoveHere
+  onMoveHere,
+  trailing
 }: Props): React.ReactElement {
   const { t } = useTranslation()
   const [input, setInput] = useState('')
@@ -608,6 +613,17 @@ export function RecipientField({
           : null
   // 自己这一栏的说明优先于撰写面板传进来的（漏填、没写完）。
   const fieldError = chipEditError?.message ?? rejectionText ?? error ?? null
+  // 地址重复或是本人只是没加进来，换个写法就行；没写完、写错的会拦住发送，才用红色。
+  const cannotSend = chipEditError !== null || rejectionText === null
+  const externalMark = (
+    <span
+      role="img"
+      aria-label={t('compose.recipient.external')}
+      className="inline-flex shrink-0 text-warn"
+    >
+      <Globe size={14} />
+    </span>
+  )
   // 补全的状态：查不了，或查完了没有人。输入已经是完整地址时有「添加」那一行，不用说。
   const suggestNote =
     !focused || dismissed || trimmed === '' || dropdownOpen
@@ -628,7 +644,7 @@ export function RecipientField({
             点击空白聚焦末尾输入, 方便直接续打新地址。 */}
         <div
           ref={wrapRef}
-          className="flex items-center gap-1.5 flex-wrap max-h-[74px] overflow-y-auto scrollbar-thin"
+          className="flex items-center gap-1.5 flex-wrap max-h-[94px] overflow-y-auto scrollbar-thin"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setChipSel(null)
@@ -644,7 +660,7 @@ export function RecipientField({
                   autoFocus
                   defaultValue={addr}
                   aria-label={t('compose.recipient.editAria', { email: addr })}
-                  className="recipient-chip !bg-ink-3 min-w-[160px] outline-none"
+                  className="h-6 w-[240px] max-w-full rounded-[var(--r-tag)] bg-transparent px-2 text-aux text-ink-fg outline-none ring-1 ring-inset ring-coral/70 aria-[invalid=true]:ring-fail"
                   aria-invalid={chipEditError !== null || undefined}
                   aria-describedby={chipEditError !== null ? errorId : undefined}
                   onBlur={(e) => commitChipEdit(i, e.target.value)}
@@ -673,54 +689,29 @@ export function RecipientField({
               <HoverTip
                 key={`${addr}-${i}`}
                 asChild
-                text={chip.name ? `${chip.name} <${chip.email}>` : chip.email}
+                text={[
+                  chip.name ? `${chip.name} <${chip.email}>` : chip.email,
+                  ...(chip.external ? [t('compose.recipient.external')] : [])
+                ].join('\n')}
               >
-                <span
+                <Chip
                   data-recipient-chip
                   data-selected={selected || undefined}
+                  leading={<RecipientAvatar name={chip.name} email={chip.email} size={16} />}
+                  trailing={chip.external ? externalMark : undefined}
+                  onClick={() => openDetailAt(i)}
+                  bodyTabIndex={-1}
+                  onRemove={() => removeAt(i)}
+                  removeLabel={t('compose.recipient.removeAria', { email: chip.email })}
                   className={cn(
-                    'recipient-chip cursor-pointer select-none',
-                    justAdded === addr && highlighted !== addr && 'is-just-added'
+                    'max-w-[280px] select-none',
+                    selected && 'ring-2 ring-inset ring-coral/70',
+                    justAdded === addr && highlighted !== addr && 'recipient-just-added'
                   )}
                   onAnimationEnd={() => setHighlighted(addr)}
-                  style={{
-                    ...(chip.external
-                      ? {
-                          background: 'rgb(var(--c-warn) / 0.14)',
-                          borderColor: 'rgb(var(--c-warn) / 0.5)'
-                        }
-                      : null),
-                    ...(selected ? { boxShadow: '0 0 0 2px rgb(var(--c-accent) / 0.55)' } : null)
-                  }}
-                  onClick={() => openDetailAt(i)}
                 >
-                  <RecipientAvatar name={chip.name} email={chip.email} size={18} />
-                  <span className="max-w-[220px] truncate">{chip.name || chip.email}</span>
-                  {chip.external && (
-                    <span
-                      title={t('compose.recipient.external')}
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: 3,
-                        flexShrink: 0,
-                        background: 'rgb(var(--c-warn))',
-                        boxShadow: '0 0 0 2px rgb(var(--c-warn) / 0.18)'
-                      }}
-                    />
-                  )}
-                  <button
-                    type="button"
-                    className="rc-close"
-                    aria-label={t('compose.recipient.removeAria', { email: chip.email })}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      removeAt(i)
-                    }}
-                  >
-                    <X size={11} strokeWidth={2.2} />
-                  </button>
-                </span>
+                  {chip.name || chip.email}
+                </Chip>
               </HoverTip>
             )
           })}
@@ -764,15 +755,27 @@ export function RecipientField({
           <div
             id={errorId}
             role="alert"
-            className="flex items-center gap-2 pt-1 text-aux text-fail"
+            className={cn(
+              'flex items-start gap-1.5 pt-1.5 text-aux',
+              cannotSend ? 'text-fail' : 'text-ink-fg-1'
+            )}
           >
+            <span aria-hidden className="flex h-5 shrink-0 items-center">
+              {cannotSend ? (
+                <CircleAlert size={14} />
+              ) : (
+                <TriangleAlert size={14} className="text-warn" />
+              )}
+            </span>
             <span className="min-w-0">{fieldError}</span>
             {chipEditError === null &&
               rejection !== null &&
               rejection.field !== null &&
               onMoveHere !== undefined && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     const { email } = rejection
@@ -785,15 +788,15 @@ export function RecipientField({
                         .join(', ')
                     )
                   }}
-                  className="shrink-0 rounded px-1.5 py-0.5 font-medium text-coral transition-colors duration-fast hover:bg-coral/10"
+                  className="-my-0.5 h-6 shrink-0 px-1.5 text-aux text-ink-fg"
                 >
                   {t('compose.recipient.moveHere')}
-                </button>
+                </Button>
               )}
           </div>
         ) : (
           suggestNote !== null && (
-            <div role="status" className="pt-1 text-aux text-ink-fg-2">
+            <div role="status" className="pt-1.5 text-aux text-ink-fg-2">
               {suggestNote}
             </div>
           )
@@ -807,7 +810,7 @@ export function RecipientField({
             className="glass-pop absolute top-full left-0 mt-1 z-50 w-[344px] max-w-full max-h-[280px] overflow-y-auto py-1"
           >
             {/* 行形态（头像 · 姓名/组织 · 邮箱三段 + 命中高亮）= ./ContactSuggestRow，
-                与日历与会者字段同源。这里只补 compose 独有的「外部联系人」黄点。 */}
+                与日历与会者字段同源。这里只补 compose 独有的「外部联系人」标记。 */}
             {suggestions.map((c, idx) => (
               <ContactSuggestRow
                 key={c.email}
@@ -817,21 +820,7 @@ export function RecipientField({
                 optionId={`${listboxId}-${c.email}`}
                 onPick={() => selectSuggestion(c)}
                 onHover={() => moveHighlight(idx)}
-                badge={
-                  isExternal(c.email) ? (
-                    <span
-                      title={t('compose.recipient.external')}
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: 3,
-                        flexShrink: 0,
-                        background: 'rgb(var(--c-warn))',
-                        boxShadow: '0 0 0 2px rgb(var(--c-warn) / 0.18)'
-                      }}
-                    />
-                  ) : undefined
-                }
+                badge={isExternal(c.email) ? externalMark : undefined}
               />
             ))}
 
@@ -843,7 +832,7 @@ export function RecipientField({
                 optionId={`${listboxId}-rawadd`}
                 onPick={() => pickRawAdd()}
                 onHover={() => moveHighlight(rawOptionIndex)}
-                icon={<Plus size={15} />}
+                icon={<PlusIcon size={15} />}
               />
             )}
           </ul>
@@ -862,6 +851,7 @@ export function RecipientField({
           />
         )}
       </div>
+      {trailing}
     </div>
   )
 }
