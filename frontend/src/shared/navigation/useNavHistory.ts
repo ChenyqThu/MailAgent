@@ -43,7 +43,6 @@ import {
 } from '@shared/state/tab-workspace-bridge'
 import { selectRouteTarget, useTabWorkspace } from '@shared/state/tab-workspace'
 import { useTeamsWorkspace } from '@shared/state/teams'
-import { useTodaySection } from '@shared/state/today-section'
 
 import { SINGLETON_PATH, recordRouteLocation, type RouteSearch } from './domain-location'
 
@@ -132,7 +131,7 @@ const SOURCES: Record<HistoryPlace, (loc: RouteLocation) => HistoryPageState | n
       useTeamsWorkspace.getState()
     return { item: selectedConversationId, title: selectedTitle, view: { filter, searchQuery } }
   },
-  today: () => ({ item: null, view: useTodaySection.getState().section }),
+  today: () => ({ item: null }),
   calendar: () => {
     const { currentDate } = useCalendarView.getState()
     return { item: dayKey(currentDate), view: currentDate }
@@ -246,9 +245,6 @@ function openEntry(entry: HistoryEntry): boolean {
       teams.selectConversation(item as string | null, { title })
       break
     }
-    case 'today':
-      useTodaySection.getState().setSection(view as 'decide')
-      break
     case 'calendar':
       useCalendarView.getState().setCurrentDate(view as Date)
       break
@@ -346,7 +342,6 @@ export function useNavHistoryRecorder(): void {
       useMatterWorkspace,
       useActiveChat,
       useTeamsWorkspace,
-      useTodaySection,
       useCalendarView,
       useTabSearch
     ]

@@ -7,7 +7,6 @@
 //   🔴 牌堆以外没有任何作答入口：没有接受、拒绝、处理、改期、忽略、回答框，也没有批准按钮；
 //      「已失效」只有「打开」，「临期事项」只读（阶段 1B 契约 4.6、9.1）。
 //   🔴 焦点在牌堆里（或不在任何元素上）时键归牌堆，在列表里时归「今天」（契约 4.7）。
-//   🔴 二级栏计数与主区行数**同源**（P4c）：两处各数一遍必然漂开。
 //   🔴 组装不出「为什么是今天」的行**不渲染那一行**，不兜底成一句套话。
 //
 // 读端点 mock 在 hook 边界（与 sidebar-contract 同款做法）；决策读模型走 fetch 桩，牌堆和
@@ -168,7 +167,6 @@ vi.mock('@shared/assistant/approvalRecordClient', () => ({
 
 // Importing after the mocks are registered.
 import { TodaySurface } from '../../src/shared/components/today/TodaySurface'
-import { TodayNavPanel } from '../../src/shared/components/today/TodayNavPanel'
 
 function run(over: Partial<AgentRunHistoryItem> & { state: AgentRunHistoryItem['state'] }) {
   return {
@@ -194,7 +192,6 @@ async function renderSurface(): Promise<void> {
   const rootRoute = createRootRoute({
     component: () => (
       <I18nextProvider i18n={i18n}>
-        <TodayNavPanel />
         <TodaySurface />
         <Outlet />
       </I18nextProvider>
@@ -218,7 +215,6 @@ async function renderSurface(): Promise<void> {
     </QueryClientProvider>
   )
   await waitFor(() => {
-    // 二级栏有一组也叫「今天」：按一级标题找页面标题。
     expect(screen.getByRole('heading', { level: 1, name: i18n.t('today.title') })).toBeTruthy()
   })
 }
@@ -351,7 +347,7 @@ describe('五节主区渲染', () => {
     expect(screen.queryByTestId('today-expired')).toBeNull()
   })
 
-  test('节序 = 需要我 / 助手正在做 / 今天的会 / 待回邮件 / 临期事项；二级栏同序分两组', async () => {
+  test('节序 = 需要我 / 助手正在做 / 今天的会 / 待回邮件 / 临期事项', async () => {
     state.decisions = listData([reminderDto, reviewDto])
     state.runs = [run({ jobId: 2, state: 'failed', finishedAt: Date.now() / 1000 - 60 })]
     state.agenda = [agendaEntry()]
@@ -361,18 +357,8 @@ describe('五节主区渲染', () => {
     expect(
       screen.getAllByTestId('today-section').map((el) => el.getAttribute('data-section'))
     ).toEqual(['decide', 'out', 'meet', 'reply', 'due'])
-    expect(
-      [...document.querySelectorAll('[data-today-nav-row]')].map((el) =>
-        el.getAttribute('data-today-nav-row')
-      )
-    ).toEqual(['decide', 'out', 'meet', 'reply', 'due'])
     expect(document.querySelector('[data-section="decide"]')?.textContent).toContain('需要我')
     expect(document.querySelector('[data-section="out"]')?.textContent).toContain('助手正在做')
-    const nav = document.querySelector('[data-today-nav]')
-    expect([...(nav?.querySelectorAll('h2') ?? [])].map((el) => el.textContent)).toEqual([
-      '需要你',
-      '今天'
-    ])
   })
 
   test('失败的运行进「助手正在做」；等批准和已过期的运行不进任何一节', async () => {
@@ -512,7 +498,6 @@ describe('需要我', () => {
     expect([...group.querySelectorAll('button')].map((el) => el.textContent)).toEqual(['打开'])
     // 已失效的卡不进牌堆，也不算进「需要我」的条数。
     expect(screen.getByTestId('today-deck').textContent).not.toContain('<b>整理报价</b>')
-    expect(document.querySelector('[data-today-nav-count="decide"]')?.textContent).toBe('1')
     // 「打开」请求打开那条会话，并跳到会话页；不发任何写请求。
     useAIChatPanel.setState({ pendingAgentSessionId: null })
     fireEvent.click(within(group).getByRole('button', { name: '打开' }))
@@ -760,12 +745,10 @@ describe('牌堆和列表的键盘分流', () => {
 
 // ───────────── L4 P4c · 五节 + 硬时间点 ─────────────
 //
-// 钉四件事：
-//   ① 二级栏计数与主区行数**同源** —— 两处各数一遍必然漂开（一处算了过滤、一处没算）。
-//      「需要我」没有行，计数是牌堆的卡数。
-//   ② 组装不出「为什么是今天」的行**不渲染那一行**，不兜底成一句套话。
-//   ③ 「下一个硬时间点」没有时整条不出现（空占一条会把这一行的「现在就看」磨没）。
-//   ④ 待回邮件是**要动手**那一档（accent 描边 + 动作钮），会与报告是知会档。
+// 钉三件事：
+//   ① 组装不出「为什么是今天」的行**不渲染那一行**，不兜底成一句套话。
+//   ② 「下一个硬时间点」没有时整条不出现（空占一条会把这一行的「现在就看」磨没）。
+//   ③ 待回邮件是**要动手**那一档（accent 描边 + 动作钮），会与报告是知会档。
 
 function reply(over: Partial<TodayReplyItem> = {}): TodayReplyItem {
   return {
@@ -803,52 +786,7 @@ function agendaEntry(over: Partial<AgendaEntry> = {}): AgendaEntry {
   }
 }
 
-/** 二级栏那一行的计数徽标（`data-today-nav-count`）。没有 = 那一节是 0 条。 */
-function navCount(section: string): number | null {
-  const el = document.querySelector(`[data-today-nav-count="${section}"]`)
-  return el === null ? null : Number(el.textContent)
-}
-
 describe('P4c 五节', () => {
-  test('🔴 二级栏计数 = 主区那一节的行数（同源，不是各数一遍）；「需要我」= 牌堆的卡数', async () => {
-    state.today = {
-      reply: [reply(), reply({ id: 'mail:5002', link: { kind: 'mail', internalId: 5002 } })],
-      nextHardPoint: null
-    }
-    state.agenda = [agendaEntry(), agendaEntry({ id: 'mail:uid-2::x', title: '周会' })]
-    state.runs = [run({ jobId: 3, state: 'failed', finishedAt: Date.now() / 1000 - 30 })]
-    state.decisions = listData([
-      reviewDto,
-      reminderDto,
-      answerDto,
-      approveRunDto,
-      approveExpiredDto
-    ])
-    await renderLoaded()
-    await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBe(5))
-
-    for (const id of ['out', 'meet', 'reply', 'due'] as const) {
-      const section = document.querySelector(`[data-section="${id}"]`)
-      expect(section, `缺 ${id} 节`).toBeTruthy()
-      const rows =
-        (section?.querySelectorAll('[data-testid="today-item"]').length ?? 0) +
-        (section?.querySelectorAll('[data-testid="today-section-item"]').length ?? 0)
-      expect(navCount(id), `${id}：二级栏计数与主区行数不一致`).toBe(rows)
-    }
-    // 四张等待中的卡；已失效那张不算。
-    expect(navCount('decide')).toBe(4)
-    // 页首「在那之前有几件要拍板」读的也是牌堆的卡数。
-    cleanup()
-    state.today = { reply: [], nextHardPoint: agendaEntry({ title: '下一场会' }) }
-    await renderLoaded()
-    await waitFor(() => expect(screen.getByTestId('today-next-hard-point')).toBeTruthy())
-    await waitFor(() =>
-      expect(screen.getByTestId('today-next-hard-point').textContent).toContain(
-        i18n.t('today.next.pendingBefore', { count: 4 })
-      )
-    )
-  })
-
   test('🔴 组装不出「为什么是今天」→ 那一行不渲染 why，不兜底成套话', async () => {
     state.today = {
       reply: [reply({ action: '', why: '', title: '没有理由的那一封' })],

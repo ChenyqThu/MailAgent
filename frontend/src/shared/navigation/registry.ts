@@ -149,7 +149,7 @@ export type NavDomainLabel =
   | { readonly assistantIdentity: true; readonly fallbackI18nKey: string }
 
 /** 域的二级栏形态（每域各记一份折叠态与宽度 —— state/nav-shell.ts，默认展开 336）：
- *  - `'nav'`  = DomainPanel（导航栏：今日五节/日历源树/运维行/设置 tab 行…）；
+ *  - `'nav'`  = DomainPanel（导航栏：日历源树/运维行/设置 tab 行…）；
  *  - `'page'` = 页面自带的列表列充当二级栏（邮件/事项/通讯录/对话/团队/报告的 list），
  *    宽同样读 `--app-second-w`；
  *  - `'none'` = 没有列表，收起按钮改为隐藏主菜单。 */
@@ -228,7 +228,6 @@ export interface NavEntry {
  *  出 TanStack 认的窄类型，而不是退化成 string。 */
 const ENTRIES = [
   // ── 今日（L4 批次 2 例外面）—— 跨 agent / 跨事项的待处理态聚合视图。
-  // 08-27 批起有二级栏（DomainPanel 的 TodayNavPanel：当天五节跳转）。
   {
     id: 'today',
     domain: 'today',
@@ -489,7 +488,7 @@ const ENTRIES = [
  *  邮件/日历/事项/通讯录/Agents 的格图标是**域**的脸；单入口域（日历/事项/通讯录）
  *  沿用该入口的既有图标身份，不为导轨另造第二个 glyph。 */
 export const NAV_DOMAINS: Record<NavDomain, NavDomainMeta> = {
-  today: { label: { i18nKey: 'nav.today' }, icon: () => createElement(SunIcon), second: 'nav' },
+  today: { label: { i18nKey: 'nav.today' }, icon: () => createElement(SunIcon), second: 'none' },
   // 08-27 批：mail 的二级栏 = 邮件列表本身（InboxLayout 那一列，文件夹树退役、
   // 文件夹选择器进列表头）—— DomainPanel 不再为 mail 渲染面板。列宽 09-01 侧栏批起
   // 读 `--app-second-w`（邮件域自己的记忆，默认 336）。
