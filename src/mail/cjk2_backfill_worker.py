@@ -5,6 +5,9 @@
 分批读取存量正文与附件抽取文本，在事务外用 ``extract_cjk_bigrams`` 生成 2-gram 词元，
 再以极短 ``BEGIN IMMEDIATE`` 事务幂等写入，批间让出控制权。全部回填完毕后置位 ``'1'``，
 此后 2 字纯 CJK 搜索即无缝切入 FTS5 倒排索引。
+
+开头还有一步：给不在正文索引里的邮件（没有正文的存量邮件）补上标题和发件人（v84），
+由 ``sync_state['header_index_backfill_done']`` 单独记录，补的过程中 2 字搜索照常可用。
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from typing import Any, Optional
 
 from loguru import logger
 
-from src.repository.cjk_bigram import extract_cjk_bigrams
+from src.repository.cjk_bigram import extract_cjk_bigrams, refresh_header_bigrams
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
@@ -43,6 +46,50 @@ def _should_stop(shutdown_event: Optional[Any]) -> bool:
     return bool(shutdown_event is not None and shutdown_event.is_set())
 
 
+def _backfill_headers(
+    conn: sqlite3.Connection, batch_size: int, yield_sec: float, shutdown_event: Optional[Any]
+) -> None:
+    """给不在正文索引里的邮件补一行。每批一个短事务，中断后重跑只补剩下的。"""
+    if _get_state(conn, "header_index_backfill_done") != "0":
+        return
+    tables = ("email_body_fts", "email_body_fts_trigram")
+    # docsize 是索引自带的小表，一封一行；直接问 FTS5 表会把正文副本读出来。
+    missing = [
+        int(r[0])
+        for r in conn.execute(
+            "SELECT internal_id FROM email_metadata WHERE "
+            + " OR ".join(f"internal_id NOT IN (SELECT id FROM {t}_docsize)" for t in tables)
+        )
+    ]
+    for start in range(0, len(missing), batch_size):
+        if _should_stop(shutdown_event):
+            return
+        batch = missing[start : start + batch_size]
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for table in tables:
+                conn.executemany(f"DELETE FROM {table} WHERE rowid = ?", [(i,) for i in batch])
+                conn.executemany(
+                    f"""INSERT INTO {table}(rowid, body_markdown, subject, sender)
+                        SELECT m.internal_id, COALESCE(b.body_markdown, ''),
+                               COALESCE(m.subject, ''), COALESCE(m.sender, '')
+                          FROM email_metadata m
+                          LEFT JOIN email_body b ON b.internal_id = m.internal_id
+                         WHERE m.internal_id = ?""",
+                    [(i,) for i in batch],
+                )
+            refresh_header_bigrams(conn, batch)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        if yield_sec > 0:
+            time.sleep(yield_sec)
+    _set_state(conn, "header_index_backfill_done", "1", time.time())
+    conn.commit()
+    logger.info(f"[header-backfill] completed emails={len(missing)}")
+
+
 def backfill_once(
     db_path: str,
     *,
@@ -64,6 +111,8 @@ def backfill_once(
             and _table_exists(conn, "email_attachment_fts_cjk2")
         ):
             return {"done": False, "bodies": 0, "attachments": 0, "skipped": "no_v75_schema"}
+
+        _backfill_headers(conn, batch_size, yield_sec, shutdown_event)
 
         if _get_state(conn, "cjk2_backfill_done") == "1":
             return {"done": True, "bodies": 0, "attachments": 0}
@@ -219,7 +268,10 @@ def start_background_thread(
                 conn, "email_body_fts_cjk2"
             ):
                 return None
-            if _get_state(conn, "cjk2_backfill_done") == "1":
+            if (
+                _get_state(conn, "cjk2_backfill_done") == "1"
+                and _get_state(conn, "header_index_backfill_done") != "0"
+            ):
                 return None
         finally:
             conn.close()

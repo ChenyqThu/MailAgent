@@ -1293,7 +1293,7 @@ app.add_typer(config_app, name="config")
 # 新增 3 个独立命令 + admin stats --section outbox 扩展, 让前端 Dashboard 拿到
 # 综合状态视图, 不再让 SQL 散落到 CLAUDE.md。
 #
-# - admin fts-health   FTS5 索引完整性 (body vs fts 行数 gap + integrity)
+# - admin fts-health   FTS5 索引完整性 (邮件数 vs fts 行数 gap + integrity)
 # - admin pm2-status   PM2 mail-sync 进程状态（前端避免与主进程冲突时用）
 # - admin queue-depth  综合队列: sync_store / outbox / llm_processing
 
@@ -1312,10 +1312,10 @@ def admin_fts_health(
     ctx: typer.Context,
     output: Optional[str] = typer.Option(None, "-o", "--output"),
 ) -> None:
-    """FTS5 索引健康度: email_body vs email_body_fts 行数对比 + integrity_check.
+    """FTS5 索引健康度: 邮件数 vs email_body_fts 行数对比 + integrity_check.
 
     返回:
-      body_rows / fts_rows / gap (>0 表示 reindex 落后) /
+      email_rows / body_rows / fts_rows / gap (邮件数减索引行数, >0 表示 reindex 落后) /
       integrity_check ('ok' or error msg) / fts_size_bytes (近似).
     """
     cli: "CliContext" = ctx.obj
@@ -1327,11 +1327,13 @@ def admin_fts_health(
     try:
         conn = sqlite3.connect(db_path, timeout=5.0)
         try:
+            email_rows = conn.execute("SELECT COUNT(*) FROM email_metadata").fetchone()[0]
             body_rows = conn.execute("SELECT COUNT(*) FROM email_body").fetchone()[0]
             fts_rows = conn.execute("SELECT COUNT(*) FROM email_body_fts").fetchone()[0]
+            data["email_rows"] = int(email_rows)
             data["body_rows"] = int(body_rows)
             data["fts_rows"] = int(fts_rows)
-            data["gap"] = int(body_rows) - int(fts_rows)
+            data["gap"] = int(email_rows) - int(fts_rows)
 
             # FTS5 integrity-check
             try:
@@ -1357,6 +1359,7 @@ def admin_fts_health(
     data["healthy"] = data["gap"] == 0 and data["integrity_check"] == "ok"
 
     if cli.output.lower() == "text":
+        print(f"email_rows        {data['email_rows']}")
         print(f"body_rows         {data['body_rows']}")
         print(f"fts_rows          {data['fts_rows']}")
         print(f"gap               {data['gap']}")

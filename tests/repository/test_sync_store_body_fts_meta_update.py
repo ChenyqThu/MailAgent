@@ -124,8 +124,8 @@ def test_meta_update_trigger_syncs_sender(tmp_path):
         conn.close()
 
 
-def test_meta_update_without_body_does_not_create_fts_row(tmp_path):
-    """无 body 行时改 subject → WHEN EXISTS body 守卫: 不建 FTS 行。"""
+def test_meta_update_without_body_syncs_fts_row(tmp_path):
+    """无 body 行时改 subject → 只含标题和发件人的 FTS 行同步。"""
     db = tmp_path / "sync.db"
     SyncStore(str(db))
     conn = sqlite3.connect(str(db))
@@ -138,6 +138,6 @@ def test_meta_update_without_body_does_not_create_fts_row(tmp_path):
             ("改了主题但没有 body", 9),
         )
         conn.commit()
-        assert _fts_row(conn, 9) is None
+        assert _fts_row(conn, 9) == ("改了主题但没有 body", "x@example.com")
     finally:
         conn.close()

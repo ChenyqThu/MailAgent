@@ -106,7 +106,8 @@ import {
 // v80: 主动发现与节律（matter_intake / matter_suggestion / proactive_run）.
 // v81: 编排（matter_plan_step / matter_item_dep / agent_job_cost）.
 // v82: 规则与缓冲（standing_rule / standing_rule_hit / standing_task_grant；email_scheduled_send 加三列）.
-export const EXPECTED_DB_VERSION = 83 // v83: email_content_change 邮件内容变化记录（语义索引增量）
+// v83: email_content_change 邮件内容变化记录（语义索引增量）.
+export const EXPECTED_DB_VERSION = 84 // v84: 没有正文的邮件也进全文索引（触发器重建 + 后台回填）
 
 /** 就绪判据的关键表子集 (02-landing-plan.md P1-6)。admin.py REQUIRED_TABLES 更全,
  *  但开窗门控只需保证「邮件读写主路径」已建: 元数据 / 正文 SSoT / outbox +

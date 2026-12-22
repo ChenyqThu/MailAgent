@@ -109,6 +109,7 @@ from src.mail.sync_store_schema import (  # noqa: F401  (re-export for compatibi
     normalize_account_email,
     split_legacy_matter_description,
 )
+from src.repository.cjk_bigram import refresh_header_bigrams
 
 
 #: 本进程已经完整 init 过的库文件, 键 = (绝对路径, st_dev, st_ino)。
@@ -123,7 +124,7 @@ class SyncStore:
     v3..v82 历史版本迁移位于 ``src.mail.sync_store_migrations``。
     """
 
-    DB_VERSION = 83
+    DB_VERSION = 84
     def __init__(self, db_path: str = "data/sync_store.db"):
         """初始化同步存储
 
@@ -775,6 +776,8 @@ class SyncStore:
                     WHERE internal_id = ?
                 """
                 cursor.execute(query, values)
+                if 'subject' in data or 'sender' in data:
+                    refresh_header_bigrams(conn, [internal_id])
                 conn.commit()
                 logger.debug(f"Updated email after fetch: internal_id={internal_id}")
                 return UpdateAfterFetchResult.OK
@@ -1839,6 +1842,7 @@ class SyncStore:
                     now,
                     now
                 ))
+                refresh_header_bigrams(conn, [internal_id])
 
                 conn.commit()
                 logger.debug(f"Saved email (v3): internal_id={internal_id}")
@@ -1974,6 +1978,9 @@ class SyncStore:
             cursor = conn.cursor()
 
             try:
+                # 撞 message_id 时 REPLACE 会删掉另一个编号的行，默认不触发删除触发器，
+                # 那封邮件的索引就会残留。
+                cursor.execute("PRAGMA recursive_triggers=ON")
                 cursor.executemany("""
                     INSERT OR REPLACE INTO email_metadata
                     (internal_id, message_id, thread_id, subject, sender, sender_email,
@@ -1988,6 +1995,7 @@ class SyncStore:
                             COALESCE((SELECT created_at FROM email_metadata WHERE internal_id = ?), ?),
                             ?)
                 """, batch_data)
+                refresh_header_bigrams(conn, [row[0] for row in batch_data])
 
                 conn.commit()
                 saved_count = len(batch_data)

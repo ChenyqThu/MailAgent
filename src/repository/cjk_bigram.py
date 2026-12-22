@@ -9,7 +9,9 @@ SQLite FTS5 内置的 ``trigram`` tokenizer 对长度 < 3 的 query 无法索引
 
 from __future__ import annotations
 
+import sqlite3
 import unicodedata
+from collections.abc import Iterable
 from typing import Optional
 
 
@@ -55,3 +57,24 @@ def extract_cjk_bigrams(text: Optional[str]) -> str:
         else:
             prev = None
     return " ".join(seen)
+
+
+def refresh_header_bigrams(conn: sqlite3.Connection, internal_ids: Iterable[int]) -> None:
+    """重算这些邮件标题和发件人的 2-gram，正文那一列保持不变。由调用方提交。"""
+    for iid in internal_ids:
+        meta = conn.execute(
+            "SELECT subject, sender FROM email_metadata WHERE internal_id = ?", (iid,)
+        ).fetchone()
+        if meta is None:
+            continue
+        old = conn.execute(
+            "SELECT body_bg FROM email_body_fts_cjk2 WHERE rowid = ?", (iid,)
+        ).fetchone()
+        row = (old[0] if old else "", extract_cjk_bigrams(meta[0]), extract_cjk_bigrams(meta[1]))
+        conn.execute("DELETE FROM email_body_fts_cjk2 WHERE rowid = ?", (iid,))
+        if any(row):
+            conn.execute(
+                "INSERT INTO email_body_fts_cjk2 (rowid, body_bg, subject_bg, sender_bg)"
+                " VALUES (?, ?, ?, ?)",
+                (iid, *row),
+            )

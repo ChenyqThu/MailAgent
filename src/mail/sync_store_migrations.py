@@ -676,6 +676,46 @@ from src.mail.sync_store_schema import (
 #                不回填: 存量邮件由语义索引首次运行时自己核对。
 #                纯增量: 回退 v82 时旧代码不读这张表。要清干净再 DROP 五个
 #                email_content_change_* 触发器和 `DROP TABLE email_content_change`。
+# v84 (2026-12-21, 没有正文的邮件也能搜到): email_body_fts / _trigram 从「有正文才有一行」
+#                变成「每封邮件一行」, 没有正文时正文列是空串。两张表的触发器重建 (见
+#                _create_body_fts_triggers), 新增挂在 email_metadata 上的 meta_insert /
+#                meta_delete; email_body_fts_cjk2 加 meta_delete, 它的标题和发件人由
+#                refresh_header_bigrams 随写入更新 (SQL 触发器算不了 2-gram)。
+#                🔴 「在 email_body_fts 里」不再等于「有正文」, 判断有没有正文要查 email_body。
+#                迁移期只重建触发器, 存量由 cjk2_backfill_worker 后台补,
+#                sync_state['header_index_backfill_done'] 记是否补完。
+#                回退 v83: DROP 两张表的 *_meta_insert / *_meta_delete 触发器和
+#                email_body_fts_cjk2_meta_delete, 再 DROP 两张表其余的触发器让旧代码重建;
+#                多出的行无害。
+
+
+def _create_body_fts_triggers(cursor: sqlite3.Cursor, table: str, *, replace: bool) -> None:
+    """让 ``table``（email_body_fts 或 email_body_fts_trigram）始终是每封邮件一行。
+
+    写入一律先删后插：正文到达时这封邮件已有一行只含标题和发件人的索引。
+    """
+    row = f"""
+        DELETE FROM {table} WHERE rowid = NEW.internal_id;
+        INSERT INTO {table}(rowid, body_markdown, subject, sender)
+        SELECT NEW.internal_id,
+               COALESCE((SELECT body_markdown FROM email_body WHERE internal_id = NEW.internal_id), ''),
+               COALESCE((SELECT subject FROM email_metadata WHERE internal_id = NEW.internal_id), ''),
+               COALESCE((SELECT sender  FROM email_metadata WHERE internal_id = NEW.internal_id), '');
+    """
+    gone = f"DELETE FROM {table} WHERE rowid = OLD.internal_id;"
+    for name, event, action in (
+        ("insert", "INSERT ON email_body", row),
+        ("update", "UPDATE ON email_body", row),
+        ("delete", "DELETE ON email_body", gone),
+        ("meta_insert", "INSERT ON email_metadata", row),
+        ("meta_update", "UPDATE OF subject, sender ON email_metadata", row),
+        ("meta_delete", "DELETE ON email_metadata", gone),
+    ):
+        if replace:
+            cursor.execute(f"DROP TRIGGER IF EXISTS {table}_{name}")
+        cursor.execute(
+            f"CREATE TRIGGER IF NOT EXISTS {table}_{name} AFTER {event} BEGIN {action} END"
+        )
 
 
 def run_migrations(
@@ -900,56 +940,7 @@ def run_migrations(
         )
     """)
 
-    # Trigger：email_body 写入/更新/删除时自动维护 FTS 索引
-    # 注意：subject / sender 从 email_metadata join 取，trigger 触发时
-    # metadata 行已存在（双写流程 metadata 先 commit）
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS email_body_fts_insert
-        AFTER INSERT ON email_body BEGIN
-            INSERT INTO email_body_fts(rowid, body_markdown, subject, sender)
-            SELECT NEW.internal_id,
-                   COALESCE(NEW.body_markdown, ''),
-                   COALESCE((SELECT subject FROM email_metadata WHERE internal_id = NEW.internal_id), ''),
-                   COALESCE((SELECT sender  FROM email_metadata WHERE internal_id = NEW.internal_id), '');
-        END
-    """)
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS email_body_fts_delete
-        AFTER DELETE ON email_body BEGIN
-            DELETE FROM email_body_fts WHERE rowid = OLD.internal_id;
-        END
-    """)
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS email_body_fts_update
-        AFTER UPDATE ON email_body BEGIN
-            DELETE FROM email_body_fts WHERE rowid = OLD.internal_id;
-            INSERT INTO email_body_fts(rowid, body_markdown, subject, sender)
-            SELECT NEW.internal_id,
-                   COALESCE(NEW.body_markdown, ''),
-                   COALESCE((SELECT subject FROM email_metadata WHERE internal_id = NEW.internal_id), ''),
-                   COALESCE((SELECT sender  FROM email_metadata WHERE internal_id = NEW.internal_id), '');
-        END
-    """)
-    # NS-5: 主表 email_body_fts 历史隐患 —— subject/sender 改在 email_metadata 上时
-    # 主表 FTS 不更新 → 按 subject/sender 搜可能命中陈旧值。补 meta_update trigger
-    # (与 email_body_fts_trigram_meta_update 对齐)。无条件 CREATE IF NOT EXISTS,
-    # 每次 init 幂等创建, 无需 bump DB_VERSION。仅当该 internal_id 已有 body 行时才
-    # re-sync (无 body → 无 FTS 行)。不做全量回填 (既有 stale 行罕见且 pre-existing,
-    # 不值 7 万行 re-sync)。
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS email_body_fts_meta_update
-        AFTER UPDATE OF subject, sender ON email_metadata
-        WHEN EXISTS (SELECT 1 FROM email_body WHERE internal_id = NEW.internal_id)
-        BEGIN
-            DELETE FROM email_body_fts WHERE rowid = NEW.internal_id;
-            INSERT INTO email_body_fts(rowid, body_markdown, subject, sender)
-            SELECT NEW.internal_id,
-                   COALESCE(b.body_markdown, ''),
-                   COALESCE(NEW.subject, ''),
-                   COALESCE(NEW.sender, '')
-              FROM email_body b WHERE b.internal_id = NEW.internal_id;
-        END
-    """)
+    _create_body_fts_triggers(cursor, "email_body_fts", replace=current_version < 84)
 
     # 首次启用 reindex：把已有 email_body 行推入 FTS（migration 友好，
     # 已存在行不会重复写：用 NOT EXISTS 防重，幂等）
@@ -1846,51 +1837,7 @@ def run_migrations(
             tokenize='trigram'
         )
     """)
-    # insert/update/delete on email_body: 与主表 email_body_fts trigger 1:1 镜像
-    # (subject/sender 从 email_metadata join 取, 双写流程 metadata 先 commit)。
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS email_body_fts_trigram_insert
-        AFTER INSERT ON email_body BEGIN
-            INSERT INTO email_body_fts_trigram(rowid, body_markdown, subject, sender)
-            SELECT NEW.internal_id,
-                   COALESCE(NEW.body_markdown, ''),
-                   COALESCE((SELECT subject FROM email_metadata WHERE internal_id = NEW.internal_id), ''),
-                   COALESCE((SELECT sender  FROM email_metadata WHERE internal_id = NEW.internal_id), '');
-        END
-    """)
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS email_body_fts_trigram_delete
-        AFTER DELETE ON email_body BEGIN
-            DELETE FROM email_body_fts_trigram WHERE rowid = OLD.internal_id;
-        END
-    """)
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS email_body_fts_trigram_update
-        AFTER UPDATE ON email_body BEGIN
-            DELETE FROM email_body_fts_trigram WHERE rowid = OLD.internal_id;
-            INSERT INTO email_body_fts_trigram(rowid, body_markdown, subject, sender)
-            SELECT NEW.internal_id,
-                   COALESCE(NEW.body_markdown, ''),
-                   COALESCE((SELECT subject FROM email_metadata WHERE internal_id = NEW.internal_id), ''),
-                   COALESCE((SELECT sender  FROM email_metadata WHERE internal_id = NEW.internal_id), '');
-        END
-    """)
-    # meta_update: 主表 email_body_fts 的历史隐患 (subject/sender 后改 → FTS stale) 在
-    # trigram 表一并修。仅当该 internal_id 已有 body 行时才 re-sync (无 body → 无 FTS 行)。
-    cursor.execute("""
-        CREATE TRIGGER IF NOT EXISTS email_body_fts_trigram_meta_update
-        AFTER UPDATE OF subject, sender ON email_metadata
-        WHEN EXISTS (SELECT 1 FROM email_body WHERE internal_id = NEW.internal_id)
-        BEGIN
-            DELETE FROM email_body_fts_trigram WHERE rowid = NEW.internal_id;
-            INSERT INTO email_body_fts_trigram(rowid, body_markdown, subject, sender)
-            SELECT NEW.internal_id,
-                   COALESCE(b.body_markdown, ''),
-                   COALESCE(NEW.subject, ''),
-                   COALESCE(NEW.sender, '')
-              FROM email_body b WHERE b.internal_id = NEW.internal_id;
-        END
-    """)
+    _create_body_fts_triggers(cursor, "email_body_fts_trigram", replace=current_version < 84)
     # 首次回填: 把已有 email_body 行推入 trigram FTS (幂等, WHERE NOT EXISTS 防重)。
     # 大库 7 万行可能耗时, 带计数日志 (参考 v5 reindex 风格)。
     if current_version < 24:
@@ -3882,4 +3829,21 @@ def run_migrations(
                 """)
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v83 migration (content change): {exc}") from exc
+    # === v84: 没有正文的邮件也进全文索引（触发器在上面各表的建表处重建）===
+    if current_version < 84:
+        try:
+            cursor.execute("""
+                CREATE TRIGGER IF NOT EXISTS email_body_fts_cjk2_meta_delete
+                AFTER DELETE ON email_metadata BEGIN
+                    DELETE FROM email_body_fts_cjk2 WHERE rowid = OLD.internal_id;
+                END
+            """)
+            has_email = cursor.execute("SELECT 1 FROM email_metadata LIMIT 1").fetchone()
+            cursor.execute(
+                """INSERT OR REPLACE INTO sync_state (key, value, updated_at)
+                   VALUES ('header_index_backfill_done', ?, ?)""",
+                ("0" if has_email else "1", time.time()),
+            )
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v84 migration (header index): {exc}") from exc
     return True

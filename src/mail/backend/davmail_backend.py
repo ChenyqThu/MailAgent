@@ -55,6 +55,7 @@ from src.mail.mailbox_semantics import (
     is_sent_mailbox,
     sql_in_predicate,
 )
+from src.repository.cjk_bigram import refresh_header_bigrams
 from src.mail.sync_store_schema import has_account_email_column, normalize_account_email
 from src.mail.backend.types import (
     BackendOrigin,
@@ -2722,6 +2723,7 @@ class DavMailBackend(IMailBackend):
                         internal_id,
                     ),
                 )
+                refresh_header_bigrams(conn, [internal_id])
                 conn.commit()
                 logger.info(
                     f"[davmail-backend] draft {internal_id} edited in-place → "

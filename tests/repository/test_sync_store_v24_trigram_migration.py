@@ -47,6 +47,8 @@ _TRIGGERS = {
     "email_body_fts_trigram_delete",
     "email_body_fts_trigram_update",
     "email_body_fts_trigram_meta_update",
+    "email_body_fts_trigram_meta_insert",
+    "email_body_fts_trigram_meta_delete",
 }
 
 
