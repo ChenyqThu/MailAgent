@@ -65,6 +65,16 @@ const input = (): HTMLInputElement => screen.getByRole('combobox')
 const type = (value: string): void => {
   fireEvent.change(input(), { target: { value } })
 }
+/** 输入法选词：每一步输入框里是还没确认的文字。 */
+const compose = (...steps: string[]): void => {
+  fireEvent.compositionStart(input())
+  for (const value of steps) {
+    fireEvent.input(input(), { target: { value }, isComposing: true })
+  }
+}
+const pause = (ms: number): Promise<void> =>
+  act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+const searched = (): string[] => h.search.mock.calls.map(([params]) => params.q)
 const press = (key: string, init: object = {}): void => {
   fireEvent.keyDown(input(), { key, ...init })
 }
@@ -345,6 +355,91 @@ describe('输入', () => {
     await new Promise((r) => setTimeout(r, 300))
     expect(useActiveEmail.getState().activeInternalId).toBeNull()
   })
+})
+
+describe('输入法选词', () => {
+  test('选词期间不搜索，列表、选中和滚动位置不变；选完后只搜最终内容一次', async () => {
+    mount()
+    type('预算表')
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    press('ArrowDown')
+    const before = { titles: titles(), active: active()?.id }
+    const list = mainList().parentElement!
+    list.scrollTop = 30
+
+    compose('预算表b', '预算表bao', "预算表bao'jia")
+    expect(input().value).toBe("预算表bao'jia")
+    await pause(400)
+    expect(searched()).toEqual(['预算表'])
+    expect({ titles: titles(), active: active()?.id }).toEqual(before)
+    expect(list.scrollTop).toBe(30)
+
+    fireEvent.input(input(), { target: { value: '预算表报价' }, isComposing: true })
+    fireEvent.compositionEnd(input())
+    await waitFor(() => expect(searched()).toEqual(['预算表', '预算表报价']))
+    await pause(400)
+    expect(searched()).toEqual(['预算表', '预算表报价'])
+    expect(input().value).toBe('预算表报价')
+  })
+
+  test('从空输入开始选词：仍是刚打开的页面，不说没有找到', async () => {
+    data = { items: [] }
+    mount()
+    compose('b', 'bao')
+    await pause(400)
+    expect(screen.getByRole('region', { name: '命令' })).toBeTruthy()
+    expect(screen.queryByText('没有找到，换个说法试试')).toBeNull()
+    expect(h.search).not.toHaveBeenCalled()
+  })
+
+  test('命令模式：选词期间命令列表不变，选完才筛选', () => {
+    mount()
+    type('/')
+    const all = rows().length
+    compose('/x', '/xie')
+    expect(rows()).toHaveLength(all)
+    fireEvent.input(input(), { target: { value: '/写' }, isComposing: true })
+    fireEvent.compositionEnd(input())
+    expect(rows().length).toBeLessThan(all)
+  })
+
+  test('取消选词：回到选词前的内容，AI 回答不受影响，接着能正常输入', async () => {
+    mount()
+    type('预算表')
+    await waitFor(() => expect(rows()).toHaveLength(3))
+    press('Enter', { metaKey: true })
+    expect(await screen.findByText('结论')).toBeTruthy()
+
+    compose('预算表b')
+    fireEvent.input(input(), { target: { value: '预算表' }, isComposing: true })
+    fireEvent.compositionEnd(input())
+    expect(screen.getByText('结论')).toBeTruthy()
+
+    type('预算')
+    await waitFor(() => expect(searched()).toEqual(['预算表', '预算']))
+  })
+
+  test('选词时失焦、又没有收到选词结束：按输入框里的内容继续', async () => {
+    mount()
+    compose('b', 'bao')
+    fireEvent.blur(input())
+    await waitFor(() => expect(searched()).toEqual(['bao']))
+    type('报价')
+    expect(input().value).toBe('报价')
+    await waitFor(() => expect(searched()).toEqual(['bao', '报价']))
+  })
+})
+
+test('标签页加载出来时弹窗已经开着：不抢弹窗里的焦点', () => {
+  mount(
+    <>
+      <div role="dialog" aria-modal="true">
+        <input aria-label="弹窗" ref={(el) => el?.focus()} />
+      </div>
+      <SearchSurface session={useTabSearch} onRun={vi.fn()} />
+    </>
+  )
+  expect(document.activeElement).toBe(screen.getByLabelText('弹窗'))
 })
 
 describe('键盘（U6）', () => {

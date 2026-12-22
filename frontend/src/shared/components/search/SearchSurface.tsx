@@ -120,6 +120,14 @@ export function SearchSurface({
   const listRef = useRef<HTMLDivElement>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
 
+  /** 输入法选词时输入框里还没确认的内容，null 表示没在选词。选完才写进 query，这期间结果、
+   *  命令和选中都停在选词前。 */
+  const [composing, setComposing] = useState<string | null>(null)
+  const commitComposition = (value: string): void => {
+    setComposing(null)
+    if (value !== query) setQuery(value)
+  }
+
   const [picked, setPicked] = useState<string | null>(null)
   const [showWeak, setShowWeak] = useState(false)
   /** 展开的会话：行 → 多出来的高度。 */
@@ -147,7 +155,9 @@ export function SearchSurface({
 
   const focusInput = useCallback((): void => inputRef.current?.focus(), [])
   useEffect(() => {
-    if (!focused) return
+    // 标签页可能在 ⌘K 面板打开之后才加载出来，不能抢走面板的焦点。
+    const modal = document.activeElement?.closest('[aria-modal="true"]')
+    if (!focused || (modal && !modal.contains(inputRef.current))) return
     inputRef.current?.focus()
     // 全选：直接输入就覆盖上一次的查询。
     inputRef.current?.select()
@@ -692,8 +702,17 @@ export function SearchSurface({
           ref={inputRef}
           data-autofocus
           type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          value={composing ?? query}
+          onChange={(e) => {
+            const { value } = e.target
+            if ((e.nativeEvent as InputEvent).isComposing) setComposing(value)
+            else commitComposition(value)
+          }}
+          onCompositionEnd={(e) => commitComposition(e.currentTarget.value)}
+          // 有的情况下失焦收不到 compositionend。
+          onBlur={(e) => {
+            if (composing !== null) commitComposition(e.currentTarget.value)
+          }}
           // 接口只收 500 个字符以内的查询。
           maxLength={500}
           autoComplete="off"
