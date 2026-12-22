@@ -25,6 +25,17 @@ export function formatRelativeTime(iso: string, locale: string = 'zh-CN'): strin
   return formatDate(iso, locale)
 }
 
+/** 列表里的时间：一天内用相对时间；更早的今年只写月日，往年带上年份。 */
+export function formatListTime(iso: string, locale: string = 'zh-CN'): string {
+  const date = new Date(iso)
+  if (Math.abs(date.getTime() - Date.now()) < 86_400_000) return formatRelativeTime(iso, locale)
+  return new Intl.DateTimeFormat(locale, {
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    month: 'short',
+    day: 'numeric'
+  }).format(date)
+}
+
 export function formatFileSize(bytes: number, locale: string = 'zh-CN'): string {
   if (bytes < 1024) return `${bytes} B`
   const units = ['KB', 'MB', 'GB', 'TB']

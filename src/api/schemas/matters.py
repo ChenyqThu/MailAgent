@@ -377,6 +377,12 @@ class MatterUpdateRejectRequest(StrictModel):
     mutation: MutationEnvelope
 
 
+class MatterUpdateUndoRequest(StrictModel):
+    """撤销助手自动写进任务的结果。`expected_version` 可以不给。"""
+
+    mutation: MutationEnvelope
+
+
 class MatterProposalSource(StrictModel):
     """提案证据源（gateway matter_update_propose 工具入参形状，lane ② 契约）。
 
@@ -665,6 +671,22 @@ class MatterMutationData(BaseModel):
     reordered: Optional[list[int]] = None
     deleted: Optional[bool] = None
     public_id: Optional[str] = None
+
+
+class MatterUpdateUndoPartsDto(BaseModel):
+    """撤销碰到的东西：改过的字段，新建的子任务、进展和资料。"""
+
+    fields: list[str]
+    item_ids: list[int]
+    progress_ids: list[int]
+    resource_ids: list[int]
+
+
+class MatterUpdateUndoData(MatterMutationData):
+    """`restored` 是改回去或去掉的，`kept` 是后来有人动过、留着没碰的。"""
+
+    restored: MatterUpdateUndoPartsDto
+    kept: MatterUpdateUndoPartsDto
 
 
 class MatterItemDepBlockerDto(BaseModel):

@@ -46,6 +46,19 @@ export function parseSender(raw: string | null | undefined): ParsedSender {
   return { name: s, email: '' }
 }
 
+/** 一封邮件的发件人姓名和地址。姓名就是地址本身时算没有姓名。 */
+export function senderIdentity(email: {
+  sender: string | null | undefined
+  sender_name?: string | null
+}): ParsedSender {
+  const parsed = parseSender(email.sender)
+  const name = (email.sender_name || parsed.name).trim()
+  return {
+    name: name.toLowerCase() === parsed.email.toLowerCase() ? '' : name,
+    email: parsed.email
+  }
+}
+
 /**
  * Split a raw RFC 822 address-list string (`"Doe, John" <a@x>, b@y; c@z`)
  * into per-address `{name, email}` entries (通讯录 WP4 shared 单源).

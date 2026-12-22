@@ -3,6 +3,7 @@ import type {
   MatterDetailResponse,
   MatterAttentionListResponse,
   MatterAttentionMutationResult,
+  MatterBuiltin,
   MatterCreateDraftRequest,
   MatterCreateDraftResponse,
   MatterInbox,
@@ -35,10 +36,15 @@ import type {
   MatterTimelineResponse,
   MatterUpdate,
   MatterUpdateListResponse,
+  MatterUpdateUndoResult,
   MattersApi,
   MutationEnvelope
 } from './types/matter'
-import type { MatterItemDepDto, MatterItemDepsListData } from '@shared/types/openapi.gen'
+import type {
+  MatterItemDepDto,
+  MatterItemDepsListData,
+  MatterTasksData
+} from '@shared/types/openapi.gen'
 
 const DEFAULT_SOURCE = 'desktop_ui'
 let fallbackKeyCounter = 0
@@ -138,6 +144,59 @@ export function moveMatterItems(
     `/matters/${segment(matterId)}/items/move`,
     mutationRequest(options, { item_ids: itemIds, target_public_id: targetId })
   )
+}
+
+/**
+ * 撤销助手自动写进任务的结果；能不能撤看派发的 `update_undoable`。后来有人动过的部分留着，
+ * 列在返回的 `kept` 里。同 `resumeDispatch`，不进 `MattersApi`。
+ */
+export function undoAutoAcceptedUpdate(
+  baseUrl: string,
+  matterId: string,
+  updateId: number,
+  options: MatterMutationOptions = {}
+): Promise<MatterUpdateUndoResult> {
+  return request(
+    baseUrl,
+    'POST',
+    `/matters/${segment(matterId)}/updates/${segment(updateId)}/undo`,
+    mutationRequest(options)
+  )
+}
+
+/** 任务是从哪来的：有来源资料看资料，没有就看它是怎么加进来的 */
+export type MatterTaskSourceKind =
+  | 'email'
+  | 'teams'
+  | 'calendar'
+  | 'file'
+  | 'link'
+  | 'quick_add'
+  | 'manual'
+
+/** 任务页的一条：行动项、阻塞或待解问题，加上所属事项和当前情况 */
+export interface MatterTask extends MatterItem {
+  matter_public_id: string
+  matter_title: string
+  matter_builtin: MatterBuiltin | null
+  /** 最近一次派发，没派过为 null */
+  latest_dispatch: MatterItemDispatch | null
+  /** 有没做完的前置任务 */
+  blocked: boolean
+  source_kind: MatterTaskSourceKind
+  waiting_on_name: string | null
+  /** 从什么时候开始等这个人；不在等谁时为 null */
+  waiting_since: number | null
+}
+
+/** `later` 是放到稍后、还没到时间的建议；没做完的超过上限时 `truncated` 为真 */
+export type MatterTaskList = Pick<MatterTasksData, 'later' | 'truncated'> & {
+  items: MatterTask[]
+}
+
+/** 全部进行中事项的任务（任务页）。同 `resumeDispatch`，不进 `MattersApi`。 */
+export function listMatterTasks(baseUrl: string): Promise<MatterTaskList> {
+  return request<MatterTaskList>(baseUrl, 'GET', '/matters/tasks')
 }
 
 /** 本事项里活着的前置依赖（阶段 3 契约 9.3）。同 `resumeDispatch`，不进 `MattersApi`。 */

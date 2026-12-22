@@ -43,6 +43,7 @@ import {
   FileChartLineIcon,
   FolderTreeIcon,
   GripIcon,
+  ListChecksIcon,
   MAILBOX_ICON_COMPONENT,
   MailCheckIcon,
   MessageSquareIcon,
@@ -60,6 +61,7 @@ import {
  *  08-27 标签工作区批起是「团队」；「对话」「报告」拆成独立域（chats / reports）。 */
 export type NavDomain =
   | 'today'
+  | 'tasks'
   | 'mail'
   | 'calendar'
   | 'matters'
@@ -74,12 +76,20 @@ export type NavDomain =
   | 'settings'
 
 /** 导轨分隔线上方的域：日常处理的几类。组内顺序仍看 `rail.order`。 */
-export const NAV_RAIL_UPPER_DOMAINS: readonly NavDomain[] = ['mail', 'matters', 'chats', 'teams']
+export const NAV_RAIL_UPPER_DOMAINS: readonly NavDomain[] = [
+  'today',
+  'tasks',
+  'mail',
+  'teams',
+  'matters',
+  'chats'
+]
 
 /** 可导航到的路由 path（TanStack 路由树里真实存在的那些）。 */
 export type NavPath =
   | '/'
   | '/today'
+  | '/tasks'
   | '/matters'
   | '/sessions'
   | '/teams'
@@ -149,7 +159,7 @@ export type NavDomainLabel =
   | { readonly assistantIdentity: true; readonly fallbackI18nKey: string }
 
 /** 域的二级栏形态（每域各记一份折叠态与宽度 —— state/nav-shell.ts，默认展开 336）：
- *  - `'nav'`  = DomainPanel（导航栏：今日五节/日历源树/运维行/设置 tab 行…）；
+ *  - `'nav'`  = DomainPanel（导航栏：日历源树/运维行/设置 tab 行…）；
  *  - `'page'` = 页面自带的列表列充当二级栏（邮件/事项/通讯录/对话/团队/报告的 list），
  *    宽同样读 `--app-second-w`；
  *  - `'none'` = 没有列表，收起按钮改为隐藏主菜单。 */
@@ -228,7 +238,6 @@ export interface NavEntry {
  *  出 TanStack 认的窄类型，而不是退化成 string。 */
 const ENTRIES = [
   // ── 今日（L4 批次 2 例外面）—— 跨 agent / 跨事项的待处理态聚合视图。
-  // 08-27 批起有二级栏（DomainPanel 的 TodayNavPanel：当天五节跳转）。
   {
     id: 'today',
     domain: 'today',
@@ -238,8 +247,22 @@ const ENTRIES = [
     gate: 'always',
     match: { exact: ['/today'] },
     badge: { kind: 'decisionsWaiting', rail: true },
-    rail: { order: 3 },
+    rail: { order: 0 },
     palette: { order: 5, metaI18nKey: 'palette.jump.todayMeta' }
+  },
+
+  // ── 任务 —— 所有事项里的任务放在一处，随事项的门控一起出现。
+  {
+    id: 'tasks',
+    domain: 'tasks',
+    to: '/tasks',
+    label: { i18nKey: 'tasks.nav' },
+    icon: () => createElement(ListChecksIcon),
+    gate: 'matters',
+    match: { exact: ['/tasks'] },
+    rail: { order: 1 },
+    palette: { order: 28, metaI18nKey: 'palette.jump.tasksMeta' },
+    preloadOnHover: true
   },
 
   // ── 邮件域 · MAILBOXES 段 ────────────────────────────────────────────────
@@ -254,7 +277,7 @@ const ENTRIES = [
     match: { exact: ['/'] },
     badge: { kind: 'inboxUnread', rail: true },
     panel: { order: 0 },
-    rail: { order: 0 },
+    rail: { order: 2 },
     deeplinkKind: 'email'
   },
   {
@@ -314,7 +337,7 @@ const ENTRIES = [
     badge: { kind: 'matterAttention', rail: true },
     dot: { kind: 'matterRunning' },
     panel: { order: 0 },
-    rail: { order: 2 },
+    rail: { order: 4 },
     palette: { order: 30, metaI18nKey: 'palette.jump.mattersMeta' },
     preloadOnHover: true,
     deeplinkKind: 'matter'
@@ -344,7 +367,7 @@ const ENTRIES = [
     gate: 'teams',
     match: { exact: ['/teams'] },
     badge: { kind: 'teamsAttention', rail: true },
-    rail: { order: 1 },
+    rail: { order: 3 },
     palette: { order: 6, metaI18nKey: 'palette.jump.teamsMeta' },
     notificationRoute: true,
     preloadOnHover: true
@@ -369,7 +392,7 @@ const ENTRIES = [
     gate: 'always',
     match: { exact: ['/agents'] },
     badge: { kind: 'agentUnread', rail: true },
-    rail: { order: 7 },
+    rail: { order: 8 },
     palette: { order: 40, metaI18nKey: 'palette.jump.customAiMeta', searchOnly: true },
     notificationRoute: true
   },
@@ -384,7 +407,7 @@ const ENTRIES = [
     icon: () => createElement(FileChartLineIcon),
     gate: 'always',
     match: { prefix: ['/reports'] },
-    rail: { order: 8 },
+    rail: { order: 9 },
     palette: { order: 45, metaI18nKey: 'palette.jump.reportsMeta' },
     preloadOnHover: true
   },
@@ -399,7 +422,7 @@ const ENTRIES = [
     icon: () => createElement(FolderTreeIcon),
     gate: 'desktopMac',
     match: { exact: ['/library'] },
-    rail: { order: 9 },
+    rail: { order: 10 },
     palette: { order: 35, metaI18nKey: 'palette.jump.libraryMeta' },
     preloadOnHover: true
   },
@@ -427,7 +450,7 @@ const ENTRIES = [
     gate: 'always',
     match: { exact: ['/admin/kanban', '/admin'] },
     panel: { order: 1 },
-    rail: { order: 10 },
+    rail: { order: 11 },
     palette: { order: 20, metaI18nKey: 'palette.jump.adminMeta' },
     notificationRoute: true,
     deeplinkKind: 'kanban'
@@ -443,7 +466,7 @@ const ENTRIES = [
     match: { exact: ['/calendar'], prefix: ['/admin/calendar'] },
     // 无 panel 落位：日历域的二级栏是分组日历树（DomainPanel 直渲 CalendarSourcePanel），
     // 再放一行「日历」是重复。
-    rail: { order: 4 },
+    rail: { order: 6 },
     palette: { order: 25, metaI18nKey: 'palette.jump.calendarMeta' },
     notificationRoute: true,
     deeplinkKind: 'calendar'
@@ -457,7 +480,7 @@ const ENTRIES = [
     gate: 'contacts',
     match: { exact: ['/contacts'] },
     panel: { order: 0 },
-    rail: { order: 6 },
+    rail: { order: 7 },
     palette: {
       order: 60,
       labelI18nKey: 'palette.jump.contacts',
@@ -477,7 +500,7 @@ const ENTRIES = [
     match: { exact: ['/settings'] },
     // 无 panel 落位：设置域的面板行是 12 个 tab 直达行（DomainPanel 直渲，同 agents
     // 的轻量 tab 行——词表单源 @shared/lib/settingsTabs），再放一行「设置」是重复。
-    rail: { order: 11 },
+    rail: { order: 12 },
     palette: { order: 70, metaI18nKey: 'palette.jump.settingsMeta' },
     notificationRoute: true,
     deeplinkKind: 'settings',
@@ -489,7 +512,12 @@ const ENTRIES = [
  *  邮件/日历/事项/通讯录/Agents 的格图标是**域**的脸；单入口域（日历/事项/通讯录）
  *  沿用该入口的既有图标身份，不为导轨另造第二个 glyph。 */
 export const NAV_DOMAINS: Record<NavDomain, NavDomainMeta> = {
-  today: { label: { i18nKey: 'nav.today' }, icon: () => createElement(SunIcon), second: 'nav' },
+  today: { label: { i18nKey: 'nav.today' }, icon: () => createElement(SunIcon), second: 'none' },
+  tasks: {
+    label: { i18nKey: 'tasks.nav' },
+    icon: () => createElement(ListChecksIcon),
+    second: 'page'
+  },
   // 08-27 批：mail 的二级栏 = 邮件列表本身（InboxLayout 那一列，文件夹树退役、
   // 文件夹选择器进列表头）—— DomainPanel 不再为 mail 渲染面板。列宽 09-01 侧栏批起
   // 读 `--app-second-w`（邮件域自己的记忆，默认 336）。
@@ -701,6 +729,9 @@ export function navigateToNavEntry(navigate: NavigateFn, entry: NavEntry): void 
     case '/today':
       void navigate({ to: '/today' })
       return
+    case '/tasks':
+      void navigate({ to: '/tasks' })
+      return
     case '/matters':
       void navigate({ to: '/matters' })
       return
@@ -768,6 +799,9 @@ export function navigateToReport(navigate: NavigateFn, reportId: string): void {
 export function preloadNavEntry(router: RouterLike, entry: NavEntry): void {
   if (entry.preloadOnHover !== true) return
   switch (entry.to) {
+    case '/tasks':
+      void router.preloadRoute({ to: '/tasks' }).catch(() => {})
+      return
     case '/matters':
       void router.preloadRoute({ to: '/matters' }).catch(() => {})
       return

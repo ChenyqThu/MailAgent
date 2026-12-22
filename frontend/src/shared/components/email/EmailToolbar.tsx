@@ -68,8 +68,15 @@ const FLAG_LABEL_KEY: Readonly<Record<FlagState, string>> = {
   done: 'toolbar.done'
 }
 
-/** translatedUnsaved：译文在显示，但没写进缓存，重新打开要再翻一次。 */
-export type TranslateStatus = 'idle' | 'loading' | 'translated' | 'translatedUnsaved' | 'error'
+/** idle：还没有译文。original：有译文，正在看原文。translatedUnsaved：译文在显示，但没写进缓存，
+ *  重新打开要再翻一次。error：没翻出来，也没有旧译文可看。 */
+export type TranslateStatus =
+  | 'idle'
+  | 'loading'
+  | 'translated'
+  | 'translatedUnsaved'
+  | 'original'
+  | 'error'
 
 type Density = 'wide' | 'medium' | 'narrow'
 
@@ -79,6 +86,8 @@ interface TranslateProps {
   langIsEn: boolean
   status: TranslateStatus
   onToggle: () => void
+  /** 有译文时才传，「更多」里多一项「重新翻译」。 */
+  onRetranslate?: () => void
 }
 
 export interface WriteActionState {
@@ -531,12 +540,16 @@ function TranslateButton({
   status,
   onToggle,
   showLabel
-}: TranslateProps & { showLabel: boolean }): React.ReactElement {
+}: Omit<TranslateProps, 'onRetranslate'> & { showLabel: boolean }): React.ReactElement {
   const { t } = useTranslation()
   const isError = status === 'error'
   const isLoading = status === 'loading'
   const isTranslated = status === 'translated' || status === 'translatedUnsaved'
-  const note = status === 'translatedUnsaved' ? t('translate.unsavedNote') : undefined
+  const note = isError
+    ? t('translate.failedNote')
+    : status === 'translatedUnsaved'
+      ? t('translate.unsavedNote')
+      : undefined
 
   const label = isLoading
     ? t('translate.loading')
@@ -544,16 +557,26 @@ function TranslateButton({
       ? t('translate.failed')
       : isTranslated
         ? t('translate.showOriginal')
-        : t('translate.label')
+        : status === 'original'
+          ? t('translate.showTranslation')
+          : t('translate.label')
 
   const btn = (
     <Button
       type="button"
       variant="ghost"
       size="sm"
-      onClick={onToggle}
-      aria-label={label}
-      className={cn(TOOLBAR_BUTTON, isError && 'text-fail hover:text-fail')}
+      // 失败时只报状态：重试只有主题下面那一个。
+      onClick={isError ? undefined : onToggle}
+      aria-disabled={isError ? true : undefined}
+      aria-label={isError ? `${label} · ${note}` : label}
+      className={cn(
+        TOOLBAR_BUTTON,
+        // 只剩图标时看不到「显示原文」，用和标旗、置顶一样的强调色表示正在看译文。
+        !showLabel && isTranslated && 'text-coral hover:text-coral',
+        isError &&
+          'text-fail hover:text-fail aria-disabled:opacity-100 aria-disabled:hover:text-fail'
+      )}
     >
       {isLoading ? <Spinner /> : <LanguagesIcon />}
       {langIsEn && !isError && !isLoading && (
@@ -564,13 +587,18 @@ function TranslateButton({
   )
   if (showLabel) {
     return (
-      <HoverTip text={note} shortcut="translate" side="bottom" portal>
+      <HoverTip text={note ?? ''} shortcut={isError ? undefined : 'translate'} side="bottom" portal>
         {btn}
       </HoverTip>
     )
   }
   return (
-    <HoverTip text={note ? `${label} · ${note}` : label} shortcut="translate" side="bottom" portal>
+    <HoverTip
+      text={note ? `${label} · ${note}` : label}
+      shortcut={isError ? undefined : 'translate'}
+      side="bottom"
+      portal
+    >
       {btn}
     </HoverTip>
   )
@@ -695,6 +723,18 @@ export function EmailToolbar({
       disabled: !onLlmRun || llmRunState?.pending === true,
       onSelect: () => onLlmRun?.()
     },
+    ...(translate?.onRetranslate
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'retranslate',
+            label: t('translate.retranslate'),
+            icon: <LanguagesIcon size={16} />,
+            disabled: translate.status === 'loading',
+            onSelect: translate.onRetranslate
+          }
+        ]
+      : []),
     ...(onCreateEvent
       ? [
           {

@@ -58,6 +58,7 @@ def test_defaults_match_contract_table():
         "catch_up_after_min": 30,
         "global_shortcuts_enabled": True,
         "autonomy": "proactive",
+        "agent_autonomy": {},
     }
 
 
@@ -287,3 +288,63 @@ def test_autonomy_falls_back_to_careful_when_the_db_is_unreadable(tmp_path):
     not_a_db = tmp_path / "garbage.db"
     not_a_db.write_text("this is not sqlite" * 100)
     assert load_autonomy(str(not_a_db)) == "careful"
+
+
+@pytest.mark.parametrize("total", ["careful", "proactive"])
+def test_an_agent_with_its_own_level_uses_it_and_the_others_follow_the_total(tmp_path, total):
+    db = _db(tmp_path)
+    save_proactive_settings(
+        db, {"autonomy": total, "agent_autonomy": {"a": "careful", "b": "proactive"}}
+    )
+    assert load_autonomy(db, "a") == "careful"
+    assert load_autonomy(db, "b") == "proactive"
+    assert load_autonomy(db, "c") == total
+    assert load_autonomy(db) == total
+
+
+def test_patching_agent_autonomy_replaces_the_whole_map(tmp_path):
+    db = _db(tmp_path)
+    save_proactive_settings(db, {"agent_autonomy": {"a": "careful"}})
+    saved = save_proactive_settings(db, {"agent_autonomy": {"b": "careful"}})
+    assert saved["agent_autonomy"] == {"b": "careful"}
+    assert load_autonomy(db, "a") == "proactive"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [],
+        None,
+        {"a": "free"},
+        {"a": True},
+        {"": "careful"},
+        {"  ": "careful"},
+        {"a" * 129: "careful"},
+        {f"agent-{i}": "careful" for i in range(201)},
+    ],
+)
+def test_save_rejects_a_bad_agent_autonomy_map(tmp_path, value):
+    with pytest.raises(ValueError, match="^agent_autonomy:"):
+        save_proactive_settings(_db(tmp_path), {"agent_autonomy": value})
+
+
+@pytest.mark.parametrize(
+    "overrides", ['{"a": "PROACTIVE"}', '{"a": null}', '{"a": 1}', "[1]", '"proactive"']
+)
+def test_an_unreadable_agent_level_is_careful_even_when_the_total_is_proactive(tmp_path, overrides):
+    db = _db(tmp_path)
+    _write_raw(db, f'{{"autonomy": "proactive", "agent_autonomy": {overrides}}}')
+    assert load_autonomy(db, "a") == "careful"
+
+
+def test_saving_something_else_keeps_an_unreadable_agent_level_careful(tmp_path):
+    db = _db(tmp_path)
+    _write_raw(db, '{"agent_autonomy": {"a": "free", "": "proactive", "b": "proactive"}}')
+    saved = save_proactive_settings(db, {"paused": True})
+    assert saved["agent_autonomy"] == {"a": "careful", "b": "proactive"}
+    assert load_autonomy(db, "a") == "careful"
+
+
+def test_an_agent_level_is_careful_when_the_db_is_unreadable(tmp_path):
+    assert load_autonomy("", "a") == "careful"
+    assert load_autonomy(str(tmp_path / "nope" / "missing.db"), "a") == "careful"

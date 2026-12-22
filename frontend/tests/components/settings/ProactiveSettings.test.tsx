@@ -71,7 +71,8 @@ const SETTINGS: ProactiveSettingsDto = {
   rule_send_window_seconds: 60,
   presence_enabled: true,
   catch_up_after_min: 30,
-  global_shortcuts_enabled: true
+  global_shortcuts_enabled: true,
+  agent_autonomy: {}
 }
 
 function status(patch: Partial<ProactiveStatusData> = {}): ProactiveStatusData {

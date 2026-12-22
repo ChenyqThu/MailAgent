@@ -11,7 +11,7 @@ import { ymd } from '@shared/components/calendar/lib/format'
 import { buildKeyNavSequence, matchFocusTarget } from '@shared/components/calendar/lib/key-nav'
 import { addLocalDays, layoutMonthWeeks } from '@shared/components/calendar/lib/monthGrid'
 import { overlayEntries } from '@shared/components/calendar/lib/pendingWrites'
-import { buildMeetItems } from '@shared/components/today/todaySections'
+import { buildNextRows } from '@shared/components/today/todaySections'
 
 const ZONES = ['America/Los_Angeles', 'Asia/Shanghai', 'UTC'] as const
 
@@ -175,19 +175,23 @@ describe.each(ZONES)('全天日程的日期（%s）', (zone) => {
     expect(hit?.occurrence_start_iso.slice(0, 10)).toBe('2026-06-05')
   })
 
-  test('今天页：全天日程按当天 00:00 排在最前，点开翻到它自己那一天', () => {
-    const now = new Date(2026, 5, 4, 7).getTime()
-    const items = buildMeetItems(
-      [
-        timed('morning', new Date(2026, 5, 4, 6), new Date(2026, 5, 4, 7)),
-        allDay('day', '2026-06-04', 1)
-      ],
+  test('今日页：全天日程整天都算没结束，排在有时刻的后面，点开翻到它自己那一天', () => {
+    const now = new Date(2026, 5, 4, 23).getTime()
+    const rows = buildNextRows(
+      {
+        meetings: [
+          allDay('day', '2026-06-04', 1),
+          timed('over', new Date(2026, 5, 4, 6), new Date(2026, 5, 4, 7)),
+          timed('late', new Date(2026, 5, 4, 23, 30), new Date(2026, 5, 4, 23, 50))
+        ],
+        cards: [],
+        pendingDecisions: 0
+      },
       now,
-      { t: (key) => key, formatTime: String, formatAge: String }
+      { t: (key) => key, formatTime: String }
     )
-    expect(items.map((i) => i.title)).toEqual(['day', 'morning'])
-    expect(items[0].why).toBe('today.why.meetPast')
-    const link = items[0].link
+    expect(rows.map((row) => row.text)).toEqual(['late', 'day'])
+    const { link } = rows[1]
     expect(link.kind === 'calendar' && ymd(new Date(link.dateIso))).toBe('2026-06-04')
   })
 

@@ -59,6 +59,7 @@ import { EMAIL_DRAFT_HIDE_SCOPE } from '@shared/components/email/compose/draftAc
 import { EMAIL_MOVE_HIDE_SCOPE } from '@shared/hooks/useArchiveEmail'
 import {
   GROUP_ORDER,
+  ambiguousSenderNames,
   applyAxisFilters,
   applyMultiFilter,
   applyTab,
@@ -155,6 +156,8 @@ export interface UseEmailListRowsReturn {
   handleExpandThread: (threadId: string, headInternalId: number) => void
   /** 刚被展开的线程 threadId — 驱动子行一次性入场动画, REVEAL_WINDOW_MS 后回 null。 */
   revealThreadId: string | null
+  /** 对应着不止一个地址的发件人姓名（senderNameKey），这些行要带上地址。 */
+  ambiguousNames: ReadonlySet<string>
 }
 
 export function useEmailListRows(): UseEmailListRowsReturn {
@@ -703,6 +706,23 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     return m
   }, [uniqueThreadIds, threadBatch, enrichedById, threadEnrichedById, hiddenDrafts])
 
+  // 重名只增不减：刷新或翻页把同名的另一位挤出列表时，已经带上地址的行不变回去。换视图重新算。
+  const ambiguousNow = useMemo(
+    () =>
+      ambiguousSenderNames([...all, ...pinnedSuppScoped, ...[...threadSupplement.values()].flat()]),
+    [all, pinnedSuppScoped, threadSupplement]
+  )
+  const [ambiguous, setAmbiguous] = useState<{ key: string; names: ReadonlySet<string> }>({
+    key: viewKey,
+    names: ambiguousNow
+  })
+  // 换视图后、新数据到之前，屏幕上还是上一个视图的行，先不动。
+  if (!isPlaceholderData) {
+    if (ambiguous.key !== viewKey) setAmbiguous({ key: viewKey, names: ambiguousNow })
+    else if ([...ambiguousNow].some((name) => !ambiguous.names.has(name)))
+      setAmbiguous({ key: viewKey, names: new Set([...ambiguous.names, ...ambiguousNow]) })
+  }
+
   // 发件箱用 groupBySentAnchor (发件作母邮件 + 之前线程作子邮件); 其余视图
   // 用 groupByThread (线程最新邮件作 head)。
   const threadGroups = useMemo(
@@ -1013,7 +1033,8 @@ export function useEmailListRows(): UseEmailListRowsReturn {
     handleRowsRendered,
     handleToggleThread,
     handleExpandThread,
-    revealThreadId
+    revealThreadId,
+    ambiguousNames: ambiguous.names
   }
 }
 

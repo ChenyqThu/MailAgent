@@ -17,6 +17,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
+  ambiguousSenderNames,
   applyAxisFilters,
   applyMultiFilter,
   applyTab,
@@ -1249,6 +1250,8 @@ describe('computeRowHeight', () => {
     expect(
       computeRowHeight(emailRow(em({ internal_id: 1, sync_status: 'dead_letter' })), NO_NEW)
     ).toBe(78)
+    // 附件数也写在这一行里。
+    expect(computeRowHeight(emailRow(em({ internal_id: 1, attach_count: 2 })), NO_NEW)).toBe(78)
     // `isNew` mirrors EmailRow's aiStripVisible — newIds membership alone flips the strip.
     expect(computeRowHeight(emailRow(em({ internal_id: 7 })), new Set([7]))).toBe(78)
   })
@@ -1262,6 +1265,25 @@ describe('computeRowHeight', () => {
   test('snippet + ai strip → 100', () => {
     const row = emailRow(em({ internal_id: 1, snippet: 'hello', ai_priority: 'important' }))
     expect(computeRowHeight(row, NO_NEW)).toBe(100)
+  })
+})
+
+// ─── ambiguousSenderNames ─────────────────────────────────────────────
+
+describe('ambiguousSenderNames', () => {
+  const from = (id: number, sender_name: string | null, sender: string): EnrichedEmailMeta =>
+    em({ internal_id: id, sender_name, sender })
+
+  test('同名不同地址才算重名；同一个人多封、地址大小写不同都不算', () => {
+    expect([
+      ...ambiguousSenderNames([
+        from(1, 'Ada Lin', 'ada@example.com'),
+        from(2, null, '"Ada Lin" <ADA@example.com>'),
+        from(3, 'Ben', 'ben@example.com'),
+        from(4, 'ben', 'ben@other.example.com'),
+        from(5, null, 'noreply@example.com')
+      ])
+    ]).toEqual(['ben'])
   })
 })
 

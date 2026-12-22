@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
   Archive,
@@ -44,7 +43,6 @@ import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { formatMatterDateTime } from '@shared/lib/matterDerive'
 import { matterTitle } from '@shared/lib/matterTitle'
 import { qk } from '@shared/lib/queryKeys'
-import { useActiveEmail } from '@shared/state/active-email'
 import {
   hideChatModal,
   openMatterChat,
@@ -77,7 +75,6 @@ import { MatterRunsPane } from './MatterRunsPane'
 import { MatterDetailSkeleton } from './MatterSkeleton'
 import { MatterTagManagerModal } from './MatterTagManagerModal'
 import { MatterTagPickerPanel } from './MatterTagPicker'
-import { MatterUpdateReview } from './MatterUpdateReview'
 import { parseMatterSchedule } from './matterSchedule'
 import { isMatterStaleError } from './matterMutation'
 import { matterDetailQueryOptions } from './matterDetailQuery'
@@ -87,7 +84,6 @@ import {
   MATTER_TAGS_QUERY_KEY,
   mergeMatterTagDefinitions
 } from './matterTags'
-import { resolveMatterCitationTarget } from './navigation'
 import { ResourceDrawer } from './ResourceDrawer'
 import { RunOverlay } from './RunOverlay'
 import type { MatterRunStepsEntry } from './steps/runSteps'
@@ -104,6 +100,7 @@ import { MatterLifecycleBanner, MatterPrevNext } from './detail/MatterDetailCont
 import { MatterHeader, type MatterPanelEntry } from './detail/MatterHeader'
 import { MatterMoreMenu } from './detail/MatterMoreMenu'
 import { MatterRecentProgress } from './detail/MatterRecentProgress'
+import { MatterReviewDialog } from './detail/MatterReviewDialog'
 import { MatterSidePanel } from './detail/MatterSidePanel'
 import { MatterTaskList } from './detail/MatterTaskList'
 import { isTaskKind } from './detail/matterTasks'
@@ -111,6 +108,8 @@ import { focusTask } from './detail/taskFocus'
 import { PickerLoading } from './MatterRelationsSection'
 import { progressDraftKey, readMatterEditDraft } from './detail/matterEditDrafts'
 import { useMatterDetailMutations } from './detail/useMatterDetailMutations'
+import { useOpenCitation } from './detail/useOpenCitation'
+import { useTaskItemWrites } from './detail/useTaskItemWrites'
 import type { MatterLifecycleReturnCause } from './useMatterLifecycle'
 import { waitingContextText } from './detail/waitingContext'
 
@@ -151,8 +150,6 @@ export function MatterDetail({
   const { t, i18n } = useTranslation()
   const api = useMattersApi()
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
-  const setActiveEmail = useActiveEmail((state) => state.setActive)
   const panel = useMatterWorkspace((state) => state.panel)
   const setPanel = useMatterWorkspace((state) => state.setPanel)
   const openTask = useMatterWorkspace((state) => state.openTask)
@@ -174,7 +171,6 @@ export function MatterDetail({
   // 时才用打开时的那份。
   const [drawerSnapshot, setDrawerSnapshot] = useState<MatterResourceListItem | null>(null)
   const [reviewId, setReviewId] = useState<number | null>(null)
-  const [reviewError, setReviewError] = useState<string | null>(null)
   const now = useNowTick()
   const [overlayRunId, setOverlayRunId] = useState<number | null>(null)
   const agentConfigOpen = useMatterWorkspace((state) => state.agentConfigFor === matterId)
@@ -377,29 +373,6 @@ export function MatterDetail({
     setReviewId(null)
     setOverlayRunId(null)
   }
-  const selectedUpdate = useQuery({
-    queryKey: [...qk.matters.detail(matterId), 'update', reviewId],
-    queryFn: () => api.getUpdate(matterId, reviewId as number),
-    enabled: reviewId != null
-  })
-  // 没打开就清掉选中：reviewId 不变的话，再点同一条提案不会重新请求。
-  const [reviewOpenError, setReviewOpenError] = useState<Error | null>(null)
-  if (selectedUpdate.isLoadingError) {
-    setReviewOpenError(selectedUpdate.error)
-    setReviewId(null)
-  }
-  useEffect(() => {
-    if (reviewOpenError === null) return
-    // 用 i18n.t 而不是 t：后者随语言变，切换语言会把同一条失败再提示一遍。
-    toastMatterFailure(i18n.t('matters.review.openFailed'), reviewOpenError, i18n.t)
-  }, [i18n, reviewOpenError])
-
-  const [prevReviewId, setPrevReviewId] = useState(reviewId)
-  if (prevReviewId !== reviewId) {
-    setPrevReviewId(reviewId)
-    setReviewError(null)
-  }
-
   const [prevInitialReviewId, setPrevInitialReviewId] = useState<number | null>(null)
   if (initialReviewId != null && initialReviewId !== prevInitialReviewId) {
     setPrevInitialReviewId(initialReviewId)
@@ -424,28 +397,20 @@ export function MatterDetail({
     transition,
     addItem,
     setFields,
-    toggleItem,
-    busyItemIds,
-    setItemProfile,
-    editItem,
-    removeItem,
     permanentDelete,
     toggleResourcePin,
-    cancelRun,
-    reviewMutation
+    cancelRun
   } = useMatterDetailMutations({
     matterId,
     matter,
-    updates,
-    reviewId,
     setDeleteOpen,
-    setReviewId,
-    setReviewError,
     onRemoved,
     onLifecycleLeave,
     onLifecycleUndone,
     pushUndoToast
   })
+  const itemWrites = useTaskItemWrites()
+  const openCitation = useOpenCitation(setDrawerSnapshot)
 
   const saving = (...fields: (keyof MatterPatchInput)[]): boolean =>
     patch.isPending && fields.some((field) => field in patch.variables)
@@ -747,16 +712,8 @@ export function MatterDetail({
   const openReviewSource = (resourceId: number): void => {
     const item = resources.data?.find((candidate) => candidate.resource.id === resourceId)
     if (!item) return
-    const target = resolveMatterCitationTarget(item)
     setReviewId(null)
-    if (target.kind === 'email') {
-      // navTarget：跨域跳转目标可能不在收件箱列表里，不豁免会被 active-reset 抢走
-      //（08-27 标签工作区起被抢 = 刚开出来的邮件标签被 replace 成第一封）。
-      setActiveEmail(target.emailId, { navTarget: true })
-      void navigate({ to: '/' })
-      return
-    }
-    setDrawerSnapshot(target.item)
+    openCitation(item)
   }
   const schedule = parseMatterSchedule(matter.schedule_json)
   const scheduleLabel = schedule ? sentenceText(t, i18n.language || 'zh-CN', schedule.rule) : null
@@ -820,7 +777,7 @@ export function MatterDetail({
   const editTaskItem = (
     item: MatterItem,
     change: { title?: string; description?: string | null }
-  ): Promise<unknown> => editItem.mutateAsync({ item, change })
+  ): Promise<unknown> => itemWrites.edit(matterId, item, change)
   const loadFailure = (
     query: typeof resources | typeof stakeholders,
     failed: boolean
@@ -1045,17 +1002,17 @@ export function MatterDetail({
                 dispatchEnabled={matterAgentEnabled}
                 now={now}
                 locale={locale}
-                busyItemIds={busyItemIds}
+                busyItemIds={itemWrites.busyItemIds}
                 openItemId={openItemId}
                 onOpenItem={openItem}
                 canAdd={matterIsLive}
                 addInputRef={addInputRef}
                 onAdd={(input) => addItem.mutateAsync(input)}
-                onToggle={toggleItem}
+                onToggle={(item) => itemWrites.toggle(matterId, item)}
                 onEdit={editTaskItem}
-                onDelete={(item) => removeItem.mutate(item)}
+                onDelete={(item) => itemWrites.remove(matterId, item)}
                 onOpenResource={setDrawerSnapshot}
-                onSetItemProfile={(item, profile) => setItemProfile.mutate({ item, profile })}
+                onSetItemProfile={(item, profile) => itemWrites.setProfile(matterId, item, profile)}
                 onOpenReview={setReviewId}
                 decisionsRef={decisionsRef}
               />
@@ -1117,13 +1074,13 @@ export function MatterDetail({
                 matterVersion={matter.version}
                 entries={progress}
                 items={items}
-                busyItemIds={busyItemIds}
+                busyItemIds={itemWrites.busyItemIds}
                 events={timeline}
                 locale={locale}
                 composerOpen={progressComposerOpen}
                 onComposerOpenChange={setProgressComposerOpen}
                 onRenameItem={(item, title) => editTaskItem(item, { title })}
-                onDeleteItem={(item) => removeItem.mutate(item)}
+                onDeleteItem={(item) => itemWrites.remove(matterId, item)}
               />
             ) : shownPanel === 'brief' ? (
               <MatterBriefPanel
@@ -1186,19 +1143,18 @@ export function MatterDetail({
           onClose={() => setOverlayRunId(null)}
         />
       ) : null}
-      {selectedUpdate.data ? (
-        <MatterUpdateReview
-          key={selectedUpdate.data.id}
+      {reviewId !== null ? (
+        <MatterReviewDialog
+          key={reviewId}
           matter={matter}
-          update={selectedUpdate.data}
+          updateId={reviewId}
           resources={resourceItems}
-          busy={reviewMutation.isPending}
-          error={reviewError}
+          // updates 从新到旧，接着审最早的一份。
+          onDone={() =>
+            setReviewId(updates.filter((item) => item.id !== reviewId).at(-1)?.id ?? null)
+          }
           onClose={() => setReviewId(null)}
-          onAccept={(payload) => reviewMutation.mutate({ kind: 'accept', payload })}
-          onReject={(payload) => reviewMutation.mutate({ kind: 'reject', payload })}
           onOpenResource={openReviewSource}
-          // 提案失效后的出口：直接再跑一轮并关掉这张已作废的审阅面。
           onRerun={() => startFollowUpRun(() => setReviewId(null))}
           rerunBusy={startRun.isPending}
         />

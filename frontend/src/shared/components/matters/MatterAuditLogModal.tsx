@@ -29,6 +29,7 @@ import type { LucideIcon } from 'lucide-react'
 
 import type { MatterActorKind, MatterEvent } from '@shared/api/types/matter'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Undo2 } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
@@ -118,6 +119,7 @@ const EVENT_VISUALS: ReadonlyArray<readonly [RegExp, EventVisual]> = [
   [/^update_accepted$/, { icon: CheckCircle2, tone: PROGRESS_TONE.ok }],
   [/^update_rejected$/, { icon: X, tone: PROGRESS_TONE.neutral }],
   [/^update_superseded$/, { icon: ArrowRight, tone: PROGRESS_TONE.neutral }],
+  [/^update_undone$/, { icon: Undo2, tone: PROGRESS_TONE.neutral }],
   [/^agent_binding_changed$/, { icon: Sparkles, tone: PROGRESS_TONE.neutral }],
   [/^attention_opened$/, { icon: TriangleAlert, tone: PROGRESS_TONE.crit }], // risk→alert
   [/^attention_resolved$/, { icon: CheckCircle2, tone: PROGRESS_TONE.ok }],

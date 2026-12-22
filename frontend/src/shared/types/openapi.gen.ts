@@ -68,6 +68,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_AmbientData_: SuccessEnvelopeAmbientData
   SuccessEnvelope_Any_: SuccessEnvelopeAny
   SuccessEnvelope_ApprovalPreviewData_: SuccessEnvelopeApprovalPreviewData
+  SuccessEnvelope_AssistantActivityData_: SuccessEnvelopeAssistantActivityData
   SuccessEnvelope_AttachmentConvertData_: SuccessEnvelopeAttachmentConvertData
   SuccessEnvelope_AttachmentSearchData_: SuccessEnvelopeAttachmentSearchData
   SuccessEnvelope_AttachmentTextResponse_: SuccessEnvelopeAttachmentTextResponse
@@ -264,8 +265,10 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterSuggestionBulkData_: SuccessEnvelopeMatterSuggestionBulkData
   SuccessEnvelope_MatterTagMutationData_: SuccessEnvelopeMatterTagMutationData
   SuccessEnvelope_MatterTagsListData_: SuccessEnvelopeMatterTagsListData
+  SuccessEnvelope_MatterTasksData_: SuccessEnvelopeMatterTasksData
   SuccessEnvelope_MatterTimelineData_: SuccessEnvelopeMatterTimelineData
   SuccessEnvelope_MatterUpdateDetailData_: SuccessEnvelopeMatterUpdateDetailData
+  SuccessEnvelope_MatterUpdateUndoData_: SuccessEnvelopeMatterUpdateUndoData
   SuccessEnvelope_MatterUpdatesListData_: SuccessEnvelopeMatterUpdatesListData
   SuccessEnvelope_McpAuditListData_: SuccessEnvelopeMcpAuditListData
   SuccessEnvelope_McpKeyDetailData_: SuccessEnvelopeMcpKeyDetailData
@@ -1387,6 +1390,76 @@ export interface SuccessEnvelopeApprovalPreviewData {
 export interface ApprovalPreviewData {
   toolName: string
   preview?: string | null
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeAssistantActivityData {
+  status?: 'success'
+  schema_version?: number
+  data: AssistantActivityData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface AssistantActivityData {
+  since_ms: number
+  looked: ActivityLookedByKindDto
+  done: ActivityDoneDto[]
+  [k: string]: unknown
+}
+export interface ActivityLookedByKindDto {
+  email: ActivityLookedDto
+  teams: ActivityLookedDto
+  [k: string]: unknown
+}
+/**
+ * 邮件按封数，Teams 按会话数。``tasks`` 和 ``attached`` 不重叠。
+ */
+export interface ActivityLookedDto {
+  seen: number
+  tasks: number
+  attached: number
+  [k: string]: unknown
+}
+/**
+ * 没有先问就做的一件事。任务类的填事项和 ``item_id``；``agent_write`` 只填智能体、工具和
+ * 次数，``at_ms`` 是最近一次。
+ */
+export interface ActivityDoneDto {
+  key: string
+  kind: 'task_added' | 'task_finished' | 'task_delivered' | 'agent_write'
+  at_ms: number
+  title: string | null
+  matter_public_id: string | null
+  matter_title: string | null
+  matter_builtin: 'inbox' | null
+  item_id: number | null
+  undo: ActivityUndoSuggestionDto | ActivityUndoReopenDto | ActivityUndoUpdateDto | null
+  reason: ('replied_email' | 'replied_teams' | 'invite_answered' | 'conflict_gone') | null
+  agent_id: string | null
+  agent_name: string | null
+  tool_name: string | null
+  count: number | null
+  [k: string]: unknown
+}
+export interface ActivityUndoSuggestionDto {
+  type: 'suggestion'
+  suggestion_id: number
+  [k: string]: unknown
+}
+export interface ActivityUndoReopenDto {
+  type: 'reopen'
+  item_id: number
+  [k: string]: unknown
+}
+/**
+ * 撤回自动采纳的交付：任务改回原来的样子。
+ */
+export interface ActivityUndoUpdateDto {
+  type: 'update'
+  matter_public_id: string
+  update_id: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeAttachmentConvertData {
@@ -6582,6 +6655,58 @@ export interface MatterTagsListData {
   minItems?: 0
   [k: string]: unknown
 }
+export interface SuccessEnvelopeMatterTasksData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterTasksData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * `GET /api/matters/tasks`。``items`` 是行动项的现有字段，加 ``undo_suggestion_id``、
+ * ``matter_public_id``、``matter_title``、``matter_builtin``、``latest_dispatch``、``blocked``、
+ * ``source_kind``、``waiting_on_name``、``waiting_since``（从什么时候开始等这个人，毫秒）。
+ */
+export interface MatterTasksData {
+  items: {
+    [k: string]: unknown
+  }[]
+  later: LaterSuggestionDto[]
+  truncated: boolean
+  minItems?: 0
+  [k: string]: unknown
+}
+/**
+ * 放到稍后、还没到时间的建议。没有归属的事项时后两个字段为 null。
+ */
+export interface LaterSuggestionDto {
+  id: number
+  kind: 'task' | 'matter' | 'organize'
+  state: 'pending' | 'later' | 'started' | 'declined' | 'expired'
+  found_by: 'triage' | 'quick_add'
+  matter_public_id: string | null
+  title: string
+  why: string | null
+  next_step: string | null
+  new_matter_title: string | null
+  urgency: 'now' | 'today' | 'later'
+  proposed_owner: 'me' | 'agent'
+  source_kind: 'email' | 'teams' | 'quick_add' | 'calendar'
+  later_until_ms: number | null
+  started_owner: ('me' | 'agent') | null
+  started_item_id: number | null
+  started_matter_public_id: string | null
+  started_dispatch_id: number | null
+  resolved_at_ms: number | null
+  created_at_ms: number
+  updated_at_ms: number
+  matter_title: string | null
+  matter_builtin: 'inbox' | null
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeMatterTimelineData {
   status?: 'success'
   schema_version?: number
@@ -6612,6 +6737,68 @@ export interface SuccessEnvelopeMatterUpdateDetailData {
 }
 export interface MatterUpdateDetailData {
   update: MatterUpdateDto
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterUpdateUndoData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterUpdateUndoData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * `restored` 是改回去或去掉的，`kept` 是后来有人动过、留着没碰的。
+ */
+export interface MatterUpdateUndoData {
+  matter?: MatterDto | null
+  version?: number | null
+  event_ids?: number[]
+  warnings?: string[]
+  undo?: {
+    [k: string]: unknown
+  } | null
+  item?: {
+    [k: string]: unknown
+  } | null
+  progress?: {
+    [k: string]: unknown
+  } | null
+  dispatch?: {
+    [k: string]: unknown
+  } | null
+  resource?: {
+    [k: string]: unknown
+  } | null
+  link?: {
+    [k: string]: unknown
+  } | null
+  stakeholder?: {
+    [k: string]: unknown
+  } | null
+  relation?: {
+    [k: string]: unknown
+  } | null
+  signal?: {
+    [k: string]: unknown
+  } | null
+  reordered?: number[] | null
+  deleted?: boolean | null
+  public_id?: string | null
+  restored: MatterUpdateUndoPartsDto
+  kept: MatterUpdateUndoPartsDto
+  [k: string]: unknown
+}
+/**
+ * 撤销碰到的东西：改过的字段，新建的子任务、进展和资料。
+ */
+export interface MatterUpdateUndoPartsDto {
+  fields: string[]
+  item_ids: number[]
+  progress_ids: number[]
+  resource_ids: number[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterUpdatesListData {
@@ -7190,6 +7377,9 @@ export interface ProactiveSettingsDto {
   catch_up_after_min: number
   global_shortcuts_enabled: boolean
   autonomy: string
+  agent_autonomy: {
+    [k: string]: string
+  }
   [k: string]: unknown
 }
 export interface SuccessEnvelopeProactiveStatusData {

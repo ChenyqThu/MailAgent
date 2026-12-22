@@ -64,6 +64,7 @@ export function SendConfirmDialog({
   // 任意数量收件人都不会把 footer 的 Send 按钮挤出视口。
   const [showAll, setShowAll] = useState(false)
   const confirmRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   // 打开确认框的就是 ⌘↩，再按一次即确认；按住不放的重复事件不算。
   useKeymapShortcut(
     'composeSend',
@@ -118,7 +119,11 @@ export function SendConfirmDialog({
 
         {/* 中段 (1fr 行) 可滚动：min-h-0 让 grid 子项允许收缩到内容以下,
             overflow-y-auto 在收件人超量时给 chip 区滚动条而非撑高弹窗。 */}
-        <div className="min-h-0 overflow-y-auto">
+        <div
+          ref={listRef}
+          tabIndex={-1}
+          className="min-h-0 overflow-y-auto scrollbar-thin focus:outline-none"
+        >
           {recipientCount > 0 && (
             <div className="flex flex-col gap-2">
               {groups.map((g) => (
@@ -147,7 +152,14 @@ export function SendConfirmDialog({
                 </div>
               ))}
               {recipientCount > VISIBLE && !showAll && (
-                <Chip className="ml-14 self-start" onClick={() => setShowAll(true)}>
+                <Chip
+                  className="ml-14 self-start"
+                  onClick={() => {
+                    setShowAll(true)
+                    // 这个按钮展开后就没了，焦点交给列表：方向键接着能滚。
+                    listRef.current?.focus()
+                  }}
+                >
                   {t('compose.sendConfirm.moreRecipients', { n: hiddenCount })}
                 </Chip>
               )}

@@ -110,6 +110,7 @@ const KIND_FIXTURES: Record<string, Partial<MatterEvent>> = {
   update_accepted: { payload: { update_id: 7, accepted_change_ids: ['c1', 'c2', 'c3'] } },
   update_rejected: { payload: { update_id: 7, reason: '证据不足，等合规回执再说' } },
   update_superseded: { payload: { update_id: 6, superseded_by: 7 } },
+  update_undone: { payload: { via_update_id: 7, title: '回签补充协议' } },
   agent_binding_changed: {
     payload: {
       fields: ['agent_enabled'],
@@ -269,6 +270,19 @@ describe('叙述句的具体形态', () => {
       moved('item_moved_in', { items: [rent, { id: 13, title: 'x' }], matter_title: '搬迁' })
     ).toBe('从「搬迁」移来了 2 条行动项')
     expect(moved('item_moved_out', {})).toBe('移走了行动项')
+  })
+
+  it('撤销助手写入的结果：有留着没动的才说有几处', () => {
+    const undone = (payload: Record<string, unknown>): string =>
+      narrateEvent(ev({ kind: 'update_undone', payload }), t).text
+    const none = { fields: [], item_ids: [], progress_ids: [], resource_ids: [] }
+    expect(undone({ title: '交房租', restored: none, kept: none })).toBe(
+      '撤销了助手写进行动项「交房租」的结果'
+    )
+    expect(undone({ title: '交房租', kept: { ...none, fields: ['title'], item_ids: [4] } })).toBe(
+      '撤销了助手写进行动项「交房租」的结果，你后来改过的 2 处没有动'
+    )
+    expect(undone({})).toBe('撤销了助手写进行动项的结果')
   })
 
   it('同一分钟里的两次移动不合成一句', () => {

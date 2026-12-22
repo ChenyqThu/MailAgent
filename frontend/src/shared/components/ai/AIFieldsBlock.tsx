@@ -12,7 +12,7 @@
 //   sqlite3 data/sync_store.db "SELECT DISTINCT json_each.key FROM
 //   llm_processing, json_each(labels_json)"
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -30,7 +30,7 @@ import {
   SparklesIcon
 } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
-import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
@@ -75,7 +75,9 @@ interface CellSpec {
   value: React.ReactNode
 }
 
-// 建议回复（markdown）。默认展开；主操作是在应用内回复，写进外部草稿的入口在「更多」里。
+// 建议回复（markdown）。默认露两行；主操作是在应用内回复，写进外部草稿的入口在「更多」里。
+const REPLY_PREVIEW_LINES = 2
+
 function ReplyDraftHero({
   markdown,
   internalId,
@@ -91,7 +93,7 @@ function ReplyDraftHero({
   const backendKind = useMailBackendKind()
   const bodyId = useId()
   const [copied, setCopied] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(markdown)
   // 后端现在存着的内容：回复面板按它预填，所以打开面板前 body 必须已经和它一致。
@@ -100,6 +102,9 @@ function ReplyDraftHero({
   const [saving, setSaving] = useState(false)
   // 用户保存过的版本：之后 markdown 再变（AI 重新分析）也不覆盖它。
   const [savedBody, setSavedBody] = useState<string | null>(null)
+  // 两行放不下：标题才是展开按钮。
+  const [long, setLong] = useState(false)
+  const textRef = useRef<HTMLPreElement>(null)
   const mountedRef = useRef(false)
   useEffect(() => {
     mountedRef.current = true
@@ -116,6 +121,19 @@ function ReplyDraftHero({
   }
 
   const empty = body.trim().length === 0
+
+  useLayoutEffect(() => {
+    const el = textRef.current
+    if (!el) return
+    const measure = (): void => {
+      const line = parseFloat(getComputedStyle(el).lineHeight)
+      setLong(el.scrollHeight > line * REPLY_PREVIEW_LINES + 1)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [body, editing, expanded])
 
   const copy = async (): Promise<void> => {
     try {
@@ -197,116 +215,129 @@ function ReplyDraftHero({
 
   const startEdit = (): void => {
     setEditing(true)
-    setCollapsed(false)
+    setExpanded(true)
   }
+
+  const expandFromText = (): void => {
+    // 在文字上拖选不算点击。
+    if (window.getSelection()?.isCollapsed === false) return
+    setExpanded(true)
+  }
+
+  const title = (
+    <span className="truncate">
+      {t('ai.fields.replySuggestion')}
+      {(savedBody !== null || body !== persistedBody) && (
+        <span className="ml-1">· {t('ai.replySuggestion.editedTag')}</span>
+      )}
+    </span>
+  )
 
   return (
     <div className={SECTION}>
-      {/* 锁住行高：收起时右边的按钮不在了，标题不能跟着挪。 */}
       <div className="flex min-h-7 items-center gap-1">
-        <button
-          type="button"
-          onClick={() => setCollapsed((c) => !c)}
-          aria-label={t(collapsed ? 'ai.replySuggestion.expand' : 'ai.replySuggestion.collapse')}
-          aria-expanded={!collapsed}
-          aria-controls={bodyId}
-          className={cn(
-            '-ml-1.5 flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] pl-1.5 pr-2 text-aux',
-            'text-ink-fg-2 transition-colors duration-fast hover:bg-ink-fg/[0.06] hover:text-ink-fg',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
-          )}
-        >
-          <CollapseChevron expanded={!collapsed} />
-          <span className="truncate">
-            {t('ai.fields.replySuggestion')}
-            {(savedBody !== null || body !== persistedBody) && (
-              <span className="ml-1">· {t('ai.replySuggestion.editedTag')}</span>
+        {long ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            // 编辑时一直展开，不能把输入框收起来。
+            disabled={editing}
+            aria-label={t(expanded ? 'ai.replySuggestion.collapse' : 'ai.replySuggestion.expand')}
+            aria-expanded={expanded}
+            aria-controls={bodyId}
+            className={cn(
+              '-ml-1.5 flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] pl-1.5 pr-2 text-aux',
+              'text-ink-fg-2 transition-colors duration-fast enabled:hover:bg-ink-fg/[0.06] enabled:hover:text-ink-fg',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
             )}
-          </span>
-        </button>
-        {!collapsed && (
-          <div className="ml-auto flex items-center gap-1">
-            {editing ? (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={cancelEdit}
-                  disabled={saving}
-                >
-                  {t('ai.replySuggestion.cancel')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void saveEdit()}
-                  disabled={saving || empty}
-                >
-                  <ClipboardCheckIcon />
-                  {t('ai.replySuggestion.save')}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={startEdit}
-                  aria-label={t('ai.replySuggestion.edit')}
-                >
-                  <PencilIcon />
-                  {t('ai.replySuggestion.edit')}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void copy()}
-                  aria-label={t('ai.replySuggestion.copy')}
-                >
-                  {copied ? <ClipboardCheckIcon active={false} /> : <CopyIcon />}
-                  {t(copied ? 'ai.replySuggestion.copied' : 'ai.replySuggestion.copy')}
-                </Button>
-                <OverflowMenu
-                  items={
-                    // 网页版没有这条写入通道。
-                    isWebBuild()
-                      ? []
-                      : [
-                          {
-                            kind: 'action',
-                            id: 'external-draft',
-                            label: t(
-                              draftsOnServer
-                                ? 'ai.replySuggestion.saveToDrafts'
-                                : 'ai.replySuggestion.openInMailApp'
-                            ),
-                            icon: <FilePenLineIcon size={16} />,
-                            disabled: crafting || empty,
-                            onSelect: () => void craft()
-                          }
-                        ]
-                  }
-                />
-              </>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => void replyWithThis()}
-              disabled={saving || empty}
-            >
-              <ReplyIcon />
-              {t('ai.replySuggestion.craft')}
-            </Button>
-          </div>
+          >
+            <CollapseChevron expanded={expanded} />
+            {title}
+          </button>
+        ) : (
+          <span className="flex min-w-0 text-aux text-ink-fg-2">{title}</span>
         )}
+        <div className="ml-auto flex items-center gap-1">
+          {editing ? (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={cancelEdit}
+                disabled={saving}
+              >
+                {t('ai.replySuggestion.cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void saveEdit()}
+                disabled={saving || empty}
+              >
+                <ClipboardCheckIcon />
+                {t('ai.replySuggestion.save')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={startEdit}
+                aria-label={t('ai.replySuggestion.edit')}
+              >
+                <PencilIcon />
+                {t('ai.replySuggestion.edit')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => void copy()}
+                aria-label={t('ai.replySuggestion.copy')}
+              >
+                {copied ? <ClipboardCheckIcon active={false} /> : <CopyIcon />}
+                {t(copied ? 'ai.replySuggestion.copied' : 'ai.replySuggestion.copy')}
+              </Button>
+              <OverflowMenu
+                items={
+                  // 网页版没有这条写入通道。
+                  isWebBuild()
+                    ? []
+                    : [
+                        {
+                          kind: 'action',
+                          id: 'external-draft',
+                          label: t(
+                            draftsOnServer
+                              ? 'ai.replySuggestion.saveToDrafts'
+                              : 'ai.replySuggestion.openInMailApp'
+                          ),
+                          icon: <FilePenLineIcon size={16} />,
+                          disabled: crafting || empty,
+                          onSelect: () => void craft()
+                        }
+                      ]
+                }
+              />
+            </>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => void replyWithThis()}
+            disabled={saving || empty}
+          >
+            <ReplyIcon />
+            {t('ai.replySuggestion.craft')}
+          </Button>
+        </div>
       </div>
-      <CollapsibleRegion expanded={!collapsed} id={bodyId} bodyClassName="pt-1">
+      <div id={bodyId} className="pt-1">
         {editing ? (
           <textarea
             value={body}
@@ -321,11 +352,21 @@ function ReplyDraftHero({
             )}
           />
         ) : (
-          <pre className="m-0 whitespace-pre-wrap break-words font-sans text-aux text-ink-fg">
-            {body}
+          <pre
+            ref={textRef}
+            // 键盘和读屏用标题那颗按钮展开。
+            onClick={long && !expanded ? expandFromText : undefined}
+            className={cn(
+              'm-0 whitespace-pre-wrap break-words font-sans text-aux text-ink-fg',
+              !expanded && 'line-clamp-2',
+              long && !expanded && 'cursor-pointer'
+            )}
+          >
+            {/* 收起时去掉空行，否则两行里只看得到一句称呼。 */}
+            {expanded ? body : body.trim().replace(/\n\s*\n/g, '\n')}
           </pre>
         )}
-      </CollapsibleRegion>
+      </div>
     </div>
   )
 }

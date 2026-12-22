@@ -189,6 +189,23 @@ describe('交给助手', () => {
     )
   })
 
+  test('换了执行者，「怎么做」跟着它单独设的档位', async () => {
+    getProactiveSettings.mockResolvedValue({
+      autonomy: 'proactive',
+      agent_autonomy: { 'vendor-agent': 'careful' }
+    })
+    renderDetail({ items: [item({ id: 7 })] })
+    await openTask()
+    const panel = await openHandoff()
+    const profile = await screen.findByLabelText(i18n.t('matters.dispatch.profile'))
+    await waitFor(() =>
+      expect(profile.textContent).toContain(i18n.t('matters.dispatch.profiles.autonomous'))
+    )
+    fireEvent.click(within(panel).getByLabelText(i18n.t('matters.dispatch.executor')))
+    fireEvent.click(await screen.findByRole('option', { name: '供应链 Agent' }))
+    expect(profile.textContent).toContain(i18n.t('matters.dispatch.profiles.propose_only'))
+  })
+
   test('没交成功：说明原因，选项不收起，也不改归属', async () => {
     dispatchMutate.mockRejectedValue(
       Object.assign(new Error('item 7 already has an active dispatch'), {

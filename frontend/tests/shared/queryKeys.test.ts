@@ -246,6 +246,7 @@ describe('qk — agent-runs / agent / ai-gateway / compose / report / misc', () 
       'vendor'
     ])
     expect(qk.matters.config()).toEqual(['matters', 'config'])
+    expect(qk.matters.tasks()).toEqual(['matters', 'tasks'])
     expect(qk.matters.relations('MAT-0001')).toEqual(['matters', 'detail', 'MAT-0001', 'relations'])
     expect(qk.matters.resourceCandidates('MAT-0001')).toEqual([
       'matters',

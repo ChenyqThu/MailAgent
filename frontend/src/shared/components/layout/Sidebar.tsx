@@ -202,6 +202,10 @@ export function Sidebar(): React.ReactElement {
   }, [])
   const handleCellEnter = (entry: NavEntry): void => {
     if (!effectiveCollapsed) return
+    if (navDomainSecond(entry.domain) === 'none') {
+      closePeekNow()
+      return
+    }
     window.clearTimeout(closeTimer.current)
     if (useNavShell.getState().peekDomain === entry.domain) return
     window.clearTimeout(openTimer.current)
@@ -273,6 +277,7 @@ export function Sidebar(): React.ReactElement {
   const clearPeekAutoFocus = useCallback(() => setPeekAutoFocus(false), [])
   const handleCellKeyDown = (entry: NavEntry, e: React.KeyboardEvent): void => {
     if (!effectiveCollapsed || e.key !== 'ArrowRight') return
+    if (navDomainSecond(entry.domain) === 'none') return
     e.preventDefault()
     clearTimers()
     useNavShell.getState().openPeek(entry.domain)

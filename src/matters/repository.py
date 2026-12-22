@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 
+from .events import UNDO_SNAPSHOT_KEY
 from .models import (
     MATTER_SEARCH_FIELDS,
     MATTER_TAG_DEFAULT_COLOR,
@@ -1416,6 +1417,7 @@ class MatterRepository:
     def _event_row(cls, row: sqlite3.Row) -> dict[str, Any]:
         result = dict(row)
         result["payload"] = cls._json(result.pop("payload_json"), {})
+        result["payload"].pop(UNDO_SNAPSHOT_KEY, None)
         return result
 
     @classmethod

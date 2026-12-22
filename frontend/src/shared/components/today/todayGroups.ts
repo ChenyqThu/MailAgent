@@ -1,5 +1,5 @@
 /**
- * 「助手正在做」一节的行模型与分组 —— **纯模块**：不 import react / react-query / i18next，
+ * 「正在做」和「已替你做的」里运行、派发的行模型与分组 —— **纯模块**：不 import react / react-query / i18next，
  * 只吃运行记录和行动项派发两条读端点的响应形状，吐一份统一的行列表。
  *
  * 四类待办（待审提案、提醒、等回答的派发、等批准的运行）由「需要我」的牌堆显示，已失效的
@@ -20,6 +20,7 @@ import type { TFunction } from 'i18next'
 
 import type { AgentRunHistoryItem, AgentRunState } from '@shared/api/types'
 import type { MatterItemDispatch, MatterItemDispatchState } from '@shared/api/types/matter'
+import { BUILTIN_EXECUTOR } from '@shared/components/matters/detail/executors'
 import { matterTitle } from '@shared/lib/matterTitle'
 import { runErrorText } from '@shared/lib/runErrorText'
 
@@ -48,7 +49,8 @@ export interface TodayRunItem extends TodayItemBase {
   source: 'run'
   /** 后端 9 值读态，原样透传。 */
   state: AgentRunState
-  link: { jobId: number; agentId: string; sessionId: number | null }
+  agentId: string
+  link: { jobId: number; sessionId: number | null }
 }
 
 /**
@@ -58,6 +60,8 @@ export interface TodayRunItem extends TodayItemBase {
 export interface TodayDispatchItem extends TodayItemBase {
   source: 'dispatch'
   state: MatterItemDispatchState
+  /** 交给哪个自定义智能体做的；主助手自己做的是 null。 */
+  agentId: string | null
   link: { matterPublicId: string; itemId: number; dispatchId: number }
   /** 所属事项的标题 —— `title` 已经被行动项占了，而「哪件事」是这一行必须说清的另一半。 */
   matterTitle: string
@@ -70,11 +74,6 @@ export interface TodayGroup {
   items: TodayItem[]
 }
 
-/** 「最近结果」的回看窗与条数上限：这一组是回顾用的，不是待办 —— 不封顶会把真正等人的
- *  条目挤到屏幕外。 */
-export const TODAY_RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
-export const TODAY_RECENT_LIMIT = 20
-
 /** epoch → 毫秒。async_jobs 投影是秒 float，但同一个字段在别处（matter / notification）
  *  是毫秒整数 —— 用量级判别而不是「相信调用方传对了」。 */
 export function epochToMs(ts: number | null | undefined): number {
@@ -82,12 +81,21 @@ export function epochToMs(ts: number | null | undefined): number {
   return ts < 1e12 ? Math.round(ts * 1000) : Math.round(ts)
 }
 
+/** 本地日界（`[今天 00:00, 明天 00:00)`）。 */
+export function localDayWindow(nowMs: number): { startMs: number; endMs: number } {
+  const start = new Date(nowMs)
+  start.setHours(0, 0, 0, 0)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 1)
+  return { startMs: start.getTime(), endMs: end.getTime() }
+}
+
 function assertNever(x: never, what: string): never {
   throw new Error(`unhandled ${what}: ${JSON.stringify(x)}`)
 }
 
 /** run 的 9 值读态 → 组。switch 无 default，漏一个值 tsc 当场红。 */
-function runGroupOf(item: TodayRunItem, nowMs: number): TodayGroupId | null {
+function runGroupOf(item: TodayRunItem, dayStartMs: number): TodayGroupId | null {
   const state: AgentRunState = item.state
   switch (state) {
     // 等批准的在牌堆里，过期的在「已失效」分组里。
@@ -100,10 +108,12 @@ function runGroupOf(item: TodayRunItem, nowMs: number): TodayGroupId | null {
     case 'failed':
       return 'attention'
     case 'completed':
-    case 'skipped':
     case 'paused_approved':
+      return item.at >= dayStartMs ? 'recent' : null
+    // 没有替用户做成什么，执行记录里能查到。
+    case 'skipped':
     case 'paused_rejected':
-      return nowMs - item.at <= TODAY_RECENT_WINDOW_MS ? 'recent' : null
+      return null
   }
   return assertNever(state, 'AgentRunState')
 }
@@ -131,7 +141,7 @@ function dispatchGroupOf(state: MatterItemDispatchState): TodayGroupId | null {
 }
 
 /**
- * 一条行归哪个组。`null` = 不进这一节（例：24h 之外的终态 run、等回答的派发）。
+ * 一条行归哪个组。`null` = 不进今日页（例：昨天就跑完的 run、等回答的派发）。
  *
  * 🔴 **按 `source` 穷举**（批次 3 补上的闸）：批次 2 这里是 `if (item.source !== 'run')
  * return 'waiting'`，于是新加一条源会静默落进「等我处理」—— 一个不报错的错误。现在
@@ -141,27 +151,29 @@ function dispatchGroupOf(state: MatterItemDispatchState): TodayGroupId | null {
  * 信号覆盖、产出已由提案覆盖 —— 直接纳入只会让同一件事出现两遍（`warn` 那档还会被误
  * 归失败，0813 dogfood #17）。
  */
-export function todayGroupOf(item: TodayItem, nowMs: number): TodayGroupId | null {
+export function todayGroupOf(item: TodayItem, dayStartMs: number): TodayGroupId | null {
   switch (item.source) {
     case 'run':
-      return runGroupOf(item, nowMs)
+      return runGroupOf(item, dayStartMs)
     case 'dispatch':
       return dispatchGroupOf(item.state)
   }
   return assertNever(item, 'TodayItemSource')
 }
 
-/** 组内按发生时刻降序（最新的在前）。 */
+/** 排队的在正在跑的后面，其余按发生时刻降序（最新的在前）。 */
 function compareInGroup(a: TodayItem, b: TodayItem): number {
+  const queued = Number(a.state === 'queued') - Number(b.state === 'queued')
+  if (queued !== 0) return queued
   if (a.at !== b.at) return b.at - a.at
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }
 
-/** 分桶 + 组内排序 + 「最近结果」封顶。空组不返回（渲染面因此不需要判空）。 */
-export function groupTodayItems(items: readonly TodayItem[], nowMs: number): TodayGroup[] {
+/** 分桶 + 组内排序。空组不返回（渲染面因此不需要判空）。 */
+export function groupTodayItems(items: readonly TodayItem[], dayStartMs: number): TodayGroup[] {
   const buckets = new Map<TodayGroupId, TodayItem[]>()
   for (const item of items) {
-    const groupId = todayGroupOf(item, nowMs)
+    const groupId = todayGroupOf(item, dayStartMs)
     if (groupId === null) continue
     const bucket = buckets.get(groupId)
     if (bucket) bucket.push(item)
@@ -172,7 +184,7 @@ export function groupTodayItems(items: readonly TodayItem[], nowMs: number): Tod
     const bucket = buckets.get(id)
     if (!bucket || bucket.length === 0) continue
     bucket.sort(compareInGroup)
-    groups.push({ id, items: id === 'recent' ? bucket.slice(0, TODAY_RECENT_LIMIT) : bucket })
+    groups.push({ id, items: bucket })
   }
   return groups
 }
@@ -230,7 +242,8 @@ function buildRunItems(
       ? { triageDetail: run.triggerKind }
       : {}),
     at: epochToMs(run.finishedAt ?? run.createdAt),
-    link: { jobId: run.jobId, agentId: run.agentId, sessionId: run.sessionId ?? null }
+    agentId: run.agentId,
+    link: { jobId: run.jobId, sessionId: run.sessionId ?? null }
   }))
 }
 
@@ -274,8 +287,8 @@ function buildDispatchItems(
       dispatch.matter_builtin,
       ctx.t
     )
-    // 挂了那条用终止时刻；还在跑的没有终止时刻，回落 updated_at。
-    const at = dispatch.ended_at ?? dispatch.updated_at
+    // 挂了那条用终止时刻；还没结束的用派出去的时刻，用时从这里算。
+    const at = dispatch.ended_at ?? dispatch.dispatched_at
     items.push({
       id: `dispatch:${dispatch.id}`,
       source: 'dispatch',
@@ -286,6 +299,7 @@ function buildDispatchItems(
       triageLogic: dispatchTriageLogic(dispatch, ctx),
       triageDetail: dispatchTriageDetail(dispatch),
       at: epochToMs(at),
+      agentId: dispatch.executor_id === BUILTIN_EXECUTOR ? null : dispatch.executor_id,
       link: { matterPublicId: publicId, itemId: dispatch.item_id, dispatchId: dispatch.id }
     })
   }

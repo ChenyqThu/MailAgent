@@ -32,7 +32,7 @@ import {
 } from 'motion/react'
 import { useTranslation } from 'react-i18next'
 
-import { AssistantMark, SwapLine, type SwapTone, useSharedMotion } from '@shared/agent-activity'
+import { AssistantMark, SwapLine, useSharedMotion } from '@shared/agent-activity'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
@@ -42,6 +42,7 @@ import { matchesKeymap } from '@shared/hooks/useKeymapShortcut'
 import { DECK_TIMING_DEFAULTS } from '@shared/lib/motion-tokens'
 
 import { DecisionCardView, type DecisionCardViewProps } from './DecisionCardView'
+import { DeckNoticeLine } from './DeckNoticeLine'
 import {
   type DeckGeometry,
   VISIBLE_CARDS,
@@ -51,7 +52,7 @@ import {
   throwMs,
   tiltOf
 } from './deckGeometry'
-import { type TextCtx, deckHeadline, noticeText, optionLabel, useTextCtx } from './deckText'
+import { type TextCtx, deckHeadline, optionLabel, useTextCtx } from './deckText'
 import { useDeckKeyboardClaim } from './keyboardClaim'
 import { answerUndoNotice, draftsOf, picksOf, primaryOption } from './selectors'
 import { DECK_EXIT_IDS, LATER_EXIT } from './store'
@@ -60,7 +61,6 @@ import type {
   DecisionDeckStore,
   DeckDirection,
   DeckEntry,
-  DeckNotice,
   DeckState,
   DecisionActions,
   DecisionCardModel,
@@ -776,12 +776,6 @@ function GhostCard({
 
 // ── 顶部：助手标记和「N 件事需要我」 ──────────────────────────────────────
 
-const NOTICE_TONE: Record<DeckNotice['tone'], SwapTone> = {
-  info: 'default',
-  ok: 'strong',
-  warn: 'warn'
-}
-
 function DeckHeader({
   state,
   ctx,
@@ -793,9 +787,7 @@ function DeckHeader({
   density: 'full' | 'compact'
   className?: string
 }): React.JSX.Element {
-  const micro = useCjkMonoSwap('text-micro')
   const n = state.queue.length
-  const notice = state.notice
   return (
     <div className={cn('flex h-8 items-center gap-3', className)} data-deck-header="">
       <AssistantMark
@@ -805,24 +797,7 @@ function DeckHeader({
         label={deckHeadline(ctx, state)}
         className="shrink-0"
       />
-      {density === 'full' ? (
-        <div
-          className="relative ml-auto flex min-w-0 flex-1 justify-end overflow-hidden"
-          aria-live="polite"
-        >
-          {notice ? (
-            <span data-deck-notice={notice.code} className="min-w-0 max-w-full">
-              <SwapLine
-                text={noticeText(ctx, notice)}
-                tone={NOTICE_TONE[notice.tone]}
-                align="right"
-                rise={6}
-                textClassName={micro}
-              />
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+      {density === 'full' ? <DeckNoticeLine ctx={ctx} notice={state.notice} /> : null}
     </div>
   )
 }
@@ -987,7 +962,7 @@ export function DecisionDeck({
   }, [])
 
   const visible = state.queue.slice(0, VISIBLE_CARDS)
-  const more = Math.max(0, state.queue.length - VISIBLE_CARDS)
+  const more = Math.max(0, state.queue.length - 1)
   const empty = state.queue.length === 0
   const stackHeight = geo.height + 2 * geo.peekOffset
   const showEmpty = empty && ghosts.every((g) => g.kind !== 'throw' && g.kind !== 'withdraw')

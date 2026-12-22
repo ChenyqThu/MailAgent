@@ -22,6 +22,7 @@ import {
   registerMatterIdentity
 } from '@shared/components/matters/matterTabIdentity'
 import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
+import { resetTasksView, useTasksView } from '@shared/components/tasks/tasksStore'
 import { __resetDomainLocations } from '@shared/navigation/domain-location'
 import {
   goBack,
@@ -85,6 +86,7 @@ async function mount() {
       [
         '/',
         '/today',
+        '/tasks',
         '/matters',
         '/contacts',
         '/settings',
@@ -140,6 +142,7 @@ beforeEach(() => {
   useEmailFilter.setState({ view: 'inbox', customMailbox: null })
   useMatterWorkspace.setState(useMatterWorkspace.getInitialState(), true)
   _resetMatterIdentityForTest()
+  resetTasksView()
 })
 
 afterEach(() => {
@@ -203,6 +206,24 @@ describe('前进后退', () => {
     await waitFor(() => expect(path()).toBe('/matters'))
     expect(useMatterWorkspace.getState()).toMatchObject({ selectedId: 'mt_7', search: '续' })
     expect(useNavHistory.getState().replay).toBeNull()
+  })
+
+  test('回到任务页看过的那一条，筛选也是当时的；页面自己选的不多记一步', async () => {
+    const { go, step, path } = await mount()
+    const tasks = useTasksView.getState()
+    await go('/tasks', { item: 3 })
+    await step(() => tasks.select(1, { auto: true }))
+    await step(() => tasks.select(2))
+    await step(() => tasks.setFilter('mine'))
+    await step(() => tasks.select('later:31'))
+    expect(trail()).toEqual(['today:', 'tasks:1', 'tasks:2', 'tasks:later:31'])
+    await go('/today')
+    act(() => tasks.setFilter('all'))
+    await step(goBack)
+    await waitFor(() => expect(path()).toBe('/tasks'))
+    expect(useTasksView.getState()).toMatchObject({ selected: 'later:31', filter: 'mine' })
+    await step(goBack)
+    expect(useTasksView.getState().selected).toBe(2)
   })
 
   test('回到还没选事项的那一步：选中和标签高亮一起清掉，标签留着', async () => {

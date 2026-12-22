@@ -944,6 +944,18 @@ function narrateEventText(
     }
     case 'update_superseded':
       return say('update_superseded')
+    // 撤销助手自动写进任务的结果。用户后来又改过的那几处留着，句子里说清有几处。
+    case 'update_undone': {
+      const title = quoted(payload, 'title', 'matters.narrative.quoteTitle', t)
+      if (title === null) return say('update_undone_plain')
+      const kept = Object.values(payload.kept ?? {}).reduce<number>(
+        (total, list) => total + (Array.isArray(list) ? list.length : 0),
+        0
+      )
+      return kept > 0
+        ? say('update_undone_kept', { title, count: kept })
+        : say('update_undone', { title })
+    }
 
     /* ---- 关注信号 ---- */
     case 'attention_opened': {

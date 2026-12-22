@@ -58,7 +58,8 @@ function renderRow(index: number, rows: ListRow[], revealThreadId: string | null
     onToggleGroup: () => {},
     onToggleThread: () => {},
     onExpandThread: () => {},
-    revealThreadId
+    revealThreadId,
+    ambiguousNames: new Set<string>()
   }
   const { container } = render(
     <VirtualRow

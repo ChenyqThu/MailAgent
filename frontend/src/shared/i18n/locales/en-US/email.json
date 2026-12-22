@@ -343,8 +343,8 @@
     "cc": "Cc",
     "bcc": "Bcc",
     "toPlaceholder": "Add recipient · type an email and press Enter",
-    "ccPlaceholder": "Cc",
-    "bccPlaceholder": "Bcc",
+    "ccPlaceholder": "Add people who should get a copy",
+    "bccPlaceholder": "Add people hidden from other recipients",
     "subject": "Subject",
     "subjectPlaceholder": "(no subject)",
     "send": "Send",
@@ -438,7 +438,9 @@
       "inOther": "Already in {field}",
       "moveHere": "Move here",
       "suggestFailed": "Couldn't look up contacts. You can type the full email address.",
-      "noMatch": "No matching contacts"
+      "noMatch": "No matching contacts",
+      "incomplete": "\"{text}\" isn't a complete email address. Write it like name@example.com.",
+      "total": "{n} total"
     },
     "waitingUploads": "{n, plural, one {Waiting for # attachment to upload} other {Waiting for # attachments to upload}}",
     "sendBlocked": {
@@ -466,7 +468,7 @@
     "richPreserveHint": "Rich-format original preserved as-is; appended after your new content on send",
     "loadingPlan": "Loading…",
     "planError": "Couldn't fill in the recipients and quoted message",
-    "planErrorHint": "You can add recipients yourself and send as usual, or click Retry.",
+    "planErrorHint": "You can add recipients yourself and send as usual, or click Reload.",
     "draftLoadError": "Couldn't open this draft",
     "recovered": "Restored the message you didn't send",
     "recoveredTrimmed": "Restored the message you didn't send. Images or some formatting in the body weren't kept, so you'll need to add them again.",
@@ -613,7 +615,7 @@
       "draftDeleteFail": "Couldn't delete the draft. It's still in Drafts.",
       "attachmentTooLarge": "\"{name}\" is larger than {max} MB and can't be attached",
       "attachmentUploadFail": "\"{name}\" didn't upload",
-      "forwardAttachLoadFail": "The original email's attachments didn't load. Retry loading them in the composer, then send or save."
+      "forwardAttachLoadFail": "The original email's attachments didn't load. Reload them in the composer, then send or save."
     },
     "modeReply": "Reply",
     "modeReplyAll": "Reply all",
@@ -739,7 +741,10 @@
     "label": "Translate",
     "directionPip": "EN→ZH",
     "loading": "Translating…",
-    "failed": "Translation failed · Retry",
+    "failed": "Translation failed",
+    "failedReason": "Translation failed. {reason}",
+    "failedNote": "See the reason and retry under the subject",
+    "upstreamFailed": "The AI service didn't return a translation. Please retry in a moment.",
     "cacheWriteFailed": "Translation shown for now, but saving cache failed (re-opening will need re-translation)",
     "retry": "Retry",
     "showOriginal": "Show original",
@@ -748,8 +753,7 @@
     "retranslate": "Re-translate",
     "noKey": "The AI service key isn't set. Add it in Settings, then retry.",
     "noBody": "No body to translate",
-    "banner": "AI translation · for reference only",
-    "inlineCta": "Translate this email to Chinese"
+    "banner": "AI translation · for reference only"
   },
   "thread": {
     "title": "Thread",

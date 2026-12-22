@@ -42,6 +42,8 @@ UPDATE_PROPOSED = "update_proposed"
 UPDATE_ACCEPTED = "update_accepted"
 UPDATE_REJECTED = "update_rejected"
 UPDATE_SUPERSEDED = "update_superseded"
+# 用户撤销了一份系统自动采纳的派发结果。`item_id` 是那条行动项，载荷写恢复了什么、保留了什么。
+UPDATE_UNDONE = "update_undone"
 AGENT_BINDING_CHANGED = "agent_binding_changed"
 # P5 (Attention lifecycle)
 ATTENTION_OPENED = "attention_opened"
@@ -79,6 +81,10 @@ ITEM_CLOSE_DECLINED = "item_close_declined"
 ITEM_MOVED_OUT = "item_moved_out"
 ITEM_MOVED_IN = "item_moved_in"
 
+#: `update_accepted` 载荷里的完整旧值，只供撤销用。`MatterRepository._event_row` 会去掉它，
+#: 时间线、对话工具和导出都读不到。
+UNDO_SNAPSHOT_KEY = "undo_snapshot"
+
 MATTER_EVENT_KINDS = (
     MATTER_CREATED,
     MATTER_UPDATED,
@@ -113,6 +119,7 @@ MATTER_EVENT_KINDS = (
     UPDATE_ACCEPTED,
     UPDATE_REJECTED,
     UPDATE_SUPERSEDED,
+    UPDATE_UNDONE,
     AGENT_BINDING_CHANGED,
     ATTENTION_OPENED,
     ATTENTION_RESOLVED,

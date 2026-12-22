@@ -93,7 +93,7 @@ describe('useEmailDetailTranslation', () => {
     // 译文在显示，只是没存下来：按钮照常是「显示原文」，能切回原文再切回译文。
     expect(result.current.translateStatus).toBe('translatedUnsaved')
     act(() => result.current.translateOrToggle())
-    expect(result.current.translateStatus).toBe('idle')
+    expect(result.current.translateStatus).toBe('original')
     expect(mockTranslateBatch).toHaveBeenCalledTimes(1)
     act(() => result.current.translateOrToggle())
     expect(result.current.translateStatus).toBe('translatedUnsaved')

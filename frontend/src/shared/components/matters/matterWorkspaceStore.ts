@@ -75,6 +75,8 @@ export interface MatterWorkspaceState {
   renameOpenTask(title: string): void
   /** 对话里正带着的任务。从输入框里去掉标记不会收起左边的任务。 */
   chatTask: MatterTaskRef | null
+  /** 让对话带上一条任务，不动左边展开的那一条。 */
+  setChatTask(task: MatterTaskRef): void
   dropChatTask(): void
   setQuery(query: MatterListQuery): void
   setSearch(search: string): void
@@ -180,6 +182,7 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
         ? {}
         : { openTask: { ...openTask, title }, chatTask: chatTask && { ...chatTask, title } }
     ),
+  setChatTask: (task) => set({ chatTask: task }),
   dropChatTask: () => set({ chatTask: null }),
   setQuery: (query) =>
     set((state) => {

@@ -7,10 +7,11 @@ import { useTranslation } from 'react-i18next'
 import type { RowComponentProps } from 'react-window'
 
 import { ChevronDown, Pin } from '@shared/components/icons'
+import { senderIdentity } from '@shared/lib/mail_parse'
 import type { GroupKey } from '@shared/state/group-collapse'
 
 import { EmailRow } from './EmailRow'
-import { rowKeyAttrs, type ListRow } from './emailListRows'
+import { rowKeyAttrs, senderNameKey, type ListRow } from './emailListRows'
 
 export interface RowProps {
   rows: ReadonlyArray<ListRow>
@@ -24,6 +25,8 @@ export interface RowProps {
   onExpandThread(threadId: string, headInternalId: number): void
   /** 刚被展开的线程 —— 其子行播一次入场动画。见下方 data-thread-reveal 注释。 */
   revealThreadId: string | null
+  /** 对应着不止一个地址的发件人姓名（senderNameKey）。 */
+  ambiguousNames: ReadonlySet<string>
 }
 
 export function VirtualRow({
@@ -39,7 +42,8 @@ export function VirtualRow({
   onToggleGroup,
   onToggleThread,
   onExpandThread,
-  revealThreadId
+  revealThreadId,
+  ambiguousNames
 }: RowComponentProps<RowProps>): React.ReactElement {
   // Aliased `tRow` — the `email` branch below shadows `t` with `item.thread` (pre-existing,
   // unrelated to i18n), so a plain `const { t } = useTranslation()` here would collide with it.
@@ -152,6 +156,7 @@ export function VirtualRow({
         email={item.email}
         selected={item.bundleSelected}
         isNew={newIds.has(item.email.internal_id)}
+        showAddress={ambiguousNames.has(senderNameKey(senderIdentity(item.email).name))}
         noAvatar={isChild}
         threadChevron={threadChevron}
         threadHead={threadHead}

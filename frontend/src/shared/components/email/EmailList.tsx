@@ -260,7 +260,8 @@ export function EmailList(): React.ReactElement {
     handleRowsRendered,
     handleToggleThread,
     handleExpandThread,
-    revealThreadId
+    revealThreadId,
+    ambiguousNames
   } = useEmailListRows()
 
   // 取到过数据就一直显示它；刷新失败只在上方提示。
@@ -389,7 +390,8 @@ export function EmailList(): React.ReactElement {
               onToggleGroup: toggleGroup,
               onToggleThread: handleToggleThread,
               onExpandThread: handleExpandThread,
-              revealThreadId
+              revealThreadId,
+              ambiguousNames
             }}
             onRowsRendered={handleRowsRendered}
             // 主题 v3 tweak (2026-07-12): scrollbar-thin 的 8px 经典槽位即使

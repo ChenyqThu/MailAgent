@@ -124,6 +124,10 @@ describe('EventDetailDrawer — 回复邀请', () => {
     renderDrawer()
     click('接受')
     expect(pressed('接受')).toBe('true')
+    const checked = ['接受', '暂定', '拒绝'].filter(
+      (name) => screen.getByRole('button', { name }).querySelector('svg') !== null
+    )
+    expect(checked).toEqual(['接受'])
     expect(titles()).toEqual(['{state}「{title}」'])
     await wait(7_999)
     expect(eventRsvp).not.toHaveBeenCalled()

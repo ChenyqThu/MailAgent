@@ -459,6 +459,14 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
 
   // ── 事项 ──
   {
+    id: 'matters-autonomy',
+    tab: 'matters',
+    anchorId: SETTINGS_ANCHORS.mattersAutonomy,
+    titleKey: 'settings.autonomy.title',
+    title: '放手程度',
+    keywords: ['autonomy', 'careful', 'proactive', '谨慎', '主动', '免审批', '单独设置']
+  },
+  {
     id: 'matters-config',
     tab: 'matters',
     titleKey: 'settings.matters.title',

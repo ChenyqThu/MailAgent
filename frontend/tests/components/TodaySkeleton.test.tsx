@@ -1,32 +1,27 @@
 // @vitest-environment happy-dom
 //
-// 今日页骨架要和真实版面同形：节头没有图标块，第一组是卡片，宽窗下时间线列先占住宽度。
+// 今日页骨架要和真实版面同形：节头没有图标块，行首是 20px 的圆，行高由行盒占住。
 
 import { afterEach, expect, test } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 
-import { TodayListSkeleton, TodayTimelineSkeleton } from '@shared/components/today/TodaySkeleton'
+import { TodayListSkeleton } from '@shared/components/today/TodaySkeleton'
 
 afterEach(cleanup)
 
-test('节头不画图标块；第一组画卡片，第二组画分隔线行', () => {
+test('节头不画图标块；行首占位和真实行的头像同大小，两行文字各占一个行盒', () => {
   render(<TodayListSkeleton />)
   const sections = screen.getByTestId('today-list-skeleton').querySelectorAll('section')
   expect(sections).toHaveLength(2)
   for (const section of sections) {
-    expect(section.firstElementChild?.querySelector('.size-5')).toBeNull()
+    const [head, ...rows] = [...section.children]
+    expect(head!.querySelector('.size-5')).toBeNull()
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      expect(row.className).toContain('py-[7px]')
+      expect(row.querySelector('.size-5.rounded-full')).toBeTruthy()
+      expect(row.innerHTML).toContain('h-[var(--lh-body)]')
+      expect(row.innerHTML).toContain('h-[var(--lh-aux)]')
+    }
   }
-  const firstRow = sections[0]!.children[1]!
-  const secondGroupRow = sections[1]!.children[1]!
-  expect(firstRow.className).toContain('rounded-[var(--r-ctl)]')
-  expect(firstRow.className).toContain('bg-[var(--surface-card)]')
-  expect(secondGroupRow.className).toContain('border-b')
-})
-
-test('时间线占位与真实时间线列同宽、窄窗同样隐藏', () => {
-  render(<TodayTimelineSkeleton />)
-  const column = screen.getByTestId('today-timeline-skeleton')
-  expect(column.className).toContain('w-[292px]')
-  expect(column.className).toContain('hidden')
-  expect(column.className).toContain('[@media(min-width:1360px)]:block')
 })

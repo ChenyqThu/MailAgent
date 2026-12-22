@@ -675,6 +675,9 @@
       "update_accepted_plain": "接受了提案",
       "update_rejected": "拒绝了提案",
       "update_superseded": "一份待审提案被新提案取代",
+      "update_undone": "撤销了助手写进行动项{title}的结果",
+      "update_undone_kept": "撤销了助手写进行动项{title}的结果，你后来改过的 {count} 处没有动",
+      "update_undone_plain": "撤销了助手写进行动项的结果",
       "attention_opened": "出现了关注信号 · {kind}",
       "attention_opened_plain": "出现了一个关注信号",
       "attention_resolved": "关注信号已处理",
@@ -1487,6 +1490,7 @@
       "update_accepted": "接受提案",
       "update_rejected": "拒绝提案",
       "update_superseded": "提案被新提案取代",
+      "update_undone": "撤销助手写入的结果",
       "agent_binding_changed": "调整跟进 Agent",
       "attention_opened": "产生关注信号",
       "attention_resolved": "信号已处理",
@@ -1632,6 +1636,16 @@
       "assistantDone": "助手做完了",
       "undo": "撤销",
       "undoLabel": "撤销「{title}」的完成",
+      "resultWritten": "结果已经写进这条任务",
+      "undoResult": "撤销写进「{title}」的结果",
+      "resultUndone": "已撤销「{title}」的结果",
+      "resultUndoFailed": "没能撤销结果",
+      "resultKept": "你改过的{what}没有动",
+      "keptParts": {
+        "item_ids": "新加的任务",
+        "progress_ids": "进展",
+        "resource_ids": "资料"
+      },
       "who": {
         "mine": "你来做",
         "agent": "交给助手",
@@ -1687,6 +1701,7 @@
       "done": "「{title}」已移到「{target}」",
       "doneMany": "{count} 件任务已移到「{target}」",
       "failed": "没能移过去",
+      "someFailed": "有几个任务没移过去",
       "depsRemoved": "和留在原处的任务之间有 {count} 条前后关系，已去掉。",
       "waitingCleared": "等着的人不是那件事项的干系人，已清掉。",
       "blocked": {

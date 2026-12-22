@@ -186,6 +186,14 @@ describe('批量写入', () => {
     expect(selected()).toEqual([4, 3, 2, 1])
   })
 
+  test('放得下时只写「已选 N 封」，不再另放一个数字', () => {
+    render(ui({ ids: [4, 3] }))
+    act(() => useBatch.getState().enter())
+    act(() => useBatch.getState().selectAll([4, 3]))
+    expect(screen.getByText('已选 2 封').className).not.toContain('sr-only')
+    expect(screen.queryByText('2')).toBeNull()
+  })
+
   test('选中的全部已读时，「标为已读」换成「标为未读」', async () => {
     render(ui({ ids: [4, 3], allRead: true }))
     act(() => useBatch.getState().enter())
@@ -407,6 +415,9 @@ describe('批量写入', () => {
       act(() => useBatch.getState().enter())
       act(() => useBatch.getState().selectAll([4]))
       expect(screen.queryByRole('button', { name: /^标为已读/ })).toBeNull()
+      // 整句收起后仍看得到数字。
+      expect(screen.getByText('已选 1 封').className).toContain('sr-only')
+      expect(screen.getByText('1').className).not.toContain('sr-only')
       await click('更多')
       expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
         expect.stringContaining('标为已读'),

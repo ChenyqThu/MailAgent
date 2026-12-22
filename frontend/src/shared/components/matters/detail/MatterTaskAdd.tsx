@@ -98,6 +98,7 @@ export function MatterTaskAdd({
             ariaLabel={t('matters.tasks.addKind')}
             triggerRef={kindRef}
             width={168}
+            align="start"
             portal
             items={MATTER_TASK_KINDS.map((value) => ({
               kind: 'radio' as const,

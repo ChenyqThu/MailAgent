@@ -56,6 +56,8 @@ export type ShortcutScope =
   | 'today'
   /** Active when a decision deck is on screen and owns the keyboard. */
   | 'decisions'
+  /** Active when the tasks page is mounted. */
+  | 'tasks'
   /** Active when the matters page is mounted. */
   | 'matters'
   /** Active when the library page is mounted. */
@@ -1418,6 +1420,48 @@ const CATALOG = [
     wired: true,
     surface: exempt('dismiss')
   }),
+  // ── Tasks ─────────────────────────────────────────────────────────────
+  // 焦点在决定区里时，同键（J、K、Z）归决定区。
+  binding({
+    id: 'tasksNext',
+    scope: 'tasks',
+    spec: 'j down',
+    display: 'J / ↓',
+    wired: true,
+    surface: keysOnly('navigation')
+  }),
+  binding({
+    id: 'tasksPrev',
+    scope: 'tasks',
+    spec: 'k up',
+    display: 'K / ↑',
+    wired: true,
+    surface: keysOnly('navigation')
+  }),
+  binding({
+    id: 'tasksOpen',
+    scope: 'tasks',
+    spec: 'enter',
+    display: '↩',
+    wired: true,
+    surface: keysOnly('navigation')
+  }),
+  binding({
+    id: 'tasksAdd',
+    scope: 'tasks',
+    spec: 'a',
+    display: 'A',
+    wired: true,
+    surface: { palette: 'manual', visible: 'keyboardOnly' }
+  }),
+  binding({
+    id: 'tasksUndo',
+    scope: 'tasks',
+    spec: 'z',
+    display: 'Z',
+    wired: true,
+    surface: keysOnly('transient')
+  }),
   // ── Matters ───────────────────────────────────────────────────────────
   // N = "new" as on the calendar, so logging progress takes P.
   binding({
@@ -1765,6 +1809,7 @@ export function groupByScope(): Record<ShortcutScope, ShortcutDef[]> {
     groups: [],
     today: [],
     decisions: [],
+    tasks: [],
     matters: [],
     library: [],
     librarySelection: [],
@@ -1788,6 +1833,7 @@ export const SCOPE_ORDER: ReadonlyArray<ShortcutScope> = [
   'compose',
   'today',
   'decisions',
+  'tasks',
   'matters',
   'calendar',
   'contacts',

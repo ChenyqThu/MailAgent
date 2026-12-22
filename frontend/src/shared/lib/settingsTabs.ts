@@ -50,7 +50,8 @@ export const SETTINGS_ANCHORS = {
   dataLocation: 'settings-realtime-data-location',
   remote: 'settings-realtime-remote',
   librarySemantic: 'settings-realtime-library-semantic',
-  mcp: 'settings-connectors-mcp'
+  mcp: 'settings-connectors-mcp',
+  mattersAutonomy: 'settings-matters-autonomy'
 } as const
 
 export const LEGACY_SETTINGS_ANCHOR_MAP: Readonly<Record<LegacySettingsTab, string>> = {

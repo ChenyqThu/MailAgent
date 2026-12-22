@@ -81,6 +81,7 @@ from .service_resources import (  # noqa: F401
 from .service_stakeholders import _MatterStakeholderMixin
 from .service_tags import _MatterTagMixin
 from .service_updates import _MatterUpdateMixin
+from .update_undo import _MatterUpdateUndoMixin
 from .url_fetch import fetch_readable_url
 
 # D5 bounded projection: context_snapshot resource entries only pass through the
@@ -121,6 +122,7 @@ class MatterService(
     _MatterResourceMixin,
     _MatterStakeholderMixin,
     _MatterUpdateMixin,
+    _MatterUpdateUndoMixin,
     _MatterTagMixin,
 ):
     """Facade composing domain mixins over transactional Matter persistence."""

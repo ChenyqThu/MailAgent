@@ -145,7 +145,60 @@ describe('状态', () => {
 })
 
 describe('建议回复', () => {
-  test('默认展开；点「用此建议回复」直接打开应用内回复', async () => {
+  /** happy-dom 不排版：给正文一个内容高度，行高按 20px。 */
+  function textHeight(px: number): void {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(px)
+    document.head.innerHTML = '<style>pre { line-height: 20px }</style>'
+  }
+  afterEach(() => {
+    vi.restoreAllMocks()
+    document.head.innerHTML = ''
+  })
+  const LONG = {
+    ...WITH_REPLY,
+    labels_raw: { reply_suggestion_md: '您好，\n\n周五前给您答复。\n\n如果着急请告诉我。\n谢谢' }
+  }
+
+  test('超过两行：先收起，三个按钮照样能用；点标题或点文字都能展开', async () => {
+    textHeight(80)
+    const { onReply } = show(LONG)
+    const title = screen.getByRole('button', { name: '展开' })
+    expect(title.getAttribute('aria-expanded')).toBe('false')
+    const text = document.getElementById(title.getAttribute('aria-controls')!)!
+      .firstElementChild as HTMLElement
+    expect(text.className).toContain('line-clamp-2')
+    // 两行里不浪费一行在空行上。
+    expect(text.textContent).toBe('您好，\n周五前给您答复。\n如果着急请告诉我。\n谢谢')
+    expect(screen.getByRole('button', { name: '复制' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '用此建议回复' }))
+    await waitFor(() => expect(onReply).toHaveBeenCalledWith('reply'))
+
+    fireEvent.click(text)
+    expect(screen.getByRole('button', { name: '折叠' }).getAttribute('aria-expanded')).toBe('true')
+    expect(text.className).not.toContain('line-clamp-2')
+    expect(text.textContent).toContain('您好，\n\n周五前')
+    fireEvent.click(screen.getByRole('button', { name: '折叠' }))
+    fireEvent.click(screen.getByRole('button', { name: '展开' }))
+    expect(screen.getByRole('button', { name: '折叠' })).toBeTruthy()
+  })
+
+  test('收起时点「编辑」：直接展开成输入框，编辑期间不能收起', () => {
+    textHeight(80)
+    show(LONG)
+    fireEvent.click(screen.getByRole('button', { name: '编辑' }))
+    expect(screen.getByRole('textbox')).toBeTruthy()
+    expect((screen.getByRole('button', { name: '折叠' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test('两行以内：直接全显示，没有展开按钮', () => {
+    textHeight(40)
+    show(WITH_REPLY)
+    expect(screen.getByText('周五前给您答复。')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '展开' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '折叠' })).toBeNull()
+  })
+
+  test('点「用此建议回复」直接打开应用内回复', async () => {
     const { onReply } = show(WITH_REPLY)
     fireEvent.click(screen.getByRole('button', { name: '用此建议回复' }))
     await waitFor(() => expect(onReply).toHaveBeenCalledWith('reply'))

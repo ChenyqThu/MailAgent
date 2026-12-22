@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
-import { EmailToolbar } from '../../src/shared/components/email/EmailToolbar'
+import { EmailToolbar, type TranslateStatus } from '../../src/shared/components/email/EmailToolbar'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -27,6 +27,57 @@ function pickMore(name: RegExp): void {
   fireEvent.click(screen.getByRole('button', { name: '更多' }))
   fireEvent.click(screen.getByRole('menuitem', { name }))
 }
+
+describe('翻译', () => {
+  const show = (
+    status: TranslateStatus,
+    onRetranslate?: () => void
+  ): { onToggle: ReturnType<typeof vi.fn> } => {
+    cleanup()
+    const onToggle = vi.fn()
+    render(<EmailToolbar translate={{ langIsEn: true, status, onToggle, onRetranslate }} />)
+    return { onToggle }
+  }
+
+  test.each([
+    ['idle', '翻译'],
+    ['loading', '翻译中…'],
+    ['translated', '显示原文'],
+    ['translatedUnsaved', '显示原文'],
+    ['original', '显示译文']
+  ] as const)('%s：按钮写「%s」', (status, name) => {
+    const { onToggle } = show(status)
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
+  test('出错：只说失败和去哪里看，不在这里重试', () => {
+    const { onToggle } = show('error')
+    const btn = screen.getByRole('button', { name: '翻译失败 · 原因和重试在主题下面' })
+    expect(btn.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(btn)
+    expect(onToggle).not.toHaveBeenCalled()
+  })
+
+  test('有译文时「更多」里才有「重新翻译」；翻译中点不了', () => {
+    const more = (): void => void fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    show('idle')
+    more()
+    expect(screen.queryByRole('menuitem', { name: '重新翻译' })).toBeNull()
+
+    const onRetranslate = vi.fn()
+    show('translated', onRetranslate)
+    pickMore(/重新翻译/)
+    expect(onRetranslate).toHaveBeenCalledTimes(1)
+
+    show('loading', onRetranslate)
+    more()
+    const item = screen.getByRole('menuitem', { name: '重新翻译' })
+    expect(item.getAttribute('aria-disabled') ?? String((item as HTMLButtonElement).disabled)).toBe(
+      'true'
+    )
+  })
+})
 
 describe('EmailToolbar — write button wiring', () => {
   // 「为此线程建立跟进 Agent」按钮 0812 移除：事项本身就是线程的跟进载体且更完整，

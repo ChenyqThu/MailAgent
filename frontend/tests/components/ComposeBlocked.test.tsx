@@ -450,7 +450,7 @@ describe('失败说明 (compose-13)', () => {
     api.email.draftPlan.mockRejectedValue(new Error('boom'))
     act(() => useComposeStore.getState().openCompose(42, 'reply'))
     mount(<ComposePanel />)
-    expect(await screen.findByText('可以自己填写收件人后照常发送，或点「重试」。')).toBeTruthy()
+    expect(await screen.findByText('可以自己填写收件人后照常发送，或点「重新加载」。')).toBeTruthy()
   })
 })
 

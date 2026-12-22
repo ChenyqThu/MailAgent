@@ -107,6 +107,31 @@ describe('决策队列的失效', () => {
     expect(invalidated(qc, DECISIONS)).toBe(true)
   })
 
+  test.each([
+    ['matter.changed', { public_id: PID }, true, true],
+    ['matter.item.dispatch.changed', { public_id: PID, dispatch_id: 5 }, true, true],
+    ['assistant.changed', { scope: 'suggestions' }, true, true],
+    ['assistant.changed', { scope: 'status' }, false, true],
+    ['assistant.changed', { scope: 'presence' }, false, false],
+    ['agent.run.changed', {}, false, true]
+  ])('%s %j → 任务页 %s、已替你做的 %s，连发几条只刷一次', (eventType, data, tasks, activity) => {
+    const qc = new QueryClient()
+    qc.setQueryData(qk.matters.tasks(), {})
+    qc.setQueryData(qk.assistant.activity(), {})
+    mount(qc)
+    const spy = vi.spyOn(qc, 'invalidateQueries')
+    for (let n = 0; n < 5; n += 1) emit(eventType, data)
+    expect(invalidated(qc, qk.matters.tasks())).toBe(false)
+    expect(invalidated(qc, qk.assistant.activity())).toBe(false)
+    act(() => void vi.advanceTimersByTime(1000))
+    const times = (key: readonly unknown[]): number =>
+      spy.mock.calls.filter(([f]) => JSON.stringify(f?.queryKey) === JSON.stringify(key)).length
+    expect(times(qk.matters.tasks())).toBe(tasks ? 1 : 0)
+    expect(times(qk.assistant.activity())).toBe(activity ? 1 : 0)
+    expect(invalidated(qc, qk.matters.tasks())).toBe(tasks)
+    expect(invalidated(qc, qk.assistant.activity())).toBe(activity)
+  })
+
   test('IPC chat:turn-persisted → qk.decisions 经防抖失效；卸载时取消订阅', () => {
     const qc = new QueryClient()
     qc.setQueryData(DECISIONS, {})

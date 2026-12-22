@@ -2,9 +2,9 @@
 // 详情抽屉和邮件里的邀请卡共用；撤销和发送见 hooks/useEventRsvp.ts。
 
 import { useState } from 'react'
-import { Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { Check } from '@shared/components/icons'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
@@ -15,6 +15,9 @@ import type { CalendarEventSource, RsvpResponse } from '@shared/api/types'
 import { calendarKeysYield } from './hooks/useCalendarShortcuts'
 import { useEventRsvp, type RsvpScope } from './hooks/useEventRsvp'
 import { pendingReplyStatus } from './lib/pendingWrites'
+
+/** 负边距抵掉勾和间距的宽度：选中前后文字不挪位。 */
+const selectedMark = <Check size={14} strokeWidth={2} aria-hidden className="-ml-[19px]" />
 
 interface Props {
   uid: string
@@ -96,7 +99,7 @@ export function RsvpButtons({
             disabled={disabled}
             onClick={() => onReply('accept')}
           >
-            <Check size={13} strokeWidth={2} />
+            {status === 'ACCEPTED' && selectedMark}
             {t('calendar.drawer.rsvp.accept', '接受')}
           </button>
         </HoverTip>
@@ -112,6 +115,7 @@ export function RsvpButtons({
             disabled={disabled}
             onClick={() => onReply('tentative')}
           >
+            {status === 'TENTATIVE' && selectedMark}
             {t('calendar.drawer.rsvp.tentative', '暂定')}
           </button>
         </HoverTip>
@@ -127,6 +131,7 @@ export function RsvpButtons({
             disabled={disabled}
             onClick={() => onReply('decline')}
           >
+            {status === 'DECLINED' && selectedMark}
             {t('calendar.drawer.rsvp.decline', '拒绝')}
           </button>
         </HoverTip>

@@ -82,6 +82,7 @@ describe('nav registry — 条目自身的不变量', () => {
       'sessions',
       'kanban',
       'calendar',
+      'tasks',
       'matters',
       'library',
       'agents',
