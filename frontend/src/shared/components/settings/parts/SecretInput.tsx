@@ -5,11 +5,11 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eye, EyeOff, Undo2, X } from 'lucide-react'
 
+import { Eye, EyeOff, Undo2, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
-import { cn } from '@shared/lib/cn'
 import {
   commitDeferredFor,
   deferCommit,
@@ -25,14 +25,6 @@ import type { SaveStatus } from './saveStatus'
 // 点这两个按钮时焦点留在输入框，不然会先触发失焦保存：「显示」看不到内容，「清除」会先把只填了
 // 一半的密钥存进去。
 const keepInputFocus = (e: React.MouseEvent): void => e.preventDefault()
-
-const ICON_BUTTON = cn(
-  'inline-flex h-7 w-7 items-center justify-center rounded-md',
-  'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-  'transition-colors duration-fast ease-standard',
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-  'disabled:opacity-40 disabled:pointer-events-none'
-)
 
 interface SecretInputProps {
   id: string
@@ -177,25 +169,29 @@ export function SecretInput({
         />
         {showClear && (
           <HoverTip text={clearLabel} portal className="absolute right-9 top-1/2 -translate-y-1/2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onMouseDown={keepInputFocus}
               onClick={toggleClear}
               disabled={submitting}
               aria-label={clearLabel}
-              className={ICON_BUTTON}
+              className="size-6 px-0 text-ink-fg-2"
             >
-              {clearing ? <Undo2 className="size-4" /> : <X className="size-4" />}
-            </button>
+              {clearing ? <Undo2 aria-hidden /> : <X aria-hidden />}
+            </Button>
           </HoverTip>
         )}
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onMouseDown={keepInputFocus}
           onClick={() => setRevealed((v) => !v)}
           disabled={local.length === 0}
           aria-label={revealed ? t('settings.envField.hide') : t('settings.envField.reveal')}
-          className={cn(ICON_BUTTON, 'absolute right-1 top-1/2 -translate-y-1/2')}
+          className="absolute inset-y-0 right-1 my-auto size-6 px-0 text-ink-fg-2"
         >
           <span className="icon-swap">
             <span className="icon-swap-item" data-active={revealed ? 'true' : 'false'}>
@@ -205,7 +201,7 @@ export function SecretInput({
               <Eye className="size-4" />
             </span>
           </span>
-        </button>
+        </Button>
       </div>
       <FieldError id={errorId} message={error} />
     </div>

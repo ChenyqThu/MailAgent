@@ -3,10 +3,13 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
-import { Search, X } from 'lucide-react'
 
+import { SearchIcon, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { cn } from '@shared/lib/cn'
 
 import { openSettingsEntry } from './openSettingsEntry'
 import {
@@ -130,11 +133,13 @@ export function SettingsSearchBar({
         if (!containerRef.current?.contains(e.relatedTarget as Node | null)) setOpen(false)
       }}
     >
-      <div
-        className="flex items-center gap-2 rounded-lg border border-ink-border-soft bg-ink-2/80 px-3 py-1.5 transition-colors focus-within:border-ink-border focus-within:bg-ink-2"
-      >
-        <Search className="h-3.5 w-3.5 shrink-0 text-ink-fg-2" aria-hidden="true" />
-        <input
+      <div className="relative">
+        <SearchIcon
+          size={14}
+          active={false}
+          className="pointer-events-none absolute inset-y-0 left-2.5 my-auto text-ink-fg-2"
+        />
+        <Input
           ref={inputRef}
           type="search"
           role="combobox"
@@ -150,24 +155,26 @@ export function SettingsSearchBar({
           onFocus={() => setOpen(true)}
           onKeyDown={handleInputKeyDown}
           placeholder={t('settings.search.placeholder')}
-          className="min-w-0 flex-1 bg-transparent text-aux text-ink-fg placeholder:text-ink-fg-3 focus:outline-none"
+          className="pl-8 pr-14 [&::-webkit-search-cancel-button]:hidden"
         />
         {query ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => {
               setQuery('')
               inputRef.current?.focus()
             }}
             aria-label={t('settings.clear')}
-            className="rounded p-0.5 text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg"
+            className="absolute inset-y-0 right-1 my-auto size-6 px-0 text-ink-fg-2 [&_svg]:size-3.5"
           >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+            <X aria-hidden />
+          </Button>
         ) : (
           <Kbd
             shortcut="settingsSearch"
-            className="hidden sm:inline-flex shrink-0 items-center rounded border border-ink-border-soft bg-ink-2 px-1.5 py-0.5 font-mono text-meta text-ink-fg-2"
+            className="pointer-events-none absolute inset-y-0 right-2 my-auto hidden h-fit sm:inline-flex"
           />
         )}
       </div>
@@ -176,14 +183,14 @@ export function SettingsSearchBar({
         <div
           id="settings-global-search-results"
           role="listbox"
-          className="glass-pop absolute left-0 right-0 top-full z-40 mt-1.5 max-h-80 overflow-y-auto rounded-lg border border-ink-border p-1.5 scrollbar-thin"
+          className="glass-pop scrollbar-thin absolute left-0 right-0 top-full z-40 mt-1.5 max-h-80 overflow-y-auto rounded-[var(--r-pop)] p-1"
         >
           {noMatch ? (
             <>
-              <div className="px-3 pt-3 pb-1 text-center text-aux text-ink-fg-2">
+              <div className="px-2.5 pb-1 pt-2 text-aux text-ink-fg">
                 {t('settings.search.empty')}
               </div>
-              <div className="px-3 pt-2 pb-1 text-aux text-ink-fg-3">
+              <div className="px-2.5 pb-1 pt-1 text-aux text-ink-fg-2">
                 {t('settings.search.suggestions')}
               </div>
             </>
@@ -192,10 +199,11 @@ export function SettingsSearchBar({
               const active = idx === activeIndex
               const label = settingsEntryTitle(item, t)
               return (
-                <button
+                <Button
                   key={item.id}
                   id={`${optionIdPrefix}-${idx}`}
                   type="button"
+                  variant="ghost"
                   tabIndex={-1}
                   role="option"
                   aria-selected={active}
@@ -205,17 +213,16 @@ export function SettingsSearchBar({
                     e.preventDefault()
                   }}
                   onClick={() => selectEntry(item)}
-                  className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left transition-colors ${
-                    active ? 'bg-ink-3 text-ink-fg' : 'text-ink-fg hover:bg-ink-3/60'
-                  }`}
+                  className={cn(
+                    'w-full justify-between gap-3 px-2.5 font-normal text-ink-fg',
+                    active && 'bg-ink-fg/[0.08]'
+                  )}
                 >
-                  <span className="min-w-0 flex-1 truncate text-aux font-medium text-ink-fg">
-                    {label}
-                  </span>
-                  <span className="shrink-0 rounded border border-ink-border-soft bg-ink-1 px-2 py-0.5 text-aux text-ink-fg-2">
+                  <span className="min-w-0 truncate">{label}</span>
+                  <span className="shrink-0 text-ink-fg-2">
                     {t(settingsTabLabelKey(item.tab), { defaultValue: item.tab })}
                   </span>
-                </button>
+                </Button>
               )
             })}
         </div>

@@ -172,7 +172,7 @@ function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): Reac
   }
 
   return (
-    <div className="px-[var(--settings-tile-px,1rem)] pb-[var(--settings-tile-py,0.875rem)] -mt-1">
+    <div className="pb-2.5 -mt-1">
       <div
         role="status"
         className={cn(
@@ -337,7 +337,7 @@ function MailSourceSection(): React.ReactElement {
           '选择 MailAgent 如何读写你的邮件。切换源或连接方式需重启后端生效。'
       })}
     >
-      <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+      <div className="py-2.5">
         <div className="flex items-center gap-3">
           <span className="text-aux font-medium text-ink-fg shrink-0">
             {t('settings.accounts.source.pickLabel', { defaultValue: '邮件源选择:' })}
@@ -400,7 +400,7 @@ function MailSourceSection(): React.ReactElement {
             label={t('settings.accounts.outlookCom.userEmail.label')}
             helper={t('settings.accounts.outlookCom.userEmail.helper')}
           />
-          <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+          <div className="py-2.5">
             <p className="text-aux text-ink-fg-1 leading-relaxed">
               {t('settings.accounts.outlookCom.notice')}
             </p>
@@ -429,7 +429,7 @@ function MailSourceSection(): React.ReactElement {
                   '内置托管模式已自动管理本机监听地址、端口与加密密钥；仅当你自行运维外部 DavMail 时才需要切换。'
               })}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
                 <span className="text-aux text-ink-fg-2">
                   {t('settings.accounts.davmail.managed.legacyCredentialsHelper')}
                 </span>
@@ -541,7 +541,7 @@ function MailSyncSection(): React.ReactElement | null {
         <>
           <div
             id={SETTINGS_ANCHORS.folderSync}
-            className={`px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)] ${AI_TAB_ANCHOR_SCROLL_MT}`}
+            className={`py-2.5 ${AI_TAB_ANCHOR_SCROLL_MT}`}
           >
             <div className="text-aux font-medium text-ink-fg">
               {t('settings.folder.section.title', { defaultValue: '自定义文件夹同步' })}
@@ -1001,7 +1001,6 @@ export function AccountsTab({ syncSlot }: AccountsTabProps = {}): React.ReactEle
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.accounts.page.eyebrow')}
         title={t(settingsTabLabelKey('accounts'))}
         description={t('settings.accounts.page.intro')}
       />

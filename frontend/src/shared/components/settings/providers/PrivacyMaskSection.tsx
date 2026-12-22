@@ -257,7 +257,7 @@ function EffectRow({
   return (
     <div
       className={cn(
-        'flex flex-col gap-2 px-[var(--settings-tile-px,1rem)] py-3 text-aux',
+        'flex flex-col gap-2 py-3 text-aux',
         !active && 'bg-warn/10'
       )}
     >
@@ -457,7 +457,7 @@ export function PrivacyMaskSection(): React.ReactElement {
             </span>
           </Row>
 
-          <div className="flex flex-col gap-2.5 px-[var(--settings-tile-px,1rem)] py-3">
+          <div className="flex flex-col gap-2.5 py-3">
             {visibleRules.length > 0 && (
               <div className="divide-y divide-ink-border-soft rounded-md border border-ink-border-soft">
                 {visibleRules.map((rule) => (
@@ -519,7 +519,7 @@ export function PrivacyMaskSection(): React.ReactElement {
             )}
           </div>
 
-          <div className="flex flex-col gap-2 px-[var(--settings-tile-px,1rem)] py-3">
+          <div className="flex flex-col gap-2 py-3">
             <div className="text-aux font-medium text-ink-fg">
               {t('settings.privacyMask.preview.title')}
             </div>

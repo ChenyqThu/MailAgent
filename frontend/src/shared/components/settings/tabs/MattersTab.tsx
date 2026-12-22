@@ -45,7 +45,6 @@ export function MattersTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.matters.eyebrow')}
         title={t(settingsTabLabelKey('matters'))}
         description={t('settings.matters.description')}
       />

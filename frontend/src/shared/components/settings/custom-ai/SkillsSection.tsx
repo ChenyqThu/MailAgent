@@ -615,7 +615,7 @@ export function SkillsSection(): React.ReactElement {
       const bodyId = `skill-config-${skill.name}`
       return (
         <div key={skill.name}>
-          <div className="flex items-center gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+          <div className="flex items-center gap-3 py-2.5">
             <button
               type="button"
               onClick={() => toggleExpanded(skill.name)}

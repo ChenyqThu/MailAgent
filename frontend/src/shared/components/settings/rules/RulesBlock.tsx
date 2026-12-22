@@ -65,7 +65,7 @@ export function RulesBlock({
 
   return (
     <div data-testid="standing-rules-block">
-      <div className="flex items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-3">
+      <div className="flex items-center justify-between gap-3 py-3">
         <h3 className="text-aux font-medium text-ink-fg">
           {t('settings.standingRules.rules.title')}
         </h3>
@@ -86,7 +86,7 @@ export function RulesBlock({
         {({ items, revoked }) => (
           <>
             {items.length === 0 ? (
-              <p className="px-[var(--settings-tile-px,1rem)] pb-3 text-aux text-ink-fg-2">
+              <p className="pb-3 text-aux text-ink-fg-2">
                 {t('settings.standingRules.rules.empty')}
               </p>
             ) : (
@@ -94,7 +94,7 @@ export function RulesBlock({
                 {items.map((rule) => (
                   <li
                     key={rule.id}
-                    className="flex items-start gap-3 px-[var(--settings-tile-px,1rem)] py-3"
+                    className="flex items-start gap-3 py-3"
                   >
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <RuleSentence rule={rule} windowSeconds={windowSeconds} />
@@ -121,7 +121,7 @@ export function RulesBlock({
                 ))}
               </ul>
             )}
-            <div className="border-t border-ink-border-soft px-[var(--settings-tile-px,1rem)] py-3">
+            <div className="border-t border-ink-border-soft py-3">
               <Disclosure title={t('settings.standingRules.rules.revoked.title')}>
                 {revoked.length === 0 ? (
                   <p className="text-aux text-ink-fg-2">

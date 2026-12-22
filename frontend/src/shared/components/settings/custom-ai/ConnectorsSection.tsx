@@ -36,7 +36,7 @@ export function ConnectorsSection(): React.ReactElement | null {
 
   return (
     <Section title={t('settings.connectors.title')} helper={t('settings.connectors.desc')}>
-      <div className="flex items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+      <div className="flex items-center justify-between gap-3 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="text-aux font-medium text-ink-fg">
             {t('connectorsConsole.settingsLink.movedTitle')}

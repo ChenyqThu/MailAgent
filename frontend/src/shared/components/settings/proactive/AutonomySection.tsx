@@ -68,7 +68,7 @@ const RULES: readonly ({ id: string } & Record<Level, Outcome>)[] = [
 
 const ALWAYS_ASK = ['send', 'calendar', 'exec', 'web', 'external'] as const
 
-const BLOCK = 'px-[var(--settings-tile-px,1rem)] py-3'
+const BLOCK = 'py-3'
 const HEADING = 'text-aux font-medium text-ink-fg'
 
 export function AutonomySection(): React.ReactElement {

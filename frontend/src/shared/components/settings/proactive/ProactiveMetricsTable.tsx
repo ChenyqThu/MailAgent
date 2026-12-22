@@ -55,7 +55,7 @@ function MetricsBody({ data }: { data: ProactiveMetricsData }): React.ReactEleme
     'skipped'
   ] as const
   return (
-    <div className="px-[var(--settings-tile-px,1rem)] py-3">
+    <div className="py-3">
       <p className="mb-2 text-aux text-ink-fg" data-testid="proactive-adoption">
         {summary.adoption_rate === null
           ? t('settings.proactive.metrics.adoptionEmpty')

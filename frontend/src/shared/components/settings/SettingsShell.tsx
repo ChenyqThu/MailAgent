@@ -20,13 +20,13 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { Info } from 'lucide-react'
 
 import { caps } from '@shared/lib/caps'
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { Tabs, TabsContent } from '@shared/components/ui/tabs'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Surface } from '@shared/components/ui/Surface'
 import { useEnvStore } from '@shared/state/env'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
@@ -55,6 +55,9 @@ import { NotificationsTab } from './tabs/NotificationsTab'
 import { RealtimeStorageTab } from './tabs/RealtimeStorageTab'
 import { RemoteAccessTab } from './tabs/RemoteAccessTab'
 import { SyncTab } from './tabs/SyncTab'
+
+/** 顶部固定区、提示和正文用同一栏宽和左右边距，左边才对得齐。 */
+const COLUMN = 'mx-auto w-full max-w-[var(--page-w-text)] px-4 sm:px-6 md:px-8'
 
 export function SettingsShell(): React.ReactElement {
   const { t } = useTranslation()
@@ -154,34 +157,31 @@ export function SettingsShell(): React.ReactElement {
           ref={headerRef}
           className="sticky top-0 z-20 shrink-0 border-b border-[var(--hairline)] bg-ink-1"
         >
-          <div className="relative z-10 px-4 py-2">
-            <div className="mx-auto w-full max-w-[760px]">
+          <div className={cn(COLUMN, 'space-y-2 py-2')}>
+            <div className="relative z-10">
               <SettingsSearchBar includeMatters={mattersEnabled} />
             </div>
+            <RestartBanner />
           </div>
-          <RestartBanner />
           <div ref={setHeaderSlot} />
         </div>
         {isWeb ? (
-          <div
-            role="note"
-            className="mx-auto w-full max-w-full md:max-w-[760px] px-4 sm:px-6 md:px-10 pt-6 md:pt-4"
-          >
-            <div className="flex items-center gap-2 rounded-md border border-ink-border-soft bg-ink-3/40 px-3 py-2 text-aux text-ink-fg-2">
-              <Info className="size-4 shrink-0 text-ink-fg-3" aria-hidden="true" />
-              <span>{t('settings.env.remoteReadonly')}</span>
-            </div>
+          <div className={cn(COLUMN, 'pt-4')}>
+            <Surface role="note" className="py-2.5 text-aux text-ink-fg-1">
+              {t('settings.env.remoteReadonly')}
+            </Surface>
           </div>
         ) : null}
         {envState.status === 'error' ? (
-          <div className="mx-auto w-full max-w-full md:max-w-[760px] px-4 sm:px-6 md:px-10 pt-6 md:pt-4">
-            <QueryErrorState
-              title={t('settings.env.loadFailedTitle')}
-              error={envState.cause}
-              retryLabel={t('common.reload')}
-              onRetry={() => void refresh()}
-              className="rounded-md border border-ink-border-soft bg-ink-3/40"
-            />
+          <div className={cn(COLUMN, 'pt-4')}>
+            <Surface>
+              <QueryErrorState
+                title={t('settings.env.loadFailedTitle')}
+                error={envState.cause}
+                retryLabel={t('common.reload')}
+                onRetry={() => void refresh()}
+              />
+            </Surface>
           </div>
         ) : null}
         <SettingsScrollContext.Provider value={contentRef}>
@@ -197,9 +197,7 @@ export function SettingsShell(): React.ReactElement {
               <div
                 ref={panelScopeRef}
                 className={
-                  isConnectorsTab
-                    ? 'min-h-0 flex-1'
-                    : 'mx-auto w-full max-w-full md:max-w-[760px] px-4 sm:px-6 md:px-10 pt-6 md:pt-8 pb-24'
+                  isConnectorsTab ? 'min-h-0 flex-1' : cn(COLUMN, 'pb-24 pt-6')
                 }
               >
                 <TabsContent value="general">
@@ -248,10 +246,7 @@ export function SettingsShell(): React.ReactElement {
                   <RealtimeStorageTab />
                   <div
                     id={SETTINGS_ANCHORS.remote}
-                    className={cn(
-                      'mt-10 border-t border-ink-border-soft pt-8',
-                      AI_TAB_ANCHOR_SCROLL_MT
-                    )}
+                    className={AI_TAB_ANCHOR_SCROLL_MT}
                   >
                     <RemoteAccessTab />
                   </div>

@@ -113,12 +113,9 @@ function setFlags(opts: {
   } as unknown as Response)
 }
 
-/** The <Row> element whose label contains `title` (walk up from the title text). */
+/** The <Row> element whose label contains `title`. */
 function rowFor(title: string): HTMLElement {
-  let el: HTMLElement | null = screen.getByText(title)
-  while (el && !(el.className || '').includes('flex items-center gap-3')) {
-    el = el.parentElement
-  }
+  const el = screen.getByText(title).closest<HTMLElement>('[data-settings-row]')
   if (!el) throw new Error(`row not found for ${title}`)
   return el
 }

@@ -408,7 +408,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       : t('settings.accounts.davmail.managed.javaSourceSystem')
 
   return (
-    <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)] space-y-3">
+    <div className="py-2.5 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">

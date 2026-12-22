@@ -137,14 +137,14 @@ function MountsSection(): ReactElement {
           onRetry={() => void mountsQuery.refetch()}
         />
       ) : mountsQuery.isSuccess && rows.length === 0 ? (
-        <p className="px-[var(--settings-tile-px,1rem)] pt-3 text-aux text-ink-fg-3">
+        <p className="pt-3 text-aux text-ink-fg-3">
           {t('library.settings.mountsEmpty')}
         </p>
       ) : null}
       {rows.map((mount) => (
         <MountRow key={mount.id} mount={mount} />
       ))}
-      <div className="flex items-center gap-2 px-[var(--settings-tile-px,1rem)] py-3">
+      <div className="flex items-center gap-2 py-3">
         <Button
           size="sm"
           variant="secondary"
@@ -175,7 +175,7 @@ function MountRow({ mount }: { mount: LibraryMount }): ReactElement {
   const unavailable = mount.status !== 'ok'
 
   return (
-    <div className="flex items-start gap-3 px-[var(--settings-tile-px,1rem)] py-3">
+    <div className="flex items-start gap-3 py-3">
       <span
         className={cn(
           'mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border',
@@ -359,7 +359,7 @@ function SemanticSection(): ReactElement {
         ) : (
           <p
             role="status"
-            className="px-[var(--settings-tile-px,1rem)] py-3 text-aux text-ink-fg-3"
+            className="py-3 text-aux text-ink-fg-3"
           >
             {t('library.settings.semanticLoading')}
           </p>

@@ -104,7 +104,7 @@ export function SendWindowBlock(): React.ReactElement | null {
 
   return (
     <div
-      className="space-y-1.5 border-t border-ink-border-soft px-[var(--settings-tile-px,1rem)] py-3"
+      className="space-y-1.5 border-t border-ink-border-soft py-3"
       data-testid="standing-rule-window"
     >
       <div className="flex items-center justify-between gap-3">

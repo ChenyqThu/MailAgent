@@ -464,7 +464,6 @@ export function GeneralTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.general.page.eyebrow')}
         title={t(settingsTabLabelKey('general'))}
         description={t('settings.general.page.intro')}
       />

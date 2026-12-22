@@ -33,7 +33,6 @@ export function SyncTab({ embedded = false }: SyncTabProps = {}): React.ReactEle
     <>
       {!embedded ? (
         <PageHeader
-          eyebrow={t('settings.sync.page.eyebrow')}
           title={t('settings.sync.page.title')}
           description={t('settings.sync.page.intro')}
         />

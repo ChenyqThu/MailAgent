@@ -132,7 +132,7 @@ export function NewRuleForm({
   return (
     <form
       onSubmit={submit}
-      className="space-y-3 border-t border-ink-border-soft px-[var(--settings-tile-px,1rem)] py-3"
+      className="space-y-3 border-t border-ink-border-soft py-3"
       aria-label={t('settings.standingRules.form.title')}
     >
       <div className="text-aux font-medium text-ink-fg">

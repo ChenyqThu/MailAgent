@@ -60,7 +60,6 @@ export function McpServiceTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.mcp.page.eyebrow')}
         title={t('settings.mcp.page.title')}
         description={t('settings.mcp.page.intro')}
       />

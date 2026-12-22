@@ -385,7 +385,6 @@ export function AiTab(): React.ReactElement {
         : null}
 
       <PageHeader
-        eyebrow={t('settings.ai.page.eyebrow')}
         title={t(settingsTabLabelKey('ai'))}
         description={t('settings.ai.page.intro')}
       />
@@ -431,7 +430,7 @@ export function AiTab(): React.ReactElement {
               title={t('settings.usageDashboard.title')}
               helper={t('settings.usageDashboard.shortcutHelper')}
             >
-              <div className="flex items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+              <div className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0 flex-1 text-aux text-ink-fg-2">
                   {t('settings.usageDashboard.shortcutCardHelper')}
                 </div>
@@ -754,7 +753,7 @@ export function AiTab(): React.ReactElement {
           !currentTranslateBaseUrl &&
           !currentTranslateApiKey &&
           !showTranslateOverride ? (
-            <div className="px-[var(--settings-tile-px,1rem)] py-2">
+            <div className="py-2">
               <button
                 type="button"
                 onClick={() => setShowTranslateOverride(true)}
@@ -1088,7 +1087,7 @@ export function AiTab(): React.ReactElement {
           title={t('settings.ai.toolPrefs.title')}
           helper={t('settings.ai.toolPrefs.helper')}
         >
-          <div className="flex items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+          <div className="flex items-center justify-between gap-3 py-2.5">
             <div className="min-w-0 flex-1">
               <div className="text-aux font-medium text-ink-fg">
                 {t('connectorsConsole.settingsLink.movedTitle')}

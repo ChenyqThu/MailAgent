@@ -123,7 +123,7 @@ function ToolGroupBlock({
         aria-expanded={expanded}
         aria-controls={regionId}
         className={cn(
-          'flex w-full items-center gap-1.5 px-[var(--settings-tile-px,1rem)] py-2 text-left',
+          'flex w-full items-center gap-1.5 py-2 text-left',
           'text-meta text-ink-fg-2 hover:bg-ink-3',
           'transition-colors duration-fast ease-standard'
         )}

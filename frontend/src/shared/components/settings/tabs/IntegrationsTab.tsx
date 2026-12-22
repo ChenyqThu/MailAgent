@@ -107,7 +107,6 @@ export function IntegrationsTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.integrations.page.eyebrow')}
         title={t(settingsTabLabelKey('integrations'))}
         description={t('settings.integrations.page.intro')}
       />

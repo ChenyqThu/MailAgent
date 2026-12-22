@@ -113,7 +113,6 @@ export function RealtimeStorageTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.realtime.page.eyebrow')}
         title={t(settingsTabLabelKey('realtime'))}
         description={t('settings.realtime.page.intro')}
       />

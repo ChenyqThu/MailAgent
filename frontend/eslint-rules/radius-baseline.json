@@ -99,8 +99,6 @@
   "src/shared/components/providers/ModelSelect.tsx": 4,
   "src/shared/components/reports/MatterItemBlock.tsx": 2,
   "src/shared/components/search/SearchRow.tsx": 1,
-  "src/shared/components/settings/RestartBanner.tsx": 1,
-  "src/shared/components/settings/SettingsSearchBar.tsx": 3,
   "src/shared/components/settings/custom-ai/ExecPolicySection.tsx": 2,
   "src/shared/components/settings/custom-ai/SkillPacksSection.tsx": 3,
   "src/shared/components/settings/custom-ai/SkillsSection.tsx": 1,

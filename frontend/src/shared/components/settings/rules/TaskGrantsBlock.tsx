@@ -40,7 +40,7 @@ export function TaskGrantsBlock(): React.ReactElement {
 
   return (
     <div data-testid="standing-task-grants" className="border-t border-ink-border-soft">
-      <div className="space-y-0.5 px-[var(--settings-tile-px,1rem)] py-3">
+      <div className="space-y-0.5 py-3">
         <h3 className="text-aux font-medium text-ink-fg">
           {t('settings.standingRules.taskGrants.title')}
         </h3>
@@ -50,7 +50,7 @@ export function TaskGrantsBlock(): React.ReactElement {
         view={view}
         errorTitle={t('settings.standingRules.taskGrants.loadFailed')}
         empty={
-          <p className="px-[var(--settings-tile-px,1rem)] pb-3 text-aux text-ink-fg-2">
+          <p className="pb-3 text-aux text-ink-fg-2">
             {t('settings.standingRules.taskGrants.empty')}
           </p>
         }
@@ -60,7 +60,7 @@ export function TaskGrantsBlock(): React.ReactElement {
             {items.map((grant) => (
               <li
                 key={grant.id}
-                className="flex items-start gap-3 px-[var(--settings-tile-px,1rem)] py-3"
+                className="flex items-start gap-3 py-3"
               >
                 <div className="min-w-0 flex-1 space-y-0.5 text-aux">
                   <p className="text-ink-fg">

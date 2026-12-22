@@ -300,7 +300,7 @@ export function NotionConnection(): React.ReactElement {
       </Row>
 
       {inFlight || flow.phase === 'error' || flow.doneInfo ? (
-        <div className="px-[var(--settings-tile-px,1rem)] pb-[var(--settings-tile-py,0.875rem)] -mt-1">
+        <div className="pb-2.5 -mt-1">
           <div
             role="status"
             className={cn(

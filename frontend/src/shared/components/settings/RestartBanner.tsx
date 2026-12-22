@@ -8,8 +8,8 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Loader2, X } from 'lucide-react'
 
+import { RefreshCwIcon, X } from '@shared/components/icons'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Button } from '@shared/components/ui/button'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -46,67 +46,55 @@ export function RestartBanner(): React.ReactElement | null {
       role="status"
       aria-live="polite"
       className={cn(
-        'relative flex items-center gap-3 border-t border-ink-border-soft bg-ink-3/40',
-        'px-[var(--settings-content-px,2.5rem)]',
-        collapsed ? 'py-1' : 'py-3'
+        'flex items-center gap-2.5 rounded-[var(--r-card)] bg-[var(--surface-card)] pl-4 pr-2',
+        collapsed ? 'py-1' : 'py-2'
       )}
     >
-      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-coral/100" />
-      <AlertTriangle className="size-4 shrink-0 text-coral" aria-hidden="true" />
+      <RefreshCwIcon size={16} active={false} className="shrink-0 text-ink-fg-2" />
       {collapsed ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           aria-expanded={false}
           onClick={() => toggle(false)}
-          className="min-w-0 flex-1 truncate rounded text-left text-aux text-ink-fg-1 hover:text-ink-fg"
+          className="-ml-1.5 min-w-0 flex-1 justify-start px-1.5 font-normal"
         >
-          {t('settings.restart.collapsed', { count: labels.length })}
-        </button>
+          <span className="min-w-0 truncate">
+            {t('settings.restart.collapsed', { count: labels.length })}
+          </span>
+        </Button>
       ) : (
-        <div className="flex-1 min-w-0 text-aux text-ink-fg-1">
-          <span className="font-medium text-ink-fg">{t('settings.restart.required')}</span>
-          <span className="mx-2 text-ink-fg-3">·</span>
-          <span className="text-ink-fg-2">
+        <div className="min-w-0 flex-1 text-aux">
+          <div className="text-ink-fg">{t('settings.restart.required')}</div>
+          <div className="text-ink-fg-2">
             {preview.join(t('settings.restart.separator'))}
             {remaining > 0 ? t('settings.restart.moreKeys', { count: remaining }) : null}
-          </span>
+          </div>
         </div>
       )}
       <Button
         ref={ctaRef}
+        variant="secondary"
         size="sm"
         onClick={() => void restartBackendServices(api, t)}
-        disabled={restarting}
-        // Button default variant 用 `text-accent-fg`, dark theme 下解析为
-        // near-black (15 16 21), 在 coral 背景上视觉读起来"深字深底".
-        // 这里强制 `text-white` 让 CTA 字色固定为浅色, 跨主题都对比强.
-        className="shrink-0 text-white"
+        pending={restarting}
+        pendingLabel={t('settings.restart.restarting')}
+        className="shrink-0"
       >
-        {restarting ? (
-          <>
-            <Loader2 className="size-3 animate-spin" />
-            {t('settings.restart.restarting')}
-          </>
-        ) : (
-          t('settings.restart.cta')
-        )}
+        {t('settings.restart.cta')}
       </Button>
       {collapsed ? null : (
         <HoverTip asChild text={t('settings.restart.dismiss')}>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => toggle(true)}
             disabled={restarting}
             aria-label={t('settings.restart.dismiss')}
-            className={cn(
-              'shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-md',
-              'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-              'transition-colors duration-fast ease-standard',
-              'disabled:opacity-40 disabled:pointer-events-none'
-            )}
+            className="size-7 shrink-0 px-0 text-ink-fg-2"
           >
-            <X className="size-3.5" />
-          </button>
+            <X aria-hidden />
+          </Button>
         </HoverTip>
       )}
     </div>

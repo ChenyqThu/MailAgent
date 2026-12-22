@@ -606,7 +606,7 @@ export function ImFeishuSection(): React.ReactElement {
       ) : null}
 
       {/* ② 应用凭证 —— 写 `external_credential` 行（不是 env！见文件头最后一条）。 */}
-      <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+      <div className="py-2.5">
         <div className="text-aux font-medium text-ink-fg">
           {t('settings.imFeishu.credential.title')}
         </div>
@@ -699,7 +699,7 @@ export function ImFeishuSection(): React.ReactElement {
         ) : null}
       </Row>
       {waitingCode ? (
-        <div className="px-[var(--settings-tile-px,1rem)] py-3">
+        <div className="py-3">
           {waitingCode.replaces !== '' ? (
             <div className="text-aux text-ink-fg-2">
               {t('settings.imFeishu.bind.rebindPendingHint')}
@@ -710,7 +710,7 @@ export function ImFeishuSection(): React.ReactElement {
       ) : null}
 
       {/* ④ IM 工具集 —— 陈述，不是配置（见文件头取舍 2）。 */}
-      <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+      <div className="py-2.5">
         <div className="text-aux font-medium text-ink-fg">{t('settings.imFeishu.tools.title')}</div>
         <div className="mt-0.5 text-meta text-ink-fg-2">{t('settings.imFeishu.tools.desc')}</div>
         <ul className="mt-1.5 flex flex-col gap-1 text-meta text-ink-fg-2">
@@ -744,7 +744,7 @@ export function ImFeishuSection(): React.ReactElement {
       </Row>
 
       {/* ⑥ 审批历史 */}
-      <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
+      <div className="py-2.5">
         <div className="text-aux font-medium text-ink-fg">
           {t('settings.imFeishu.approvals.title')}
         </div>

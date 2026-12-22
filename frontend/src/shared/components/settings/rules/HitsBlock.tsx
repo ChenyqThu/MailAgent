@@ -95,7 +95,7 @@ export function HitsBlock(): React.ReactElement {
 
   return (
     <div data-testid="standing-rule-hits" className="border-t border-ink-border-soft">
-      <div className="px-[var(--settings-tile-px,1rem)] py-3">
+      <div className="py-3">
         <h3 className="text-aux font-medium text-ink-fg">
           {t('settings.standingRules.hits.title')}
         </h3>
@@ -104,7 +104,7 @@ export function HitsBlock(): React.ReactElement {
         view={view}
         errorTitle={t('settings.standingRules.hits.loadFailed')}
         empty={
-          <p className="px-[var(--settings-tile-px,1rem)] pb-3 text-aux text-ink-fg-2">
+          <p className="pb-3 text-aux text-ink-fg-2">
             {t('settings.standingRules.hits.empty')}
           </p>
         }
@@ -123,7 +123,7 @@ export function HitsBlock(): React.ReactElement {
                   return (
                     <li
                       key={hit.id}
-                      className="flex items-start gap-3 px-[var(--settings-tile-px,1rem)] py-3"
+                      className="flex items-start gap-3 py-3"
                     >
                       <div className="min-w-0 flex-1 space-y-0.5 text-aux">
                         <p className="text-ink-fg">
@@ -175,7 +175,7 @@ export function HitsBlock(): React.ReactElement {
                 })}
             </ul>
             {query.hasNextPage && (
-              <div className="border-t border-ink-border-soft px-[var(--settings-tile-px,1rem)] py-3">
+              <div className="border-t border-ink-border-soft py-3">
                 <Button
                   type="button"
                   size="sm"

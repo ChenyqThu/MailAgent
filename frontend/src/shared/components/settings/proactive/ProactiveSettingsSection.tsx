@@ -208,7 +208,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
       {problem !== null && (
         <div
           role="alert"
-          className="px-[var(--settings-tile-px,1rem)] py-2.5 text-aux text-warn"
+          className="py-2.5 text-aux text-warn"
           data-testid="proactive-problem"
         >
           {problem.text}
@@ -561,7 +561,7 @@ function StatusLine({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div className="px-[var(--settings-tile-px,1rem)] py-3" data-testid="proactive-status">
+    <div className="py-3" data-testid="proactive-status">
       <QueryBoundary
         view={view}
         errorTitle={t('settings.proactive.status.loadFailed')}

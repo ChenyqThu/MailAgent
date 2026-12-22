@@ -116,7 +116,7 @@ export function RoutinesSection(): React.ReactElement {
         <RoutineRowView key={`${row.kind}:${row.id}`} row={row} onOpen={() => openRow(row)} />
       ))}
       {hidden > 0 ? (
-        <div className="px-[var(--settings-tile-px,1rem)] py-2">
+        <div className="py-2">
           <Button variant="ghost" size="sm" onClick={() => setExpanded(true)}>
             {t('settings.routines.showMore', { count: hidden })}
           </Button>
@@ -181,5 +181,5 @@ function FailedRow({ label, onRetry }: { label: string; onRetry: () => void }): 
 }
 
 function Note({ text }: { text: string }): React.ReactElement {
-  return <div className="px-[var(--settings-tile-px,1rem)] py-3 text-aux text-ink-fg-2">{text}</div>
+  return <div className="py-3 text-aux text-ink-fg-2">{text}</div>
 }

@@ -272,7 +272,7 @@ export function ConnectionSection({
       </Row>
 
       {showGuide ? (
-        <div className="px-[var(--settings-tile-px,1rem)] py-2.5">
+        <div className="py-2.5">
           <button
             type="button"
             onClick={() => onGuideOpenChange(!guideOpen)}

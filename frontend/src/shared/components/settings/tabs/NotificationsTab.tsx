@@ -265,7 +265,6 @@ export function NotificationsTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.notifications.page.eyebrow')}
         title={t(settingsTabLabelKey('notifications'))}
         description={t('settings.notifications.page.intro')}
       />

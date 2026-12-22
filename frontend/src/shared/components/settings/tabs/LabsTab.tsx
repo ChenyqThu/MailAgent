@@ -168,7 +168,6 @@ export function LabsTab(): React.ReactElement {
   return (
     <>
       <PageHeader
-        eyebrow={t('settings.labs.page.eyebrow')}
         title={t(settingsTabLabelKey('labs'))}
         description={t('settings.labs.page.intro')}
       />
