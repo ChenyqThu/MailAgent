@@ -15,10 +15,11 @@
 | 后做 | D2 | 任务直接进清单、助手自己开工、整理提议 | `src/proactive/`、`src/matters/suggestions.py` | Opus，high |
 | 后做 | E | 日程成为信号来源 | `src/proactive/`、`src/matters/intake.py`、`triage.py` | Opus，high |
 | 后做 | F | 先准备好成品，再递上来 | 新增存放成品的表，数据库升到 86 | Opus，high |
-| 后做 | G1 | 事项页和收集箱 | 事项页内容区，不动外壳和侧栏 | Opus，high |
+| 后做 | G1a | 事项详情：任务和对话并排 | `components/matters/` 的详情部分、`MattersLayout.tsx` | Opus，high |
+| 后做 | G1b | 事项清单、收集箱、移动任务 | `components/matters/` 的清单部分 | Opus，high |
 | 后做 | G2 | 任务页、今日页、放手程度设置 | 路由、侧栏、内容区，排在新外壳之后 | Opus，high |
 
-A 和 B 并行。B 完成后依次做 C、D、D2、E、F。D 完成后就可以做 G1，G2 排在 [设计系统计划](../design-system/plan.md) 的新外壳之后。
+A 和 B 并行。B 完成后依次做 C、D、D2、E、F。G1a 不依赖 D，可以和它并行；G1b 等 D 完成。G2 排在 [设计系统计划](../design-system/plan.md) 的新外壳之后。
 
 改数据库版本时，`SyncStore.DB_VERSION` 和 `frontend/src/electron/main/backend_lifecycle.ts` 的 `EXPECTED_DB_VERSION` 要一起改。
 
@@ -163,7 +164,7 @@ A 和 B 并行。B 完成后依次做 C、D、D2、E、F。D 完成后就可以�
 
 ## 8. 包 G1：事项页和收集箱
 
-布局用方案一：左边事项列表，中间任务，右边对话。用户 2026-12-21 确认。样子和操作照 demo 的「事项」页，规则以 `frontend/DESIGN.md` 为准。只换事项页的内容区，不改顶栏和侧栏，新外壳做好后直接套上。
+布局用方案一：左边事项列表，中间任务，右边对话。用户 2026-12-21 确认。样子和操作照 demo 的「事项」页，规则以 `frontend/DESIGN.md` 为准。只换事项页的内容区，不改顶栏和侧栏，也不自己画外层圆角和底色，新外壳做好后直接套上。文件归属见 [设计系统计划](../design-system/plan.md) 第 7 节。
 
 ### 8.1 现有功能放在哪里
 
