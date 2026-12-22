@@ -824,6 +824,33 @@ class MatterUpdateSummaryDto(BaseModel):
     created_by_kind: str
 
 
+class MatterUpdateWriteDto(BaseModel):
+    """派发结果写下的一样东西。`kind` 是写入事件的种类，`summary` 表示总结成了事项的当前状态。"""
+
+    kind: str
+    title: Optional[str] = None
+    fields: list[str]
+    item_id: Optional[int] = None
+    resource_id: Optional[int] = None
+
+
+class MatterUpdateDroppedDto(BaseModel):
+    """没写进去的一条。`reason` 为空是老记录，当时没有留下原因；`label` 按纯文本显示。"""
+
+    kind: str
+    reason: Optional[str] = None
+    label: Optional[str] = None
+
+
+class MatterUpdateOutcomeDto(BaseModel):
+    """派发结果最后落成了什么。`undone_kept` 不为空表示已撤销，内容是撤销时没有动的部分。"""
+
+    writes: list[MatterUpdateWriteDto]
+    dropped: list[MatterUpdateDroppedDto]
+    reply_drafted: bool
+    undone_kept: Optional[MatterUpdateUndoPartsDto] = None
+
+
 class MatterUpdateDto(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -847,6 +874,8 @@ class MatterUpdateDto(BaseModel):
     stale_at: Optional[int] = None
     stale_reason: Optional[str] = None
     change_count: Optional[int] = None
+    #: 只有单条读取时才带，派发交付的提案才有。
+    outcome: Optional[MatterUpdateOutcomeDto] = None
 
 
 class MatterUpdatesListData(BaseModel):

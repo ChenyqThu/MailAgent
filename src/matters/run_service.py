@@ -1057,9 +1057,13 @@ class MatterRunService(MatterService):
                     "from_event_id": from_event_id,
                     "to_event_id": to_event_id,
                     "anchored_matter_version": int(matter["version"]),
-                    # 回信只存在它自己的表里，提案不另留一份。
+                    # 回信只存在它自己的表里，提案不另留一份。没写进去的跟提案一起留着，
+                    # 结果里要向用户说明。
                     "original_proposal_json": self._dump(
-                        {key: value for key, value in payload.items() if key != "reply_draft"}
+                        {
+                            **{k: v for k, v in payload.items() if k != "reply_draft"},
+                            "dropped": dropped,
+                        }
                     ),
                     "changes_json": self._dump(validated),
                     "citations_json": self._dump(citations),

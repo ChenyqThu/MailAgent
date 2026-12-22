@@ -6125,6 +6125,47 @@ export interface MatterUpdateDto {
   stale_at?: number | null
   stale_reason?: string | null
   change_count?: number | null
+  outcome?: MatterUpdateOutcomeDto | null
+  [k: string]: unknown
+}
+/**
+ * 派发结果最后落成了什么。`undone_kept` 不为空表示已撤销，内容是撤销时没有动的部分。
+ */
+export interface MatterUpdateOutcomeDto {
+  writes: MatterUpdateWriteDto[]
+  dropped: MatterUpdateDroppedDto[]
+  reply_drafted: boolean
+  undone_kept?: MatterUpdateUndoPartsDto | null
+  [k: string]: unknown
+}
+/**
+ * 派发结果写下的一样东西。`kind` 是写入事件的种类，`summary` 表示总结成了事项的当前状态。
+ */
+export interface MatterUpdateWriteDto {
+  kind: string
+  title?: string | null
+  fields: string[]
+  item_id?: number | null
+  resource_id?: number | null
+  [k: string]: unknown
+}
+/**
+ * 没写进去的一条。`reason` 为空是老记录，当时没有留下原因；`label` 按纯文本显示。
+ */
+export interface MatterUpdateDroppedDto {
+  kind: string
+  reason?: string | null
+  label?: string | null
+  [k: string]: unknown
+}
+/**
+ * 撤销碰到的东西：改过的字段，新建的子任务、进展和资料。
+ */
+export interface MatterUpdateUndoPartsDto {
+  fields: string[]
+  item_ids: number[]
+  progress_ids: number[]
+  resource_ids: number[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterMutationData {
@@ -6791,16 +6832,6 @@ export interface MatterUpdateUndoData {
   public_id?: string | null
   restored: MatterUpdateUndoPartsDto
   kept: MatterUpdateUndoPartsDto
-  [k: string]: unknown
-}
-/**
- * 撤销碰到的东西：改过的字段，新建的子任务、进展和资料。
- */
-export interface MatterUpdateUndoPartsDto {
-  fields: string[]
-  item_ids: number[]
-  progress_ids: number[]
-  resource_ids: number[]
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterUpdatesListData {

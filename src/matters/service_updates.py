@@ -52,6 +52,7 @@ from .resource_proposal import (
     normalize_new_resource,
 )
 from .service_common import Actor, proposal_change_count
+from .update_outcome import update_outcome
 
 
 class _MatterUpdateMixin:
@@ -160,7 +161,9 @@ class _MatterUpdateMixin:
     def get_update_detail(self, public_id: str, update_id: int) -> dict[str, Any]:
         with self.repository.connect() as conn:
             matter = self._require_matter(conn, public_id)
-            return {"update": self._require_update(conn, matter, update_id)}
+            update = self._require_update(conn, matter, update_id)
+            update["outcome"] = update_outcome(conn, self.repository, update)
+            return {"update": update}
 
     def accept_update(
         self,

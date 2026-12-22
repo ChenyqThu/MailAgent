@@ -408,7 +408,9 @@ from src.api.schemas.matters import (
     MatterTagsListData,
     MatterTimelineData,
     MatterUpdateDetailData,
+    MatterUpdateDroppedDto,
     MatterUpdateDto,
+    MatterUpdateOutcomeDto,
     MatterUpdateSummaryDto,
     MatterUpdatesListData,
 )
@@ -562,6 +564,6 @@ __all__ = [
     "MatterRunStartData", "MatterRunsListData", "MatterStakeholderSummaryDto",
     "MatterStakeholdersListData", "MatterSuggestionBulkData", "MatterTagDefinitionDto",
     "MatterTagMutationData", "MatterTagsListData", "MatterTimelineData",
-    "MatterUpdateDetailData", "MatterUpdateDto", "MatterUpdateSummaryDto",
-    "MatterUpdatesListData",
+    "MatterUpdateDetailData", "MatterUpdateDroppedDto", "MatterUpdateDto",
+    "MatterUpdateOutcomeDto", "MatterUpdateSummaryDto", "MatterUpdatesListData",
 ]
