@@ -1,9 +1,7 @@
 // 例外面 i18n 闸（L4 批次 2，形态照 `notificationsLocaleParity` / `contactsLocaleParity`）。
 // 两件事：
 //   ① `today` 子树在 zh-CN 与 en-US 里逐 key 相等 —— 少一边 = 该语言渲染裸 key。
-//   ② **每个分组都有组头文案**。组集派生自 `TODAY_GROUP_IDS`，加一组时页面自动多一段，
-//      忘了补文案的表现就是屏幕上多出一行写着 `today.group.xxx` 的组头，没有任何类型错误
-//      会拦住它。
+//   ② 每个节 id 都有标题。
 
 import { describe, expect, test } from 'vitest'
 
@@ -11,7 +9,6 @@ import zhCN from '../../src/shared/i18n/locales/zh-CN'
 import enUS from '../../src/shared/i18n/locales/en-US'
 import { MATTER_ITEM_DISPATCH_STATES } from '@shared/api/types/matter'
 import { MATTER_EXEC_PROFILE_OPTIONS } from '@shared/components/matters/matterDispatchVocab'
-import { TODAY_GROUP_IDS } from '@shared/components/today/todayGroups'
 import { TODAY_SECTIONS } from '@shared/state/today-section'
 
 function flattenKeys(node: unknown, prefix = ''): string[] {
@@ -49,18 +46,7 @@ describe('today locale parity', () => {
     ).toEqual([])
   })
 
-  test('每个分组 id 在两份 locale 里都有非空组头文案', () => {
-    for (const tree of [zhTree, enTree]) {
-      const groups = (tree as { group?: Record<string, unknown> }).group
-      expect(groups, 'locale 缺 today.group 块').toBeTruthy()
-      for (const id of TODAY_GROUP_IDS) {
-        const label = groups?.[id]
-        expect(typeof label === 'string' && label.length > 0, `缺分组文案: ${id}`).toBe(true)
-      }
-    }
-  })
-
-  // P4c：主区五节与二级栏共用 `today.nav.*` —— 加一节忘了补文案的表现是屏幕上出现一段
+  // 加一节忘了补文案的表现是屏幕上出现一段
   // 写着 `today.nav.xxx` 的节头，没有任何类型错误会拦住它。
   test('每个节 id 在两份 locale 里都有非空标题', () => {
     for (const tree of [zhTree, enTree]) {

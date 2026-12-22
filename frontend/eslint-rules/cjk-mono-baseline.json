@@ -132,8 +132,5 @@
   "src/shared/components/settings/tabs/IntegrationsTab.tsx": 3,
   "src/shared/components/settings/tabs/RemoteAccessTab.tsx": 2,
   "src/shared/components/settings/tabs/mcp-service/McpConnectionSection.tsx": 1,
-  "src/shared/components/settings/tabs/mcp-service/McpToolsAndAudit.tsx": 1,
-  "src/shared/components/today/TodayReplyThreadRow.tsx": 2,
-  "src/shared/components/today/TodaySurface.tsx": 1,
-  "src/shared/components/today/TodayTimeline.tsx": 3
+  "src/shared/components/settings/tabs/mcp-service/McpToolsAndAudit.tsx": 1
 }

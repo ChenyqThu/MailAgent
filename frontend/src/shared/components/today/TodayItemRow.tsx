@@ -1,177 +1,202 @@
-// 「助手正在做」的一条只读行。
-//
-// 视觉密度照 `notifications/NotificationPanel::NotificationRow`（26px 图标容器 + 标题/时间一行
-// + 摘要一行），triage 说明是一等字段：为什么这条在这里，直接写在行上。
+// 「正在做」的一行：谁在做、做的是什么、走到哪一步、用了多久。没做成的写原因。
 //
 // 行上没有任何作答入口（阶段 1B 契约 4.6）：四类待办只在「需要我」的牌堆里作答，批准只在
-// 会话页的审批卡上作答。行主动作只有两种：派发去事项页，运行去会话页看执行记录。
+// 会话页的审批卡上作答。点一行只有两种去处：派发去任务页，运行去会话页看执行记录。
 
 import { useTranslation } from 'react-i18next'
-import type { LucideIcon } from 'lucide-react'
 
-import { AssistantMark, type AssistantState } from '@shared/agent-activity'
-import { RunStateBadge } from '@shared/components/agents/custom-agent/RunStateBadge'
-import { MatterDispatchStateBadge } from '@shared/components/matters/MatterDispatchStateBadge'
+import type { AssistantState } from '@shared/agent-activity'
+import { AssistantMark, MarkIndicator } from '@shared/agent-activity/AssistantMark'
+import { latestRunningStep } from '@shared/agent-activity/activity'
+import type { AgentAvatarConfig } from '@shared/api/types'
+import { AgentAvatar } from '@shared/components/agents/AgentAvatar'
+import { useMatterRunSteps } from '@shared/components/matters/steps/useMatterRunSteps'
 import { DISPATCH_CANCEL_SCOPE } from '@shared/components/matters/useCancelDispatch'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { formatDuration } from '@shared/format'
+import { useNowTick } from '@shared/hooks/useNowTick'
+import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 
-import type { TodayGroupId, TodayItem } from './todayGroups'
-import { TODAY_GROUP_TONE, TODAY_SOURCE_ICONS, TODAY_TONE_CLASS } from './todayVocab'
+import type { TodayDispatchItem, TodayItem } from './todayGroups'
 
 /** 相对时间的适用窗（同 NotificationPanel：过了一天就报绝对日期，「30 天前」没有信息量）。 */
 const RELATIVE_WINDOW_MS = 24 * 60 * 60 * 1000
 
 export interface TodayRowHandlers {
-  /** 打开事项详情（派发所属的事项）。 */
-  onOpenMatter(publicId: string): void
+  /** 打开这条任务。 */
+  onOpenTask(itemId: number): void
   /** 打开该次 run 的执行记录（headless 会话）。 */
   onOpenRecord(sessionId: number): void
 }
 
-/** 行首的助手标记：排队中休息，执行中执行中。其余读态用源图标。 */
-function markStateOf(item: TodayItem): AssistantState | null {
-  if (item.state === 'queued') return 'resting'
-  if (item.state === 'running') return 'running'
-  return null
-}
-
-export function TodayItemRow({
-  item,
-  groupId,
-  nowMs,
-  handlers
-}: {
-  item: TodayItem
-  groupId: TodayGroupId
+interface RowProps<T extends TodayItem = TodayItem> {
+  item: T
   /** 由页面统一注入的「此刻」—— 逐行各读一次 `Date.now()` 会让同一屏的相对时间基准不一致，
    *  也过不了 react-hooks/purity。 */
   nowMs: number
+  avatarOf(agentId: string): AgentAvatarConfig | null
   handlers: TodayRowHandlers
+}
+
+export function TodayItemRow({ item, ...props }: RowProps): React.ReactElement {
+  const { t } = useTranslation()
+  if (item.source === 'dispatch') return <DispatchRow item={item} {...props} />
+  return (
+    <RowShell
+      item={item}
+      {...props}
+      line={[
+        item.state === 'failed' ? t('today.doing.failed') : t(`today.doing.${stateWord(item)}`),
+        item.triageLogic
+      ]}
+      startedAt={item.at}
+    />
+  )
+}
+
+function DispatchRow({ item, ...props }: RowProps<TodayDispatchItem>): React.ReactElement {
+  const { t } = useTranslation()
+  // 事项页那边正在撤销窗口里取消的派发，这里同样显示「正在停下」。
+  const canceling = useDeferredHidden(DISPATCH_CANCEL_SCOPE).has(String(item.link.dispatchId))
+  // query-optional: 读不到就不写到了哪一步，行上仍有状态
+  const { data: entries } = useMatterRunSteps(item.link.matterPublicId, item.state !== 'failed')
+  const entry = entries?.find(({ dispatchId }) => dispatchId === item.link.dispatchId)
+  const step = entry ? latestRunningStep(entry.run)?.title : undefined
+  const status = canceling
+    ? t('matters.dispatch.canceling')
+    : item.state === 'failed'
+      ? item.triageLogic || t('today.doing.failed')
+      : item.state === 'queued' && entry?.waitingOn === 'same_matter'
+        ? t('assistant.task.waitingSameMatter')
+        : (step ?? t(`today.doing.${stateWord(item)}`))
+  return (
+    <RowShell
+      item={item}
+      {...props}
+      line={[status, item.matterTitle]}
+      startedAt={entry?.run.startedAt || item.at}
+    />
+  )
+}
+
+function stateWord(item: TodayItem): 'queued' | 'running' {
+  return item.state === 'queued' ? 'queued' : 'running'
+}
+
+function markStateOf(item: TodayItem): AssistantState {
+  if (item.state === 'running') return 'running'
+  return item.state === 'failed' ? 'error' : 'resting'
+}
+
+function RowShell({
+  item,
+  nowMs,
+  avatarOf,
+  handlers,
+  line,
+  startedAt
+}: RowProps & {
+  /** 第二行，空的部分不写 */
+  line: readonly string[]
+  startedAt: number
 }): React.ReactElement {
-  const { t, i18n } = useTranslation()
-  const toneClass = TODAY_TONE_CLASS[TODAY_GROUP_TONE[groupId]]
-  const icon = TODAY_SOURCE_ICONS[item.source]
-  const markState = markStateOf(item)
-
-  const age = nowMs - item.at
-  const time =
-    item.at <= 0
-      ? ''
-      : age < RELATIVE_WINDOW_MS
-        ? ageLabel(t, age)
-        : new Date(item.at).toLocaleDateString(i18n.language, { month: 'numeric', day: 'numeric' })
-
-  // 事项页那边正在撤销窗口里取消的派发，这里同样显示「正在取消」。
-  const cancelingIds = useDeferredHidden(DISPATCH_CANCEL_SCOPE)
-  const canceling = item.source === 'dispatch' && cancelingIds.has(String(item.link.dispatchId))
-
-  let primary: (() => void) | null = null
-  if (item.source === 'dispatch') {
-    const publicId = item.link.matterPublicId
-    primary = () => handlers.onOpenMatter(publicId)
-  } else if (item.link.sessionId != null) {
-    const sessionId = item.link.sessionId
-    primary = () => handlers.onOpenRecord(sessionId)
-  }
-
+  const smallCls = useCjkMonoSwap('text-meta')
+  const second = <span className="line-clamp-2">{line.filter(Boolean).join(' · ')}</span>
   const face = (
     <>
-      {markState === null ? (
-        <RowFace icon={icon} iconClass={toneClass.icon} />
-      ) : (
-        <span className="mt-px grid size-[26px] shrink-0 place-items-center">
-          <AssistantMark state={markState} size={16} />
+      <RowMark item={item} avatarOf={avatarOf} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body text-ink-fg">{item.title}</span>
+        <span className={cn('text-ink-fg-3', smallCls)}>
+          {item.triageDetail ? (
+            <HoverTip asChild side="bottom" text={item.triageDetail}>
+              {second}
+            </HoverTip>
+          ) : (
+            second
+          )}
         </span>
-      )}
-      <RowBody item={item} time={time} canceling={canceling} />
+      </span>
+      <span className={cn('shrink-0 pt-0.5 tabular-nums text-ink-fg-3', smallCls)}>
+        {item.state === 'running' ? (
+          <Elapsed sinceMs={startedAt} />
+        ) : (
+          <When atMs={item.at} nowMs={nowMs} />
+        )}
+      </span>
     </>
   )
 
+  let open: (() => void) | null = null
+  if (item.source === 'dispatch') {
+    const { itemId } = item.link
+    open = () => handlers.onOpenTask(itemId)
+  } else if (item.link.sessionId !== null) {
+    const { sessionId } = item.link
+    open = () => handlers.onOpenRecord(sessionId)
+  }
+
+  const box = '-mx-2.5 flex items-start gap-3 px-2.5 py-[7px] text-left'
   return (
-    <div data-testid="today-item" data-source={item.source}>
-      <div
-        className={cn(
-          'group relative flex items-start gap-2.5 px-3 py-2.5',
-          'border-b border-[var(--hairline)] last:border-b-0',
-          'transition-colors duration-fast hover:bg-ink-3'
-        )}
-      >
-        {/* 主区：有落点才是按钮。没有的（无会话的 run）渲染成静态块 ——
-            一个按了没反应的按钮比不可点更糟。 */}
-        {primary === null ? (
-          <span className="flex min-w-0 flex-1 gap-2.5 text-left">{face}</span>
-        ) : (
-          <button
-            type="button"
-            data-today-row={item.id}
-            onClick={primary}
-            className="flex min-w-0 flex-1 gap-2.5 text-left"
-          >
-            {face}
-          </button>
-        )}
-      </div>
+    <div data-testid="today-item" data-source={item.source} data-state={item.state}>
+      {/* 有落点才是按钮。没有的（无会话的 run）渲染成静态块 —— 一个按了没反应的按钮比不可点更糟。 */}
+      {open === null ? (
+        <div className={box}>{face}</div>
+      ) : (
+        <button
+          type="button"
+          data-today-row={item.id}
+          onClick={open}
+          className={cn(
+            box,
+            'w-[calc(100%+20px)] rounded-[var(--r-card)] transition-colors duration-fast hover:bg-ink-fg/[0.04]',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70'
+          )}
+        >
+          {face}
+        </button>
+      )}
     </div>
   )
 }
 
-function RowFace({ icon, iconClass }: { icon: LucideIcon; iconClass: string }): React.ReactElement {
-  const Icon = icon
+/** 谁在做：主助手用助手自己的样子，自定义智能体用它的头像。 */
+function RowMark({ item, avatarOf }: Pick<RowProps, 'item' | 'avatarOf'>): React.ReactElement {
+  const state = markStateOf(item)
+  if (item.agentId === null) {
+    return <AssistantMark state={state} size={20} className="mt-px shrink-0" />
+  }
   return (
-    <span
-      className={cn('mt-px grid size-[26px] shrink-0 place-items-center rounded-lg', iconClass)}
-    >
-      <Icon size={14} strokeWidth={2} />
+    <span className="relative mt-px size-5 shrink-0">
+      <AgentAvatar agentId={item.agentId} config={avatarOf(item.agentId)} size={20} />
+      <MarkIndicator state={state} size={20} />
     </span>
   )
 }
 
-function RowBody({
-  item,
-  time,
-  canceling
-}: {
-  item: TodayItem
-  time: string
-  /** 这次派发正在撤销窗口里等待取消。 */
-  canceling: boolean
-}): React.ReactElement {
-  const { t } = useTranslation()
+/** 每秒走字，只有这一小块重绘。 */
+function Elapsed({ sinceMs }: { sinceMs: number }): React.ReactElement {
+  const { i18n } = useTranslation()
+  const now = useNowTick(1000)
   return (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="truncate text-aux font-medium text-ink-fg">{item.title}</span>
-        <span className="flex shrink-0 items-baseline gap-1.5">
-          {/* run 的 9 值读态原样透传（RunStateBadge 是穷举 switch + assertNever）——
-              `succeeded + paused_handoff` 永远画成「等待审批」而不是「成功完成」。 */}
-          {item.source === 'run' && <RunStateBadge state={item.state} />}
-          {/* 派发的执行态同理原样透传（`matterDispatchVocab` 的穷举表）——「等你回答」与
-              「失败」在这里就必须一眼分得开（warn 琥珀 vs critical 红）。 */}
-          {item.source === 'dispatch' &&
-            (canceling ? (
-              <span className="text-aux text-ink-fg-3">{t('matters.dispatch.canceling')}</span>
-            ) : (
-              <MatterDispatchStateBadge state={item.state} />
-            ))}
-          {time.length > 0 && <span className="font-mono text-micro text-ink-fg-3">{time}</span>}
-        </span>
-      </span>
-      {/* 派发行的标题是**行动项**，所以「哪件事」得另占一行（run 的标题本身就是 agent）。 */}
-      {item.source === 'dispatch' && item.matterTitle.length > 0 && (
-        <span className="mt-0.5 truncate text-micro text-ink-fg-3">{item.matterTitle}</span>
-      )}
-      {/* triage 说明：一等字段，行上直读；原始码 / 原文只在悬停时给。 */}
-      {item.triageLogic.length > 0 &&
-        (item.triageDetail ? (
-          <HoverTip asChild side="bottom" text={item.triageDetail}>
-            <span className="mt-0.5 line-clamp-2 text-meta text-ink-fg-2">{item.triageLogic}</span>
-          </HoverTip>
-        ) : (
-          <span className="mt-0.5 line-clamp-2 text-meta text-ink-fg-2">{item.triageLogic}</span>
-        ))}
+    <span data-testid="today-elapsed">
+      {formatDuration(Math.max(0, Math.floor((now - sinceMs) / 1000)), i18n.language)}
     </span>
+  )
+}
+
+function When({ atMs, nowMs }: { atMs: number; nowMs: number }): React.ReactElement | null {
+  const { t, i18n } = useTranslation()
+  if (atMs <= 0) return null
+  const age = Math.max(0, nowMs - atMs)
+  return (
+    <>
+      {age < RELATIVE_WINDOW_MS
+        ? ageLabel(t, age)
+        : new Date(atMs).toLocaleDateString(i18n.language, { month: 'numeric', day: 'numeric' })}
+    </>
   )
 }

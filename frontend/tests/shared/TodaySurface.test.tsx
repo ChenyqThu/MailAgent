@@ -38,6 +38,7 @@ import { openObjectTab, saveObjectTabDraft } from '../../src/shared/state/tab-wo
 import { useMatterNavigation } from '../../src/shared/components/matters/navigation'
 import { __resetShortcutBus } from '../../src/shared/hooks/useShortcut'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
+import type { AssistantActivityData } from '../../src/shared/api/assistant'
 import type {
   AgendaEntry,
   AgentRunHistoryItem,
@@ -86,7 +87,10 @@ const {
       dispatchesError: false,
       agendaError: false,
       todayError: false,
-      decisionsError: false
+      decisionsError: false,
+      /** `GET /api/assistant/activity`。 */
+      activity: null as AssistantActivityData | null,
+      activityError: false
     },
     fetchMock: vi.fn<typeof fetch>(),
     /** 牌堆的作答出口用到的事项写口：任何方法都是一个记下调用的间谍。 */
@@ -185,7 +189,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 /** 最近一次 renderSurface 的路由和查询缓存：断言跳转去向、触发再次读取。 */
-let currentRouter: { state: { location: { pathname: string } } } | null = null
+let currentRouter: { state: { location: { pathname: string; search: unknown } } } | null = null
 let currentClient: QueryClient | null = null
 
 async function renderSurface(): Promise<void> {
@@ -199,9 +203,15 @@ async function renderSurface(): Promise<void> {
   })
   const router = createRouter({
     routeTree: rootRoute.addChildren(
-      ['/today', '/matters', '/sessions', '/', '/admin/calendar', '/reports/$reportId'].map(
-        (path) => createRoute({ getParentRoute: () => rootRoute, path, component: () => null })
-      )
+      [
+        '/today',
+        '/matters',
+        '/tasks',
+        '/sessions',
+        '/',
+        '/admin/calendar',
+        '/reports/$reportId'
+      ].map((path) => createRoute({ getParentRoute: () => rootRoute, path, component: () => null }))
     ),
     history: createMemoryHistory({ initialEntries: ['/today'] })
   })
@@ -214,27 +224,13 @@ async function renderSurface(): Promise<void> {
       <RouterProvider router={router as any} />
     </QueryClientProvider>
   )
-  await waitFor(() => {
-    expect(screen.getByRole('heading', { level: 1, name: i18n.t('today.title') })).toBeTruthy()
-  })
+  await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toBeTruthy())
 }
 
 /** 等骨架退去、「需要我」一节渲染出来。 */
 async function renderLoaded(): Promise<void> {
   await renderSurface()
   await waitFor(() => expect(document.querySelector('[data-section="decide"]')).toBeTruthy())
-}
-
-/**
- * 主区（左列）作用域。
- *
- * 🔴 P5 起右侧多了「今天的时间线」列，它按契约把**同一批条目换一根轴再渲染一遍**（标题 +
- * 副行），于是「标题」「why / triageLogic」这些串在页面上天然各有两份。全局 `getByText`
- * 会撞 multiple-elements —— 正解是说清问的是哪一列，**不是**换成 `getAllByText()[0]`
- * （那会把「主区真的渲染了两遍」这类回归一起放过去）。
- */
-function main(): ReturnType<typeof within> {
-  return within(screen.getByTestId('today-main'))
 }
 
 function dispatch(over: Partial<MatterItemDispatch> = {}): MatterItemDispatch {
@@ -268,6 +264,40 @@ function dispatch(over: Partial<MatterItemDispatch> = {}): MatterItemDispatch {
   } satisfies MatterItemDispatch
 }
 
+function activity(over: Partial<AssistantActivityData> = {}): AssistantActivityData {
+  return {
+    since_ms: Date.now() - 3600_000,
+    looked: {
+      email: { seen: 0, tasks: 0, attached: 0 },
+      teams: { seen: 0, tasks: 0, attached: 0 }
+    },
+    done: [],
+    ...over
+  }
+}
+
+function doneEntry(
+  over: Partial<AssistantActivityData['done'][number]> = {}
+): AssistantActivityData['done'][number] {
+  return {
+    key: 'item:44',
+    kind: 'task_finished',
+    at_ms: Date.now() - 60_000,
+    title: '订会议室',
+    matter_public_id: 'MAT-0031',
+    matter_title: '下季度预算编制',
+    matter_builtin: null,
+    item_id: 44,
+    undo: null,
+    reason: null,
+    agent_id: null,
+    agent_name: null,
+    tool_name: null,
+    count: null,
+    ...over
+  }
+}
+
 /** 牌堆的根（`[data-deck]`）和前牌（`data-slot="0"`）。 */
 function deckRoot(): HTMLElement {
   const el = document.querySelector<HTMLElement>('[data-testid="today-deck"] [data-deck]')
@@ -292,13 +322,21 @@ beforeEach(async () => {
   state.agendaError = false
   state.todayError = false
   state.decisionsError = false
+  state.activity = activity()
+  state.activityError = false
   refetchDispatches.mockClear()
   refetchAgenda.mockClear()
   replyDismiss.mockClear()
+  Object.values(mattersApi).forEach((fn) => vi.mocked(fn).mockClear())
   fetchPendingApproval.mockClear()
   fetchMock.mockReset()
   fetchMock.mockImplementation(async (input) => {
     const url = String(input instanceof Request ? input.url : input)
+    if (url.includes('/assistant/activity')) {
+      return state.activityError
+        ? jsonResponse({ status: 'error', error: { code: 'E_DOWN', message: 'down' } }, 500)
+        : jsonResponse({ status: 'success', data: state.activity })
+    }
     if (!url.includes('/decisions')) throw new Error(`unexpected fetch ${url}`)
     if (state.decisionsError) {
       return jsonResponse({ status: 'error', error: { code: 'E_DOWN', message: 'down' } }, 500)
@@ -336,6 +374,79 @@ describe('页眉', () => {
   })
 })
 
+describe('开头', () => {
+  const title = (): string => screen.getByRole('heading', { level: 1 }).textContent ?? ''
+  const subtitle = (): string => screen.getByTestId('today-subtitle').textContent ?? ''
+  const mark = (): Element => document.querySelector('header .aa-root')!
+
+  test('写好等过目的和要拿主意的分开数；有事等着时头像更大、带圆点', async () => {
+    state.decisions = listData([reviewDto, reminderDto, answerDto])
+    await renderLoaded()
+    await waitFor(() => expect(title()).toBe('准备好了 1 件，2 件等你决定'))
+    expect(mark().getAttribute('data-state')).toBe('waiting')
+    expect((mark().parentElement as HTMLElement).style.width).toBe('56px')
+  })
+
+  test('把一张卡放一边，标题跟着少一件，不等服务端', async () => {
+    state.decisions = listData([reminderDto, answerDto])
+    await renderLoaded()
+    await waitFor(() => expect(title()).toBe('2 件等你决定'))
+    await waitFor(() => expect(frontCardText()).not.toBe(''))
+    deckRoot().focus()
+    fireEvent.keyDown(deckRoot(), { key: 's' })
+    await waitFor(() => expect(title()).toBe('1 件等你决定'))
+  })
+
+  test('没有要决定的：还有信要回就说信，什么都没有才说没有要处理的', async () => {
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderLoaded()
+    await waitFor(() => expect(title()).toBe('没有要你决定的，1 条等你回复'))
+    cleanup()
+    state.today = { reply: [], nextHardPoint: null }
+    await renderLoaded()
+    await waitFor(() => expect(title()).toBe('没有要你处理的'))
+    expect((mark().parentElement as HTMLElement).style.width).toBe('48px')
+  })
+
+  test('没事等着但助手手上有活：说还在做几件', async () => {
+    state.running = [dispatch({ id: 32, state: 'running' })]
+    await renderLoaded()
+    await waitFor(() => expect(subtitle()).toContain('还在做 1 件'))
+    expect(mark().getAttribute('data-state')).toBe('running')
+  })
+
+  test('看了多少：为 0 的部分不写，全为 0 时换一句', async () => {
+    state.activity = activity({
+      looked: {
+        email: { seen: 31, tasks: 3, attached: 9 },
+        teams: { seen: 0, tasks: 0, attached: 0 }
+      }
+    })
+    await renderLoaded()
+    await waitFor(() => expect(subtitle()).toMatch(/起，看了 31 封邮件$/))
+    cleanup()
+    state.activity = activity()
+    await renderLoaded()
+    await waitFor(() => expect(subtitle()).toMatch(/起没有新消息，今天也没有会$/))
+  })
+
+  test('🔴 决策队列没读出来：不说「没有要你处理的」', async () => {
+    state.decisionsError = true
+    state.agenda = [agendaEntry()]
+    await renderLoaded()
+    await waitFor(() => expect(screen.getByText(i18n.t('today.decide.loadFailed'))).toBeTruthy())
+    expect(title()).toBe('今天')
+  })
+
+  test('看过多少没读出来：说没读出来，页面其余部分照常', async () => {
+    state.activityError = true
+    state.today = { reply: [reply()], nextHardPoint: null }
+    await renderLoaded()
+    await waitFor(() => expect(subtitle()).toBe('助手看过什么没有读出来'))
+    expect(screen.getByText('关于 6.5 版本兼容表')).toBeTruthy()
+  })
+})
+
 describe('五节主区渲染', () => {
   test('全部源为空 → 只有「需要我」一节，牌堆显示自带的空状态', async () => {
     await renderLoaded()
@@ -347,21 +458,27 @@ describe('五节主区渲染', () => {
     expect(screen.queryByTestId('today-expired')).toBeNull()
   })
 
-  test('节序 = 需要我 / 助手正在做 / 今天的会 / 待回邮件 / 临期事项', async () => {
+  test('节序 = 需要我 / 待回复 / 正在做 / 已替你做的 / 接下来', async () => {
     state.decisions = listData([reminderDto, reviewDto])
     state.runs = [run({ jobId: 2, state: 'failed', finishedAt: Date.now() / 1000 - 60 })]
     state.agenda = [agendaEntry()]
     state.today = { reply: [reply()], nextHardPoint: null }
+    state.activity = activity({ done: [doneEntry()] })
     await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section').length).toBe(5))
     expect(
       screen.getAllByTestId('today-section').map((el) => el.getAttribute('data-section'))
-    ).toEqual(['decide', 'out', 'meet', 'reply', 'due'])
-    expect(document.querySelector('[data-section="decide"]')?.textContent).toContain('需要我')
-    expect(document.querySelector('[data-section="out"]')?.textContent).toContain('助手正在做')
+    ).toEqual(['decide', 'reply', 'doing', 'done', 'next'])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((el) => el.textContent)).toEqual([
+      '需要我',
+      '待回复',
+      '正在做',
+      '已替你做的',
+      '接下来'
+    ])
   })
 
-  test('失败的运行进「助手正在做」；等批准和已过期的运行不进任何一节', async () => {
+  test('失败的运行进「正在做」；等批准和已过期的运行不进任何一节', async () => {
     state.runs = [
       run({ jobId: 2, state: 'failed', finishedAt: Date.now() / 1000 - 60 }),
       run({ jobId: 3, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 }),
@@ -369,23 +486,21 @@ describe('五节主区渲染', () => {
     ]
     await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(1))
-    expect(
-      screen
-        .getAllByTestId('today-group')
-        .map((el) => `${el.getAttribute('data-in-section')}/${el.getAttribute('data-group')}`)
-    ).toEqual(['out/attention'])
+    const groups = screen.getAllByTestId('today-group')
+    expect(groups.map((el) => el.getAttribute('data-group'))).toEqual(['attention'])
+    expect(groups[0]!.closest('[data-section]')?.getAttribute('data-section')).toBe('doing')
     // agent 名（而不是 agentId）当标题。
-    expect(main().getAllByText('周报 Agent').length).toBe(1)
+    expect(screen.getAllByText('周报 Agent').length).toBe(1)
   })
 })
 
-// ───────────── 助手正在做 ─────────────
+// ───────────── 正在做 ─────────────
 //
-// 排队中和执行中的派发、运行，挂了的派发、运行，24 小时内的结果。行首 16px 的助手标记：
-// 排队中是休息，执行中是执行中。等回答的派发是牌堆里的一张卡，不在这里。
+// 排队中和执行中的派发、运行，挂了的派发、运行。行首的助手标记：排队中是休息，执行中是执行中。
+// 等回答的派发是牌堆里的一张卡，不在这里。
 
-describe('助手正在做', () => {
-  test('排队中 / 执行中进「进行中」，挂了进「需要留意」；等回答、已交提案、已完成的不进', async () => {
+describe('正在做', () => {
+  test('排队中 / 执行中在前，挂了进「需要留意」；等回答、已交提案、已完成的不进', async () => {
     state.running = [
       dispatch({ id: 31, state: 'queued', item_title: '排队的那条' }),
       dispatch({ id: 32, state: 'running', item_title: '在跑的那条' })
@@ -407,25 +522,25 @@ describe('助手正在做', () => {
     expect(screen.getAllByTestId('today-group').map((el) => el.getAttribute('data-group'))).toEqual(
       ['inProgress', 'attention']
     )
-    expect(main().queryByText('等回答的那条')).toBeNull()
-    expect(main().queryByText('交了提案的那条')).toBeNull()
-    expect(main().queryByText('做完的那条')).toBeNull()
+    expect(screen.queryByText('等回答的那条')).toBeNull()
+    expect(screen.queryByText('交了提案的那条')).toBeNull()
+    expect(screen.queryByText('做完的那条')).toBeNull()
     // 和事项详情同一套说法；后端原文不上行。
-    expect(main().getByText('这一轮没做完：Agent 跑完了，但没有交回结果')).toBeTruthy()
-    expect(main().queryByText('这一轮没有交付任何东西')).toBeNull()
-    // 行首的助手标记：排队中是休息、执行中是执行中；挂了的那条用源图标。
+    expect(screen.getByText('这一轮没做完：Agent 跑完了，但没有交回结果 · 供应商比价')).toBeTruthy()
+    expect(screen.queryByText('这一轮没有交付任何东西')).toBeNull()
+    // 行首的助手标记：排队中是休息、执行中是执行中，挂了的是出错。
     const markOf = (title: string): string | null | undefined =>
-      main()
+      screen
         .getByText(title)
         .closest('[data-testid="today-item"]')
         ?.querySelector('.aa-root')
         ?.getAttribute('data-state')
     expect(markOf('排队的那条')).toBe('resting')
     expect(markOf('在跑的那条')).toBe('running')
-    expect(markOf('整理会议纪要')).toBeUndefined()
+    expect(markOf('整理会议纪要')).toBe('error')
   })
 
-  test('行上只有主动作一个按钮；点派发行去事项页', async () => {
+  test('行上只有主动作一个按钮；点派发行打开那条任务', async () => {
     state.running = [dispatch({ id: 32, state: 'running' })]
     state.runs = [run({ jobId: 2, state: 'running', sessionId: 9 })]
     await renderLoaded()
@@ -433,19 +548,34 @@ describe('助手正在做', () => {
     for (const row of screen.getAllByTestId('today-item')) {
       expect(row.querySelectorAll('button')).toHaveLength(1)
     }
-    fireEvent.click(main().getByText('把报价单发给财务'))
-    expect(useMatterNavigation.getState().targetPublicId).toBe('m-abc')
+    fireEvent.click(screen.getByText('把报价单发给财务'))
+    await waitFor(() => expect(currentRouter?.state.location.pathname).toBe('/tasks'))
+    expect(currentRouter?.state.location.search).toEqual({ item: 44 })
+  })
+
+  test('正在跑的每秒走字，排队的写排了多久', async () => {
+    state.running = [
+      dispatch({ id: 32, state: 'running', dispatched_at: Date.now() - 65_000 }),
+      dispatch({ id: 33, state: 'queued', item_title: '排队的那条' })
+    ]
+    await renderLoaded()
+    await waitFor(() => expect(screen.getAllByTestId('today-item').length).toBe(2))
+    const elapsed = screen.getByTestId('today-elapsed')
+    const before = elapsed.textContent
+    expect(before).toMatch(/1分钟\d+秒/)
+    await waitFor(() => expect(elapsed.textContent).not.toBe(before), { timeout: 2500 })
+    expect(screen.getAllByTestId('today-elapsed')).toHaveLength(1)
   })
 })
 
 // ───────────── 需要我：牌堆和「已失效」 ─────────────
 //
-// 四类待办只在牌堆里作答；牌堆以外（列表、「已失效」、「临期事项」）没有任何作答入口，
+// 四类待办只在牌堆里作答；牌堆以外没有任何作答入口，
 // 批准只在会话页的审批卡上作答（阶段 1B 契约 4.2、4.3、4.6、9.1）。
 
 /** 不在牌堆里的按钮的文字。 */
 function buttonsOutsideDeck(): string[] {
-  return [...screen.getByTestId('today-main').querySelectorAll('button')]
+  return [...document.querySelectorAll('button')]
     .filter((el) => el.closest('[data-testid="today-deck"]') === null)
     .map((el) => (el.textContent ?? '').trim())
 }
@@ -475,9 +605,9 @@ describe('需要我', () => {
       ).toBe(false)
     }
     expect(outside.some((text) => /批准|拒绝/.test(text))).toBe(false)
-    const fields = [
-      ...screen.getByTestId('today-main').querySelectorAll('textarea, input, [contenteditable]')
-    ].filter((el) => el.closest('[data-testid="today-deck"]') === null)
+    const fields = [...document.querySelectorAll('textarea, input, [contenteditable]')].filter(
+      (el) => el.closest('[data-testid="today-deck"]') === null
+    )
     expect(fields).toHaveLength(0)
     // 页面不再探测网关里的待批审批，也不内嵌审批卡。
     expect(fetchPendingApproval).not.toHaveBeenCalled()
@@ -590,19 +720,21 @@ describe('需要我', () => {
   })
 })
 
-// ───────────── 临期事项 ─────────────
+// ───────────── 接下来 ─────────────
 
-describe('临期事项', () => {
-  test('只读行：没有动作钮，点开去事项页', async () => {
+describe('接下来', () => {
+  const nextSection = async (): Promise<HTMLElement> => {
+    await waitFor(() => expect(document.querySelector('[data-section="next"]')).toBeTruthy())
+    return document.querySelector<HTMLElement>('[data-section="next"]')!
+  }
+
+  test('临期的提醒：只有一行可点，点开去事项页', async () => {
     state.decisions = listData([reminderDto, reviewDto])
     await renderLoaded()
-    await waitFor(() => expect(document.querySelector('[data-section="due"]')).toBeTruthy())
-    const section = document.querySelector<HTMLElement>('[data-section="due"]')!
-    const rows = within(section).getAllByTestId('today-section-item')
+    const rows = within(await nextSection()).getAllByTestId('today-next-item')
     expect(rows).toHaveLength(1)
-    expect(rows[0].getAttribute('data-actionable')).toBe('false')
-    expect(rows[0].querySelectorAll('button')).toHaveLength(1)
-    fireEvent.click(within(rows[0]).getByText('下季度预算编制'))
+    expect(rows[0]!.textContent).toContain('2 天后')
+    fireEvent.click(rows[0]!)
     expect(useMatterNavigation.getState().targetPublicId).toBe('MAT-0031')
   })
 
@@ -613,10 +745,77 @@ describe('临期事项', () => {
     }
     state.decisions = listData([hostile])
     await renderLoaded()
-    await waitFor(() => expect(document.querySelector('[data-section="due"]')).toBeTruthy())
-    const section = document.querySelector<HTMLElement>('[data-section="due"]')!
+    const section = await nextSection()
     expect(section.textContent).toContain('<a href="https://evil.test">点我</a>')
     expect(section.querySelector('a')).toBeNull()
+  })
+
+  test('下一场写着还有多久、在那之前有几件要拍板；时刻按应用语言格式化', async () => {
+    const entry = agendaEntry({ startIso: new Date(Date.now() + 90 * 60_000).toISOString() })
+    state.agenda = [entry]
+    state.decisions = listData([reviewDto])
+    await renderLoaded()
+    const row = within(await nextSection()).getByTestId('today-next-item')
+    // 测试进程的系统语言是英文（02:30 PM）；应用是中文时要显示 14:30。
+    expect(row.textContent).toContain(
+      new Date(entry.startIso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    )
+    // 分钟档的取值由 `remainingLabel` 的单测钉；这里不写死，免得晚几十毫秒就变。
+    expect(row.textContent).toMatch(/还有 1 小时.* · 在那之前有 1 件要拍板/)
+  })
+})
+
+// ───────────── 已替你做的 ─────────────
+
+describe('已替你做的', () => {
+  const summary = async (): Promise<HTMLElement> => {
+    await waitFor(() => expect(document.querySelector('[data-today-row="done"]')).toBeTruthy())
+    return document.querySelector<HTMLElement>('[data-today-row="done"]')!
+  }
+
+  test('默认收成一行，展开后从新到旧：做过的事、今天跑完的智能体、今天的报告', async () => {
+    const nowSec = Date.now() / 1000
+    state.activity = activity({
+      done: [
+        doneEntry({ undo: { type: 'reopen', item_id: 44 }, reason: 'replied_email' }),
+        doneEntry({ key: 'item:9', item_id: 9, title: '更早的', at_ms: Date.now() - 1 })
+      ]
+    })
+    state.runs = [run({ jobId: 7, state: 'completed', finishedAt: nowSec, sessionId: 9 })]
+    state.reports = [reportItem({ id: 'rp-1', headline: '今天的日报', generated_at: nowSec })]
+    await renderLoaded()
+    const button = await summary()
+    await waitFor(() => expect(button.textContent).toBe('今天 4 件，1 件能撤销'))
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryAllByTestId('today-done-item')).toHaveLength(0)
+    fireEvent.click(button)
+    const texts = screen.getAllByTestId('today-done-item').map((el) => el.textContent)
+    expect(texts).toHaveLength(4)
+    expect(texts.at(-1)).toBe('看到已经回过邮件，把「订会议室」标成完成撤销')
+    expect(texts.join()).toContain('「周报 Agent」跑完了一轮')
+    expect(texts.join()).toContain('生成了报告「今天的日报」')
+  })
+
+  test('点任务打开那条任务，点报告打开报告', async () => {
+    state.activity = activity({ done: [doneEntry()] })
+    state.reports = [reportItem({ id: 'rp-1', headline: '今天的日报' })]
+    await renderLoaded()
+    fireEvent.click(await summary())
+    fireEvent.click(await screen.findByRole('button', { name: '把「订会议室」标成完成' }))
+    await waitFor(() => expect(currentRouter?.state.location.pathname).toBe('/tasks'))
+    fireEvent.click(screen.getByRole('button', { name: '生成了报告「今天的日报」' }))
+    await waitFor(() => expect(currentRouter?.state.location.pathname).toBe('/reports/rp-1'))
+  })
+
+  test('展开时焦点不动，J 接着走进展开的行', async () => {
+    state.activity = activity({ done: [doneEntry()] })
+    await renderLoaded()
+    const button = await summary()
+    button.focus()
+    fireEvent.click(button)
+    expect(document.activeElement).toBe(button)
+    fireEvent.keyDown(button, { key: 'j' })
+    expect(document.activeElement?.textContent).toBe('把「订会议室」标成完成')
   })
 })
 
@@ -650,8 +849,9 @@ describe('牌堆和列表的键盘分流', () => {
   async function ready(): Promise<string> {
     await renderLoaded()
     await waitFor(() => expect(frontCardText()).not.toBe(''))
-    // 两封待回邮件 + 「临期事项」里那条提醒。
-    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(3))
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
+    // 「接下来」里那条提醒。
+    await waitFor(() => expect(screen.getAllByTestId('today-next-item').length).toBe(1))
     return frontCardText()
   }
 
@@ -706,23 +906,21 @@ describe('牌堆和列表的键盘分流', () => {
 
   test('一张卡都没有、焦点在 <body>：J 到列表第一行，2 跳到第二节', async () => {
     state.decisions = listData([])
-    // 第二节「助手正在做」要有内容，空的节不能被选中。
-    state.running = [dispatch({ id: 32, state: 'running' })]
     await renderLoaded()
     await waitFor(() => expect(document.querySelector('[data-deck-empty]')).toBeTruthy())
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
     fireEvent.keyDown(document.body, { key: 'j' })
-    expect(document.activeElement).toBe(rowButton('dispatch:32'))
+    expect(document.activeElement).toBe(rowButton('mail:1'))
     ;(document.activeElement as HTMLElement).blur()
     fireEvent.keyDown(document.body, { key: '2' })
-    expect(useTodaySection.getState().section).toBe('out')
+    expect(useTodaySection.getState().section).toBe('reply')
   })
 
   test('把最后一张卡放一边后、焦点在 <body>：J 列表往下走，Z 那张卡回到牌堆', async () => {
     state.decisions = listData([reminderDto])
     await renderLoaded()
     await waitFor(() => expect(frontCardText()).toContain('下季度预算编制'))
-    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(3))
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
     deckRoot().focus()
     fireEvent.keyDown(deckRoot(), { key: 's' })
     await waitFor(() => expect(document.querySelector('[data-deck-empty]')).toBeTruthy())
@@ -743,13 +941,6 @@ describe('牌堆和列表的键盘分流', () => {
   })
 })
 
-// ───────────── L4 P4c · 五节 + 硬时间点 ─────────────
-//
-// 钉三件事：
-//   ① 组装不出「为什么是今天」的行**不渲染那一行**，不兜底成一句套话。
-//   ② 「下一个硬时间点」没有时整条不出现（空占一条会把这一行的「现在就看」磨没）。
-//   ③ 待回邮件是**要动手**那一档（accent 描边 + 动作钮），会与报告是知会档。
-
 function reply(over: Partial<TodayReplyItem> = {}): TodayReplyItem {
   return {
     id: 'mail:5001',
@@ -766,10 +957,26 @@ function reply(over: Partial<TodayReplyItem> = {}): TodayReplyItem {
   }
 }
 
-function endOfToday(): number {
-  const d = new Date()
-  d.setHours(23, 59, 0, 0)
-  return d.getTime()
+function reportItem(over: Partial<ReportListItem> = {}): ReportListItem {
+  return {
+    id: 'rp-1',
+    agent_id: 'daily',
+    cadence: 'daily',
+    report_date: '2026-08-31',
+    window_start: '',
+    window_end: '',
+    status: 'ready',
+    counts: { total: 0, attention: 0, handled: 0, fyi: 0 },
+    headline: '今天的日报',
+    model: null,
+    input_tokens: null,
+    output_tokens: null,
+    cost_usd: null,
+    error: null,
+    created_at: Date.now() / 1000,
+    generated_at: Date.now() / 1000,
+    ...over
+  } as ReportListItem
 }
 
 function agendaEntry(over: Partial<AgendaEntry> = {}): AgendaEntry {
@@ -786,7 +993,7 @@ function agendaEntry(over: Partial<AgendaEntry> = {}): AgendaEntry {
   }
 }
 
-describe('P4c 五节', () => {
+describe('待回复', () => {
   test('🔴 组装不出「为什么是今天」→ 那一行不渲染 why，不兜底成套话', async () => {
     state.today = {
       reply: [reply({ action: '', why: '', title: '没有理由的那一封' })],
@@ -801,118 +1008,23 @@ describe('P4c 五节', () => {
     expect(row.textContent).not.toContain('需要回复')
   })
 
-  test('待回邮件是「要动手」档（有动作钮）；报告是知会档（没有）', async () => {
-    state.today = { reply: [reply()], nextHardPoint: null }
-    state.reports = [
-      {
-        id: 'rp-1',
-        agent_id: 'daily',
-        cadence: 'daily',
-        report_date: '2026-08-31',
-        window_start: '',
-        window_end: '',
-        status: 'ready',
-        counts: { total: 0, attention: 0, handled: 0, fyi: 0 },
-        headline: '今天的日报',
-        model: null,
-        input_tokens: null,
-        output_tokens: null,
-        cost_usd: null,
-        error: null,
-        created_at: Date.now() / 1000,
-        generated_at: Date.now() / 1000
-      } as ReportListItem
-    ]
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
-    const rows = screen.getAllByTestId('today-section-item')
-    const byActionable = rows.map((el) => el.getAttribute('data-actionable'))
-    expect(byActionable).toContain('true')
-    expect(byActionable).toContain('false')
-    expect(screen.getByText(i18n.t('today.action.openMail'))).toBeTruthy()
-    expect(screen.queryByText(i18n.t('today.action.openReport'))).toBeNull()
-  })
-
-  test('「下一个硬时间点」：有就出条、没有整条不渲染', async () => {
-    state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
-    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(1))
-    expect(screen.queryByTestId('today-next-hard-point')).toBeNull()
-
-    cleanup()
+  test('几百条都列出来，题目很长的不换行', async () => {
     state.today = {
-      reply: [reply()],
-      nextHardPoint: agendaEntry({ title: 'AW Catch Up · SaaS 2026 Plan' })
+      reply: Array.from({ length: 300 }, (_unused, n) =>
+        reply({
+          id: `mail:${n + 1}`,
+          title: `${'很长的邮件主题'.repeat(20)}${n + 1}`,
+          link: { kind: 'mail', internalId: n + 1 }
+        })
+      ),
+      nextHardPoint: null
     }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByTestId('today-next-hard-point')).toBeTruthy())
-    const bar = screen.getByTestId('today-next-hard-point')
-    expect(bar.textContent).toContain('AW Catch Up · SaaS 2026 Plan')
-    // 「还剩多久」是现算的。不断言到分钟：`nowMs` 是 react-query 的落地时刻，比
-    // fixture 造出来的 startIso 晚几十毫秒，写死 30 分会变成 flaky（29 分）。
-    // 分钟档的逐档取值由 `remainingLabel` 的纯单测钉（todaySections.test.ts）。
-    expect(bar.textContent).toMatch(/1 小时/)
-    expect(bar.textContent).not.toContain(i18n.t('today.next.started'))
-  })
-
-  // ── P5 右侧时间线列 ──
-  //
-  // 算法在 `todayTimelineRows.test.ts` 单测；这里只钉「它真的接上了这一页」：列在场 · 条目
-  // 用的是五节那份数据（不是第二个源）· 一条都没有时说清为什么空。
-
-  test('时间线列在场，且吃的是五节那份数据（不另开源）', async () => {
-    // 时间线只收「今天」的条目：默认 fixture 的 +90 分钟在本地 22:30 之后会跨到明天而闪断
-    //（2026-09-02 全量闸复现），这里钳在今天 23:59 之内。别的用例要的是「还有 1 小时」的相对时长，
-    // 默认值不动。
-    state.agenda = [
-      agendaEntry({
-        title: 'AW Catch Up · SaaS 2026 Plan',
-        startIso: new Date(Math.min(Date.now() + 90 * 60_000, endOfToday())).toISOString()
-      })
-    ]
-    await renderSurface()
-    await waitFor(() => expect(screen.getByTestId('today-timeline')).toBeTruthy())
-    const column = screen.getByTestId('today-timeline')
-    expect(column.textContent).toContain(i18n.t('today.timeline.title'))
-    expect(column.textContent).toContain('AW Catch Up · SaaS 2026 Plan')
-    // 「现在」那条线恒在场（下一条还没到 → 插在它前面）。
-    expect(screen.getByTestId('today-timeline-now')).toBeTruthy()
-  })
-
-  test('今天没有带时刻的条目 → 空态说清为什么，不是「暂无」', async () => {
-    // 待回邮件的 atMs 是它**到达**的时刻：26 小时前那封落在昨天，进不了今天的时间线。
-    state.today = { reply: [reply()], nextHardPoint: null }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByTestId('today-timeline')).toBeTruthy())
-    expect(screen.getByTestId('today-timeline').textContent).toContain(
-      i18n.t('today.timeline.empty')
-    )
-    expect(screen.queryAllByTestId('today-timeline-row')).toHaveLength(0)
-  })
-
-  test('会议行的 why 说的是几点开始（不是空话），时刻按应用语言格式化', async () => {
-    // 末尾断言时间线的「现在」线：同上，钳在今天之内，否则本地 22:30 之后会跨到明天而失败。
-    const entry = agendaEntry({
-      startIso: new Date(Math.min(Date.now() + 90 * 60_000, endOfToday())).toISOString()
-    })
-    state.agenda = [entry]
-    state.today = { reply: [], nextHardPoint: entry }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByTestId('today-section-item')).toBeTruthy())
-    // 测试进程的系统语言是英文（02:30 PM）；应用是中文时要显示 14:30。
-    const time = new Date(Date.parse(state.agenda[0].startIso)).toLocaleTimeString('zh-CN', {
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-    expect(main().getByText(i18n.t('today.why.meetUpcoming', { time }))).toBeTruthy()
-    expect(screen.getByTestId('today-next-hard-point').textContent).toContain(time)
-    expect(screen.getByTestId('today-timeline-now').textContent).not.toMatch(/AM|PM/)
-  })
-
-  test('中文副标题：一条都没有时不说「0 条」', async () => {
     await renderLoaded()
-    await waitFor(() => expect(screen.getByText('没有等你看的')).toBeTruthy())
-    expect(screen.queryByText(/^0 条/)).toBeNull()
+    await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(300))
+    expect(document.querySelector('[data-section="reply"]')?.textContent).toContain(
+      '近 7 天 · 300 个线程'
+    )
+    expect(screen.getByText(/很长的邮件主题300$/).className).toContain('truncate')
   })
 })
 
@@ -930,8 +1042,8 @@ describe('跳转到具体对象', () => {
     })
     state.agenda = [entry]
     await renderSurface()
-    await waitFor(() => expect(main().getByText('供应商评审会')).toBeTruthy())
-    fireEvent.click(main().getByText('供应商评审会'))
+    await waitFor(() => expect(screen.getByText('供应商评审会')).toBeTruthy())
+    fireEvent.click(screen.getByText('供应商评审会'))
     expect(useCalendarFocus.getState().pending).toEqual({
       dateIso: entry.startIso,
       icalUid: 'uid-7',
@@ -943,22 +1055,9 @@ describe('跳转到具体对象', () => {
   test('会议没有 icalUid（定位不到具体一场）→ 只进日历，不留悬空的定位请求', async () => {
     state.agenda = [agendaEntry({ title: '没有 uid 的会' })]
     await renderSurface()
-    await waitFor(() => expect(main().getByText('没有 uid 的会')).toBeTruthy())
-    fireEvent.click(main().getByText('没有 uid 的会'))
+    await waitFor(() => expect(screen.getByText('没有 uid 的会')).toBeTruthy())
+    fireEvent.click(screen.getByText('没有 uid 的会'))
     expect(useCalendarFocus.getState().pending).toBeNull()
-  })
-
-  test('页首「下一个硬时间点」同样定位到那一场', async () => {
-    const entry = agendaEntry({ title: '下一场会', icalUid: 'uid-9', recurrenceId: null })
-    state.today = { reply: [], nextHardPoint: entry }
-    await renderSurface()
-    await waitFor(() => expect(screen.getByTestId('today-next-hard-point')).toBeTruthy())
-    fireEvent.click(screen.getByTestId('today-next-hard-point'))
-    expect(useCalendarFocus.getState().pending).toMatchObject({
-      icalUid: 'uid-9',
-      recurrenceId: null,
-      openDrawer: true
-    })
   })
 
   test('「去回复」直接打开那封信的回复编辑器', async () => {
@@ -967,8 +1066,8 @@ describe('跳转到具体对象', () => {
       nextHardPoint: null
     }
     await renderSurface()
-    await waitFor(() => expect(screen.getByText(i18n.t('today.action.openMail'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.action.openMail')))
+    await waitFor(() => expect(screen.getByText(i18n.t('today.action.reply'))).toBeTruthy())
+    fireEvent.click(screen.getByText(i18n.t('today.action.reply')))
     expect(useComposeStore.getState()).toMatchObject({
       open: true,
       internalId: 5001,
@@ -979,8 +1078,8 @@ describe('跳转到具体对象', () => {
   test('点信的那一行只打开信，不进回复', async () => {
     state.today = { reply: [reply()], nextHardPoint: null }
     await renderSurface()
-    await waitFor(() => expect(main().getByText('关于 6.5 版本兼容表')).toBeTruthy())
-    fireEvent.click(main().getByText('关于 6.5 版本兼容表'))
+    await waitFor(() => expect(screen.getByText('关于 6.5 版本兼容表')).toBeTruthy())
+    fireEvent.click(screen.getByText('关于 6.5 版本兼容表'))
     expect(useActiveEmail.getState().activeInternalId).toBe(5001)
     expect(useComposeStore.getState().open).toBe(false)
   })
@@ -999,8 +1098,8 @@ describe('跳转到具体对象', () => {
     })
     state.today = { reply: [reply()], nextHardPoint: null }
     await renderSurface()
-    await waitFor(() => expect(screen.getByText(i18n.t('today.action.openMail'))).toBeTruthy())
-    fireEvent.click(screen.getByText(i18n.t('today.action.openMail')))
+    await waitFor(() => expect(screen.getByText(i18n.t('today.action.reply'))).toBeTruthy())
+    fireEvent.click(screen.getByText(i18n.t('today.action.reply')))
     expect(useComposeStore.getState()).toMatchObject({ internalId: 5001, mode: 'reply-all' })
     useTabWorkspace.setState({ tabs: [] })
   })
@@ -1036,12 +1135,16 @@ describe('键盘', () => {
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(1))
     const row = rowButton('mail:5001')
     row.focus()
-    key(row, { key: '3' })
-    expect(useTodaySection.getState().section).toBe('meet')
-    key(document.activeElement ?? row, { key: '2' })
-    expect(useTodaySection.getState().section).toBe('out')
-    key(document.activeElement ?? row, { key: '5' })
-    expect(useTodaySection.getState().section).toBe('due')
+    for (const [n, id] of [
+      ['3', 'doing'],
+      ['2', 'reply'],
+      ['4', 'done'],
+      ['5', 'next'],
+      ['1', 'decide']
+    ] as const) {
+      key(document.activeElement ?? row, { key: n })
+      expect(useTodaySection.getState().section).toBe(id)
+    }
   })
 
   test('j / k 在行之间移动焦点，到头不越界', async () => {
@@ -1075,7 +1178,7 @@ describe('键盘', () => {
     await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(2))
     rowButton('dispatch:32').focus()
-    key(rowButton('dispatch:32'), { key: '4' })
+    key(rowButton('dispatch:32'), { key: '2' })
     expect(document.activeElement).toBe(rowButton('mail:1'))
     key(document.activeElement as Element, { key: 'j' })
     expect(document.activeElement).toBe(rowButton('mail:2'))
@@ -1090,7 +1193,7 @@ describe('键盘', () => {
     }
     await renderLoaded()
     await waitFor(() => expect(screen.getAllByTestId('today-section-item').length).toBe(3))
-    const action = screen.getAllByText(i18n.t('today.action.openMail'))[1]
+    const action = screen.getAllByText(i18n.t('today.action.reply'))[1]
     action.focus()
     key(action, { key: 'j' })
     expect(document.activeElement).toBe(rowButton('mail:3'))
@@ -1150,14 +1253,14 @@ describe('读失败', () => {
     await renderSurface()
     await waitFor(() => expect(screen.getByText(i18n.t('today.loadFailed.title'))).toBeTruthy())
     expect(screen.getByText(i18n.t('today.subtitlePartial'))).toBeTruthy()
-    expect(screen.queryByText(i18n.t('today.subtitle', { count: 0 }))).toBeNull()
+    expect(screen.queryByText(i18n.t('today.header.none'))).toBeNull()
 
     fireEvent.click(screen.getByText(i18n.t('common.reload')))
     expect(refetchDispatches).toHaveBeenCalledTimes(1)
     expect(refetchAgenda).not.toHaveBeenCalled()
   })
 
-  test('待回邮件端点失败 → 横幅点名「待回邮件」，那一节留节头并标「没加载出来」', async () => {
+  test('待回邮件端点失败 → 横幅点名「待回复」，那一节留节头并标「没加载出来」', async () => {
     state.todayError = true
     state.agenda = [agendaEntry()]
     await renderSurface()
@@ -1169,54 +1272,55 @@ describe('读失败', () => {
     expect(section).toBeTruthy()
     expect(section?.textContent).toContain(i18n.t('today.sectionFailed'))
     // 没失败的那一节照常显示，也不挂失败标。
-    expect(document.querySelector('[data-section="meet"]')?.textContent).not.toContain(
+    expect(document.querySelector('[data-section="next"]')?.textContent).not.toContain(
       i18n.t('today.sectionFailed')
     )
     // 横幅不再一律怪到事项头上。
     expect(screen.queryByText(/事项数据加载失败/)).toBeNull()
   })
 
-  test('🔴 运行记录失败 → 点名「助手正在做」，重试成功后补上', async () => {
+  test('🔴 运行记录失败 → 点名「正在做」和「已替你做的」，重试成功后补上', async () => {
     state.runsError = true
     state.agenda = [agendaEntry()]
     await renderSurface()
-    const sections = i18n.t('today.nav.out')
+    const sections = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format([
+      i18n.t('today.nav.doing'),
+      i18n.t('today.nav.done')
+    ])
     await waitFor(() => expect(screen.getByText(i18n.t('today.error', { sections }))).toBeTruthy())
     state.runsError = false
     fireEvent.click(screen.getByText(i18n.t('common.reload')))
     await waitFor(() => expect(screen.queryByText(i18n.t('today.error', { sections }))).toBeNull())
   })
 
-  test('决策读模型失败 → 点名「需要我」和「临期事项」', async () => {
+  test('决策读模型失败 → 点名「需要我」和「接下来」', async () => {
     state.decisionsError = true
     state.agenda = [agendaEntry()]
     await renderSurface()
     const sections = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format([
       i18n.t('today.nav.decide'),
-      i18n.t('today.nav.due')
+      i18n.t('today.nav.next')
     ])
     await waitFor(() => expect(screen.getByText(i18n.t('today.error', { sections }))).toBeTruthy())
   })
 
-  test('报告失败 → 只点名「助手正在做」那一节', async () => {
+  test('报告失败 → 只点名「已替你做的」', async () => {
     state.reportsError = true
     state.agenda = [agendaEntry()]
     await renderSurface()
     await waitFor(() =>
       expect(
-        screen.getByText(i18n.t('today.error', { sections: i18n.t('today.nav.out') }))
+        screen.getByText(i18n.t('today.error', { sections: i18n.t('today.nav.done') }))
       ).toBeTruthy()
     )
   })
 
-  test('日历失败 → 横幅点名「今天的会」', async () => {
+  test('日历失败 → 横幅点名「接下来」', async () => {
     state.agendaError = true
     state.today = { reply: [reply()], nextHardPoint: null }
     await renderSurface()
-    const meet = i18n.t('today.nav.meet')
-    await waitFor(() =>
-      expect(screen.getByText(i18n.t('today.error', { sections: meet }))).toBeTruthy()
-    )
+    const sections = i18n.t('today.nav.next')
+    await waitFor(() => expect(screen.getByText(i18n.t('today.error', { sections }))).toBeTruthy())
     fireEvent.click(screen.getByText(i18n.t('common.reload')))
     expect(refetchAgenda).toHaveBeenCalledTimes(1)
   })
@@ -1257,7 +1361,7 @@ describe('⌘K 命令', () => {
       nextHardPoint: null
     }
     await renderSurface()
-    await waitFor(() => expect(main().getByText('关于 6.5 版本兼容表')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('关于 6.5 版本兼容表')).toBeTruthy())
     expect(byId('replyTo')).toBeUndefined()
     act(() => {
       document.querySelector<HTMLElement>('[data-today-row="mail:5001"]')!.focus()

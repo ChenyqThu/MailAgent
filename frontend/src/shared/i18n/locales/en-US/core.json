@@ -149,7 +149,7 @@
       "contactsCompose": "Email this contact",
       "contactsHide": "Hide contact",
       "contactsMerge": "Merge contacts",
-      "todaySection": "Jump to section 1-5 (picks an option when the deck has focus)",
+      "todaySection": "Jump to Needs me, To reply, In progress, Done for you, or Up next (picks an option when the deck has focus)",
       "todayNavDown": "Next item",
       "todayNavUp": "Previous item",
       "todayOpen": "Open current item",
@@ -401,7 +401,7 @@
       "adminMeta": "Sync queue and failed retries",
       "contacts": "Open Contacts",
       "contactsMeta": "People profiles",
-      "todayMeta": "What is waiting on you",
+      "todayMeta": "What needs you and what is already done",
       "tasksMeta": "Tasks from every matter",
       "mattersMeta": "Matters workspace",
       "calendarMeta": "Schedule & meetings",
@@ -920,20 +920,15 @@
     "replyDismissOne": "No reply needed",
     "replyDismissed": "Marked as no reply needed",
     "replyActionFailed": "Couldn't mark as no reply needed",
-    "kicker": "{date}",
     "brief": {
       "paused": "Proactive assistant is paused",
       "openSettings": "Open settings",
       "title": "Today's brief",
       "counts": "{waiting} for you · {suggestions} suggested · {due} due today",
       "deferred": "{count, plural, one {# reminder was} other {# reminders were}} not sent separately and folded in here",
-      "summary": "Today's brief: {counts}",
-      "collapse": "Collapse",
-      "expand": "Expand",
       "open": "Open",
       "nextStep": "Next step: {step}",
       "gone": "This one has been handled or set aside",
-      "seenFailed": "Couldn't collapse the brief",
       "type": {
         "suggestion": "Suggestion",
         "decision": "Needs you",
@@ -945,16 +940,46 @@
       }
     },
     "nav": {
-      "groupNeedYou": "Needs you",
-      "groupToday": "Today",
       "decide": "Needs me",
-      "meet": "Today's meetings",
-      "reply": "Emails to answer",
-      "due": "Due soon",
-      "out": "Assistant at work"
+      "reply": "To reply",
+      "doing": "In progress",
+      "done": "Done for you",
+      "next": "Up next"
+    },
+    "header": {
+      "none": "Nothing needs you",
+      "onlyReplies": "Nothing to decide, {count, plural, one {# message} other {# messages}} to answer",
+      "ready": "{count} ready for you",
+      "asks": "{count, plural, one {# waiting on your call} other {# waiting on your call}}",
+      "both": "{ready} ready, {asks} waiting on your call",
+      "working": "{name} is still working on {count, plural, one {# thing} other {# things}}. {rest}"
+    },
+    "looked": {
+      "toggle": "What it looked at",
+      "today": "{time} today",
+      "yesterday": "yesterday {time}",
+      "weekday": "{day} {time}",
+      "sentence": "Since {since}, looked at {what}",
+      "emails": "{count, plural, one {# email} other {# emails}}",
+      "chats": "{count, plural, one {# Teams chat} other {# Teams chats}}",
+      "meetings": "{count, plural, one {# of today's meetings} other {# of today's meetings}}",
+      "noMessages": "No new messages since {since}",
+      "onlyMeetings": "No new messages since {since}; {count, plural, one {# meeting} other {# meetings}} today",
+      "nothing": "No new messages since {since}, and no meetings today",
+      "unknown": "Couldn't read what the assistant has looked at",
+      "failed": "Couldn't be read",
+      "source": {
+        "email": "Email",
+        "teams": "Teams",
+        "calendar": "Calendar"
+      },
+      "none": "Nothing new",
+      "allFine": "{count, plural, one {# item, nothing to do} other {# items, nothing to do}}",
+      "split": "{tasks, plural, =0 {} one {# became a task, } other {# became tasks, }}{attached, plural, =0 {} other {# filed under matters, }}{rest, plural, =0 {nothing else} other {# need nothing}}",
+      "noMeetings": "No meetings today",
+      "meetingsLeft": "{left, plural, =0 {All {ended} are over} other {{ended, plural, =0 {{left} still to come} other {{ended} over, {left} left}}}}"
     },
     "title": "Today",
-    "subtitle": "{count, plural, =0 {Nothing waiting} one {# item to look at} other {# items to look at}}",
     "subtitleLoading": "Collecting…",
     "subtitlePartial": "Some items didn't load",
     "error": "These sections didn't load: {sections} · everything else below is current",
@@ -964,11 +989,8 @@
       "hint": "The MailAgent background service may still be starting. An empty page here doesn't mean nothing needs you."
     },
     "group": {
-      "inProgress": "In progress",
-      "attention": "Needs a look",
-      "recent": "Recent results"
+      "attention": "Needs a look"
     },
-    "groupCount": "{count, plural, one {# item} other {# items}}",
     "triage": {
       "runTrigger": "Triggered by {trigger}",
       "runTriggerAt": "Triggered by {trigger} · {at}",
@@ -997,33 +1019,46 @@
       "untitled": "Untitled event"
     },
     "why": {
-      "meetUpcoming": "Starts {time}",
-      "meetPast": "Started {time}",
-      "report": "{cadence}, generated today",
       "reply": "{action} · received {age}",
       "teamsAttention": "Teams {reason} · received {age}"
     },
-    "meta": {
-      "nextMeet": "Next {time}",
-      "oldestReply": "Oldest {age}"
-    },
     "action": {
-      "openMail": "Reply",
-      "openCalendar": "Open calendar",
-      "openReport": "Open report",
-      "openTeams": "Reply"
+      "reply": "Reply"
+    },
+    "doing": {
+      "queued": "Queued",
+      "running": "Running",
+      "failed": "Didn't finish"
+    },
+    "done": {
+      "summary": "{count, plural, one {# thing} other {# things}} today{undoable, plural, =0 {} other {, # can be undone}}{undone, plural, =0 {} other {, # undone}}",
+      "added": "Added “{title}” to “{matter}”",
+      "finished": "Marked “{title}” done",
+      "finishedBy": {
+        "replied_email": "Saw you had replied by email and marked “{title}” done",
+        "replied_teams": "Saw you had replied in Teams and marked “{title}” done",
+        "invite_answered": "Saw you had answered the invite and marked “{title}” done",
+        "conflict_gone": "Saw the conflict was gone and marked “{title}” done"
+      },
+      "delivered": "Finished “{title}”",
+      "agentWrite": "{action}{count, plural, =1 {} other {, # times}} · {agent}",
+      "run": "“{agent}” finished a run",
+      "report": "Generated the report “{title}”",
+      "undo": "Undo",
+      "undone": "Undone",
+      "undoLabel": "Undo: {text}",
+      "undoFailed": "Couldn't undo"
     },
     "next": {
       "inMinutes": "{n, plural, one {# min left} other {# min left}}",
       "inHours": "{h}h {m}m left",
       "inHoursOnly": "{h, plural, one {# hour left} other {# hours left}}",
       "started": "Started",
-      "pendingBefore": "{count, plural, one {# call to make before then} other {# calls to make before then}}"
-    },
-    "timeline": {
-      "title": "Today's timeline",
-      "now": "Now {time}",
-      "empty": "Nothing with a time on it today"
+      "pendingBefore": "{count, plural, one {# call to make before then} other {# calls to make before then}}",
+      "today": "Today",
+      "overdue": "Overdue",
+      "waiting": "Waiting",
+      "inDays": "{n, plural, one {In # day} other {In # days}}"
     }
   },
   "detached": {

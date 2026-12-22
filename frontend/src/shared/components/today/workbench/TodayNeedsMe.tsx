@@ -13,16 +13,17 @@ import { RefreshCw, TimerOff } from 'lucide-react'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { DecisionDeck } from '@shared/decisions/DecisionDeck'
-import { DECK_TUNING_DEFAULTS } from '@shared/decisions/deckGeometry'
+import { DeckNoticeLine } from '@shared/decisions/DeckNoticeLine'
+import { deckHeadline, useTextCtx } from '@shared/decisions/deckText'
+import { useDeckState } from '@shared/decisions/useDeckStore'
 import { toDecisionCard } from '@shared/decisions/toDecisionCard'
-import type { DecisionCardModel, DecisionItemDto } from '@shared/decisions/types'
+import type { DecisionCardModel, DecisionDeckStore, DecisionItemDto } from '@shared/decisions/types'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
 import type { ProductDeck } from '@shared/components/matters/decisions/useProductDeck'
 
 import { QuickAddPanel } from '../assistant/QuickAddPanel'
-import { TODAY_TONE_CLASS } from '../todayVocab'
 
 export function TodayNeedsMe({
   deck,
@@ -70,11 +71,8 @@ export function TodayNeedsMe({
               <DecisionDeck
                 store={store}
                 density="full"
-                width={
-                  columnWidth > 0
-                    ? Math.min(DECK_TUNING_DEFAULTS.cardWidth, columnWidth)
-                    : undefined
-                }
+                header={false}
+                width={columnWidth > 0 ? columnWidth : undefined}
                 keyboard
                 keyboardRoot={deckRootRef}
                 onOpen={onOpen}
@@ -89,7 +87,21 @@ export function TodayNeedsMe({
   )
 }
 
-/** 栏宽：卡宽不超过这一栏。测不出（0）时用牌堆自己的缺省卡宽。 */
+/** 标题行里牌堆的动静：处理了几件，刚发生了什么。页首已经说了一共几件，牌堆自己的顶部不画。 */
+export function TodayDeckStatus({ store }: { store: DecisionDeckStore }): React.ReactElement {
+  const ctx = useTextCtx()
+  const state = useDeckState(store)
+  return (
+    <>
+      {state.handled > 0 && state.queue.length > 0 && (
+        <span className="shrink-0 text-aux text-ink-fg-3">{deckHeadline(ctx, state)}</span>
+      )}
+      <DeckNoticeLine ctx={ctx} notice={state.notice} />
+    </>
+  )
+}
+
+/** 栏宽：卡和这一栏一样宽。测不出（0）时用牌堆自己的缺省卡宽。 */
 function useColumnWidth(el: HTMLElement | null): number {
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
@@ -143,11 +155,10 @@ function TodayExpiredGroup({
     [items, t, i18n.language]
   )
   if (cards.length === 0) return null
-  const toneClass = TODAY_TONE_CLASS.neutral
   return (
     <div data-testid="today-expired" className="mt-3">
       <div className="flex items-center gap-2 pb-1 pt-1.5">
-        <span className={cn('grid size-4 shrink-0 place-items-center rounded', toneClass.icon)}>
+        <span className="grid size-4 shrink-0 place-items-center rounded bg-ink-fg/[0.07] text-ink-fg-3">
           <TimerOff size={10} strokeWidth={2} />
         </span>
         <span className={cn('text-ink-fg-3', microCls)}>{t('today.expired.title')}</span>

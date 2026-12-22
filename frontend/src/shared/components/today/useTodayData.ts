@@ -1,4 +1,4 @@
-// 「助手正在做」一节的取数层。上面一层是 `useTodaySections`，它接上另外几节自己的源。
+// 运行和派发的取数层，供「正在做」和「已替你做的」。上面一层是 `useTodaySections`，它接上另外几节自己的源。
 // 四类待办（提案、提醒、等回答的派发、等批准的运行）都由「需要我」的牌堆读决策读模型，
 // 这里不再读待审提案和关注信号。
 //
@@ -15,7 +15,7 @@
 
 import { useMemo } from 'react'
 import { useTodayClock } from './useTodayClock'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { useReportConfig } from '@shared/components/agents/hooks'
@@ -28,10 +28,9 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { qk } from '@shared/lib/queryKeys'
 import { isJobRunItem } from '@shared/lib/agentRunItems'
 
-import { buildTodayItems, groupTodayItems, type TodayGroup } from './todayGroups'
+import { buildTodayItems, groupTodayItems, localDayWindow, type TodayGroup } from './todayGroups'
 
-/** 一屏拉多少条 run。100 = 后端 `list_agent_runs` 的 limit 上限；「最近结果」组另有 24h 窗
- *  与 20 条封顶，所以再多拉也不会显示更多。 */
+/** 一次拉多少条 run。100 = 后端 `list_agent_runs` 的 limit 上限。 */
 const TODAY_RUN_LIMIT = 100
 
 /** ISO → 「M/D HH:MM」（按应用语言）。认不出的 ISO 返空串（调用方按缺席处理，不渲染 Invalid Date）。 */
@@ -54,10 +53,10 @@ export interface TodayData {
   isError: boolean
   /** 运行记录那条读失败。 */
   runsError: boolean
-  /** 全屏统一的「此刻」基准（相对时间 + 24h 窗共用一份）。 */
+  /** 全屏统一的「此刻」基准（相对时间和日界共用一份）。 */
   nowMs: number
-  /** 把 run 那条拉回来。 */
-  refreshRuns(): void
+  /** 本地日界（`[今天 00:00, 明天 00:00)`）。 */
+  day: { startMs: number; endMs: number }
   /** 只重拉读失败的那几条。 */
   reloadFailed(): void
 }
@@ -66,7 +65,6 @@ export function useTodayData(): TodayData {
   const { t, i18n } = useTranslation()
   const locale = i18n.language
   const api = useMailApi()
-  const queryClient = useQueryClient()
   const mattersEnabled = useMattersEnabled()
 
   const runs = useQuery({
@@ -92,6 +90,8 @@ export function useTodayData(): TodayData {
 
   // 日界和相对时间随墙上时钟走，不依赖任何一次网络请求成功。
   const nowMs = useTodayClock()
+  const { startMs, endMs } = localDayWindow(nowMs)
+  const day = useMemo(() => ({ startMs, endMs }), [startMs, endMs])
 
   const groups = useMemo(
     () =>
@@ -99,7 +99,7 @@ export function useTodayData(): TodayData {
         buildTodayItems(
           {
             // 08-31 — 聚合里现在还有 agent_run_log 行（报告 / 画像 / 项目周报的过程台账）。
-            // 今日页的四源判据（triage / 24h 窗 / 审批）都建在 async_jobs run 行上，这里只
+            // 今日页的判据（触发方式 / 日界 / 审批）都建在 async_jobs run 行上，这里只
             // 取那一档；run_log 要不要进今日是独立一题，不在本批顺手扩。
             runs: (runs.data?.items ?? []).filter(isJobRunItem),
             // 两条读面的态集合不相交；按 id 去重只防两次响应之间态刚好推进。
@@ -117,9 +117,9 @@ export function useTodayData(): TodayData {
             formatDateTime: (iso) => formatFiredAt(iso, locale)
           }
         ),
-        nowMs
+        startMs
       ),
-    [runs.data, dispatches.data, running.data, agentTitles, nowMs, t, locale]
+    [runs.data, dispatches.data, running.data, agentTitles, startMs, t, locale]
   )
 
   return {
@@ -128,9 +128,7 @@ export function useTodayData(): TodayData {
     isError: mattersEnabled && (dispatches.isError || running.isError),
     runsError: runs.isError,
     nowMs,
-    refreshRuns: () => {
-      void queryClient.invalidateQueries({ queryKey: qk.agentRuns.all() })
-    },
+    day,
     reloadFailed: () => {
       for (const query of [runs, dispatches, running]) {
         if (query.isError) void query.refetch()
