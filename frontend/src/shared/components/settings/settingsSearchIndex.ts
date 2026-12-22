@@ -33,7 +33,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       'theme',
       'accent',
       'app icon',
-      'dock icon',
       'language',
       'surface',
       'frosted',

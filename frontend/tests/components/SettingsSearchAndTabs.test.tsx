@@ -172,6 +172,8 @@ describe('搜索设置', () => {
     ['OCR', 'integrations-attachment-ocr'],
     ['命令行', 'integrations-cli-key'],
     ['运行统计', 'integrations-stats'],
+    ['应用图标', 'general-appearance'],
+    ['app icon', 'general-appearance'],
     ['深色', 'general-appearance'],
     ['暗色', 'general-appearance'],
     ['夜间', 'general-appearance'],
