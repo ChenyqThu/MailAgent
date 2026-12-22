@@ -531,7 +531,7 @@ def _assert_attention(env, dispatch_id: int, *, label: str, body: str, end_class
     assert note["title"] == f"{ITEM_TITLE} · {label}"
     assert note["body"] == body
     assert json.loads(note["payload_json"]) == {
-        "link": {"type": "matter", "publicId": env.pid},
+        "link": {"type": "matter", "publicId": env.pid, "itemId": env.item_id},
         "dispatch_id": dispatch_id,
         "end_class": end_class,
         "error_code": code,
@@ -553,7 +553,7 @@ def test_notice_on_the_pre_start_budget_stop(env, monkeypatch):
     assert rows[0]["dedupe_key"] == f"item_dispatch_budget_daily:{day}"
     assert rows[0]["body"] == DAILY_BODY
     assert json.loads(rows[0]["payload_json"]) == {
-        "link": {"type": "matter", "publicId": env.pid},
+        "link": {"type": "matter", "publicId": env.pid, "itemId": env.item_id},
         "dispatch_id": dispatch["id"],
         "end_class": "truncated",
         "error_code": "E_BUDGET_DAILY",

@@ -1295,7 +1295,7 @@ class MatterRunService(MatterService):
                 severity="info",
                 dedupe_key=f"item_dispatch_done:{dispatch_id}",
                 payload={
-                    "link": {"type": "matter", "publicId": public_id},
+                    "link": {"type": "matter", "publicId": public_id, "itemId": item_id},
                     "dispatch_id": dispatch_id,
                     "delivery": delivery,
                 },
@@ -1331,7 +1331,11 @@ class MatterRunService(MatterService):
                 severity="info",
                 dedupe_key=f"matter_update:{update_id}",
                 payload={
-                    "link": {"type": "matter", "publicId": public_id},
+                    "link": {
+                        "type": "matter",
+                        "publicId": public_id,
+                        **({"itemId": int(dispatch["item_id"])} if dispatch is not None else {}),
+                    },
                     "update_id": update_id,
                     **({"delivery": "center_only"} if quiet else {}),
                 },

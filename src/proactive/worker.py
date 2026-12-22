@@ -348,7 +348,7 @@ class ProactiveWorker:
                 (now, now + DUE_SOON_MS),
             ):
                 out.append(
-                    self._due_option(row["public_id"], "matter", row["title"], row["due_at"])
+                    self._due_option(row["public_id"], None, row["title"], row["due_at"])
                 )
             for row in conn.execute(
                 "SELECT m.public_id, i.id, i.title, i.due_at FROM matter_item i "
@@ -365,14 +365,22 @@ class ProactiveWorker:
             conn.close()
 
     @staticmethod
-    def _due_option(public_id: str, item: Any, title: str, due_at: int) -> dict[str, Any]:
+    def _due_option(
+        public_id: str, item_id: Optional[int], title: str, due_at: int
+    ) -> dict[str, Any]:
+        """``item_id`` 为 None 时是事项本身快到期。"""
+        link: dict[str, Any] = {"type": "matter", "publicId": public_id}
+        if item_id is not None:
+            link["itemId"] = item_id
         return {
             "options": [
                 {
                     "rule": "due_2h",
-                    "dedupe_key": f"proactive:direct:due:{public_id}:{item}:{int(due_at)}",
+                    "dedupe_key": (
+                        f"proactive:direct:due:{public_id}:{item_id or 'matter'}:{int(due_at)}"
+                    ),
                     "title": _quoted("「{}」两小时内到期", title),
-                    "link": {"type": "matter", "publicId": public_id},
+                    "link": link,
                 }
             ],
             "suggestion_id": None,

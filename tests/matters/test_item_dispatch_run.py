@@ -497,7 +497,9 @@ def test_auto_accepted_work_sends_one_result_notification(env):
     assert [row["category"] for row in rows] == ["results"]
     assert rows[0]["title"] == "NexPay 二期 · 助手处理了「回签补充协议」"
     assert rows[0]["body"] == "对方已回签，已标记完成。"
-    assert rows[0]["payload"]["link"] == {"type": "matter", "publicId": public_id}
+    assert rows[0]["payload"]["link"] == {
+        "type": "matter", "publicId": public_id, "itemId": item_id,
+    }
 
 
 def test_inbox_task_runs_alone_and_its_result_names_the_inbox(env):
