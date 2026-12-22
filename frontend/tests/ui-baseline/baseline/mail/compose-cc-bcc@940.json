@@ -1,4 +1,18 @@
 {
+  "主导航": [
+    "button「邮件 · 15 封未读」",
+    "button「Teams」",
+    "button「事项 · 1 件事项需要关注」",
+    "button「AI 对话」",
+    "button「今日 · 1 件事等你决定」",
+    "button「日历」",
+    "button「通讯录」",
+    "button「团队」",
+    "button「报告」",
+    "button「资料库」",
+    "button「运维 · 实时更新已关闭」",
+    "button「设置」"
+  ],
   "撰写邮件 / banner": [
     "button「发送」",
     "button「丢弃」",
