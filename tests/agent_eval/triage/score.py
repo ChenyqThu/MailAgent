@@ -115,6 +115,7 @@ def build_case_user_content(case: Mapping[str, Any]) -> str:
                     "source_kind": s["source_kind"],
                     "facts": facts,
                     "rule_code": outcomes[int(s["id"])].rule_code,
+                    "days_ago": s.get("days_ago"),
                 },
                 thread_label=label,
                 hints=[public_by_id[i] for i in hint_ids if i in public_by_id],

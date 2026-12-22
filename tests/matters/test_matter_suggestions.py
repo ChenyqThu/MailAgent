@@ -818,7 +818,7 @@ def test_daily_cleanup_expires_and_purges_both_tables(env):
     old_queued = _intake(path, 2)
     with sqlite3.connect(path) as conn:
         conn.execute(
-            "UPDATE matter_intake SET created_at=? WHERE id=?",
+            "UPDATE matter_intake SET updated_at=? WHERE id=?",
             (NOW + 25 * DAY_MS - 60 * 60 * 1000, fresh_intake),
         )
         conn.execute(

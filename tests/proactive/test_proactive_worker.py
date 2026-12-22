@@ -1,8 +1,9 @@
 """`ProactiveWorker`（阶段 2 契约 6.1、6.3、6.4、6.6）：`src/proactive/worker.py`。
 
 钉这些行为：
-1. 一个 tick 的分段：暂停时只做清理、不分诊不通知；免打扰不调分诊；工作时段外只跑快速
-   通道；一段抛异常不影响其余段；预算拦下、暂停切换发 `status` 事件；
+1. 一个 tick 的分段：暂停时只做清理、不分诊不通知；免打扰不调分诊；工作时段外照样分诊；
+   一段抛异常不影响其余段；预算拦下、暂停切换发 `status` 事件；普通信号排队满 3 分钟或满
+   10 条就分诊一批，失败后 15 分钟内不再试，预算拦下后不空转；
 2. 日间查看：时刻判断、启动后只补当前这一个、水位无变化跳过、一次至多一条通知、
    `notified_at` 写过的不再挑出、`output_json` 的 `delivery`；
 3. 事件直达：三类各自的条件和去重键，快速通道「等不了」的建议，没有要投递的 tick 不写行；
@@ -22,7 +23,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.llm_agent.client import LLMResult
+from src.llm_agent.client import LLMCallError, LLMResult
 from src.mail.sync_store import SyncStore
 from src.matters.repository import MatterRepository
 from src.matters.service import Actor
@@ -124,7 +125,10 @@ def _facts(**overrides) -> dict:
 _REF = iter(range(1000, 100000))
 
 
-def _intake(env, *, state="queued", fast_lane=0, facts=None, thread_key=None, created_at=None) -> int:
+def _intake(
+    env, *, state="queued", fast_lane=0, facts=None, thread_key=None, created_at=None,
+    queued_at=None, rule_code="E6",
+) -> int:
     ref = next(_REF)
     created = env.clock.now if created_at is None else created_at
     with sqlite3.connect(env.path) as conn:
@@ -135,7 +139,8 @@ def _intake(env, *, state="queued", fast_lane=0, facts=None, thread_key=None, cr
                 "VALUES ('email',?,?,?,?,?,?,?,?,?,?)",
                 (str(ref), f"email:{ref}", thread_key or f"thread:{ref}", created,
                  json.dumps(facts or _facts()), state, fast_lane,
-                 None if state == "pending" else "E6", created, created),
+                 None if state == "pending" else rule_code, created,
+                 created if queued_at is None else queued_at),
             ).lastrowid
         )
 
@@ -215,6 +220,8 @@ async def test_pause_toggle_publishes_status(env):
 @pytest.mark.asyncio
 async def test_quiet_hours_never_call_triage(env):
     queued = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True))
+    for _ in range(12):
+        _intake(env)
     env.client.verdicts[queued] = _urgent_task(env)
     await _tick(env, "23:00")
     await _tick(env, "07:59", NEXT_DAY)
@@ -223,13 +230,11 @@ async def test_quiet_hours_never_call_triage(env):
 
 
 @pytest.mark.asyncio
-async def test_off_hours_run_only_the_fast_lane(env):
+async def test_off_hours_run_the_fast_lane_and_the_batch(env):
     slow = _intake(env, fast_lane=0, facts=_facts(direct_to_me=True))
     fast = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True))
     await _tick(env, "19:00")
-    assert env.client.calls == [[fast]]
-    state = {r["id"]: r["state"] for r in _rows(env, "SELECT id, state FROM matter_intake")}
-    assert state == {slow: "queued", fast: "done"}
+    assert env.client.calls == [[fast], [slow]]
 
 
 @pytest.mark.asyncio
@@ -245,7 +250,7 @@ async def test_one_failing_segment_does_not_stop_the_others(env, monkeypatch):
     async def boom(*_args, **_kwargs):
         raise RuntimeError("fictional failure")
 
-    monkeypatch.setattr(env.worker, "_fast_lane_and_direct", boom)
+    monkeypatch.setattr(env.worker, "_triage_and_direct", boom)
     await _tick(env, "08:30")
     assert [r["kind"] for r in _runs(env)] == ["brief"]
     assert _rows(env, "SELECT value FROM sync_state WHERE key=?", (MAINTENANCE_STATE_KEY,))
@@ -266,6 +271,147 @@ async def test_budget_block_publishes_status_once_a_day(env):
     assert [(r["status"], r["reason"]) for r in _runs(env, "triage")] == [
         ("ok", None), ("blocked", "budget")
     ]
+
+
+# ── 1b. 普通信号分批处理 ─────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_batch_runs_once_the_oldest_signal_waited_three_minutes(env):
+    _brief_already_done(env)
+    env.clock.now = at("10:00")
+    first = _intake(env)
+    await _tick(env, "10:02")
+    second = _intake(env)
+    assert env.client.calls == []
+    await _tick(env, "10:03")
+    assert env.client.calls == [[first, second]]
+
+
+@pytest.mark.asyncio
+async def test_batch_runs_at_ten_queued_signals_without_waiting(env):
+    _brief_already_done(env)
+    env.clock.now = at("10:00")
+    ids = [_intake(env) for _ in range(9)]
+    await _tick(env, "10:00")
+    assert env.client.calls == []
+    ids.append(_intake(env))
+    await _tick(env, "10:01")
+    assert env.client.calls == [ids]
+
+
+@pytest.mark.asyncio
+async def test_each_tick_takes_at_most_one_batch(env):
+    _brief_already_done(env)
+    env.clock.now = at("10:00")
+    for _ in range(35):
+        _intake(env)
+    await _tick(env, "10:00")
+    assert [len(c) for c in env.client.calls] == [20]
+    await _tick(env, "10:01")
+    assert [len(c) for c in env.client.calls] == [20, 15]
+
+
+@pytest.mark.asyncio
+async def test_waiting_time_counts_from_entering_the_queue(env):
+    """等预处理标签的信号写入十分钟后才放行，排队时长不从写入时刻算。"""
+    _brief_already_done(env)
+    queued = _intake(env, created_at=at("09:50"), queued_at=at("10:00"))
+    await _tick(env, "10:02")
+    assert env.client.calls == []
+    await _tick(env, "10:03")
+    assert env.client.calls == [[queued]]
+
+
+@pytest.mark.asyncio
+async def test_after_a_failed_triage_the_batch_waits_fifteen_minutes_across_restarts(env):
+    _brief_already_done(env)
+    env.clock.now = at("10:00")
+    queued = _intake(env)
+    env.client.interrupt = LLMCallError("gateway E_UPSTREAM fictional")
+    await _tick(env, "10:03")
+    assert env.client.calls == [[queued]]
+    fresh = _intake(env)
+    # 应用重启：新的 worker 只有库里的运行记录可看
+    env.worker = ProactiveWorker(env.path, clock_ms=env.clock, triage_client=env.client)
+    for minute in range(4, 18):
+        await _tick(env, f"10:{minute:02d}")
+    assert env.client.calls == [[queued]]
+    await _tick(env, "10:18")
+    assert env.client.calls == [[queued], [queued, fresh]]
+
+
+@pytest.mark.asyncio
+async def test_a_fast_lane_failure_also_holds_the_batch_back(env):
+    _brief_already_done(env)
+    env.clock.now = at("09:59")
+    slow = _intake(env)
+    fast = _intake(env, fast_lane=1)
+    env.client.interrupt = LLMCallError("gateway E_UPSTREAM fictional")
+    await _tick(env, "10:05")
+    await _tick(env, "10:06")
+    assert env.client.calls == [[fast]]
+    await _tick(env, "10:20")
+    assert env.client.calls == [[fast], [slow, fast]]
+
+
+@pytest.mark.asyncio
+async def test_signals_the_model_skipped_do_not_retrigger_every_tick(env):
+    """调用成功但一条都没判：条数条件还满足，也要等 15 分钟，否则三分钟用完三次机会。"""
+    _brief_already_done(env)
+    env.clock.now = at("10:00")
+    ids = [_intake(env) for _ in range(10)]
+
+    async def judge_nothing(**kwargs):
+        env.client.calls.append([int(i) for i in re.findall(r"_START id=(\d+)", kwargs["user_content"])])
+        return _result({"results": []})
+
+    env.client.classify = judge_nothing
+    for hhmm in ("10:00", "10:01", "10:05", "10:14"):
+        await _tick(env, hhmm)
+    assert env.client.calls == [ids]
+    await _tick(env, "10:15")
+    assert env.client.calls == [ids, ids]
+
+
+@pytest.mark.asyncio
+async def test_batch_results_go_through_the_same_direct_path(env):
+    _brief_already_done(env)
+    env.clock.now = at("10:00")
+    urgent = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]))
+    env.client.verdicts[urgent] = _urgent_task(env, matter=env.p1, title="今天内回复报价")
+    await _tick(env, "10:03")
+    [run] = _runs(env, "direct")
+    assert run["output"]["rule"] == "urgent_suggestion"
+    assert [n["title"] for n in _notifications(env)] == ["助手建议：今天内回复报价"]
+
+
+@pytest.mark.asyncio
+async def test_budget_block_stops_the_batch_until_the_budget_changes(env, monkeypatch):
+    _brief_already_done(env)
+    _settings(env, daily_budget_usd=0.5)
+    env.clock.now = at("10:00")
+    first = _intake(env)
+    await _tick(env, "10:03")  # 一次兜底价 0.50，用满
+    assert env.client.calls == [[first]]
+
+    attempts = []
+    original = worker_mod.run_triage
+
+    async def spy(*args, **kwargs):
+        attempts.append(kwargs["fast_lane_only"])
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(worker_mod, "run_triage", spy)
+    second = _intake(env)
+    for minute in range(6, 16):
+        await _tick(env, f"10:{minute:02d}")
+    assert attempts.count(False) == 1
+    assert [r["status"] for r in _runs(env, "triage")] == ["ok", "blocked"]
+
+    _settings(env, daily_budget_usd=5)
+    await _tick(env, "10:16")
+    assert env.client.calls == [[first], [second]]
 
 
 # ── 2. 日间查看 ─────────────────────────────────────────────────────────────
@@ -294,7 +440,7 @@ async def test_a_slot_runs_once_even_if_new_signals_arrive_inside_it(env):
     late = _intake(env, facts=_facts(direct_to_me=True))
     env.client.verdicts[late] = _urgent_task(env)
     await _tick(env, "11:45")
-    assert env.client.calls == [] and len(_runs(env, "check_in")) == 1
+    assert env.client.calls == [[late]] and len(_runs(env, "check_in")) == 1
     await _tick(env, "14:00")
     assert env.client.calls == [[late]]
     assert [r["slot_key"][-5:] for r in _runs(env, "check_in")] == ["11:30", "14:00"]
@@ -331,8 +477,8 @@ async def test_queued_signals_prevent_a_skip(env):
 @pytest.mark.asyncio
 async def test_check_in_sends_one_summary_for_several_findings(env):
     _brief_already_done(env)
-    a = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
-    b = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
+    a = _intake(env, queued_at=at("11:29"), facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
+    b = _intake(env, queued_at=at("11:29"), facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
     env.client.verdicts.update({a: _urgent_task(env, title="回复法务"), b: _urgent_task(env, title="签字")})
     await _tick(env, "11:30")
     [run] = _runs(env, "check_in")
@@ -353,7 +499,7 @@ async def test_check_in_sends_one_summary_for_several_findings(env):
 @pytest.mark.asyncio
 async def test_notified_suggestions_are_not_picked_again(env):
     _brief_already_done(env)
-    a = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
+    a = _intake(env, queued_at=at("11:29"), facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
     env.client.verdicts[a] = _urgent_task(env)
     await _tick(env, "11:30")
     _intake(env)  # 水位变了，查看会运行
@@ -369,7 +515,7 @@ async def test_notified_suggestions_are_not_picked_again(env):
 async def test_check_in_over_the_limit_is_deferred_but_still_marked(env):
     _brief_already_done(env)
     _settings(env, daily_notification_limit=0)
-    a = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
+    a = _intake(env, queued_at=at("11:29"), facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
     env.client.verdicts[a] = _urgent_task(env)
     await _tick(env, "11:30")
     [run] = _runs(env, "check_in")
@@ -381,7 +527,7 @@ async def test_check_in_over_the_limit_is_deferred_but_still_marked(env):
 @pytest.mark.asyncio
 async def test_check_in_killed_before_its_row_is_redone_without_a_second_notification(env, monkeypatch):
     _brief_already_done(env)
-    a = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
+    a = _intake(env, queued_at=at("11:29"), facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p0["id"]]))
     env.client.verdicts[a] = _urgent_task(env)
     original = env.worker._record_slot
     armed = {"on": True}
@@ -480,7 +626,7 @@ async def test_core_stakeholder_judged_ignore_gets_no_direct(env):
 @pytest.mark.asyncio
 async def test_suggestion_already_notified_by_a_check_in_gets_no_direct_on_merge(env):
     _brief_already_done(env)
-    first = _intake(env, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]), thread_key="thread:quote")
+    first = _intake(env, queued_at=at("11:29"), facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]), thread_key="thread:quote")
     env.client.verdicts[first] = _urgent_task(env, matter=env.p1, title="回复报价")
     await _tick(env, "11:30")  # 日间查看分诊并汇总通知，写 notified_at
     assert [r["output"]["delivery"] for r in _runs(env, "check_in")] == ["sent"]

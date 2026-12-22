@@ -102,6 +102,19 @@
         "4321"
       ],
       "port": 4321
+    },
+    {
+      "name": "assistant-mockup",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "-C",
+        "frontend",
+        "exec",
+        "vite",
+        "--config",
+        "mockups/assistant/vite.config.ts"
+      ],
+      "port": 5211
     }
   ]
 }

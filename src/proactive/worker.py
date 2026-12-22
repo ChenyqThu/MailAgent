@@ -1,10 +1,11 @@
 """主动作业的 60 秒循环 `ProactiveWorker`（契约 6.1）。
 
-一个 tick 依次做：读设置 → 暂停则只做每日清理 → 规则预筛 → 快速通道分诊和事件直达 →
-晨间简报 → 日间查看 → 每日清理。各段各自兜异常，一段失败不影响其余段。
+一个 tick 依次做：读设置 → 暂停则只做每日清理 → 规则预筛 → 当天第一次时回看还没回的
+旧消息 → 快速通道和到了条件的一批普通信号分诊、事件直达 → 晨间简报 → 日间查看 →
+每日清理。各段各自兜异常，一段失败不影响其余段。
 
-🔴 主动层的模型调用只有 `run_triage` 这一处；简报、日间查看、事件直达都不调模型。
-免打扰时段内不调模型；工作时段外（不在免打扰时）只跑快速通道（契约 3.4）。
+🔴 主动层的模型调用只有 `run_triage` 这一处；回看、简报、日间查看、事件直达都不调模型。
+免打扰时段内不调模型；工作时段外（不在免打扰时）照样分诊（契约 3.4）。
 🔴 暂停时零模型调用、零主动通知，规则预筛也停；信号照常由入口写入（契约 7.5）。
 🔴 主动通知只经 `deliver` 发。只有这一个循环会调它，所以当天计数和发送之间没有并发。
 🔴 日志只写编号、计数和代码，不写标题和正文。
@@ -23,7 +24,7 @@ from typing import Any, Callable, Mapping, Optional, Sequence, Union
 from loguru import logger
 
 from src.events.publisher import safe_publish
-from src.matters.intake import parse_json_object, screen_pending_intakes
+from src.matters.intake import BACKLOG_RULE_CODES, parse_json_object, screen_pending_intakes
 from src.matters.repository import MatterRepository
 from src.matters.suggestions import MatterSuggestionService
 from src.matters.triage import AppliedResult, TriageReport, run_triage
@@ -31,6 +32,7 @@ from src.proactive import runs
 from src.proactive.brief import brief_due_day, brief_slot_key, build_brief_output
 from src.proactive.clock import current_check_in_slot, local_day, settings_zone, zone_state
 from src.proactive.deliver import NOTIFICATION_TITLE_MAX_CHARS, deliver
+from src.proactive.lookback import run_lookback
 from src.proactive.settings import load_proactive_settings
 
 DbPath = Union[str, Path]
@@ -38,10 +40,18 @@ DbPath = Union[str, Path]
 TICK_SECONDS = 60
 #: 每日清理的最后一次本地日期（契约 2.10、6.6）。
 MAINTENANCE_STATE_KEY = "proactive.maintenance.last_day"
+#: 回看还没回的旧消息的最后一次本地日期（契约 6.8）。
+LOOKBACK_STATE_KEY = "proactive.lookback.last_day"
 #: 截止时间在这么近之内的行动项和事项事件直达（契约 6.4）。
 DUE_SOON_MS = 2 * 60 * 60 * 1000
-#: 三种触发各自的分诊批数（契约 3.4）。
+#: 普通信号分批处理（契约 3.4）：最早一条等满这么久，或攒够这么多条，就分诊一批；
+#: 失败之后隔这么久才再试。
+BATCH_MAX_WAIT_MS = 3 * 60 * 1000
+BATCH_MIN_SIGNALS = 10
+BATCH_RETRY_AFTER_MS = 15 * 60 * 1000
+#: 四种触发各自的分诊批数（契约 3.4）。
 FAST_LANE_MAX_BATCHES = 1
+QUEUE_MAX_BATCHES = 1
 BRIEF_MAX_BATCHES = 3
 CHECK_IN_MAX_BATCHES = 5
 
@@ -74,7 +84,8 @@ class ProactiveWorker:
         #: 测试换桩用；缺省由 `run_triage` 自己建 `LLMClient` 并在用完后关掉。
         self.triage_client = triage_client
         self._last_paused: Optional[bool] = None
-        self._blocked_day: Optional[str] = None
+        #: 上次被预算拦下时的（本地日、每日预算、分诊模型）；任何一项变了就值得再试。
+        self._blocked_at: Optional[tuple[str, Any, Any]] = None
 
     async def run(self, shutdown_event: asyncio.Event) -> None:
         while not shutdown_event.is_set():
@@ -96,7 +107,8 @@ class ProactiveWorker:
         if not paused:
             for name, step in (
                 ("screen", self._screen),
-                ("fast_lane", self._fast_lane_and_direct),
+                ("lookback", self._lookback),
+                ("triage", self._triage_and_direct),
                 ("brief", self._brief),
                 ("check_in", self._check_in),
             ):
@@ -119,6 +131,9 @@ class ProactiveWorker:
     def _day(self, settings: Mapping[str, Any], now: int) -> str:
         return local_day(now, settings_zone(settings))
 
+    def _budget_key(self, settings: Mapping[str, Any], now: int) -> tuple[str, Any, Any]:
+        return (self._day(settings, now), settings["daily_budget_usd"], settings["triage_model"])
+
     async def _triage(
         self, settings: Mapping[str, Any], now: int, *, fast_lane_only: bool, max_batches: int
     ) -> TriageReport:
@@ -130,11 +145,11 @@ class ProactiveWorker:
             max_batches=max_batches,
             client=self.triage_client,
         )
-        day = self._day(settings, now)
-        newly_blocked = report.blocked and self._blocked_day != day
+        budget = self._budget_key(settings, now)
+        newly_blocked = report.blocked and self._blocked_at != budget
         if report.blocked:
-            self._blocked_day = day
-        # 预算拦下只在当天第一次发，免得每个 tick 都让前端刷新一遍。
+            self._blocked_at = budget
+        # 同一份预算拦下只发一次，免得每个 tick 都让前端刷新一遍。
         if report.batches or newly_blocked:
             self._publish("status")
         return report
@@ -144,6 +159,27 @@ class ProactiveWorker:
     ) -> str:
         return await asyncio.to_thread(deliver, self.db_path, settings, kind, now_ms=now, **kwargs)
 
+    def _day_marked(self, key: str, day: str) -> bool:
+        """`sync_state` 里这个键记的是不是今天。"""
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
+        try:
+            row = conn.execute("SELECT value FROM sync_state WHERE key=?", (key,)).fetchone()
+        finally:
+            conn.close()
+        return row is not None and row[0] == day
+
+    def _mark_day(self, key: str, day: str, now: int) -> None:
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
+        try:
+            conn.execute(
+                "INSERT INTO sync_state (key, value, updated_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                (key, day, now / 1000),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
     def _suggestions(self, now: int) -> MatterSuggestionService:
         return MatterSuggestionService(MatterRepository(self.db_path), clock_ms=lambda: now)
 
@@ -152,15 +188,54 @@ class ProactiveWorker:
     async def _screen(self, settings: Mapping[str, Any], now: int) -> None:
         await asyncio.to_thread(screen_pending_intakes, self.db_path, now_ms=now)
 
-    # ── 快速通道分诊和事件直达（契约 3.4、6.4）───────────────────────────────
+    # ── 回看还没回的旧消息（契约 6.8）────────────────────────────────────────
 
-    async def _fast_lane_and_direct(self, settings: Mapping[str, Any], now: int) -> None:
-        results: Sequence[AppliedResult] = ()
+    async def _lookback(self, settings: Mapping[str, Any], now: int) -> None:
+        await asyncio.to_thread(self._daily_lookback, settings, now)
+
+    def _daily_lookback(self, settings: Mapping[str, Any], now: int) -> None:
+        day = self._day(settings, now)
+        if self._day_marked(LOOKBACK_STATE_KEY, day):
+            return
+        # 抛出时不记日期，下个 tick 重来；写进去的信号有去重键，重来不会重复。
+        counts = run_lookback(self.db_path, now)
+        self._mark_day(LOOKBACK_STATE_KEY, day, now)
+        logger.info(f"[proactive] lookback day={day} {json.dumps(counts, sort_keys=True)}")
+
+    # ── 分诊和事件直达（契约 3.4、6.4）───────────────────────────────────────
+
+    def _batch_due(self, settings: Mapping[str, Any], now: int) -> bool:
+        """普通信号到没到分诊一批的条件。"""
+        if self._blocked_at == self._budget_key(settings, now):
+            return False
+        if runs.triage_failed_since(self.db_path, now - BATCH_RETRY_AFTER_MS):
+            return False
+        conn = MatterRepository(self.db_path).connect()
+        try:
+            # 试过一次的信号单独等：模型漏答时那次调用算成功，不等的话三个 tick 就用完三次机会。
+            count, oldest = conn.execute(
+                "SELECT COUNT(*), MIN(updated_at) FROM matter_intake "
+                "WHERE state='queued' AND (attempts=0 OR updated_at <= ?)",
+                (now - BATCH_RETRY_AFTER_MS,),
+            ).fetchone()
+        finally:
+            conn.close()
+        return count >= BATCH_MIN_SIGNALS or (
+            oldest is not None and oldest <= now - BATCH_MAX_WAIT_MS
+        )
+
+    async def _triage_and_direct(self, settings: Mapping[str, Any], now: int) -> None:
+        results: list[AppliedResult] = []
         if zone_state(now, settings) != "quiet":
             report = await self._triage(
                 settings, now, fast_lane_only=True, max_batches=FAST_LANE_MAX_BATCHES
             )
-            results = report.results
+            results.extend(report.results)
+            if await asyncio.to_thread(self._batch_due, settings, now):
+                report = await self._triage(
+                    settings, now, fast_lane_only=False, max_batches=QUEUE_MAX_BATCHES
+                )
+                results.extend(report.results)
         candidates = await asyncio.to_thread(
             self._direct_candidates, results, now, self._day(settings, now)
         )
@@ -228,7 +303,8 @@ class ProactiveWorker:
     ) -> list[dict[str, Any]]:
         marks = ",".join("?" for _ in result.intake_ids)
         intakes = conn.execute(
-            f"SELECT id, thread_key, facts_json FROM matter_intake WHERE id IN ({marks}) ORDER BY id",
+            "SELECT id, thread_key, facts_json, rule_code FROM matter_intake "
+            f"WHERE id IN ({marks}) ORDER BY id",
             tuple(result.intake_ids),
         ).fetchall()
         facts = {int(r["id"]): parse_json_object(r["facts_json"]) or {} for r in intakes}
@@ -248,6 +324,9 @@ class ProactiveWorker:
             ).fetchone()
         matter_link = {"type": "matter", "publicId": matter["public_id"]} if matter else None
         options: list[dict[str, Any]] = []
+        # 回看来的是几天前的消息，不按「来了新消息」通知；「等不了」的建议照发。
+        if all(r["rule_code"] in BACKLOG_RULE_CODES for r in intakes):
+            facts = {}
         direct_or_mention = any(f.get("direct_to_me") or f.get("mention") for f in facts.values())
         if (
             matter is not None
@@ -525,25 +604,9 @@ class ProactiveWorker:
 
     def _daily_cleanup(self, settings: Mapping[str, Any], now: int) -> None:
         day = self._day(settings, now)
-        conn = sqlite3.connect(self.db_path, timeout=30.0)
-        try:
-            row = conn.execute(
-                "SELECT value FROM sync_state WHERE key=?", (MAINTENANCE_STATE_KEY,)
-            ).fetchone()
-        finally:
-            conn.close()
-        if row is not None and row[0] == day:
+        if self._day_marked(MAINTENANCE_STATE_KEY, day):
             return
         counts = self._suggestions(now).daily_cleanup()
         counts.update(runs.cleanup_runs(self.db_path, now))
-        conn = sqlite3.connect(self.db_path, timeout=30.0)
-        try:
-            conn.execute(
-                "INSERT INTO sync_state (key, value, updated_at) VALUES (?, ?, ?) "
-                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
-                (MAINTENANCE_STATE_KEY, day, now / 1000),
-            )
-            conn.commit()
-        finally:
-            conn.close()
+        self._mark_day(MAINTENANCE_STATE_KEY, day, now)
         logger.info(f"[proactive] daily cleanup day={day} {json.dumps(counts, sort_keys=True)}")

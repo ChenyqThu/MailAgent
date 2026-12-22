@@ -208,6 +208,22 @@ def latest_run(db_path: DbPath, kind: str) -> Optional[dict]:
         conn.close()
 
 
+def triage_failed_since(db_path: DbPath, since_ms: int) -> bool:
+    """最近一次有结果的分诊是失败的，并且开始于 ``since_ms`` 之后（契约 3.4 的失败退避）。
+
+    按开始时刻算：被清理成孤儿的行，`finished_at` 是清理那一刻，不是失败那一刻。
+    """
+    conn = _connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT status, started_at FROM proactive_run WHERE kind='triage' "
+            "AND status IN ('ok','failed') ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        return row is not None and row["status"] == "failed" and row["started_at"] > int(since_ms)
+    finally:
+        conn.close()
+
+
 def mark_brief_seen(db_path: DbPath, run_id: int, now_ms: int) -> Optional[int]:
     """用户收起简报条。重复调用保留第一次的时刻；不是简报行返回 None。"""
     conn = _connect(db_path)

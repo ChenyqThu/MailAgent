@@ -2,7 +2,8 @@
 
 新邮件、新 Teams 消息各写一行信号，记下写入时就能算好的规则事实（`facts_json`），之后
 由 `ProactiveWorker` 按规则预筛（本模块的 `screen_pending_intakes`）、批量分诊
-（`src/matters/triage.py`）。
+（`src/matters/triage.py`）。每天回看一次还没回的旧消息，不过规则、直接排队
+（`queue_backlog_intakes`）。
 
 🔴 两个写入函数都不抛：同步主流程调用它们，异常外泄会把已同步的邮件改成失败。撞上
 `dedupe_key` 什么都不做，其余异常只记一条 warning。
@@ -16,7 +17,7 @@ import json
 import sqlite3
 import time
 from email.utils import getaddresses
-from typing import Any, Iterable, Mapping, NamedTuple
+from typing import Any, Iterable, Mapping, NamedTuple, Sequence
 
 from loguru import logger
 
@@ -40,7 +41,7 @@ from .resource_identity import (
     thread_resource_key,
 )
 
-#: 早于这个时长的消息不写信号；排队超过这个时长的信号在每日清理里转 `expired`。
+#: 早于这个时长的新消息不写信号；排队超过这个时长的信号在每日清理里转 `expired`。
 INTAKE_MAX_AGE_MS = 48 * 60 * 60 * 1000
 #: 规则事实里每组事项编号最多取几个。
 FACT_MATTER_IDS_LIMIT = 5
@@ -138,33 +139,43 @@ def _capped(ids: Iterable[int]) -> list[int]:
     return sorted(set(ids))[:FACT_MATTER_IDS_LIMIT]
 
 
+class _Signal(NamedTuple):
+    """一条消息的信号身份和规则事实，新消息和回看共用同一套算法。"""
+
+    source_kind: str
+    source_ref: str
+    dedupe_key: str
+    thread_key: str | None
+    facts: dict[str, Any]
+
+
 def _insert(
     conn: sqlite3.Connection,
+    signal: _Signal,
     *,
-    source_kind: str,
-    source_ref: str,
-    dedupe_key: str,
-    thread_key: str | None,
     occurred_at: int,
-    facts: Mapping[str, Any],
     now: int,
+    state: str = MatterIntakeState.PENDING.value,
+    rule_code: str | None = None,
 ) -> bool:
+    """插入一行，由调用方提交。撞上 `dedupe_key` 返回 False。"""
     cursor = conn.execute(
         "INSERT OR IGNORE INTO matter_intake "
         "(source_kind, source_ref, dedupe_key, thread_key, occurred_at, facts_json, "
-        "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+        "state, rule_code, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
         (
-            source_kind,
-            source_ref,
-            dedupe_key,
-            thread_key,
+            signal.source_kind,
+            signal.source_ref,
+            signal.dedupe_key,
+            signal.thread_key,
             occurred_at,
-            json.dumps(facts, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(signal.facts, ensure_ascii=False, separators=(",", ":")),
+            state,
+            rule_code,
             now,
             now,
         ),
     )
-    conn.commit()
     return cursor.rowcount == 1
 
 
@@ -178,85 +189,108 @@ def _record_email_intake(
     if occurred_at < now - INTAKE_MAX_AGE_MS:
         return False
 
-    sender = derive_sender_email(getattr(email_obj, "sender", None))
-    to_addresses = _addresses(getattr(email_obj, "to", ""))
-    cc_addresses = _addresses(getattr(email_obj, "cc", ""))
-    thread_id = str(getattr(email_obj, "thread_id", "") or "").strip()
-    thread_key = thread_resource_key(thread_id) if thread_id else None
-
     conn = MatterRepository(db_path).connect()
     try:
-        self_addresses = resolve_self_addresses(conn)
-        contact = (
-            conn.execute(
-                "SELECT c.id, c.kind, c.kind_locked_at FROM contact_email ce "
-                "JOIN contact c ON c.id = ce.contact_id WHERE ce.email_normalized=?",
-                (sender,),
-            ).fetchone()
-            if sender
-            else None
-        )
-        contact_id = int(contact["id"]) if contact else None
-        # 一条查询取两条腿：订阅了该线程的事项（同 new_watcher_hooks 的线程订阅查询）、
-        # 发件人是其干系人的事项（同 worker 的 email_normalized / contact_id 两条腿）。
-        legs = conn.execute(
-            "SELECT 'thread' AS leg, m.id, m.priority, NULL AS tier FROM resource r "
-            "JOIN matter_resource mr ON mr.resource_id = r.id "
-            "JOIN matter m ON m.id = mr.matter_id "
-            "WHERE r.provider=? AND r.external_key=? AND r.kind='thread' "
-            f"AND mr.deleted_at IS NULL AND mr.sub_state='active' AND {OPEN_MATTER_SQL} "
-            "UNION ALL "
-            "SELECT 'stakeholder' AS leg, m.id, m.priority, ms.tier FROM matter_stakeholder ms "
-            "JOIN matter m ON m.id = ms.matter_id "
-            f"WHERE ms.deleted_at IS NULL AND {OPEN_MATTER_SQL} "
-            "AND (ms.email_normalized=? OR (? IS NOT NULL AND ms.contact_id=?))",
-            (EMAIL_PROVIDER, thread_key, sender, contact_id, contact_id),
-        ).fetchall()
-
-        if sender and sender in self_addresses:
-            sender_kind = "self"
-        elif contact is not None and contact["kind_locked_at"] is not None:
-            sender_kind = str(contact["kind"])
-        elif sender:
-            sender_kind = kind_for_address(sender)
-        else:
-            sender_kind = "person"
-        direct_to_me = bool(to_addresses & self_addresses)
-        thread_ids = [int(row["id"]) for row in legs if row["leg"] == "thread"]
-        stake_rows = [row for row in legs if row["leg"] == "stakeholder"]
-        facts = {
-            "v": FACTS_VERSION,
-            "sender_kind": sender_kind,
-            "direct_to_me": direct_to_me,
-            "cc_only": not direct_to_me and bool(cc_addresses & self_addresses),
-            "mention": False,
-            "watched": False,
-            "importance_high": bool(getattr(email_obj, "is_important", False)),
-            "thread_subscribed_matter_ids": _capped(thread_ids),
-            "stakeholder_matter_ids": _capped(int(row["id"]) for row in stake_rows),
-            "core_stakeholder_matter_ids": _capped(
-                int(row["id"]) for row in stake_rows if row["tier"] == "core"
-            ),
-            "linked_matter_ids": [],
-            "p0_matter_ids": _capped(
-                int(row["id"]) for row in legs if row["priority"] == MatterPriority.P0.value
-            ),
-            "teams_chat_type": None,
-            "teams_trigger_reason": None,
-            "llm_expected": llm_expected,
-        }
-        return _insert(
+        signal = _email_signal(
             conn,
-            source_kind=MatterIntakeSourceKind.EMAIL.value,
-            source_ref=str(internal_id),
-            dedupe_key=f"email:{internal_id}",
-            thread_key=thread_key,
-            occurred_at=occurred_at,
-            facts=facts,
-            now=now,
+            internal_id,
+            sender=getattr(email_obj, "sender", None),
+            to=getattr(email_obj, "to", ""),
+            cc=getattr(email_obj, "cc", ""),
+            thread_id=getattr(email_obj, "thread_id", ""),
+            importance_high=bool(getattr(email_obj, "is_important", False)),
+            llm_expected=llm_expected,
         )
+        inserted = _insert(conn, signal, occurred_at=occurred_at, now=now)
+        conn.commit()
+        return inserted
     finally:
         conn.close()
+
+
+def _email_signal(
+    conn: sqlite3.Connection,
+    internal_id: int,
+    *,
+    sender: Any,
+    to: Any,
+    cc: Any,
+    thread_id: Any,
+    importance_high: bool,
+    llm_expected: bool,
+) -> _Signal:
+    sender = derive_sender_email(sender)
+    to_addresses = _addresses(to)
+    cc_addresses = _addresses(cc)
+    thread_id = str(thread_id or "").strip()
+    thread_key = thread_resource_key(thread_id) if thread_id else None
+
+    self_addresses = resolve_self_addresses(conn)
+    contact = (
+        conn.execute(
+            "SELECT c.id, c.kind, c.kind_locked_at FROM contact_email ce "
+            "JOIN contact c ON c.id = ce.contact_id WHERE ce.email_normalized=?",
+            (sender,),
+        ).fetchone()
+        if sender
+        else None
+    )
+    contact_id = int(contact["id"]) if contact else None
+    # 一条查询取两条腿：订阅了该线程的事项（同 new_watcher_hooks 的线程订阅查询）、
+    # 发件人是其干系人的事项（同 worker 的 email_normalized / contact_id 两条腿）。
+    legs = conn.execute(
+        "SELECT 'thread' AS leg, m.id, m.priority, NULL AS tier FROM resource r "
+        "JOIN matter_resource mr ON mr.resource_id = r.id "
+        "JOIN matter m ON m.id = mr.matter_id "
+        "WHERE r.provider=? AND r.external_key=? AND r.kind='thread' "
+        f"AND mr.deleted_at IS NULL AND mr.sub_state='active' AND {OPEN_MATTER_SQL} "
+        "UNION ALL "
+        "SELECT 'stakeholder' AS leg, m.id, m.priority, ms.tier FROM matter_stakeholder ms "
+        "JOIN matter m ON m.id = ms.matter_id "
+        f"WHERE ms.deleted_at IS NULL AND {OPEN_MATTER_SQL} "
+        "AND (ms.email_normalized=? OR (? IS NOT NULL AND ms.contact_id=?))",
+        (EMAIL_PROVIDER, thread_key, sender, contact_id, contact_id),
+    ).fetchall()
+
+    if sender and sender in self_addresses:
+        sender_kind = "self"
+    elif contact is not None and contact["kind_locked_at"] is not None:
+        sender_kind = str(contact["kind"])
+    elif sender:
+        sender_kind = kind_for_address(sender)
+    else:
+        sender_kind = "person"
+    direct_to_me = bool(to_addresses & self_addresses)
+    thread_ids = [int(row["id"]) for row in legs if row["leg"] == "thread"]
+    stake_rows = [row for row in legs if row["leg"] == "stakeholder"]
+    facts = {
+        "v": FACTS_VERSION,
+        "sender_kind": sender_kind,
+        "direct_to_me": direct_to_me,
+        "cc_only": not direct_to_me and bool(cc_addresses & self_addresses),
+        "mention": False,
+        "watched": False,
+        "importance_high": importance_high,
+        "thread_subscribed_matter_ids": _capped(thread_ids),
+        "stakeholder_matter_ids": _capped(int(row["id"]) for row in stake_rows),
+        "core_stakeholder_matter_ids": _capped(
+            int(row["id"]) for row in stake_rows if row["tier"] == "core"
+        ),
+        "linked_matter_ids": [],
+        "p0_matter_ids": _capped(
+            int(row["id"]) for row in legs if row["priority"] == MatterPriority.P0.value
+        ),
+        "teams_chat_type": None,
+        "teams_trigger_reason": None,
+        "llm_expected": llm_expected,
+    }
+    return _Signal(
+        source_kind=MatterIntakeSourceKind.EMAIL.value,
+        source_ref=str(internal_id),
+        dedupe_key=f"email:{internal_id}",
+        thread_key=thread_key,
+        facts=facts,
+    )
 
 
 def _record_teams_intake(
@@ -273,55 +307,171 @@ def _record_teams_intake(
     if occurred_at < now - INTAKE_MAX_AGE_MS:
         return False
 
+    conn = MatterRepository(sync_db_path).connect()
+    try:
+        signal = _teams_signal(
+            conn,
+            account_id=account_id,
+            conversation_id=conversation_id,
+            message_id=message_id,
+            thread_key=thread_key,
+            facts=facts,
+        )
+        inserted = _insert(conn, signal, occurred_at=occurred_at, now=now)
+        conn.commit()
+        return inserted
+    finally:
+        conn.close()
+
+
+def _teams_signal(
+    conn: sqlite3.Connection,
+    *,
+    account_id: str,
+    conversation_id: str,
+    message_id: str,
+    thread_key: str | None,
+    facts: Mapping[str, Any],
+) -> _Signal:
     # 惰性 import：`src.teams` 包的 __init__ 会拉起 TeamsRepository，而后者是本函数的调用方。
     from src.teams.normalizer import canonical_conversation_id
 
     cid = canonical_conversation_id(conversation_id)
     thread_prefix = f"thread:{cid}/"
-    conn = MatterRepository(sync_db_path).connect()
+    linked = conn.execute(
+        "SELECT DISTINCT m.id, m.priority FROM resource r "
+        "JOIN matter_resource mr ON mr.resource_id = r.id "
+        "JOIN matter m ON m.id = mr.matter_id "
+        "WHERE r.provider=? AND r.kind='thread' AND mr.deleted_at IS NULL "
+        f"AND {OPEN_MATTER_SQL} "
+        "AND (r.external_key=? OR substr(r.external_key, 1, ?)=?)",
+        (TEAMS_PROVIDER, f"conv:{cid}", len(thread_prefix), thread_prefix),
+    ).fetchall()
+    chat_type = facts.get("teams_chat_type")
+    trigger_reason = facts.get("teams_trigger_reason")
+    record = {
+        "v": FACTS_VERSION,
+        "sender_kind": "person",
+        "direct_to_me": bool(facts.get("direct_to_me")),
+        "cc_only": False,
+        "mention": bool(facts.get("mention")),
+        "watched": bool(facts.get("watched")),
+        "importance_high": bool(facts.get("importance_high")),
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": _capped(int(row["id"]) for row in linked),
+        "p0_matter_ids": _capped(
+            int(row["id"]) for row in linked if row["priority"] == MatterPriority.P0.value
+        ),
+        "teams_chat_type": str(chat_type) if chat_type is not None else None,
+        "teams_trigger_reason": str(trigger_reason) if trigger_reason is not None else None,
+        "llm_expected": False,
+    }
+    return _Signal(
+        source_kind=MatterIntakeSourceKind.TEAMS.value,
+        source_ref=f"{account_id}|{cid}|{message_id}",
+        dedupe_key=f"teams:{account_id}:{cid}:{message_id}",
+        thread_key=thread_key,
+        facts=record,
+    )
+
+
+# ── 回看还没回的旧消息（契约 3.1、6.8）──────────────────────────────────────────
+
+#: 回看来的信号不过规则，规则编号只标明来源。
+BACKLOG_EMAIL_RULE_CODE = "B1"
+BACKLOG_TEAMS_RULE_CODE = "B2"
+BACKLOG_RULE_CODES = (BACKLOG_EMAIL_RULE_CODE, BACKLOG_TEAMS_RULE_CODE)
+
+
+def queue_backlog_intakes(
+    db_path: Any,
+    *,
+    emails: Sequence[tuple[int, int]],
+    teams: Sequence[Mapping[str, Any]],
+    now_ms: int,
+    limit: int,
+) -> dict[str, int]:
+    """把还没回的旧消息直接排进分诊队列，新的在前，最多 ``limit`` 条。返回 ``{"inserted", "requeued"}``。
+
+    ``emails`` 是 ``(internal_id, 收到时刻)``；``teams`` 的每一项是 `record_teams_intake` 除库
+    路径之外的参数。没有信号的插入一行；已有信号的只在没有人判过它时重新排队，而且只排一次
+    （见 `_requeue`）。整批一个事务，中途失败什么都不留。
+    """
+    candidates = [(int(at), BACKLOG_EMAIL_RULE_CODE, ref) for ref, at in emails] + [
+        (int(item["occurred_at"]), BACKLOG_TEAMS_RULE_CODE, item) for item in teams
+    ]
+    candidates.sort(key=lambda candidate: candidate[0], reverse=True)
+    counts = {"inserted": 0, "requeued": 0}
+    conn = MatterRepository(db_path).connect()
     try:
-        linked = conn.execute(
-            "SELECT DISTINCT m.id, m.priority FROM resource r "
-            "JOIN matter_resource mr ON mr.resource_id = r.id "
-            "JOIN matter m ON m.id = mr.matter_id "
-            "WHERE r.provider=? AND r.kind='thread' AND mr.deleted_at IS NULL "
-            f"AND {OPEN_MATTER_SQL} "
-            "AND (r.external_key=? OR substr(r.external_key, 1, ?)=?)",
-            (TEAMS_PROVIDER, f"conv:{cid}", len(thread_prefix), thread_prefix),
-        ).fetchall()
-        chat_type = facts.get("teams_chat_type")
-        trigger_reason = facts.get("teams_trigger_reason")
-        record = {
-            "v": FACTS_VERSION,
-            "sender_kind": "person",
-            "direct_to_me": bool(facts.get("direct_to_me")),
-            "cc_only": False,
-            "mention": bool(facts.get("mention")),
-            "watched": bool(facts.get("watched")),
-            "importance_high": bool(facts.get("importance_high")),
-            "thread_subscribed_matter_ids": [],
-            "stakeholder_matter_ids": [],
-            "core_stakeholder_matter_ids": [],
-            "linked_matter_ids": _capped(int(row["id"]) for row in linked),
-            "p0_matter_ids": _capped(
-                int(row["id"]) for row in linked if row["priority"] == MatterPriority.P0.value
-            ),
-            "teams_chat_type": str(chat_type) if chat_type is not None else None,
-            "teams_trigger_reason": str(trigger_reason) if trigger_reason is not None else None,
-            "llm_expected": False,
-        }
-        return _insert(
-            conn,
-            source_kind=MatterIntakeSourceKind.TEAMS.value,
-            source_ref=f"{account_id}|{cid}|{message_id}",
-            dedupe_key=f"teams:{account_id}:{cid}:{message_id}",
-            thread_key=thread_key,
-            occurred_at=occurred_at,
-            facts=record,
-            now=now,
-        )
+        for occurred_at, rule_code, source in candidates:
+            if counts["inserted"] + counts["requeued"] >= limit:
+                break
+            if rule_code == BACKLOG_EMAIL_RULE_CODE:
+                row = conn.execute(
+                    "SELECT sender, to_addr, cc_addr, thread_id, is_important "
+                    "FROM email_metadata WHERE internal_id=?",
+                    (source,),
+                ).fetchone()
+                if row is None:
+                    continue
+                signal = _email_signal(
+                    conn,
+                    int(source),
+                    sender=row["sender"],
+                    to=row["to_addr"],
+                    cc=row["cc_addr"],
+                    thread_id=row["thread_id"],
+                    importance_high=bool(row["is_important"]),
+                    llm_expected=False,
+                )
+            else:
+                signal = _teams_signal(
+                    conn,
+                    account_id=str(source["account_id"]),
+                    conversation_id=str(source["conversation_id"]),
+                    message_id=str(source["message_id"]),
+                    thread_key=source["thread_key"],
+                    facts=source["facts"],
+                )
+            if _insert(
+                conn,
+                signal,
+                occurred_at=occurred_at,
+                now=now_ms,
+                state=MatterIntakeState.QUEUED.value,
+                rule_code=rule_code,
+            ):
+                counts["inserted"] += 1
+            elif _requeue(conn, signal.dedupe_key, rule_code=rule_code, now=now_ms):
+                counts["requeued"] += 1
+        conn.commit()
     finally:
         conn.close()
+    return counts
+
+
+def _requeue(conn: sqlite3.Connection, dedupe_key: str, *, rule_code: str, now: int) -> bool:
+    """没有人判过的信号重新排队：被规则忽略的、排队过期的、三次分诊都失败的。
+
+    模型判过的、用户纠正过的、挂了建议的不动。`rule_code` 改成回看的编号，同一条信号
+    因此只会重新排队一次。
+    """
+    marks = ",".join("?" for _ in BACKLOG_RULE_CODES)
+    return (
+        conn.execute(
+            "UPDATE matter_intake SET state='queued', rule_code=?, verdict=NULL, verdict_by=NULL, "
+            "attempts=0, fast_lane=0, decided_at=NULL, updated_at=? WHERE dedupe_key=? "
+            "AND (state IN ('expired','failed') "
+            "OR (state='done' AND verdict_by='rule' AND verdict='ignore')) "
+            "AND corrected_to IS NULL AND suggestion_id IS NULL "
+            f"AND COALESCE(rule_code, '') NOT IN ({marks})",
+            (rule_code, now, dedupe_key, *BACKLOG_RULE_CODES),
+        ).rowcount
+        == 1
+    )
 
 
 # ── 规则预筛（契约 3.3、3.4）─────────────────────────────────────────────────
