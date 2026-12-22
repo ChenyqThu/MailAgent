@@ -110,10 +110,8 @@ describe('promote', () => {
       report = r
       return deferred<DecisionResult>().promise
     })
-    const { deck, clock } = makeDeck([sendCard('s'), card('b')], actions)
+    const { deck } = makeDeck([sendCard('s'), card('b')], actions)
     deck.primary()
-    clock.advance(400)
-    deck.confirm()
     report({ type: 'sending', draftId: 's-d1', index: 0, total: 1 })
     expect(deck.getState().pending.map((p) => p.phase)).toEqual(['sending'])
     deck.promote('s', sendCard('s'))

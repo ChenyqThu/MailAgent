@@ -141,10 +141,10 @@ export default function TodayScene(): React.JSX.Element {
   const undoMs = m.tokens.undo.duration
   useEffect(() => {
     store.setDeckTiming(
-      { answerDelayMs: 0, armMs: dk.armTimeout, lingerMs: dk.settledLinger },
+      { answerDelayMs: 0, lingerMs: dk.settledLinger },
       { undoMs, rejudgeMs: dk.rejudgeMs, batchGapMs: dk.batchGap }
     )
-  }, [store, undoMs, dk.armTimeout, dk.rejudgeMs, dk.batchGap, dk.settledLinger])
+  }, [store, undoMs, dk.rejudgeMs, dk.batchGap, dk.settledLinger])
 
   // ── 镜头：滚到页面的某一处（演示用，「逐张过」「去回答」也用） ──
   const mRef = useRef(m)

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 牌堆界面的安全线：键盘只给认领的那一副、不可作答的卡没有作答入口、批准类只「打开」、
-// 对外动作先待确认再确认、来源文字一律纯文本、来源链接是不带 href 的按钮、撤销条只显示对外动作。
+// 对外动作按一次就发但不能靠拖动、来源文字一律纯文本、来源链接是不带 href 的按钮、撤销条只显示对外动作。
 // 出口是 vi.fn，时钟是假时钟；动画不等待（环境按减少动效渲染）。
 
 import type { TFunction } from 'i18next'
@@ -206,7 +206,7 @@ describe('键盘：同屏只有认领的一副响应', () => {
     })
     btn.dispatchEvent(evt)
     expect(evt.defaultPrevented).toBe(true)
-    expect(deck.getState().armed).toBeNull()
+    expect(deck.getState().pending).toEqual([])
   })
 
   test('没拿到键盘的牌堆：焦点在按钮上按住 Enter 同样不会反复点击', () => {
@@ -316,14 +316,15 @@ describe('向右拖和页脚的提示按主选项的作用写', () => {
     expect(footerText(container)).not.toContain('向右')
   })
 
-  test('普通作答和对外动作的提示不变', () => {
+  test('普通作答写向右作答；对外动作不能靠拖动触发，不写向右', () => {
     const answer = mount([card('a')], makeActions())
     expect(dragNote(answer.container)).toContain('松手即作答')
     expect(footerText(answer.container)).toContain('向右作答')
     cleanup()
     const send = mount([sendCard('s')], makeActions())
-    expect(dragNote(send.container)).toBe('对外动作，松手只进入待确认')
-    expect(footerText(send.container)).toContain('向右进入待确认')
+    expect(send.container.querySelector('[data-drag-label="right"]')).toBeNull()
+    expect(footerText(send.container)).toContain('向左放一边')
+    expect(footerText(send.container)).not.toContain('向右')
   })
 })
 
@@ -433,69 +434,32 @@ describe('批准类卡片只「打开」', () => {
   })
 })
 
-describe('对外动作：先待确认，再确认', () => {
-  test('点击：第一次只进入待确认（主按钮换字、不调出口）；紧接着再点仍不发；过了 400 ms 才发，且只发一次', async () => {
+describe('对外动作：按一次就发', () => {
+  test('点击：点一次就调出口；双击的第二下落到下一张卡上也不发', async () => {
     const actions = makeActions()
-    const { container, clock, deck } = mount([sendCard('s')], actions)
-    const primary = primaryBtn(container)
-    expect(primary.textContent).toContain('send')
-
-    fireEvent.click(primary)
-    expect(deck.getState().armed).toMatchObject({ optionId: 'send' })
-    await waitFor(() => expect(primary.textContent).toContain('确认发送'))
-    expect(front(container).querySelector('[data-card]')!.getAttribute('data-armed')).toBe('true')
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-
-    fireEvent.click(primary)
+    const { container, clock, deck } = mount([sendCard('s'), sendCard('t')], actions)
+    fireEvent.click(primaryBtn(container))
+    fireEvent.click(primaryBtn(container))
     await settleExits()
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-    expect(deck.getState().armed).not.toBeNull()
+    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
+    expect(queueIds(deck)).toEqual(['t'])
 
     tick(clock, 400)
     fireEvent.click(primaryBtn(container))
     await settleExits()
-    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
-    expect(exitCalls(actions)).toBe(1)
+    expect(actions.confirmOutbound).toHaveBeenCalledTimes(2)
   })
 
-  test('键盘：Enter 同样先待确认；紧接着的 Enter 不发；400 ms 后的 Enter 才发', async () => {
+  test('键盘：Enter 一次就发；连按的第二下不发下一张', async () => {
     const actions = makeActions()
-    const { root, clock, deck, container } = mount([sendCard('s')], actions)
+    const { root, deck } = mount([sendCard('s'), sendCard('t')], actions)
     root.focus()
     press(root, 'Enter')
-    expect(deck.getState().armed).toMatchObject({ optionId: 'send' })
-    await waitFor(() => expect(primaryBtn(container).textContent).toContain('确认发送'))
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-
     press(root, 'Enter')
-    await settleExits()
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-
-    tick(clock, 400)
-    press(root, 'Enter')
+    press(root, 'Enter', { repeat: true })
     await settleExits()
     expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
-  })
-
-  test('Esc 退回待确认，什么都没有发出', async () => {
-    const actions = makeActions()
-    const { root, deck } = mount([sendCard('s')], actions)
-    root.focus()
-    press(root, 'Enter')
-    press(root, 'Escape')
-    expect(deck.getState().armed).toBeNull()
-    await settleExits()
-    expect(exitCalls(actions)).toBe(0)
-  })
-
-  test('批量卡：确认按钮写明封数', async () => {
-    const { container, root } = mount([batchCard('b')], makeActions())
-    root.focus()
-    press(root, 'Enter')
-    await waitFor(() => expect(primaryBtn(container).textContent).toContain('确认发送 3 封'))
-    expect(container.querySelector('[data-arm-line]')?.textContent).toContain(
-      '逐封发给 方语桐、乔子默、叶知秋 · 邮件 · 3 封'
-    )
+    expect(queueIds(deck)).toEqual(['t'])
   })
 })
 
@@ -601,10 +565,8 @@ describe('撤销条：只显示对外动作', () => {
     expect(container.querySelector('[data-pending]')).toBeNull()
     cleanup()
 
-    const { container: c2, root, clock } = mount([sendCard('s')], makeActions())
+    const { container: c2, root } = mount([sendCard('s')], makeActions())
     root.focus()
-    press(root, 'Enter')
-    tick(clock, 400)
     press(root, 'Enter')
     await settleExits()
     const bar = c2.querySelector<HTMLElement>('[data-undo-tray] [data-pending]')
@@ -626,8 +588,6 @@ describe('撤销条：只显示对外动作', () => {
       })
       const m = mount([batchCard('b')], actions)
       m.root.focus()
-      press(m.root, 'Enter')
-      tick(m.clock, 400)
       press(m.root, 'Enter')
       await settleExits()
       return { ...m, actions }
@@ -651,10 +611,8 @@ describe('撤销条：只显示对外动作', () => {
 
   test('排队窗口里点「撤销」：什么都没有发出，卡片回到牌堆', async () => {
     const actions = makeActions()
-    const { container, root, clock, deck } = mount([sendCard('s')], actions)
+    const { container, root, deck } = mount([sendCard('s')], actions)
     root.focus()
-    press(root, 'Enter')
-    tick(clock, 400)
     press(root, 'Enter')
     await settleExits()
     const bar = container.querySelector<HTMLElement>('[data-pending]')!
@@ -666,27 +624,23 @@ describe('撤销条：只显示对外动作', () => {
 })
 
 describe('通知显示在牌堆顶部', () => {
-  test('待确认：顶部写出「待确认：……还没有发出」', async () => {
+  test('发送后：顶部写出「已排队」、几秒后发送和撤销键', async () => {
     const { container, root } = mount([sendCard('s')], makeActions())
     root.focus()
     press(root, 'Enter')
     await waitFor(() =>
-      expect(container.querySelector('[data-deck-notice="armed"]')?.textContent).toBe(
-        '待确认：发给林若溪的邮件还没有发出'
+      expect(container.querySelector('[data-deck-notice="queued"]')?.textContent).toBe(
+        '已排队：发给林若溪的邮件，5 秒后发送 · Z 撤销'
       )
     )
   })
 })
 
 describe('减少动效与完整动效都能渲染', () => {
-  test.each([true, false])('reduced=%s：待确认状态和撤销条可见', async (reduced) => {
+  test.each([true, false])('reduced=%s：发送后撤销条可见', async (reduced) => {
     const actions = makeActions()
-    const { container, root, clock } = mount([sendCard('s')], actions, {}, reduced)
+    const { container, root } = mount([sendCard('s')], actions, {}, reduced)
     root.focus()
-    press(root, 'Enter')
-    await waitFor(() => expect(primaryBtn(container).textContent).toContain('确认发送'))
-    expect(front(container).querySelector('[data-card]')!.getAttribute('data-armed')).toBe('true')
-    tick(clock, 400)
     press(root, 'Enter')
     await settleExits()
     const bar = container.querySelector('[data-pending]')

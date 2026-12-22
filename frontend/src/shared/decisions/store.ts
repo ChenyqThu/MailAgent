@@ -18,6 +18,7 @@ import {
   primaryOption
 } from './selectors'
 import type {
+  DecisionActions,
   DecisionCardModel,
   DecisionChoice,
   DecisionDeckStore,
@@ -82,8 +83,7 @@ const realClock: DeckClock = {
 function defaultTiming(): DeckTiming {
   return {
     answerDelayMs: MOTION_TOKENS.undo.duration,
-    armMs: DECK_TIMING_DEFAULTS.armMs,
-    armSettleMs: DECK_TIMING_DEFAULTS.armSettleMs,
+    frontGuardMs: DECK_TIMING_DEFAULTS.frontGuardMs,
     lingerMs: DECK_TIMING_DEFAULTS.lingerMs
   }
 }
@@ -92,7 +92,6 @@ function emptyState(queue: DeckEntry[]): DeckState {
   return {
     queue,
     handled: 0,
-    armed: null,
     editing: null,
     rejudging: {},
     asks: {},
@@ -140,8 +139,8 @@ export function createDecisionDeckStore({
   /** reset 一次加一；出口返回时代数不同就丢弃 */
   let generation = 0
   let disposed = false
-  /** 进入待确认后过了 armSettleMs 才为真；计时挂在 'arm' 组，离开待确认时一并清掉 */
-  let armSettled = false
+  /** 前牌刚换上来或内容刚变，还不接受对外动作；计时挂在 'front' 组 */
+  let frontGuarded = false
   const newKey = (card: DecisionCardModel): string => `${card.id}#${++serial}`
   const entriesOf = (list: readonly DecisionCardModel[]): DeckEntry[] =>
     list.map((card) => ({ key: newKey(card), card }))
@@ -167,7 +166,7 @@ export function createDecisionDeckStore({
   /** 普通作答 id → 作答时那条通知的 id。提交成功后没有 undo 出口时，用来撤掉还写着「Z 撤销」的那条 */
   const answerNotice = new Map<string, number>()
 
-  /** 定时器分组：作答 id、'arm' */
+  /** 定时器分组：作答 id、'front' */
   const timers = new Map<string, Set<() => void>>()
   const schedule = (group: string, ms: number, fn: () => void): void => {
     let bucket = timers.get(group)
@@ -192,8 +191,20 @@ export function createDecisionDeckStore({
     for (const group of [...timers.keys()]) clearGroup(group)
   }
 
+  /** 双击的第二下、连按的第二次 Enter 不能把刚换上来、还没看过的那封也发出去（契约 3.7 第 1 条） */
+  const guardFront = (): void => {
+    clearGroup('front')
+    frontGuarded = timing.frontGuardMs > 0
+    if (!frontGuarded) return
+    schedule('front', timing.frontGuardMs, () => {
+      frontGuarded = false
+    })
+  }
+
   const set = (patch: Partial<DeckState>): void => {
+    const before = state.queue[0]
     state = { ...state, ...patch }
+    if (state.queue[0] !== before) guardFront()
     for (const l of stateListeners) l()
   }
   const emit = (e: DeckEvent): void => {
@@ -216,16 +227,6 @@ export function createDecisionDeckStore({
   }
 
   const front = (): DeckEntry | undefined => state.queue[0]
-
-  /** 离开待确认（换牌、放一边、选别的选项、卡片内容变了） */
-  const dropArm = (reason: 'esc' | 'timeout' | 'switch'): void => {
-    const armed = state.armed
-    if (!armed) return
-    clearGroup('arm')
-    const entry = state.queue.find((e) => e.key === armed.key)
-    set({ armed: null, notice: notice('disarmed', 'info', { reason }) })
-    if (entry) emit({ type: 'disarm', entry, reason })
-  }
 
   /** 撤销栈变了以后，丢掉已经不能再撤销的普通作答记录 */
   const withHistory = (
@@ -337,7 +338,6 @@ export function createDecisionDeckStore({
     set({
       queue: state.queue.filter((e) => e.key !== entry.key),
       handled: state.handled + 1,
-      armed: null,
       editing: null,
       ...withHistory([...state.history, item], pending ? [...state.pending, pending] : undefined),
       notice: next
@@ -398,7 +398,6 @@ export function createDecisionDeckStore({
       emit({ type: 'settled', pending: ended })
       return
     }
-    if (state.armed) dropArm('switch')
     set({
       queue: toFront(p.entry),
       pending: state.pending.filter((x) => x.id !== p.id),
@@ -453,7 +452,7 @@ export function createDecisionDeckStore({
     }
     if (next.phase === 'window') {
       set({
-        notice: notice('queued', 'warn', {
+        notice: notice('queued', 'info', {
           ...draftParams(next.drafts),
           seconds: Math.ceil(undoMs / SECOND_MS)
         })
@@ -480,46 +479,10 @@ export function createDecisionDeckStore({
 
   // ── 对外动作 ────────────────────────────────────────────────────────────
 
-  const arm = (entry: DeckEntry, option: DecisionOptionModel, opts: DeckActOpts): void => {
-    clearGroup('arm')
-    set({
-      armed: { key: entry.key, optionId: option.id },
-      editing:
-        state.editing?.key === entry.key && state.editing.mode === 'draft' ? state.editing : null,
-      notice: notice('armed', 'warn', draftParams(draftsOf(state, entry)))
-    })
-    schedule('arm', timing.armMs, () => {
-      if (state.armed?.key === entry.key) dropArm('timeout')
-    })
-    // 按住 Enter 的重复、双击的第二下不能把「待确认」和「确认」连成一次（契约 3.7 第 1 条）
-    armSettled = timing.armSettleMs <= 0
-    if (!armSettled) {
-      schedule('arm', timing.armSettleMs, () => {
-        armSettled = true
-      })
-    }
-    emit({ type: 'arm', entry, option, via: opts.via ?? 'click' })
-  }
-
-  /** 待确认后的确认：牌面上唯一的一次确认（契约 3.7） */
-  const confirm = (opts: DeckActOpts = {}): void => {
-    const armed = state.armed
-    const entry = front()
-    if (!armed || !entry || armed.key !== entry.key) return
-    // 刚进入待确认：不调用出口、不发事件、不改通知，仍在待确认
-    if (!armSettled) return
+  /** 对外动作：按一次就交给出口，之后靠撤销窗口反悔（契约 3.7） */
+  const sendOut = (entry: DeckEntry, option: DecisionOptionModel, opts: DeckActOpts): void => {
     const confirmOutbound = actions.confirmOutbound
-    const option = entry.card.options.find((o) => o.id === armed.optionId)
-    if (
-      !confirmOutbound ||
-      !option ||
-      option.role !== 'outbound' ||
-      !isOptionAvailable(entry.card, option, actions)
-    ) {
-      dropArm('switch')
-      return
-    }
-    clearGroup('arm')
+    if (!confirmOutbound || frontGuarded) return
     const drafts = draftsOf(state, entry)
     const choice: DecisionChoice = { optionId: option.id }
     if (option.verb) choice.verb = option.verb
@@ -551,10 +514,9 @@ export function createDecisionDeckStore({
     set({
       queue: state.queue.filter((e) => e.key !== entry.key),
       handled: state.handled + 1,
-      armed: null,
       editing: null,
       ...withHistory([...state.history, item], [...state.pending, pending]),
-      // 「待确认……还没有发出」不能留到出口返回之后；出口返回再给「已排队」
+      // 上一条通知说的是别的卡；出口返回再给「已排队」
       notice: null
     })
     const event: DeckEvent = {
@@ -622,6 +584,12 @@ export function createDecisionDeckStore({
         linger(id)
         return
       }
+      case 'conflict':
+        fail(p, {
+          status: 'conflict',
+          ...(progress.message ? { message: progress.message } : {})
+        })
+        return
       case 'failed': {
         const result: Exclude<DecisionResult, { status: 'ok' }> = progress.message
           ? { status: 'failed', message: progress.message }
@@ -652,7 +620,6 @@ export function createDecisionDeckStore({
   // ── 撤销 ────────────────────────────────────────────────────────────────
 
   const restore = (item: DeckHistoryItem, outbound: boolean, via: DeckVia): void => {
-    if (state.armed) dropArm('switch')
     retired.delete(item.entry.card.id)
     asideIds.delete(item.entry.card.id)
     vanished.delete(item.entry.card.id)
@@ -662,7 +629,6 @@ export function createDecisionDeckStore({
     set({
       queue: toFront(item.entry),
       handled: Math.max(0, state.handled - 1),
-      armed: null,
       editing: null,
       history: state.history.filter((h) => h.id !== item.id),
       notice: notice('undone', 'info', params)
@@ -685,9 +651,12 @@ export function createDecisionDeckStore({
     emit({ type: 'undo-refused', reason: 'committed' })
   }
 
+  const undoExitOf = (p: DeckPending): DecisionActions['undo'] =>
+    (p.outbound ? actions.undoOutbound : undefined) ?? actions.undo
+
   /** 已经交给出口的作答，调用 undo 出口；返回 ok 才把卡片放回 */
   const callUndo = (p: DeckPending, via: DeckVia): void => {
-    const undo = actions.undo
+    const undo = undoExitOf(p)
     if (!undo) {
       refuse(p)
       return
@@ -749,7 +718,7 @@ export function createDecisionDeckStore({
         restoreOf(id, false, via)
         return
       case 'committing':
-        if (!actions.undo) {
+        if (!undoExitOf(p)) {
           refuse(p)
           return
         }
@@ -774,7 +743,6 @@ export function createDecisionDeckStore({
 
   const undo = (opts: DeckActOpts = {}): void => {
     const via = opts.via ?? 'key'
-    if (state.armed) dropArm('switch')
     const item = state.history[state.history.length - 1]
     if (!item) {
       set({ notice: notice('nothing-to-undo') })
@@ -809,7 +777,6 @@ export function createDecisionDeckStore({
     }
     const wasFront = state.queue[0]?.key === cur.key
     if (outcome.kind === 'withdraw') {
-      if (state.armed?.key === cur.key) dropArm('switch')
       set({
         rejudging,
         queue: state.queue.filter((e) => e.key !== cur.key),
@@ -823,7 +790,6 @@ export function createDecisionDeckStore({
     const card: DecisionCardModel = { ...cur.card, ...outcome.patch }
     delete card.stale
     const updated: DeckEntry = { key: cur.key, card }
-    if (state.armed?.key === cur.key) dropArm('switch')
     set({
       rejudging,
       queue: state.queue.map((e) => (e.key === cur.key ? updated : e)),
@@ -837,7 +803,6 @@ export function createDecisionDeckStore({
     if (!run || state.rejudging[entry.key]) return
     set({
       rejudging: { ...state.rejudging, [entry.key]: true },
-      armed: null,
       notice: notice('rejudging')
     })
     emit({ type: 'rejudge-start', entry, via: opts.via ?? 'click' })
@@ -886,7 +851,6 @@ export function createDecisionDeckStore({
           ? card.freeText
           : (card.drafts?.length ?? 0) > 0 && actions.confirmOutbound !== undefined)
     if (!allowed) return
-    if (state.armed && mode !== 'draft') dropArm('switch')
     set({ editing: { key: entry.key, mode } })
     emit({ type: 'edit', entry, mode })
   }
@@ -910,16 +874,12 @@ export function createDecisionDeckStore({
       card.options.find((o) => o.id === optionId) ??
       (optionId === LATER_EXIT.id ? LATER_EXIT : undefined)
     if (!option || !isOptionAvailable(card, option, actions)) return
-    // 只有再次选中正在待确认的那一个选项才算确认；选了别的（含同卡另一个对外选项）先退出待确认
-    const confirming = state.armed?.key === entry.key && state.armed.optionId === option.id
-    if (state.armed && !confirming) dropArm('switch')
     switch (option.role) {
       case 'rejudge':
         rejudge(entry, opts)
         return
       case 'outbound':
-        if (confirming) confirm(opts)
-        else arm(entry, option, opts)
+        sendOut(entry, option, opts)
         return
       case 'edit-send':
         emit({ type: 'press', entry, option, via })
@@ -947,7 +907,6 @@ export function createDecisionDeckStore({
 
   const cycle = (dir: 1 | -1, opts: DeckActOpts): void => {
     if (state.queue.length < 2) return
-    if (state.armed) dropArm('switch')
     const q = state.queue
     const queue = dir === 1 ? [...q.slice(1), q[0]!] : [q[q.length - 1]!, ...q.slice(0, -1)]
     set({ queue, editing: null })
@@ -956,7 +915,6 @@ export function createDecisionDeckStore({
 
   const append = (card: DecisionCardModel, at: 'bottom' | 'front' = 'bottom'): DeckEntry => {
     const entry = { key: newKey(card), card }
-    if (at === 'front' && state.armed) dropArm('switch')
     set({
       queue: at === 'front' ? [entry, ...state.queue] : [...state.queue, entry],
       editing: at === 'front' ? null : state.editing
@@ -970,8 +928,6 @@ export function createDecisionDeckStore({
     if (!cur) return
     const entry = { key, card }
     const becameStale = card.stale !== undefined && cur.card.stale === undefined
-    // 待确认不能落在变了的内容上
-    if (state.armed?.key === key && !sameFace(cur.card, card)) dropArm('switch')
     set({
       queue: state.queue.map((e) => (e.key === key ? entry : e)),
       notice:
@@ -1052,7 +1008,6 @@ export function createDecisionDeckStore({
     const leaving = state.queue.filter((e) => !byId.has(e.card.id))
     if (leaving.length > 0) {
       const gone = new Set(leaving.map((e) => e.key))
-      if (state.armed && gone.has(state.armed.key)) dropArm('switch')
       const frontKey = state.queue[0]?.key
       set({
         queue: state.queue.filter((e) => !gone.has(e.key)),
@@ -1099,6 +1054,7 @@ export function createDecisionDeckStore({
       undoRequested.clear()
       inFlight.clear()
       state = emptyState(entriesOf(list))
+      guardFront()
       for (const l of stateListeners) l()
       emit({ type: 'reset', queue: state.queue })
     },
@@ -1120,7 +1076,6 @@ export function createDecisionDeckStore({
         append(fallback, 'front')
         return
       }
-      if (state.armed) dropArm('switch')
       const entry = state.queue[idx]!
       set({ queue: [entry, ...state.queue.filter((e) => e.key !== entry.key)], editing: null })
       emit({ type: 'arrive', entry, at: 'front', moved: true })
@@ -1136,10 +1091,6 @@ export function createDecisionDeckStore({
     primary(opts = {}) {
       const entry = front()
       if (!entry) return
-      if (state.armed?.key === entry.key) {
-        confirm(opts)
-        return
-      }
       const option = primaryOption(entry.card, actions)
       if (option) choose(option.id, opts)
     },
@@ -1171,13 +1122,8 @@ export function createDecisionDeckStore({
       startEdit(entry, mode)
     },
     escape() {
-      if (state.armed) {
-        dropArm('esc')
-        return
-      }
       if (state.editing) set({ editing: null })
     },
-    confirm,
     undo,
     undoPending: (id) => undoPendingById(id, 'click'),
     stopRest(id) {
@@ -1200,7 +1146,6 @@ export function createDecisionDeckStore({
         return
       }
       if (editing.mode !== 'note' || !entry.card.freeText) return
-      if (state.armed) dropArm('switch')
       throwCard(entry, NOTE_OPTION, 'commit', { via: 'key' }, trimmed)
     },
     setDraftBody(key, draftId, body) {
@@ -1223,5 +1168,6 @@ export function createDecisionDeckStore({
       disposed = true
     }
   }
+  guardFront()
   return store
 }

@@ -17,6 +17,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => ({}) }))
 
 import { GlobalShortcuts } from '@shared/components/keyboard/GlobalShortcuts'
+import {
+  _resetMatterIdentityForTest,
+  registerMatterIdentity
+} from '@shared/components/matters/matterTabIdentity'
+import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { __resetDomainLocations } from '@shared/navigation/domain-location'
 import {
   goBack,
@@ -77,13 +82,21 @@ async function mount() {
   >
   const router = createRouter({
     routeTree: rootRoute.addChildren(
-      ['/', '/today', '/contacts', '/settings', '/admin/calendar', '/search', '/browser'].map(
-        (path) =>
-          createRoute({
-            getParentRoute: () => rootRoute,
-            path,
-            component: pages[path] ?? (() => null)
-          })
+      [
+        '/',
+        '/today',
+        '/matters',
+        '/contacts',
+        '/settings',
+        '/admin/calendar',
+        '/search',
+        '/browser'
+      ].map((path) =>
+        createRoute({
+          getParentRoute: () => rootRoute,
+          path,
+          component: pages[path] ?? (() => null)
+        })
       )
     ),
     history: createMemoryHistory({ initialEntries: ['/today'] })
@@ -125,6 +138,8 @@ beforeEach(() => {
   })
   useActiveEmail.setState({ activeInternalId: null, navTargetId: null })
   useEmailFilter.setState({ view: 'inbox', customMailbox: null })
+  useMatterWorkspace.setState(useMatterWorkspace.getInitialState(), true)
+  _resetMatterIdentityForTest()
 })
 
 afterEach(() => {
@@ -168,6 +183,41 @@ describe('前进后退', () => {
     )
     expect(trail().at(-2)).toBe('contacts:5')
     expect(useNavHistory.getState().index).toBe(trail().length - 2)
+  })
+
+  test('回到事项：还是那一件，搜索词也在', async () => {
+    registerMatterIdentity(7, 'mt_7')
+    const { go, step, path } = await mount()
+    await go('/matters')
+    await step(() => {
+      useMatterWorkspace.getState().markInitialSelectionApplied()
+      useMatterWorkspace.getState().selectMatter('mt_7', { title: '续约' })
+      useMatterWorkspace.getState().setSearch('续')
+    })
+    await go('/today')
+    act(() => {
+      useMatterWorkspace.getState().setSearch('')
+      useMatterWorkspace.setState({ selectedId: null })
+    })
+    await step(goBack)
+    await waitFor(() => expect(path()).toBe('/matters'))
+    expect(useMatterWorkspace.getState()).toMatchObject({ selectedId: 'mt_7', search: '续' })
+    expect(useNavHistory.getState().replay).toBeNull()
+  })
+
+  test('回到还没选事项的那一步：选中和标签高亮一起清掉，标签留着', async () => {
+    registerMatterIdentity(7, 'mt_7')
+    const { go, step } = await mount()
+    await go('/matters')
+    await step(() => useMatterWorkspace.getState().markInitialSelectionApplied())
+    await step(() => useMatterWorkspace.getState().selectMatter('mt_7', { title: '续约' }))
+    await step(goBack)
+    expect(useMatterWorkspace.getState().selectedId).toBeNull()
+    expect(selectActiveId(useTabWorkspace.getState())).toBeNull()
+    expect(useTabWorkspace.getState().tabs.map((tab) => tab.id)).toEqual(['matter:7'])
+    await step(goForward)
+    expect(useMatterWorkspace.getState().selectedId).toBe('mt_7')
+    expect(selectActiveId(useTabWorkspace.getState())).toBe('matter:7')
   })
 
   test('标签满了又都锁着，那封邮件打不开：停在原处，位置不动', async () => {

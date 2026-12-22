@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Archive, Copy, FilterX, RotateCcw, SlidersHorizontal, Tags, Trash2 } from 'lucide-react'
+import {
+  Archive,
+  Briefcase,
+  Copy,
+  FilterX,
+  RotateCcw,
+  SlidersHorizontal,
+  Tags,
+  Trash2
+} from 'lucide-react'
 
+import { openMatterInbox } from '@shared/api/matters'
 import { MATTER_STATUSES } from '@shared/api/types/matter'
 import type { Matter, MatterCreateInput, MatterListResponse } from '@shared/api/types/matter'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { pickNeighbor } from '@shared/hooks/useListContinuity'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
@@ -17,7 +28,7 @@ import { describeError } from '@shared/lib/describeError'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
-import { deriveFocusStats } from '@shared/lib/matterDerive'
+import { matterTitle } from '@shared/lib/matterTitle'
 import { useDomainCollapsed, useDomainWidth, useNavShell } from '@shared/state/nav-shell'
 import { selectActiveTargetId, useTabWorkspace } from '@shared/state/tab-workspace'
 import { closeObjectTab } from '@shared/state/tab-workspace-bridge'
@@ -25,13 +36,9 @@ import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
 
 import { MatterCreateDialog } from './MatterCreateDialog'
 import { MatterDetail } from './MatterDetail'
-import { MatterFocus } from './MatterFocus'
+import { MatterFirstRun, type MatterFirstRunProps } from './MatterFirstRun'
 import { MatterList } from './MatterList'
-import {
-  MatterBoardSkeleton,
-  MatterDetailSkeleton,
-  MattersWorkspaceSkeleton
-} from './MatterSkeleton'
+import { MatterDetailSkeleton, MattersWorkspaceSkeleton } from './MatterSkeleton'
 import { MatterTagManagerModal } from './MatterTagManagerModal'
 import { MatterViewNav } from './MatterViewNav'
 import { useMatterFlags, useMattersApi } from './hooks'
@@ -50,7 +57,6 @@ import {
   MATTER_QUICK_FILTER_ICONS,
   MATTER_QUICK_FILTERS,
   MATTER_SCOPE_ICONS,
-  MATTER_TAB_ICONS,
   orderedMatterIds
 } from './matterListQuery'
 import type { MatterRevealTarget, MatterScope } from './matterListQuery'
@@ -62,9 +68,10 @@ import {
   type MatterLifecycleReturnCause
 } from './useMatterLifecycle'
 import { useMatterListRows } from './useMatterListRows'
+import { useMatterMarks } from './useMatterMarks'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { MATTER_STATUS_ICONS } from './matterVocab'
-import { adjacentMatterId, moveBoardSignalFocus, useMatterShortcuts } from './useMatterShortcuts'
+import { adjacentMatterId, useMatterShortcuts } from './useMatterShortcuts'
 
 // V3-10 —— 「让位给详情」的断点按设计 H3§1 定 880（原 1180）。镜像下方 grid 的
 // `max-[880px]:grid-cols-1` 断点（清单/详情单列折叠 = 同一时刻只露一个面）。用它判定
@@ -82,18 +89,9 @@ export function MattersWorkspace(): React.ReactElement | null {
     refetchFlags
   } = useMatterFlags()
   const queryClient = useQueryClient()
-  // V3-01 —— 左侧 176px 视图列删除，12 档 view 收敛成「事项 / 今日看板」两个视图 + 查询模型
-  // （matterListQuery.ts）。默认落今日看板（≙ 旧默认 view 'focus'）；有有效的「记住上次选中」
-  // 记录时 V3-11 的冷启动 effect（见下方 `initialSelectionApplied`）会把它改成 'list'。
-  // 08-27 波 2 —— 两个视图的切换入口在二级栏顶部的折叠组（MatterViewNav），不再是通栏 tab 栏。
-  //
-  // task 08-20 P0-3 —— 这一组（tab / query / search / selectedId / 折叠组 / 冷启动标记）住在
-  // **模块级 store**（matterWorkspaceStore.ts）：本组件随路由切换整树卸载，放 useState 就是
-  // 「每次进事项页都先渲染一帧看板、等 `/matters` 回来再翻到清单」的抖动本体，搜索词与筛选
-  // 也一并丢。视觉/几何类的本地状态（拖拽宽度）仍留在组件里 —— 它们没有跨进入的
-  // 连续性诉求。
-  const tab = useMatterWorkspace((state) => state.tab)
-  const setTab = useMatterWorkspace((state) => state.setTab)
+  // 查询条件、选中、折叠组和冷启动标记住在模块级 store（matterWorkspaceStore.ts）：本组件随路由
+  // 切换整树卸载，放 useState 每次进来都要重挑一次选中，搜索词与筛选也一并丢。视觉/几何类的本地
+  // 状态（拖拽宽度）仍留在组件里 —— 它们没有跨进入的连续性诉求。
   const query = useMatterWorkspace((state) => state.query)
   const setQuery = useMatterWorkspace((state) => state.setQuery)
   const selectedId = useMatterWorkspace((state) => state.selectedId)
@@ -127,6 +125,8 @@ export function MattersWorkspace(): React.ReactElement | null {
     setDialog(requestedDialog)
     return () => setDialog(null)
   }, [requestedDialog, setDialog])
+  const [itemTarget, setItemTarget] = useState<{ matterId: string; itemId: number } | null>(null)
+  const clearItemTarget = useCallback(() => setItemTarget(null), [])
   const [reviewTarget, setReviewTarget] = useState<{ matterId: string; updateId: number } | null>(
     null
   )
@@ -143,13 +143,13 @@ export function MattersWorkspace(): React.ReactElement | null {
 
   const {
     now,
+    inbox,
     liveMatters,
     livePending,
     liveLoaded,
     liveFailed,
     onlyArchived,
     retryArchived,
-    livePartial,
     retryLive,
     scopeRows,
     scopePending,
@@ -162,15 +162,12 @@ export function MattersWorkspace(): React.ReactElement | null {
     partial,
     scopeTotal,
     queryContext,
-    attentionItems,
+    failedFilter,
     attentionIndex,
-    onRetryAttention,
     updateIndex,
-    reviewUnavailable,
-    attentionPending,
-    reviewPending,
     tags: tagDefinitions
   } = useMatterListRows({ enabled, agentEnabled: matterAgentEnabled })
+  const marks = useMatterMarks(enabled && matterAgentEnabled)
   // V3-05 —— 详情页上/下条导航按**分组后的视觉顺序**走：分组会重排行的先后（标签维度还会让
   // 同一行出现在多个组里），仍按扁平序导航的话「下一条」会跳到屏幕上别处。两处都过
   // `groupMatters` 这一个函数，序不可能劈叉；`orderedMatterIds` 顺带把标签维度的重复 id 去掉
@@ -193,32 +190,49 @@ export function MattersWorkspace(): React.ReactElement | null {
     queryContextRef.current = queryContext
   }, [queryContext])
 
-  // 看板 tab 的角标与看板 tile 同一单位：需关注的事项数 + 有待审阅提案的事项数（只算活跃事项）。
-  const boardStats = useMemo(
-    () => deriveFocusStats(liveMatters, attentionItems, updateIndex, now),
-    [attentionItems, liveMatters, now, updateIndex]
-  )
-
   // 行点击的回调要引用稳定：它进 MatterList 的 `rowProps`，每次 render 换一个新函数会让
   // react-window 把可见行全部重渲一遍（虚拟化省下来的那点开销正好还回去）。
   const handleSelectMatter = useCallback(
     // 点行 = 开标签（去重激活在 store），标题随行数据带上（免得新标签空标题等详情回填）。
-    // 🔴 顺带切到清单视图：08-27 波 2 起清单列在看板视图下也在场，不切的话点了行主区还是
-    // 看板 —— 看着像「点了没反应」。store 的标签订阅腿在这条路径上帮不上忙（它的判据是
-    // 「投影值与当前选中不同」，而这里已经先把选中设好了）。
     (matter: Matter): void => {
       // 链接指向的事项还在取时用户点了别的行：以这次点击为准，别等取回来再把它顶掉。
       markInitialSelectionApplied()
       clearNavigationTarget()
-      selectMatter(matter.public_id, { title: matter.title })
-      setTab('list')
+      selectMatter(matter.public_id, {
+        title: matterTitle(matter.title, matter.builtin, t)
+      })
     },
-    [clearNavigationTarget, markInitialSelectionApplied, selectMatter, setTab]
+    [clearNavigationTarget, markInitialSelectionApplied, selectMatter, t]
   )
+
+  // 收集箱第一次点开时才建，建好写进清单缓存，不等清单重拉。
+  const createInbox = useMutation({
+    mutationFn: () => openMatterInbox(resolveApiBaseUrl()),
+    onSuccess: (created) => {
+      registerMatterIdentity(created.matter.id, created.matter.public_id)
+      queryClient.setQueryData<InfiniteData<MatterListResponse>>(
+        qk.matters.list(),
+        (current) =>
+          current && {
+            ...current,
+            pages: current.pages.map((page, index) =>
+              index === 0 ? { ...page, inbox: created } : page
+            )
+          }
+      )
+      handleSelectMatter(created.matter)
+    },
+    onError: (error) => toastMatterFailure(t('matters.inbox.openFailed'), error, t)
+  })
+  const openInbox = (): void => {
+    if (inbox) handleSelectMatter(inbox.matter)
+    else if (!createInbox.isPending) createInbox.mutate()
+  }
 
   // 打开一件被筛选或搜索挡住的事项时，替用户放宽了条件：说清改了什么，并能换回去。
   const showMatter = useCallback(
-    (matter: MatterRevealTarget): void => {
+    (target: MatterRevealTarget): void => {
+      const matter = { ...target, title: matterTitle(target.title, target.builtin, t) }
       const before = revealMatter(matter, queryContextRef.current)
       if (!before) return
       useToastStore.getState().push({
@@ -232,10 +246,6 @@ export function MattersWorkspace(): React.ReactElement | null {
     [restoreView, revealMatter, t]
   )
 
-  // 「展示某个具体事项」（看板卡片 / 深链 / 新建落点）与「看板 tile 跳转」都是 store 里的
-  // 组合 action（`revealMatter` / `applyQuickFilter`，见 matterWorkspaceStore.ts）：它们要
-  // 一次改动 tab + 筛选 + 选中三项，拆成三次 setState 会多渲染两帧中间态。
-
   // V3-11 —— 冷启动「记住上次选中 / 选第一条」（设计 H3§1），只跑一次（见
   // `initialSelectionApplied` 声明处的理由）。
   //
@@ -247,9 +257,10 @@ export function MattersWorkspace(): React.ReactElement | null {
   // 活变量）——owner 拍板：不为了凑一个恢复结果去偷偷切用户的 scope/筛选；存的那条如果已被
   // 归档/删除/推进到 done，就在这份候选集里缺席，自然退化成「无记录 → 选第一条」。
   //
-  // 🔴 task 08-20：这一条用 `useLayoutEffect`。状态提升已经消掉了「每次进入都翻一遍」，剩下
-  // 每个应用会话的**第一次**：数据落地那一帧 tab 还是 'board'，普通 effect 会让真看板先被画
-  // 出来一帧再翻到清单。layout effect 在浏览器绘制前跑完，那一帧不会上屏。
+  // 🔴 用 `useLayoutEffect`：数据落地那一帧还没有选中项，普通 effect 会让「没有选中」的空页面先
+  // 画出来一帧。layout effect 在浏览器绘制前跑完，那一帧不会上屏。
+  //
+  // 单列布局里没有记录就不替用户选：清单和详情只露一个，选了就看不到清单了。
   useLayoutEffect(() => {
     if (initialSelectionApplied || !liveLoaded || navigationTarget) return
     markInitialSelectionApplied()
@@ -257,15 +268,17 @@ export function MattersWorkspace(): React.ReactElement | null {
     if (useMatterWorkspace.getState().selectedId !== null) return
     // 08-27 标签工作区：先注册身份索引（本 layout effect 跑在上面的注册 effect **之前**，
     // 不内联注册的话冷启动初选的标签转发会因索引未命中而落空）。
-    for (const matter of liveMatters) registerMatterIdentity(matter.id, matter.public_id)
+    const openable = inbox ? [...liveMatters, inbox.matter] : liveMatters
+    for (const matter of openable) registerMatterIdentity(matter.id, matter.public_id)
     // ⓪ 恢复的激活事项标签优先（PRD：冷启动初选不得覆盖恢复的激活标签）。标签指向的
     // 事项不在活跃集（已归档/已删）时退化走原有三路分叉。
     const restoredTarget = selectActiveTargetId(useTabWorkspace.getState(), 'matter')
     if (restoredTarget !== null) {
-      const restored = liveMatters.find((matter) => matter.id === restoredTarget)
+      const restored = openable.find((matter) => matter.id === restoredTarget)
       if (restored) {
-        selectMatter(restored.public_id, { title: restored.title })
-        setTab('list')
+        selectMatter(restored.public_id, {
+          title: matterTitle(restored.title, restored.builtin, t)
+        })
         return
       }
     }
@@ -276,17 +289,21 @@ export function MattersWorkspace(): React.ReactElement | null {
       queryContext
     )
     const stored = readLastSelectedMatterId()
-    if (stored && candidates.some((matter) => matter.public_id === stored)) {
+    if (
+      stored &&
+      (stored === inbox?.matter.public_id ||
+        candidates.some((matter) => matter.public_id === stored))
+    ) {
       // 冷启动初选走 replace：激活位已有事项标签就原位换目标，没有就退化成 openTab。
       selectMatter(stored, { mode: 'replace' })
-      setTab('list')
-    } else if (candidates.length > 0) {
+    } else if (candidates.length > 0 && !stackedLayout) {
       selectMatter(candidates[0].public_id, {
         mode: 'replace',
         title: candidates[0].title
       })
     }
   }, [
+    inbox,
     initialSelectionApplied,
     liveLoaded,
     liveMatters,
@@ -294,7 +311,8 @@ export function MattersWorkspace(): React.ReactElement | null {
     navigationTarget,
     queryContext,
     selectMatter,
-    setTab
+    stackedLayout,
+    t
   ])
 
   // 换了范围（已归档、回收站……）且选中项不在新范围里时收起详情。筛选、搜索、别的事项更新把它
@@ -309,8 +327,10 @@ export function MattersWorkspace(): React.ReactElement | null {
     () => visible.some((matter) => matter.public_id === selectedId),
     [selectedId, visible]
   )
+  // 收集箱固定在清单最上面，换范围、改筛选都不影响它。
+  const inboxSelected = inbox !== null && inbox.matter.public_id === selectedId
   useEffect(() => {
-    if (!selectedId) {
+    if (!selectedId || inboxSelected) {
       judgedScopeRef.current = query.scope
       return
     }
@@ -325,6 +345,7 @@ export function MattersWorkspace(): React.ReactElement | null {
     if (scopeChanged && !inScope) selectMatter(null)
   }, [
     clearRevealed,
+    inboxSelected,
     query.scope,
     revealedId,
     scopeLoaded,
@@ -343,8 +364,8 @@ export function MattersWorkspace(): React.ReactElement | null {
   })
   const selectedMatter = selectedRow ?? selectedDetail?.matter
   const selectionHidden =
-    tab === 'list' &&
     selectedId !== null &&
+    !inboxSelected &&
     scopeLoaded &&
     !searchPending &&
     !selectedVisible &&
@@ -391,7 +412,6 @@ export function MattersWorkspace(): React.ReactElement | null {
     // 写入失败时人已经点到别的事项：只提示失败，不动选中。
     if (cause === 'failed' && useMatterWorkspace.getState().selectedId !== advancedTo) return
     selectMatter(matterId)
-    setTab('list')
   }
 
   // 清单行的右键菜单：改状态、归档 / 移入废纸篓（与详情同一条写入）、复制编号。
@@ -484,7 +504,6 @@ export function MattersWorkspace(): React.ReactElement | null {
 
   const showScope = (scope: MatterScope): void => {
     setQuery({ ...useMatterWorkspace.getState().query, scope })
-    setTab('list')
   }
   const clearAllFilters = (): void => {
     setQuery({
@@ -494,36 +513,15 @@ export function MattersWorkspace(): React.ReactElement | null {
       priorities: [],
       tags: []
     })
-    setTab('list')
   }
   // 筛选菜单在清单列里：单列布局先让清单露出来，宽屏先展开收起的清单列。
   const revealListColumn = (): void => {
-    if (stackedLayout) {
-      setTab('list')
-      selectMatter(null)
-    } else {
-      useNavShell.getState().setCollapsed('matters', false)
-    }
+    if (stackedLayout) selectMatter(null)
+    else useNavShell.getState().setCollapsed('matters', false)
   }
   useRegisterPaletteCommands(
     'matters',
     [
-      {
-        id: 'showBoard',
-        label: t('palette.commands.mattersShowBoard'),
-        keywords: ['today board', '今日看板'],
-        icon: MATTER_TAB_ICONS.board,
-        enabled: tab !== 'board',
-        run: () => setTab('board')
-      },
-      {
-        id: 'showList',
-        label: t('palette.commands.mattersShowList'),
-        keywords: ['matter list', '事项清单'],
-        icon: MATTER_TAB_ICONS.list,
-        enabled: tab !== 'list',
-        run: () => setTab('list')
-      },
       {
         id: 'viewArchived',
         label: t('palette.commands.mattersViewArchived'),
@@ -548,9 +546,12 @@ export function MattersWorkspace(): React.ReactElement | null {
       ...MATTER_QUICK_FILTERS.map((quick) => ({
         id: `quick-${quick}`,
         label: t('palette.commands.mattersQuickFilter', { name: t(`matters.quick.${quick}`) }),
-        keywords: ['filter', '筛选'],
+        keywords: ['filter', '筛选', 'today board', '今日看板'],
         icon: MATTER_QUICK_FILTER_ICONS[quick],
-        run: () => jumpToQuickFilter(quick)
+        run: () => {
+          revealListColumn()
+          jumpToQuickFilter(quick)
+        }
       })),
       {
         id: 'clearFilters',
@@ -565,7 +566,7 @@ export function MattersWorkspace(): React.ReactElement | null {
         label: t('palette.commands.mattersScope', { name: t(`matters.scope.${scope}`) }),
         keywords: ['scope', '范围'],
         icon: MATTER_SCOPE_ICONS[scope],
-        enabled: tab !== 'list' || query.scope !== scope,
+        enabled: query.scope !== scope,
         run: () => showScope(scope)
       })),
       {
@@ -587,13 +588,13 @@ export function MattersWorkspace(): React.ReactElement | null {
   useMatterShortcuts({
     enabled,
     onNavigate: (offset) => {
-      if (tab === 'board' && moveBoardSignalFocus(offset)) return
-      const next = adjacentMatterId(visibleIds, selectedId, offset, lastSeenIdsRef.current)
+      const ids =
+        inbox && selectedId !== null ? [inbox.matter.public_id, ...visibleIds] : visibleIds
+      const next = adjacentMatterId(ids, selectedId, offset, lastSeenIdsRef.current)
       if (next === null) return
       markInitialSelectionApplied()
       clearNavigationTarget()
       selectMatter(next, { mode: 'replace' })
-      setTab('list')
     },
     onCreate: () => openCreate({ withContext: true }),
     onSearch: () => {
@@ -612,13 +613,17 @@ export function MattersWorkspace(): React.ReactElement | null {
       markInitialSelectionApplied()
       showMatter(matter)
       // 「今天」页牌面的「去事项页逐项看」：事项打开后接着打开这份提案的审阅弹窗
-      const { reviewUpdateId } = useMatterNavigation.getState()
+      const { reviewUpdateId, itemId } = useMatterNavigation.getState()
       if (reviewUpdateId !== null) {
         setReviewTarget({ matterId: matter.public_id, updateId: reviewUpdateId })
       }
+      // 任务要等详情读出来才能展开，和提案一样交给 MatterDetail。
+      if (itemId !== null) setItemTarget({ matterId: matter.public_id, itemId })
       clearNavigationTarget()
     }
-    const loaded = liveMatters.find((matter) => matter.public_id === navigationTarget)
+    const loaded = (inbox ? [inbox.matter, ...liveMatters] : liveMatters).find(
+      (matter) => matter.public_id === navigationTarget
+    )
     if (loaded) {
       open(loaded)
       return
@@ -645,6 +650,7 @@ export function MattersWorkspace(): React.ReactElement | null {
     api,
     clearNavigationTarget,
     enabled,
+    inbox,
     liveMatters,
     livePending,
     markInitialSelectionApplied,
@@ -707,7 +713,7 @@ export function MattersWorkspace(): React.ReactElement | null {
   // 🔴 确定「事项已禁用」时仍然 null —— 骨架的意思是「马上就有内容」，对一个关掉的模块永远
   // 等不到，那是欺骗（也是为什么判据取 `flagsPending` 而不是 `!enabled`）。
   if (!enabled) {
-    if (flagsPending) return <MattersWorkspaceSkeleton tab={tab} />
+    if (flagsPending) return <MattersWorkspaceSkeleton />
     // 总闸请求失败 ≠ 确定关着：不知道开没开时给出原因和重试，而不是整页白屏。
     if (flagsError)
       return (
@@ -724,28 +730,35 @@ export function MattersWorkspace(): React.ReactElement | null {
   // 链接指向的事项正在单独取。
   const resolvingTarget =
     navigationTarget !== null &&
+    navigationTarget !== inbox?.matter.public_id &&
     !liveMatters.some((matter) => matter.public_id === navigationTarget)
-  const DetailEmptyIcon = MATTER_TAB_ICONS.list
 
-  // 08-27 波 2 —— 单列折叠（≤880）下谁让位：主区有内容（看板 / 选中的事项）时露主区，
-  // 否则露清单列。原判据只有选中项，那是「看板是通栏」时代的形状。
-  const contentPaneVisible = tab === 'board' || resolvingTarget || selectedId !== null
+  // 单列折叠（≤880）下谁让位：打开着事项时露详情，否则露清单列。
+  const contentPaneVisible = resolvingTarget || selectedId !== null
+
+  // 一件活跃的事项都没有：从没用过，或都归档了。还没确认是哪一种时为 null。
+  const firstRun: MatterFirstRunProps | null =
+    !liveLoaded || liveMatters.length > 0 || onlyArchived === null
+      ? null
+      : {
+          onCreate: () => openCreate(),
+          onOpenArchived:
+            onlyArchived !== false ? () => clearFiltersKeepingSelection('archived') : undefined,
+          onRetryArchived: onlyArchived === 'unknown' ? retryArchived : undefined
+        }
+  const serverScope = query.scope === 'archived' || query.scope === 'trash'
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div
         // V3-10 —— 单列折叠断点按设计定 880；清单列宽读 `--app-second-w`（09-01 侧栏批：
         // 事项域自己的记忆，默认 336、可拖 280–420、折叠 0；过渡在 :root 的变量上）。
-        // 08-27 波 2 —— 看板视图也走这套 grid：清单列是事项域的二级栏，不随视图消失
-        // （原来 tab='board' 是通栏，左列边界会当场塌回 56）。
         className="grid min-h-0 flex-1 max-[880px]:grid-cols-1 grid-cols-[var(--app-second-w,336px)_minmax(420px,1fr)]"
       >
         <div
           className={cn(
-            // 🔴 列容器不铺底色：菜单与清单各自铺 `bg-ink-1/55`（MatterList 的 section 自带
-            // 一层），这里再铺一层同色会在清单区叠成两层、与菜单区分出一道色差。
             // 外壳 .nav-second-col：宽读变量、overflow 裁切、折叠态 visibility 延翻；窄窗单列占满。
-            'nav-second-col flex-col border-r border-ink-border',
+            'nav-second-col flex-col border-r border-[var(--hairline)]',
             contentPaneVisible && 'max-[880px]:hidden'
           )}
           data-nav-second
@@ -759,13 +772,7 @@ export function MattersWorkspace(): React.ReactElement | null {
             className="nav-second-col-inner flex-1 flex-col"
             style={{ width: stackedLayout ? '100%' : listWidth }}
           >
-            <MatterViewNav
-              tab={tab}
-              boardAttention={boardStats.attentionMatterCount}
-              boardReview={boardStats.reviewMatterCount}
-              onSelectTab={setTab}
-              onCreate={() => openCreate({ withContext: true })}
-            />
+            <MatterViewNav onCreate={() => openCreate({ withContext: true })} />
             <div className="min-h-0 flex-1">
               <MatterList
                 matters={visible}
@@ -779,10 +786,12 @@ export function MattersWorkspace(): React.ReactElement | null {
                 selectedId={selectedId}
                 attention={attentionIndex}
                 updates={updateIndex}
+                marks={marks}
                 search={search}
                 loading={loading}
                 onRetry={onRetry}
                 onRetrySearch={onRetrySearch}
+                failedFilter={failedFilter}
                 partial={partial}
                 onSearchChange={setSearch}
                 searchInputRef={searchInputRef}
@@ -791,6 +800,26 @@ export function MattersWorkspace(): React.ReactElement | null {
                 onCreate={() => openCreate({ withContext: true })}
                 onManageTags={() => setDialog('tags')}
                 rowMenuItems={rowMenuItems}
+                inbox={{
+                  publicId: inbox?.matter.public_id ?? null,
+                  openCount: liveLoaded ? (inbox?.open_item_count ?? 0) : null,
+                  working: inbox !== null && marks?.get(inbox.matter.public_id)?.working === true,
+                  onOpen: openInbox
+                }}
+                // 说明和按钮在详情区，清单里只留一句，免得同一屏出现两个「新建事项」。
+                emptyState={
+                  firstRun === null ? undefined : stackedLayout ? (
+                    <MatterFirstRun {...firstRun} />
+                  ) : (
+                    <p className="px-5 py-12 text-center text-aux text-ink-fg-2">
+                      {t(
+                        firstRun.onOpenArchived
+                          ? 'matters.firstRun.allArchivedTitle'
+                          : 'matters.firstRun.title'
+                      )}
+                    </p>
+                  )
+                }
               />
             </div>
           </div>
@@ -798,43 +827,6 @@ export function MattersWorkspace(): React.ReactElement | null {
         <div className={cn('min-h-0', !contentPaneVisible && 'max-[880px]:hidden')}>
           {resolvingTarget ? (
             <MatterDetailSkeleton />
-          ) : tab === 'board' ? (
-            liveFailed ? (
-              <QueryErrorState
-                fill
-                title={t('matters.error.listTitle')}
-                hint={t('matters.error.listHint')}
-                onRetry={retryLive}
-              />
-            ) : livePending || onlyArchived === null ? (
-              // 看板冷启动 —— 不出真看板：`matters=[]` 时四个 tile 全是 0、关注区还会显示一句
-              // 「全部处理完了」，那是**误导性空态**（与清单的「暂无事项」同一类问题）。
-              <MatterBoardSkeleton />
-            ) : (
-              <MatterFocus
-                matters={liveMatters}
-                signals={attentionItems}
-                updates={updateIndex}
-                now={now}
-                onSelect={showMatter}
-                onJump={jumpToQuickFilter}
-                onRetryAttention={onRetryAttention}
-                reviewUnavailable={reviewUnavailable}
-                attentionPending={attentionPending}
-                reviewPending={reviewPending}
-                onCreateFirst={liveMatters.length === 0 ? () => openCreate() : undefined}
-                onOpenArchived={
-                  onlyArchived !== false
-                    ? () => {
-                        clearFiltersKeepingSelection('archived')
-                        setTab('list')
-                      }
-                    : undefined
-                }
-                onRetryArchived={onlyArchived === 'unknown' ? retryArchived : undefined}
-                partial={livePartial}
-              />
-            )
           ) : selectedId ? (
             <MatterDetail
               matterId={selectedId}
@@ -857,16 +849,29 @@ export function MattersWorkspace(): React.ReactElement | null {
                 reviewTarget && reviewTarget.matterId === selectedId ? reviewTarget.updateId : null
               }
               onReviewOpened={() => setReviewTarget(null)}
+              initialItemId={itemTarget && itemTarget.matterId === selectedId ? itemTarget.itemId : null}
+              onItemOpened={clearItemTarget}
             />
           ) : scopePending ? (
             // 冷启动还没有行 ⇒ 也还没有选中项，这时候的「未选中事项」是误导（用户什么都
             // 还没来得及点）。与清单列同步出骨架，等行到了冷启动初选会自己选中一条。
             <MatterDetailSkeleton />
+          ) : liveFailed && !serverScope ? (
+            <QueryErrorState
+              fill
+              title={t('matters.error.listTitle')}
+              hint={t('matters.error.listHint')}
+              onRetry={retryLive}
+            />
+          ) : firstRun !== null && !serverScope ? (
+            <MatterFirstRun {...firstRun} />
+          ) : onlyArchived === null ? (
+            <MatterDetailSkeleton />
           ) : (
             <div className="flex h-full flex-col">
               <EmptyState
                 fill
-                icon={<DetailEmptyIcon size={22} />}
+                icon={<Briefcase size={22} />}
                 title={t('matters.detail.empty')}
               />
             </div>

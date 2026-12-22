@@ -8,13 +8,13 @@ import type { MatterRun, MatterUpdateSummary } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 
 const tone: Record<MatterRun['lifecycle_state'], string> = {
-  queued: 'bg-ai/10 text-ai',
-  running: 'bg-ai/10 text-ai',
-  ok: 'bg-ok/10 text-ok',
-  noop: 'bg-ink-3 text-ink-fg-2',
-  warn: 'bg-warn/10 text-warn',
-  fail: 'bg-fail/10 text-fail',
-  canceled: 'bg-ink-3 text-ink-fg-2'
+  queued: 'text-ai',
+  running: 'text-ai',
+  ok: 'text-ok',
+  noop: 'text-ink-fg-2',
+  warn: 'text-warn',
+  fail: 'text-fail',
+  canceled: 'text-ink-fg-2'
 }
 
 export function MatterRunsPane({
@@ -42,15 +42,10 @@ export function MatterRunsPane({
     )
   return (
     <section>
-      <div className="mb-2 flex items-center justify-between text-meta text-ink-fg-3">
-        <span className="font-semibold uppercase tracking-wide">
-          {t('matters.runs.title', { defaultValue: '跟进运行' })}
-        </span>
-        <span>
-          {t('matters.runs.traceHint', { defaultValue: '无变化的运行不会产生更新，但仍然留痕' })}
-        </span>
-      </div>
-      <div className="divide-y divide-ink-border overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1">
+      <p className="mb-1 text-meta text-ink-fg-3">
+        {t('matters.runs.traceHint', { defaultValue: '无变化的运行不会产生更新，但仍然留痕' })}
+      </p>
+      <div className="divide-y divide-[var(--hairline)]">
         {runs.map((run) => {
           const update = updates.find(
             (item) => item.agent_run_id === run.id && item.review_status === 'pending'
@@ -83,9 +78,9 @@ export function MatterRunsPane({
                       ? t('matters.runs.running', { defaultValue: '读取与比对变化中' })
                       : statusLabel
           return (
-            <div key={run.id} className="flex items-center gap-3 px-4 py-3">
+            <div key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3">
               <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-1 ${metaCls} ${tone[run.lifecycle_state]}`}
+                className={`inline-flex items-center gap-1 ${metaCls} ${tone[run.lifecycle_state]}`}
               >
                 {run.lifecycle_state === 'queued' || run.lifecycle_state === 'running' ? (
                   <Loader2 size={11} className="animate-spin" />
@@ -99,7 +94,7 @@ export function MatterRunsPane({
               <time className="font-mono text-meta text-ink-fg-2">
                 {formatMatterDateTime(run.queued_at, i18n.language)}
               </time>
-              <span className={cn('rounded-full bg-ink-3 px-2 py-1', metaCls)}>
+              <span className={cn('text-ink-fg-2', metaCls)}>
                 {run.trigger_kind === 'manual'
                   ? t('matters.runs.manual', { defaultValue: '手动' })
                   : run.trigger_kind === 'event'
@@ -108,7 +103,7 @@ export function MatterRunsPane({
                       ? t('matters.runs.condition', { defaultValue: '条件' })
                       : t('matters.runs.schedule', { defaultValue: '定时' })}
               </span>
-              <span className="min-w-0 flex-1 truncate text-body">{description}</span>
+              <span className="min-w-40 flex-1 text-body">{description}</span>
               {telemetry ? (
                 <span className="font-mono text-meta text-ink-fg-3">{telemetry}</span>
               ) : null}
@@ -126,7 +121,8 @@ export function MatterRunsPane({
                 <button
                   type="button"
                   onClick={() => onCancel(run.id)}
-                  className="rounded p-1.5 text-ink-fg-2 hover:bg-ink-3"
+                  aria-label={t('matters.runs.cancelRun')}
+                  className="grid size-7 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                 >
                   <X size={14} />
                 </button>

@@ -31,9 +31,9 @@ export function ConversationContextChip({
   const { t } = useTranslation()
   const resolvedRemoveLabel = removeLabel ?? t('chat.modal.removeContext')
   return (
-    <div className="flex items-center gap-1.5 rounded-md border border-ink-border bg-ink-3 py-1 pl-2 pr-1 text-meta text-ink-fg-1">
+    <div className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-ink-border bg-ink-3 py-1 pl-2 pr-1 text-meta text-ink-fg-1">
       {icon}
-      <span className="max-w-[18rem] truncate" title={label}>
+      <span className="min-w-0 max-w-[18rem] truncate" title={label}>
         {label}
       </span>
       <HoverTip asChild text={resolvedRemoveLabel}>

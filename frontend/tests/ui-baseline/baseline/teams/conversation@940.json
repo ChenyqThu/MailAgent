@@ -26,9 +26,6 @@
     "button「在 Teams 打开」",
     "button「会话洞察」"
   ],
-  "主导航": [
-    "separator「拖动调整导航栏宽度，双击恢复默认」"
-  ],
   "会话洞察与事项": [
     "button「关闭」",
     "button「交给 Agent 处理」",
@@ -53,7 +50,6 @@
     "button「从资料库选附件」",
     "button「插入 @ 提及」",
     "button「AI 帮写」",
-    "button「发送」 [不可用]",
-    "button「聊聊这个 Teams 对话」"
+    "button「发送」 [不可用]"
   ]
 }

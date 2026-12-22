@@ -84,9 +84,9 @@ export function MatterGlobalAgentModal({ onClose }: { onClose(): void }): React.
         aria-modal="true"
         aria-labelledby={titleId}
         data-anim-card
-        className="flex max-h-full w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-raised"
+        className="flex max-h-full w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-ink-border px-5 py-4">
+        <header className="flex items-start justify-between gap-3 border-b border-[var(--hairline)] px-5 py-4">
           <div className="min-w-0">
             <h2 id={titleId} className="flex items-center gap-2 text-lead font-semibold">
               <Sparkles size={15} className="text-ai" />
@@ -124,7 +124,7 @@ export function MatterGlobalAgentModal({ onClose }: { onClose(): void }): React.
         </div>
 
         {/* 设计 `matter-agent.jsx:620-625` 的页脚：shield + 「改动的影响范围」+ 取消/保存。 */}
-        <footer className="flex items-center gap-2.5 border-t border-ink-border px-5 py-3">
+        <footer className="flex items-center gap-2.5 border-t border-[var(--hairline)] px-5 py-3">
           <Shield size={12} className="shrink-0 text-ink-fg-3" />
           <span className="min-w-0 flex-1 text-meta leading-5 text-ink-fg-3">
             {t('matters.globalAgent.footerNote')}

@@ -1,0 +1,68 @@
+{
+  "banner / 事项资料": [
+    "button「资料 3」",
+    "button「干系人 2」",
+    "button「进展 6」",
+    "button「助手该知道什么」",
+    "button「运行记录 1」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "事项": [
+    "button「新建事项」 快捷键 N",
+    "textbox「在「全部」里搜索…」",
+    "button「筛选」",
+    "button「收集箱」",
+    "button「需要你推进 3」",
+    "button「〈事项行〉」",
+    "button「等待对方 1」",
+    "button「受阻 1」",
+    "button「已完成 / 已取消 1」",
+    "button「〈邮件主题行〉」",
+    "button「标为完成」",
+    "button「更多」",
+    "button「多选」",
+    "button「〈事项内容行〉」",
+    "button「做完：〈事项内容〉」",
+    "button「〈事项内容〉」",
+    "button「阻塞 〈事项内容〉」",
+    "button「待解问题 〈事项内容〉」",
+    "button「选择类型」",
+    "textbox「加一件任务」",
+    "button「已完成 1」",
+    "button「记进展」 快捷键 P",
+    "button「全部进展」"
+  ],
+  "事项 / banner": [
+    "button「编辑事项标题」",
+    "button「写一句现在的状态」",
+    "button「目标 Finish by end of the month.」",
+    "button「加完成标志」",
+    "button「截止 3月21日」",
+    "button「在等 〈人名〉」"
+  ],
+  "事项 / 〈事项内容〉; suggest moving the due date by two days.": [
+    "button「接受」 快捷键 Enter",
+    "button「不采纳」",
+    "button「逐项看」",
+    "button「放一边」 快捷键 S"
+  ],
+  "事项 / 资料": [
+    "button「关闭「资料」」",
+    "button「〈事项内容〉 手动关联」",
+    "button「取消置顶」",
+    "button「解除关联」",
+    "button「关联资料」",
+    "button「全部确认」",
+    "button「全部忽略」",
+    "button「邮件与会话 2」",
+    "button「往这一组关联资料」",
+    "button「〈邮件主题行〉」",
+    "button「置顶」",
+    "button「确认关联」",
+    "button「不相关」",
+    "button「附件与链接 1」",
+    "button「关联事项」"
+  ]
+}

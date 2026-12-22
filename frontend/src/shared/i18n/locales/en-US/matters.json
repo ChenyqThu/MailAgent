@@ -6,6 +6,12 @@
     "builtin": {
       "inbox": "Inbox"
     },
+    "inbox": {
+      "openCount": "{count} open",
+      "openFailed": "Couldn't open the inbox",
+      "add": "Write it down, press Return",
+      "empty": "Everything has a home"
+    },
     "views": {
       "focus": "Focus",
       "attention": "Attention",
@@ -19,11 +25,6 @@
       "completed": "Completed",
       "archived": "Archived",
       "trash": "Trash"
-    },
-    "moduleTabs": {
-      "list": "Matters",
-      "board": "Today board",
-      "boardBadgeHint": "{attention, plural, one {# matter needs} other {# matters need}} attention · {review, plural, one {# matter has} other {# matters have}} proposals to review"
     },
     "scope": {
       "all": "All",
@@ -64,7 +65,6 @@
         "none": "No due date"
       },
       "untagged": "Untagged",
-      "collapsed": "Collapsed",
       "toggle": "Collapse or expand this group"
     },
     "sort": {
@@ -93,6 +93,7 @@
     },
     "filter": {
       "trigger": "Filter",
+      "triggerActive": "Filter, {count} active",
       "title": "Filter & sort",
       "filterBy": "Filter by",
       "status": "Status",
@@ -111,7 +112,7 @@
       "direction": "Direction",
       "clearAll": "Clear all filters",
       "clear": "Clear",
-      "removeChip": "Remove this filter",
+      "removeChip": "Remove filter: {name}",
       "summaryGroup": "Group {group}",
       "summarySort": "Sort {sort}"
     },
@@ -130,11 +131,11 @@
       "filtersRelaxed": "Adjusted filters to show “{title}”",
       "restoreFilters": "Restore previous filters",
       "revealSelected": "Relax filters to show it",
-      "healthHint": "Health: {label}",
       "countHint": "Showing {shown} of {total} in “{scope}”",
       "archived": "Archived",
       "trashDays": "Trash · purges in {count} days",
-      "dueRelative": "Due {value}"
+      "dueRelative": "Due {value}",
+      "needsYou": "{count} need you"
     },
     "nextAction": {
       "action": "{title}",
@@ -159,39 +160,13 @@
       "hintSearch": "Try another keyword, or switch to All and search again.",
       "hintSearchAll": "Try another keyword, or look in Archived or Trash."
     },
-    "focus": {
-      "title": "Today needs your judgment",
-      "summary": "{openCount} in progress · {attentionCount} signals need attention · {reviewCount} proposals to review",
-      "attention": "Needs attention",
-      "review": "Has proposals to review",
-      "dueSoon": "Due within 7 days / overdue",
-      "nonext": "Missing next step",
-      "signalCount": "{count, plural, one {# signal} other {# signals}}",
-      "proposalCount": "{count, plural, one {# proposal} other {# proposals}}",
-      "tileHint": {
-        "attn": "Show matters that need attention in the list",
-        "proposal": "Show matters with proposals to review in the list",
-        "due": "Show matters due within 7 days or overdue in the list",
-        "nonext": "Show matters missing a next step in the list"
-      },
-      "reviewSection": "Review · Agent proposals",
-      "changeCount": "{count} changes",
-      "hasField": "Changes matter fields",
-      "sourceCount": "{count} sourced",
-      "attentionSection": "Attention signals",
-      "attentionHint": "Open the matter to handle it",
-      "attentionEmpty": "No signals need attention",
-      "attentionEmptyDetail": "Overdue items, approaching deadlines, failed follow-ups, and health drops will show up here.",
-      "firstRunTitle": "No matters yet",
-      "firstRunHint": "A matter keeps one piece of ongoing work together with its emails, contacts, and files. Open an email and click Matters in the toolbar to turn it into one, or create one directly.",
+    "firstRun": {
+      "title": "No matters yet",
+      "hint": "A matter keeps one piece of ongoing work together with its emails, contacts, and files. Open an email and click Matters in the toolbar to turn it into one, or create one directly.",
       "allArchivedTitle": "No active matters",
       "allArchivedHint": "All your matters are archived. Switch the matter list to the Archived scope to view or unarchive them.",
       "openArchived": "View archived",
-      "archivedUnknownHint": "Couldn't check whether you have archived matters. Reload, or look in Archived directly.",
-      "partial": "{count, plural, one {The board covers only the # loaded matter.} other {The board covers only the # loaded matters.}} There are more to load.",
-      "loadMore": "Load more",
-      "dueSection": "Due soon",
-      "dueEmpty": "Nothing is due within 7 days"
+      "archivedUnknownHint": "Couldn't check whether you have archived matters. Reload, or look in Archived directly."
     },
     "error": {
       "listTitle": "Couldn't load your matters",
@@ -203,7 +178,8 @@
       "flagsTitle": "Couldn't load Matters",
       "flagsHint": "Couldn't read whether Matters is turned on. The MailAgent service may not be responding.",
       "proposalsTitle": "Couldn't load proposals to review",
-      "dispatchesTitle": "Couldn't load the dispatch history for action items"
+      "dispatchesTitle": "Couldn't load the run history for these tasks",
+      "decisionsTitle": "Couldn't load what needs your decision"
     },
     "attention": {
       "kind": {
@@ -306,10 +282,7 @@
       "editTitle": "Edit matter title",
       "previousMatter": "Previous matter",
       "nextMatter": "Next matter",
-      "type": "Matter type",
       "typeUnset": "No type",
-      "typeSearchPlaceholder": "Search or create a type…",
-      "typeCreate": "Create type “{name}”",
       "more": "More",
       "priority": "Matter priority",
       "status": "Matter status",
@@ -318,9 +291,6 @@
       "health": "Matter health",
       "trashedBanner": "Moved to trash · purged permanently in {count} days; linked email and external documents are untouched",
       "archivedBanner": "Archived {time} · archiving doesn't change the status, and the history is kept",
-      "waitingBoth": "Waiting on {names} · {context}",
-      "waitingNames": "Waiting on {names}",
-      "waitingContext": "Waiting · {context}",
       "waitingEdit": "Edit waiting reason",
       "waitingAdd": "Note what you're waiting on",
       "waitingClear": "Clear waiting reason",
@@ -378,13 +348,6 @@
         "--c-crit": "Red",
         "--c-ai": "Purple"
       }
-    },
-    "tabs": {
-      "state": "State",
-      "context": "Context",
-      "timeline": "Progress",
-      "label": "Matter details",
-      "runs": "Runs"
     },
     "typeLabel": {
       "客户交付": "Customer delivery",
@@ -458,15 +421,7 @@
       "markDone": "Mark as done"
     },
     "item": {
-      "addTitle": "Add matter item",
-      "kind": "Type",
-      "name": "Title",
       "description": "Details",
-      "add": "Add",
-      "empty": "No items yet. Add a structured item that moves this matter forward.",
-      "addKind": "Add {kind}",
-      "openCount": "{count} open",
-      "checklist": "{count} checklist items",
       "status": {
         "open": "Not started",
         "in_progress": "In progress",
@@ -492,37 +447,30 @@
       }
     },
     "assistant": {
-      "workTitle": "Assistant at work",
       "owner": {
-        "mine": "Mine",
-        "agent": "Assistant",
         "foundTriage": "Suggested",
         "foundQuickAdd": "Quick add",
-        "toAgent": "Hand to the assistant",
-        "toMine": "Take it back",
-        "endedHint": "A finished item can't be handed to the assistant",
-        "failed": "Couldn't change the owner",
-        "dispatchFailed": "Handed to the assistant, but it didn't start. Dispatch again from this row."
+        "toMine": "I'll do it",
+        "failed": "Couldn't change who does it",
+        "dispatchFailed": "Handed to the assistant, but it didn't start. You can hand it over again.",
+        "addedByAssistant": "Added by the assistant"
       }
     },
     "dispatch": {
       "sectionTitle": "Hand to an agent",
-      "start": "Dispatch to agent",
-      "starting": "Dispatching…",
-      "executor": "Agent",
-      "builtinExecutor": "Built-in follow-up agent",
+      "start": "Hand to the assistant",
+      "executor": "Who does it",
+      "builtinExecutor": "Built-in assistant",
       "customExecutor": "Custom Agent",
-      "profile": "Dispatch method",
+      "profile": "How to do it",
       "profileFromSettings": "Follows assistant settings",
-      "confirm": "Dispatch",
-      "cancelDispatch": "Cancel dispatch",
-      "canceling": "Canceling",
-      "canceled": "Canceled the dispatch for \"{title}\"",
-      "canceledDetail": "The agent stops, and this round's work isn't kept",
-      "cancelSkipped": "The dispatch had already finished, so nothing was canceled",
-      "cancelFailed": "Couldn't cancel the dispatch. The agent is still working.",
-      "answer": "Answer",
-      "actionFailed": "The dispatch action didn't go through.",
+      "confirm": "Hand over",
+      "canceling": "Stopping",
+      "canceled": "Stopped the assistant on \"{title}\"",
+      "canceledDetail": "This round's work isn't kept",
+      "cancelSkipped": "This round had already finished",
+      "cancelFailed": "Couldn't stop it. The assistant is still working.",
+      "actionFailed": "Couldn't hand it to the assistant",
       "review": "Review the proposal",
       "history": "{count, plural, one {# run} other {# runs}}",
       "attempt": "Round {count}",
@@ -547,10 +495,11 @@
         "propose_only": "Output lands as a proposal; nothing is written until you accept it.",
         "edit_with_approval": "Each change is approved before it lands.",
         "autonomous": "Output is written straight to this action item; still undoable afterwards."
-      }
+      },
+      "restart": "Hand over again",
+      "stop": "Stop"
     },
     "progress": {
-      "sectionTitle": "Progress",
       "add": "Note progress",
       "empty": "No progress entries yet.",
       "emptyHint": "This is the story of the matter: goals, key progress, signals, milestones and decisions. The agent keeps it up to date, and you can add entries yourself.",
@@ -787,7 +736,6 @@
       "is_waiting_on": "Waiting flag"
     },
     "context": {
-      "stakeholders": "Stakeholders",
       "unnamedStakeholder": "Unnamed stakeholder",
       "noRole": "No role or organization",
       "waiting": "Waiting on their reply",
@@ -928,7 +876,6 @@
     },
     "relations": {
       "title": "Related matters",
-      "hint": "Lightweight directed links — no hierarchy roll-up",
       "add": "Link a matter",
       "addTitle": "Link another matter",
       "addDescription": "Pick a matter and say how it relates. The relation is directed, from this matter to that one.",
@@ -1156,10 +1103,10 @@
         "title": "Context gap · this matter has no linked resources yet",
         "ask": "Ask the agent",
         "prompt": "Find emails and documents related to this matter, and link the ones that are genuinely relevant."
-      }
+      },
+      "removeTask": "Remove this task"
     },
     "runs": {
-      "title": "Follow-up runs",
       "emptyTitle": "No follow-up runs yet",
       "loadFailed": "Couldn't load follow-up runs",
       "emptyHint": "Set up follow-up rules so it runs on a schedule or on events; you can also ask for a run right in the matter conversation.",
@@ -1179,7 +1126,6 @@
       "startFailed": "Couldn't start the follow-up",
       "startConflict": "This matter was just changed somewhere else, and its latest content has been loaded. Try again.",
       "cancelFailed": "Couldn't cancel this follow-up",
-      "runNowChatHint": "Follow this Matter up in an AI chat — the whole exchange stays in the chat history",
       "runNowPrompt": "Help me follow up on this Matter ({publicId} · {title}). Read its current state, unfinished items, stakeholders and linked mail/documents first, then search for any new evidence; tell me what moved, where it is stuck and what the next step should be. If the Matter itself needs changing (status, action items, summary…), say what you are about to change before you change it — I will confirm on the approval card.",
       "status": {
         "queued": "Queued",
@@ -1189,7 +1135,8 @@
         "warn": "Partially degraded",
         "fail": "Failed",
         "canceled": "Canceled"
-      }
+      },
+      "cancelRun": "Cancel this run"
     },
     "runOverlay": {
       "runningTitle": "Follow-up running",
@@ -1479,7 +1426,6 @@
       "contractEmpty": "No task contract text was returned. Open “Global settings” above to check.",
       "summaryActive": "Will trigger on “{plan}”; results land in Runs, and rewrites still need your acceptance",
       "summaryDisabled": "Disabled · never runs on its own",
-      "open": "Configure follow-up rules",
       "stale": "This matter changed somewhere else. Saving now would overwrite that change.",
       "reload": "Reload",
       "saving": "Saving…",
@@ -1595,7 +1541,7 @@
       "childNotFound": "The item you changed no longer exists. It may have just been deleted.",
       "matterNotFound": "This matter no longer exists. It may have just been deleted.",
       "invalidState": "Its status has changed, so this step no longer applies. Check the latest status first.",
-      "dispatchActive": "This item already has a dispatch running. Wait for it to finish or cancel it first.",
+      "dispatchActive": "The assistant is already working on this task. Wait for it to finish, or stop it first.",
       "depBlocked": "This action item has prerequisite tasks that aren't done yet. It can start once they're done.",
       "depCycle": "Adding this would make the tasks wait on each other, so it wasn't added.",
       "itemMoveBlocked": "The assistant is still working on these tasks, or has changes waiting for your review. Move them once that's done.",
@@ -1643,6 +1589,111 @@
         "thisWeek": "This week",
         "nextWeek": "Next week",
         "thisMonth": "This month"
+      }
+    },
+    "page": {
+      "markDone": "Mark as done",
+      "done": "Done",
+      "goalAdd": "Write the goal",
+      "due": "Due {date}",
+      "stateAdd": "Write a line on where this stands",
+      "panels": {
+        "label": "Matter details",
+        "resources": "Resources",
+        "stakeholders": "Stakeholders",
+        "progress": "Progress",
+        "brief": "What the assistant should know",
+        "runs": "Runs"
+      },
+      "panelClose": "Close {name}",
+      "suggested": "Suggested resources to confirm",
+      "checksAdd": "Add done criteria",
+      "waiting": "Waiting on",
+      "dueLabel": "Due"
+    },
+    "tasks": {
+      "label": "Tasks",
+      "groups": {
+        "mine": "Needs me",
+        "agent": "Assistant is on it",
+        "next": "Up next",
+        "others": "Waiting on others",
+        "done": "Done"
+      },
+      "empty": "No tasks yet. Write the first thing to do and press Enter.",
+      "add": "Add a task",
+      "addBlocker": "Note a blocker",
+      "addQuestion": "Note an open question",
+      "addKind": "Choose a type",
+      "completed": "Completed “{title}”",
+      "replyReady": "Reply ready to review and send",
+      "undoAdd": "Undo adding",
+      "undoneAdd": "Undone. “{title}” is no longer listed",
+      "assistantDone": "Done by the assistant",
+      "undo": "Undo",
+      "undoLabel": "Undo completing “{title}”",
+      "who": {
+        "mine": "Yours",
+        "agent": "With the assistant",
+        "agentBusy": "Assistant is working on it",
+        "agentAsks": "Assistant needs your call",
+        "me": "Me"
+      },
+      "descriptionAdd": "Add a note",
+      "descriptionEdit": "Edit note",
+      "notFound": "That task is no longer in this matter",
+      "check": "Done: {title}",
+      "source": {
+        "email": "Email",
+        "teams": "Teams",
+        "calendar": "Meeting"
+      },
+      "suggested": "Assistant suggestion",
+      "reopen": "Reopen"
+    },
+    "recent": {
+      "title": "Recent progress",
+      "all": "All progress",
+      "empty": "No progress yet. Log what changes here."
+    },
+    "more": {
+      "copyId": "Copy ID",
+      "idCopied": "Copied {id}",
+      "type": "Type",
+      "tags": "Tags",
+      "due": "Due date",
+      "noDue": "Not set",
+      "status": "Status",
+      "priority": "Priority",
+      "runNow": "Run a follow-up round",
+      "rules": "Follow-up rules",
+      "typeNew": "New type…",
+      "tagsNone": "None",
+      "copyFailed": "Couldn’t copy the ID"
+    },
+    "decision": {
+      "pressKey": "Press {key}"
+    },
+    "move": {
+      "action": "Move to matter…",
+      "select": "Select",
+      "selectMany": "Select multiple tasks",
+      "selected": "{count} selected",
+      "toolbar": "Selected tasks",
+      "pick": "Move to which matter",
+      "search": "Which matter?",
+      "newName": "Name of the new matter",
+      "createNamed": "New “{title}”",
+      "done": "Moved “{title}” to “{target}”",
+      "doneMany": "Moved {count} tasks to “{target}”",
+      "failed": "Could not move",
+      "depsRemoved": "Removed {count} dependencies on tasks that stayed behind.",
+      "waitingCleared": "The person being waited on is not a stakeholder there, so that was cleared.",
+      "blocked": {
+        "running": "The assistant is working on it. Move it after it finishes or is stopped.",
+        "awaiting_input": "The assistant is waiting for your answer. Answer it first.",
+        "pending_review": "There are changes waiting for your review. Review them first.",
+        "kind": "Blockers and questions belong to this matter and cannot be moved on their own."
       }
     }
   }

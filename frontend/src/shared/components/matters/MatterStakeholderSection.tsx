@@ -48,7 +48,7 @@ interface StakeholderSectionProps {
   onRemove(stakeholder: MatterStakeholder): void
   onChanged(): void
   /** 单个干系人卡的内容（identity + 角色 + relationship + 底栏「最近联系」）。
-   *  由 MatterContextTab 提供 —— 那些子组件（StakeholderIdentity / StakeholderLastContact）
+   *  由 MatterContextPanels 提供 —— 那些子组件（StakeholderIdentity / StakeholderLastContact）
    *  长在它那里，搬过来会把一个纯展示改动变成跨文件挪动。
    *
    *  `slots.actions` = 本文件渲染的那组操作图标，**由 renderBody 摆进底栏右侧**：
@@ -238,10 +238,9 @@ export function MatterStakeholderSection({
       <article
         className={cn(
           // `h-full flex flex-col` + 底栏 `mt-auto`（在 renderBody 里）= 同行卡等高。
-          'flex h-full flex-col gap-2 rounded-[var(--r-card)] border p-3 transition-colors duration-fast',
-          // 等待态**只有两个**信号：名字后那颗琥珀点（renderBody 里）+ 这层边框底色。
-          // 曾经是四个（badge + 头像 ring + 内层底色盒 + 边框），互相打架。
-          row.is_waiting_on ? 'border-warn/20 bg-warn/[0.04]' : 'border-ink-border bg-ink-2',
+          'flex h-full flex-col gap-2 rounded-[var(--r-card)] p-3 transition-colors duration-fast',
+          // 等待态**只有两个**信号：名字后那颗琥珀点（renderBody 里）+ 这层底色。
+          row.is_waiting_on ? 'bg-warn/[0.05]' : 'bg-[var(--surface-card)]',
           dragging && 'opacity-35'
         )}
       >

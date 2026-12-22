@@ -103,7 +103,7 @@ describe('另外四个导出的缺省值', () => {
       doneHold: 2400,
       outputLead: 80
     })
-    expect(DECK_TIMING_DEFAULTS).toEqual({ armMs: 4000, armSettleMs: 400, lingerMs: 2200 })
+    expect(DECK_TIMING_DEFAULTS).toEqual({ frontGuardMs: 400, lingerMs: 2200 })
   })
 
   test('MOTION_TOKENS 仍是 12 个键', () => {

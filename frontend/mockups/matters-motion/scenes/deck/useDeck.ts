@@ -53,8 +53,8 @@ export function useDeck({ cards }: UseDeckOptions): DecisionDeckStore {
   })
 
   useEffect(() => {
-    store.setTiming({ answerDelayMs: 0, armMs: k.armTimeout, lingerMs: k.settledLinger })
-  }, [store, k.armTimeout, k.settledLinger])
+    store.setTiming({ answerDelayMs: 0, lingerMs: k.settledLinger })
+  }, [store, k.settledLinger])
 
   return store
 }

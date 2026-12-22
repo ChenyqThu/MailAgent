@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
-// 事项页的「需要我」「助手正在做」和任务行助手标记（阶段 1B 契约 5、7）：
-// 旧入口（提案条、回答框）已删；「回答」「审阅」和 R 只把卡提到牌堆最前；
+// 事项页的「需要你」、任务行上的助手步骤和标记（阶段 1B 契约 5、7）：
+// 要你决定的在那条任务里处理，对不上任务的单独一行；答完到下一件，不抢用户自己展开的；
 // 步骤流按快照和实时事件显示，工作说明只当纯文本。
 
 import { StrictMode } from 'react'
@@ -12,6 +12,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { SharedMotionContext, defaultMotionEnv } from '@shared/agent-activity'
 import type { Matter, MatterItem, MatterItemDispatch } from '@shared/api/types/matter'
 import { useMatterShortcuts } from '@shared/components/matters/useMatterShortcuts'
+import { resetMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { applyRunStepMessage } from '@shared/components/matters/steps/runSteps'
 import type { DecisionItemDto } from '@shared/decisions/types'
 import { __resetShortcutBus } from '@shared/hooks/useShortcut'
@@ -22,12 +23,18 @@ import type { MatterRunStepsSnapshotDto } from '@shared/types/openapi.gen'
 import {
   answerDto,
   approveGoneDto,
+  closeDto,
   reminderDto,
-  reviewDto
+  reviewDto,
+  organizeDto,
+  sendDto,
+  startTaskDto
 } from '../../../shared/decisions/fixtures'
 
-const { mattersApi, dispatchMutate, dispatchState, pending, navigate, listNav } = vi.hoisted(
-  () => ({
+const { mattersApi, assistantApi, dispatchMutate, dispatchState, pending, navigate, listNav } =
+  vi.hoisted(() => ({
+    /** `/api/assistant` 的请求；返回 null 的按别的接口处理 */
+    assistantApi: vi.fn((_path: string, _init?: RequestInit): unknown => null),
     mattersApi: {
       get: vi.fn(),
       patch: vi.fn(),
@@ -49,8 +56,7 @@ const { mattersApi, dispatchMutate, dispatchState, pending, navigate, listNav } 
     },
     navigate: vi.fn(),
     listNav: vi.fn()
-  })
-)
+  }))
 
 vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@shared/components/matters/hooks')>()
@@ -85,21 +91,23 @@ beforeEach(() => {
   vi.clearAllMocks()
   __resetShortcutBus()
   __resetToastStore()
+  resetMatterWorkspace()
   mattersApi.answerItemDispatch.mockReset()
   mattersApi.answerItemDispatch.mockResolvedValue({})
   mattersApi.listUpdates.mockResolvedValue({ items: [] })
   mattersApi.getUpdate.mockReset()
+  assistantApi.mockReset().mockReturnValue(null)
   pending.updates = []
   pending.decisions = []
   pending.steps = []
   dispatchState.items = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input)).pathname
       const data = path.endsWith('/decisions')
         ? { items: pending.decisions, generated_at_ms: 0, truncated: false }
-        : { items: pending.steps }
+        : (assistantApi(path, init) ?? { items: pending.steps })
       return new Response(JSON.stringify({ status: 'success', data }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
@@ -138,6 +146,47 @@ const answerCard = (dispatchId: number, itemId: number): DecisionItemDto => ({
   answer: { ...answerDto.answer!, dispatch_id: dispatchId, item_id: itemId }
 })
 
+const inMatter = (dto: DecisionItemDto): DecisionItemDto => ({
+  ...dto,
+  matter: { public_id: MATTER_ID, title: 'Vendor launch', priority: 'p1', builtin: null },
+  answer_via: { ...dto.answer_via, matter_public_id: MATTER_ID }
+})
+
+const closeCard = (itemIds: number[]): DecisionItemDto => {
+  const card = inMatter(closeDto)
+  return {
+    ...card,
+    close: {
+      ...card.close!,
+      items: itemIds.map((id) => ({ ...card.close!.items[0]!, item_id: id }))
+    }
+  }
+}
+
+/** 说的是一条任务过期了 */
+const itemReminderCard = (itemId: number): DecisionItemDto => {
+  const card = reminderCard()
+  return {
+    ...card,
+    reminder: {
+      ...card.reminder!,
+      reason: { code: 'action_overdue', params: { days: 2, item_id: itemId } }
+    }
+  }
+}
+
+const sendCard = (over: Partial<NonNullable<DecisionItemDto['send']>> = {}): DecisionItemDto => ({
+  ...inMatter(sendDto),
+  send: { ...sendDto.send!, item_id: 7, ...over }
+})
+
+const startCard = (): DecisionItemDto => inMatter(startTaskDto)
+const organizeCard = (): DecisionItemDto =>
+  inMatter({
+    ...organizeDto,
+    start: { ...organizeDto.start!, organize_items: [{ item_id: 7, item_title: '推进联调' }] }
+  })
+
 /** 查不到审批的批准卡：不可作答，「放一边」只在本地移走，没有撤销窗口 */
 const goneApproveCard = (): DecisionItemDto => ({
   ...approveGoneDto,
@@ -163,16 +212,42 @@ const reviewUpdate = {
   changes: []
 }
 
-/** 把焦点放进牌堆，等它认领键盘 */
-async function focusDeck(): Promise<HTMLElement> {
-  const deck = document.querySelector<HTMLElement>('[data-deck]')!
-  act(() => deck.focus())
-  await waitFor(() => expect(deck.getAttribute('data-keyboard')).toBe('claimed'))
-  return deck
+const region = (cardId: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-matter-decision="${cardId}"]`)
+
+/** 这张卡等着作答的决定区 */
+const openRegion = (cardId: string): Promise<HTMLElement> =>
+  waitFor(() => {
+    const el = region(cardId)
+    expect(el?.querySelector('button[data-option]')).toBeTruthy()
+    return el!
+  })
+
+/** 把焦点放进决定区，等它认领键盘 */
+async function focusRegion(cardId: string): Promise<HTMLElement> {
+  const el = await openRegion(cardId)
+  await act(async () => el.focus())
+  return el
 }
 
-const frontCardId = (): string | null =>
-  document.querySelector('[data-slot="0"] [data-card]')?.getAttribute('data-card') ?? null
+const keysOf = (selector: string): (string | null)[] =>
+  [...document.querySelectorAll(selector)].map((el) => el.getAttribute('data-task-row'))
+const rowKeys = (): (string | null)[] => keysOf('[data-task-group="mine"] [data-task-row]')
+const openRows = (): (string | null)[] => keysOf('[data-task-row][aria-expanded="true"]')
+
+/** 在决定区里选第一个选项，等撤销窗口过完、出口返回 */
+async function answerFirstOption(cardId: string): Promise<void> {
+  const el = await focusRegion(cardId)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    fireEvent.keyDown(el, { key: '1' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+}
 
 function snapshot(over: Partial<MatterRunStepsSnapshotDto> = {}): MatterRunStepsSnapshotDto {
   return {
@@ -213,14 +288,22 @@ function ListKeys(): null {
 
 function renderDetail(
   matterOverrides: Partial<Matter> = {},
-  { strict = false }: { strict?: boolean } = {}
+  {
+    strict = false,
+    items = [item()],
+    links = {}
+  }: {
+    strict?: boolean
+    items?: MatterItem[]
+    links?: Partial<React.ComponentProps<typeof MatterDetail>>
+  } = {}
 ): {
   client: QueryClient
   unmount(): void
 } {
   mattersApi.get.mockResolvedValue({
     matter: matter(matterOverrides),
-    items: [item()],
+    items,
     timeline: []
   })
   const client = new QueryClient({
@@ -230,7 +313,7 @@ function renderDetail(
     <SharedMotionContext.Provider value={defaultMotionEnv(true)}>
       <QueryClientProvider client={client}>
         <ListKeys />
-        <MatterDetail matterId={MATTER_ID} onBack={vi.fn()} onRemoved={vi.fn()} />
+        <MatterDetail matterId={MATTER_ID} onBack={vi.fn()} onRemoved={vi.fn()} {...links} />
       </QueryClientProvider>
     </SharedMotionContext.Provider>
   )
@@ -239,394 +322,529 @@ function renderDetail(
   return { client, unmount: view.unmount }
 }
 
-describe('需要我', () => {
-  test('提案条和回答框都没有了；有待办时「需要我」里是这件事项自己的牌', async () => {
-    pending.updates = [{ id: 41, change_count: 3, created_at: 1, agent_run_id: 9, summary: null }]
-    pending.decisions = [proposalCard(41)]
+describe('需要你', () => {
+  test('只有任务列表里这一组：没有牌堆，数字就是这一组的行数', async () => {
+    pending.decisions = [proposalCard(41), answerCard(5, 7), reminderCard()]
     dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    renderDetail()
-    await screen.findByText('推进联调')
-    const deck = await screen.findByTestId('matter-needs-me')
-    expect(within(deck).getByText('截止顺延到下周二，加上法务干系人')).toBeTruthy()
+    renderDetail({}, { items: [item(), item({ id: 8, title: '签合同', status: 'blocked' })] })
+    await waitFor(() => expect(region('proposal:41')).not.toBeNull())
 
-    expect(screen.queryByText(/提出了/)).toBeNull()
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    expect(screen.queryByTestId('item-dispatch-answer')).toBeNull()
-    expect(screen.queryByLabelText('回答 Agent 的提问')).toBeNull()
-    expect(dispatchMutate).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-deck]')).toBeNull()
+    expect(screen.getAllByText(i18n.t('matters.tasks.groups.mine'))).toHaveLength(1)
+    const group = document.querySelector<HTMLElement>('[data-task-group="mine"]')!
+    expect(within(group).getByRole('heading').textContent).toBe(
+      `${i18n.t('matters.tasks.groups.mine')}${group.querySelectorAll('li').length}`
+    )
+    // 对得上的在任务里，对不上的各占一行，先后按读模型
+    expect(rowKeys()).toEqual(['proposal:41', '7', 'signal:77'])
   })
 
-  test('没有待办时整节不显示', async () => {
+  test('没有待办时这一组只有任务自己', async () => {
+    dispatchState.items = []
     renderDetail()
     await screen.findByText('推进联调')
     await waitFor(() => expect(fetch).toHaveBeenCalled())
-    expect(screen.queryByTestId('matter-needs-me')).toBeNull()
+    expect(document.querySelector('[data-matter-decision]')).toBeNull()
   })
 
-  test('「回答」把这条派发的卡提到最前，焦点进牌堆，不发出任何作答', async () => {
+  test('队列没读出来：说明原因，可以重新加载', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 500 }))
+    )
+    renderDetail()
+    await screen.findByText('推进联调')
+    expect(await screen.findByText(i18n.t('matters.error.decisionsTitle'))).toBeTruthy()
+  })
+
+  describe('卡片落在哪一行', () => {
+    const cases: [string, () => DecisionItemDto, MatterItemDispatch[]][] = [
+      ['回答', () => answerCard(5, 7), [dispatchRow({ id: 5, state: 'awaiting_input' })]],
+      [
+        '提案',
+        () => proposalCard(41),
+        [dispatchRow({ id: 5, state: 'proposed', update_id: 41, question: null })]
+      ],
+      ['确认关闭一条', () => closeCard([7]), []],
+      ['写好的回信', () => sendCard(), []],
+      ['这条任务的到期提醒', () => itemReminderCard(7), []]
+    ]
+    test.each(cases)('%s：在那条任务里', async (_label, card, dispatches) => {
+      pending.decisions = [card()]
+      dispatchState.items = dispatches
+      renderDetail()
+      await waitFor(() => expect(region(card().id)).not.toBeNull())
+      expect(region(card().id)!.closest('li')!.getAttribute('data-item')).toBe('7')
+      expect(rowKeys()).toEqual(['7'])
+    })
+
+    const loose: [string, () => DecisionItemDto][] = [
+      ['整件事项的提案', () => proposalCard(41)],
+      ['事项的提醒', () => reminderCard()],
+      ['助手建议', () => startCard()],
+      ['整理收集箱的提议', () => organizeCard()],
+      ['一次确认几条', () => closeCard([7, 8])],
+      ['说的任务已经不在列表里', () => closeCard([99])]
+    ]
+    test.each(loose)('%s：单独一行，没有勾选框', async (_label, card) => {
+      pending.decisions = [card()]
+      renderDetail()
+      const found = await waitFor(() => {
+        const el = region(card().id)
+        expect(el).not.toBeNull()
+        return el!
+      })
+      const row = found.closest('li')!
+      expect(row.hasAttribute('data-item')).toBe(false)
+      expect(row.querySelector('[aria-pressed]')).toBeNull()
+    })
+  })
+
+  test('打开事项时展开最急的那一件，不抢焦点', async () => {
     pending.decisions = [proposalCard(41), answerCard(5, 7)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
     renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    expect(document.activeElement?.closest('[data-deck]')).not.toBeNull()
-    expect(dispatchMutate).not.toHaveBeenCalled()
+    await waitFor(() => expect(openRows()).toEqual(['proposal:41']))
+    expect(document.activeElement).toBe(document.body)
   })
 
-  test('牌堆里没有那张卡（还没读到、或已不在待办里）：点「回答」什么也不发生', async () => {
-    pending.decisions = [proposalCard(41)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    expect(frontCardId()).toBe('proposal:41')
-    expect(screen.queryByTestId('item-dispatch-answer')).toBeNull()
-  })
-
-  test('焦点不在牌堆里时键归事项页：body 上按 J 牌堆不动，按 S 打开改状态而不是把前牌放一边', async () => {
-    pending.decisions = [proposalCard(41), answerCard(5, 7)]
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-    document.body.focus()
-
-    fireEvent.keyDown(document.body, { key: 'j' })
-    expect(frontCardId()).toBe('proposal:41')
-    fireEvent.keyDown(document.body, { key: 's' })
-    expect(frontCardId()).toBe('proposal:41')
-    expect(document.querySelector('[data-deck-notice]')).toBeNull()
-    expect(await screen.findByRole('menu')).toBeTruthy()
-  })
-
-  test('焦点进了牌堆才接键；焦点离开牌堆后不再接键', async () => {
-    pending.decisions = [proposalCard(41), answerCard(5, 7)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    const deck = document.querySelector<HTMLElement>('[data-deck]')!
-    await waitFor(() => expect(deck.getAttribute('data-keyboard')).toBe('claimed'))
-    fireEvent.keyDown(document.activeElement ?? deck, { key: 'j' })
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-
-    act(() => (document.activeElement as HTMLElement).blur())
-    await waitFor(() => expect(deck.getAttribute('data-keyboard')).toBeNull())
-    fireEvent.keyDown(document.body, { key: 'j' })
-    expect(frontCardId()).toBe('proposal:41')
-  })
-
-  test('放一边的卡：点「回答」取回到最前，焦点进牌堆（这一节原先是隐藏的）', async () => {
+  test('回答类：问题、每个选项、自己写和放一边都在任务里；选了就交给出口', async () => {
     pending.decisions = [answerCard(5, 7)]
     dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
     renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    const deck = await focusDeck()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    fireEvent.keyDown(deck, { key: 's' })
-    // 放一边也有撤销窗口，过了以后这一节才没有东西可显示
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000)
-    })
-    vi.useRealTimers()
-    await waitFor(() => expect(screen.queryByTestId('matter-needs-me')).toBeNull())
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    await waitFor(() => expect(document.activeElement?.closest('[data-deck]')).not.toBeNull())
-  })
-
-  test('StrictMode 下取回放一边的卡：这一节重新出现后，牌堆认领键盘', async () => {
-    pending.decisions = [answerCard(5, 7)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    renderDetail({}, { strict: true })
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    const deck = await focusDeck()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    fireEvent.keyDown(deck, { key: 's' })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(6000)
-    })
-    vi.useRealTimers()
-    await waitFor(() => expect(screen.queryByTestId('matter-needs-me')).toBeNull())
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    await waitFor(() => expect(document.activeElement?.closest('[data-deck]')).not.toBeNull())
-    await waitFor(() =>
-      expect(document.querySelector('[data-deck]')?.getAttribute('data-keyboard')).toBe('claimed')
-    )
-  })
-
-  test('用鼠标点选项作答后焦点留在牌堆里，不掉到 body；焦点离开后 J 归事项页', async () => {
-    pending.decisions = [proposalCard(41), answerCard(5, 7)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-    const front = document.querySelector<HTMLElement>('[data-slot="0"]')!
-    const accept = within(front).getByRole('button', {
-      name: new RegExp(i18n.t('decisions.option.accept'))
-    })
-    // 真实的鼠标点击会先让按钮拿到焦点
-    act(() => accept.focus())
-    fireEvent.click(accept)
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    await waitFor(() =>
-      expect(document.querySelectorAll('[data-card="proposal:41"]')).toHaveLength(0)
-    )
-    // 带着焦点的按钮随卡片移除时，牌堆把焦点接回自己的容器：键盘归属不靠残留的状态
-    await waitFor(() => expect(document.activeElement?.closest('[data-deck]')).not.toBeNull())
-    expect(document.querySelector('[data-deck]')?.getAttribute('data-keyboard')).toBe('claimed')
-
-    act(() => (document.activeElement as HTMLElement).blur())
-    await waitFor(() =>
-      expect(document.querySelector('[data-deck]')?.getAttribute('data-keyboard')).toBeNull()
-    )
-    listNav.mockClear()
-    fireEvent.keyDown(document.body, { key: 'j' })
-    expect(listNav).toHaveBeenCalledWith(1)
-    expect(frontCardId()).toBe('dispatch:5')
-  })
-
-  test('只剩一张不可作答的卡：放一边后这一节还在，有「撤销」，点了卡片回来', async () => {
-    pending.decisions = [goneApproveCard()]
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('run:302'))
-    const front = document.querySelector<HTMLElement>('[data-slot="0"]')!
-    fireEvent.click(
-      within(front).getByRole('button', { name: i18n.t('decisions.deck.exit.later') })
-    )
-    await waitFor(() => expect(document.querySelectorAll('[data-card="run:302"]')).toHaveLength(0))
-
-    const section = screen.getByTestId('matter-needs-me')
-    fireEvent.click(
-      within(section).getByRole('button', { name: i18n.t('decisions.deck.undo.undo') })
-    )
-    await waitFor(() => expect(frontCardId()).toBe('run:302'))
-  })
-
-  test('最后一张卡普通作答：撤销窗口里有「撤销」，窗口结束交给出口后这一节照旧消失', async () => {
-    pending.decisions = [answerCard(5, 7)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    const deck = await focusDeck()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    fireEvent.keyDown(deck, { key: '1' })
-    const section = screen.getByTestId('matter-needs-me')
+    const box = await openRegion('dispatch:5')
+    expect(within(box).getByText('周报看板上客流有两个口径，用哪个')).toBeTruthy()
     expect(
-      within(section).getByRole('button', { name: i18n.t('decisions.deck.undo.undo') })
+      within(box).getByRole('button', { name: i18n.t('decisions.deck.exit.later') })
     ).toBeTruthy()
 
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const input = within(box).getByRole('textbox')
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '按进店口径' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6000)
     })
     vi.useRealTimers()
     await waitFor(() => expect(mattersApi.answerItemDispatch).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(screen.queryByTestId('matter-needs-me')).toBeNull())
+    expect(mattersApi.answerItemDispatch.mock.calls[0]).toContain('按进店口径')
   })
 
-  test('作答在撤销窗口里时点「回答」：不出第二张', async () => {
-    pending.decisions = [answerCard(5, 7)]
+  test('处理完一件，过了撤销时间展开下一件，焦点跟过去', async () => {
+    pending.decisions = [answerCard(5, 7), proposalCard(41)]
     dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
     renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    const deck = await focusDeck()
-    fireEvent.keyDown(deck, { key: '1' })
-    await waitFor(() =>
-      expect(document.querySelectorAll('[data-card="dispatch:5"]')).toHaveLength(0)
-    )
-    expect(mattersApi.answerItemDispatch).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(document.querySelectorAll('[data-card="dispatch:5"]')).toHaveLength(0)
-  })
-
-  test('最后一张卡作答后，撤销窗口里这一节还在，按 Z 能撤回', async () => {
-    pending.decisions = [answerCard(5, 7)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    const deck = await focusDeck()
-    fireEvent.keyDown(deck, { key: '1' })
-    await waitFor(() =>
-      expect(document.querySelectorAll('[data-card="dispatch:5"]')).toHaveLength(0)
-    )
-    // 牌堆里已经没有卡，但作答还在撤销窗口里：这一节不能消失
-    expect(screen.getByTestId('matter-needs-me')).toBeTruthy()
-
-    fireEvent.keyDown(deck, { key: 'z' })
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    expect(mattersApi.answerItemDispatch).not.toHaveBeenCalled()
-  })
-
-  /** 在牌堆里选第一个备选项，等撤销窗口过完、出口返回 */
-  async function answerFirstOption(): Promise<void> {
-    const deck = await focusDeck()
+    const box = await focusRegion('dispatch:5')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      fireEvent.keyDown(deck, { key: '1' })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(6000)
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-  }
+    fireEvent.keyDown(box, { key: '1' })
+    // 撤销窗口里还停在这一行，焦点也在
+    expect(openRows()).toEqual(['7'])
+    expect(region('dispatch:5')!.contains(document.activeElement)).toBe(true)
+    expect(mattersApi.answerItemDispatch).not.toHaveBeenCalled()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    vi.useRealTimers()
+    await waitFor(() => expect(openRows()).toEqual(['proposal:41']))
+    await waitFor(() => expect(region('proposal:41')!.contains(document.activeElement)).toBe(true))
+    expect(mattersApi.answerItemDispatch).toHaveBeenCalledTimes(1)
+  })
 
-  test('只有一张卡，作答后出口说「已在别处处理」：这一节消失，出全局提示带卡片标题', async () => {
+  test('撤销时间里用户展开了别的：不换走', async () => {
+    pending.decisions = [answerCard(5, 7), proposalCard(41)]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
+    renderDetail({}, { items: [item(), item({ id: 8, title: '签合同' })] })
+    const box = await focusRegion('dispatch:5')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.keyDown(box, { key: '1' })
+    fireEvent.click(screen.getByRole('button', { name: '签合同' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    vi.useRealTimers()
+    await waitFor(() => expect(mattersApi.answerItemDispatch).toHaveBeenCalledTimes(1))
+    expect(openRows()).toEqual(['8'])
+  })
+
+  test('鼠标点选项后焦点留在这一块，不掉到 body', async () => {
+    pending.decisions = [answerCard(5, 7)]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
+    renderDetail()
+    const box = await openRegion('dispatch:5')
+    const button = box.querySelector<HTMLElement>('button[data-option]')!
+    act(() => button.focus())
+    fireEvent.click(button)
+    await waitFor(() => expect(within(box).getByRole('status')).toBeTruthy())
+    expect(document.activeElement).toBe(box)
+  })
+
+  test('答完那一行说明选了什么；点「撤销」或按 Z 都能撤回，什么也没发出去', async () => {
+    pending.decisions = [answerCard(5, 7)]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
+    renderDetail()
+    const box = await focusRegion('dispatch:5')
+    fireEvent.keyDown(box, { key: '1' })
+    fireEvent.click(
+      await within(box).findByRole('button', {
+        name: new RegExp(i18n.t('decisions.deck.undo.undo'))
+      })
+    )
+    await waitFor(() => expect(box.querySelector('button[data-option]')).not.toBeNull())
+
+    fireEvent.keyDown(await focusRegion('dispatch:5'), { key: '1' })
+    await within(box).findByRole('status')
+    // 已经答了，行上不再写「等你回答」
+    expect(screen.queryByText(i18n.t('matters.dispatch.state.awaiting_input'))).toBeNull()
+    fireEvent.keyDown(box, { key: 'z' })
+    await waitFor(() => expect(box.querySelector('button[data-option]')).not.toBeNull())
+    expect(mattersApi.answerItemDispatch).not.toHaveBeenCalled()
+  })
+
+  test('刚答完时数字键不会落到别的卡上', async () => {
+    pending.decisions = [answerCard(5, 7), answerCard(6, 8)]
+    renderDetail({}, { items: [item(), item({ id: 8, title: '签合同' })] })
+    const box = await focusRegion('dispatch:5')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.keyDown(box, { key: '1' })
+    fireEvent.keyDown(box, { key: '1' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    vi.useRealTimers()
+    await waitFor(() => expect(mattersApi.answerItemDispatch).toHaveBeenCalledTimes(1))
+    expect(mattersApi.answerItemDispatch.mock.calls[0]).toContain(5)
+  })
+
+  test('放一边：过了撤销时间收起，不发请求；再展开那条任务又能处理', async () => {
+    pending.decisions = [answerCard(5, 7)]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
+    renderDetail()
+    const box = await focusRegion('dispatch:5')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.keyDown(box, { key: 's' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    vi.useRealTimers()
+    await waitFor(() => expect(openRows()).toEqual([]))
+    expect(mattersApi.answerItemDispatch).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '推进联调' }))
+    await openRegion('dispatch:5')
+  })
+
+  test('不可作答的卡放一边：没有撤销窗口，也能撤回', async () => {
+    pending.decisions = [goneApproveCard()]
+    renderDetail()
+    const box = await openRegion('run:302')
+    fireEvent.click(within(box).getByRole('button', { name: i18n.t('decisions.deck.exit.later') }))
+    fireEvent.click(
+      await within(box).findByRole('button', {
+        name: new RegExp(i18n.t('decisions.deck.undo.undo'))
+      })
+    )
+    await waitFor(() => expect(box.querySelector('button[data-option]')).not.toBeNull())
+  })
+
+  test('没发出去：卡片回到原来那一行，出全局提示，再点能重发', async () => {
+    pending.decisions = [answerCard(5, 7), proposalCard(41)]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
+    mattersApi.answerItemDispatch.mockRejectedValueOnce(new Error('down'))
+    renderDetail()
+    await answerFirstOption('dispatch:5')
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    await waitFor(() => expect(openRows()).toEqual(['proposal:41']))
+
+    fireEvent.click(screen.getByRole('button', { name: '推进联调' }))
+    const box = await openRegion('dispatch:5')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.click(box.querySelector('button[data-option]')!)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000)
+    })
+    vi.useRealTimers()
+    await waitFor(() => expect(mattersApi.answerItemDispatch).toHaveBeenCalledTimes(2))
+    expect(mattersApi.answerItemDispatch.mock.calls[1]).toContain(5)
+  })
+
+  test('在别处已经处理了：这一行没有决定了，出全局提示带标题', async () => {
     pending.decisions = [answerCard(5, 7)]
     dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
     mattersApi.answerItemDispatch.mockRejectedValue(
       Object.assign(new Error('x'), { code: 'E_INVALID_STATE' })
     )
     renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    await answerFirstOption()
-
-    await waitFor(() => expect(mattersApi.answerItemDispatch).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(screen.queryByTestId('matter-needs-me')).toBeNull())
+    await answerFirstOption('dispatch:5')
     await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
     expect(useToastStore.getState().items[0]!.title).toContain('看板数据用哪个口径')
+    await waitFor(() => expect(region('dispatch:5')).toBeNull())
   })
 
-  test('还有别的卡时被撤下一张：紧凑牌堆不显示通知，同样出全局提示', async () => {
-    pending.decisions = [proposalCard(41), answerCard(5, 7)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    mattersApi.answerItemDispatch.mockImplementation(async () => {
-      // 别处已经处理了：读模型不再列这张卡
-      pending.decisions = [proposalCard(41)]
-      throw Object.assign(new Error('x'), { code: 'E_INVALID_STATE' })
-    })
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-    fireEvent.click(screen.getByText(i18n.t('matters.dispatch.answer')))
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    await answerFirstOption()
-
-    await waitFor(() => expect(mattersApi.answerItemDispatch).toHaveBeenCalledTimes(1))
-    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
-    expect(useToastStore.getState().items[0]!.title).toContain('看板数据用哪个口径')
-    // 另一张卡还在牌堆里
-    expect(frontCardId()).toBe('proposal:41')
+  test('StrictMode 下答完再到下一件，键盘照样归决定区', async () => {
+    pending.decisions = [answerCard(5, 7), answerCard(6, 8)]
+    renderDetail({}, { strict: true, items: [item(), item({ id: 8, title: '签合同' })] })
+    await answerFirstOption('dispatch:5')
+    await waitFor(() => expect(openRows()).toEqual(['8']))
+    await waitFor(() => expect(region('dispatch:6')!.contains(document.activeElement)).toBe(true))
+    fireEvent.keyDown(region('dispatch:6')!, { key: '1' })
+    await within(region('dispatch:6')!).findByRole('status')
   })
 
-  test('事项页的提醒卡：处理完了、改期、忽略，没有「去事项页」', async () => {
+  test('提醒：处理完了、改期、忽略，没有「去事项页」，也不多出一个放一边', async () => {
     pending.decisions = [reminderCard()]
     renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('signal:77'))
-    const deck = screen.getByTestId('matter-needs-me')
-    const front = deck.querySelector<HTMLElement>('[data-slot="0"]')!
-    fireEvent.click(
-      within(front).getByRole('button', { name: i18n.t('decisions.deck.option.more') })
-    )
-    const items = (await within(front).findAllByRole('menuitem')).map((el) => el.textContent ?? '')
-    expect(items.some((text) => text.includes(i18n.t('decisions.option.snooze')))).toBe(true)
-    expect(items.some((text) => text.includes(i18n.t('decisions.option.dismiss')))).toBe(true)
-    expect(front.textContent).toContain(i18n.t('decisions.option.resolve'))
-    expect(deck.textContent).not.toContain(i18n.t('decisions.option.openMatter'))
+    const box = await openRegion('signal:77')
+    expect(
+      within(box)
+        .getAllByRole('button')
+        .map((el) => el.textContent)
+    ).toEqual([
+      i18n.t('decisions.option.resolve'),
+      i18n.t('decisions.option.snooze'),
+      i18n.t('decisions.option.dismiss')
+    ])
   })
 
-  test('事项页的提案卡：打开选项叫「逐项看」，点它打开审阅弹窗', async () => {
-    pending.decisions = [proposalCard(41)]
-    mattersApi.getUpdate.mockResolvedValue(reviewUpdate)
-    renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-    const front = screen
-      .getByTestId('matter-needs-me')
-      .querySelector<HTMLElement>('[data-slot="0"]')!
-    fireEvent.click(
-      within(front).getByRole('button', { name: i18n.t('decisions.deck.option.more') })
-    )
-    fireEvent.click(
-      await within(front).findByRole('menuitem', {
-        name: new RegExp(`^${i18n.t('decisions.option.reviewItems')}`)
-      })
-    )
-    await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
-    expect(await screen.findByRole('dialog', {}, { timeout: 3000 })).toBeTruthy()
-  })
-
-  test('牌堆消失时焦点还在里面的按钮上：之后牌堆再出现，焦点在 body 上，键仍归事项页', async () => {
-    pending.decisions = [answerCard(5, 7)]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
-    const { client } = renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
-    const deck = await focusDeck()
-    // 焦点落在牌面的按钮上，答完这张卡后这个按钮会随这一节一起从文档里移除
-    const button = deck.querySelector<HTMLElement>('[data-slot="0"] button[data-option]')!
-    act(() => button.focus())
-    expect(document.activeElement).toBe(button)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      pending.decisions = []
-      fireEvent.keyDown(button, { key: '1' })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(6000)
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-    await waitFor(() => expect(screen.queryByTestId('matter-needs-me')).toBeNull())
-    expect(document.activeElement).toBe(document.body)
-
-    pending.decisions = [proposalCard(41)]
-    await act(async () => {
-      await client.invalidateQueries()
-    })
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-    expect(document.activeElement).toBe(document.body)
-
-    fireEvent.keyDown(document.body, { key: 'j' })
-    expect(listNav).toHaveBeenCalledWith(1)
-    expect(document.querySelector('[data-deck]')?.getAttribute('data-keyboard')).toBeNull()
-    fireEvent.keyDown(document.body, { key: 's' })
-    expect(await screen.findByRole('menu')).toBeTruthy()
-    expect(document.querySelector('[data-deck-notice]')).toBeNull()
-  })
-
-  test('审阅弹窗开着时，J、K 和数字键不动牌堆', async () => {
+  test('提案：「逐项看」打开审阅弹窗；弹窗开着时按键不动这里', async () => {
     pending.decisions = [proposalCard(41), answerCard(5, 7)]
     mattersApi.getUpdate.mockResolvedValue(reviewUpdate)
     renderDetail()
-    await screen.findByText('推进联调')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
-    const deck = screen.getByTestId('matter-needs-me')
+    const box = await openRegion('proposal:41')
     fireEvent.click(
-      within(deck).getByRole('button', { name: i18n.t('decisions.deck.option.more') })
+      within(box).getByRole('button', { name: i18n.t('decisions.option.reviewItems') })
     )
-    fireEvent.click(
-      await within(deck).findByRole('menuitem', {
-        name: new RegExp(i18n.t('decisions.option.reviewItems'))
-      })
-    )
+    await waitFor(() => expect(mattersApi.getUpdate).toHaveBeenCalledTimes(1))
     const dialog = await screen.findByRole('dialog', {}, { timeout: 3000 })
-
     fireEvent.keyDown(dialog, { key: 'j' })
     fireEvent.keyDown(dialog, { key: '2' })
-    fireEvent.keyDown(dialog, { key: 'k' })
-    expect(frontCardId()).toBe('proposal:41')
-    expect(dispatchMutate).not.toHaveBeenCalled()
+    expect(openRows()).toEqual(['proposal:41'])
+    expect(within(box).queryByRole('status')).toBeNull()
+  })
+
+  test('R 展开最早那份提案所在的一行，焦点过去', async () => {
+    pending.updates = [
+      { id: 41, change_count: 3, created_at: 1, agent_run_id: 9, summary: null, is_stale: false }
+    ]
+    pending.decisions = [answerCard(5, 7), proposalCard(41)]
+    renderDetail()
+    await openRegion('dispatch:5')
+    fireEvent.keyDown(document.body, { key: 'r' })
+    await waitFor(() => expect(openRows()).toEqual(['proposal:41']))
+    await waitFor(() => expect(document.activeElement).toBe(region('proposal:41')))
+  })
+
+  describe('从别处跳进来', () => {
+    test('点名一份提案：打开审阅，同时展开它所在的那一行而不是最急的', async () => {
+      pending.decisions = [answerCard(5, 7), proposalCard(41)]
+      mattersApi.getUpdate.mockResolvedValue(reviewUpdate)
+      const onReviewOpened = vi.fn()
+      renderDetail({}, { links: { initialReviewId: 41, onReviewOpened } })
+      expect(await screen.findByRole('dialog', {}, { timeout: 3000 })).toBeTruthy()
+      await waitFor(() => expect(openRows()).toEqual(['proposal:41']))
+      expect(onReviewOpened).toHaveBeenCalledTimes(1)
+    })
+
+    test('点名一条任务：展开它，里面就是要决定的内容', async () => {
+      pending.decisions = [proposalCard(41), answerCard(5, 7)]
+      renderDetail({}, { links: { initialItemId: 7 } })
+      await openRegion('dispatch:5')
+      expect(openRows()).toEqual(['7'])
+    })
+  })
+
+  describe('键盘', () => {
+    test('焦点在决定区里：J 去下一件，E 去写一句，Esc 先出输入框再收起', async () => {
+      pending.decisions = [proposalCard(41), answerCard(5, 7)]
+      renderDetail()
+      fireEvent.keyDown(await focusRegion('proposal:41'), { key: 'j' })
+      await waitFor(() => expect(openRows()).toEqual(['7']))
+      await waitFor(() => expect(document.activeElement).toBe(region('dispatch:5')))
+      expect(listNav).not.toHaveBeenCalled()
+
+      const box = region('dispatch:5')!
+      fireEvent.keyDown(box, { key: 'e' })
+      const input = within(box).getByRole('textbox')
+      await waitFor(() => expect(document.activeElement).toBe(input))
+      fireEvent.keyDown(input, { key: 'Escape' })
+      expect(document.activeElement).toBe(box)
+      expect(openRows()).toEqual(['7'])
+      fireEvent.keyDown(box, { key: 'Escape' })
+      await waitFor(() => expect(openRows()).toEqual([]))
+      expect(document.activeElement?.getAttribute('data-task-row')).toBe('7')
+    })
+
+    test('焦点不在决定区里：J 归事项清单，S 打开改状态', async () => {
+      pending.decisions = [proposalCard(41), answerCard(5, 7)]
+      renderDetail()
+      await openRegion('proposal:41')
+      fireEvent.keyDown(document.body, { key: 'j' })
+      expect(listNav).toHaveBeenCalledWith(1)
+      expect(openRows()).toEqual(['proposal:41'])
+      fireEvent.keyDown(document.body, { key: 's' })
+      expect(await screen.findByRole('menu')).toBeTruthy()
+      expect(within(region('proposal:41')!).queryByRole('status')).toBeNull()
+    })
+  })
+})
+
+describe('写好的回信', () => {
+  const CARD = 'item_draft:6'
+  const sendBtn = (box: HTMLElement): HTMLElement =>
+    box.querySelector<HTMLElement>('button[data-option="send"]')!
+  const posts = (): [string, unknown][] =>
+    assistantApi.mock.calls.flatMap(([path, init]) =>
+      init?.method === 'POST'
+        ? [[path.split('/').at(-1)!, JSON.parse(String(init.body)).body] as [string, unknown]]
+        : []
+    )
+  /** 服务端：交出去以后队列里就没有这张卡，撤回才回来 */
+  const serve = (settled: Record<string, unknown> = { state: 'sent' }): void => {
+    const card = pending.decisions[0]
+    assistantApi.mockImplementation((path) => {
+      if (path.endsWith('/item-drafts/6/send')) {
+        pending.decisions = pending.decisions.filter((row) => row !== card)
+        return { state: 'sending', undo_ms: 10_000 }
+      }
+      if (path.endsWith('/item-drafts/6/undo')) {
+        pending.decisions = [card, ...pending.decisions]
+        return { state: 'ready' }
+      }
+      return path.endsWith('/item-drafts/6/settle') ? settled : null
+    })
+  }
+  /** 刚展开的卡有一小段时间不接受发送 */
+  const settleGuard = (): Promise<void> =>
+    act(async () => void (await new Promise((done) => setTimeout(done, 450))))
+  const run = (ms: number): Promise<void> =>
+    act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+  test('收件人、抄送、主题、原消息和全文都在任务里；行上写明回信写好了', async () => {
+    pending.decisions = [sendCard()]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'done', question: null })]
+    renderDetail()
+    const box = await openRegion(CARD)
+    expect(within(box).getByText('林若溪：交换机什么时候能到？')).toBeTruthy()
+    expect(within(box).getByText('发给 林若溪 · 抄送 苏蔓')).toBeTruthy()
+    expect(within(box).getByText('Re: 交换机到货时间')).toBeTruthy()
+    expect(box.textContent).toContain(sendDto.send!.body)
+    const row = box.closest('li')!
+    expect(row.textContent).toContain(i18n.t('matters.tasks.replyReady'))
+    expect(row.textContent).not.toContain(i18n.t('matters.tasks.assistantDone'))
+    // 归我的任务，但等着我看的是助手写的；改标题、删除这些收进「更多」
+    expect(
+      within(row).getByRole('img', { name: i18n.t('matters.tasks.who.agentAsks') })
+    ).toBeTruthy()
+    expect(row.querySelector('[data-action="delete"]')).toBeNull()
+  })
+
+  test('按一次就交出去，原地倒数，撤回后改过的正文还在', async () => {
+    pending.decisions = [sendCard(), proposalCard(41)]
+    serve()
+    renderDetail()
+    const box = await openRegion(CARD)
+    fireEvent.click(box.querySelector('button[data-option="edit"]')!)
+    const input = within(box).getByRole('textbox')
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: '周五到。' } })
+    await settleGuard()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.click(sendBtn(box))
+    await run(3000)
+    expect(posts()).toEqual([['send', '周五到。']])
+    // 队列里已经没有这张卡，这一行还在原处
+    expect(rowKeys()).toEqual(['7', 'proposal:41'])
+    expect(openRows()).toEqual(['7'])
+    expect(within(region(CARD)!).getByRole('status').textContent).toContain(
+      '已排队 · 7 秒后发送 · 发给林若溪的邮件'
+    )
+
+    fireEvent.click(within(region(CARD)!).getByRole('button'))
+    await run(100)
+    vi.useRealTimers()
+    expect(posts().map(([verb]) => verb)).toEqual(['send', 'undo'])
+    expect(region(CARD)!.textContent).toContain('周五到。')
+    expect(sendBtn(region(CARD)!)).toBeTruthy()
+    expect(openRows()).toEqual(['7'])
+  })
+
+  test('倒数完就撤不回了，接着展开下一件；发出后不再问结果', async () => {
+    pending.decisions = [sendCard(), proposalCard(41)]
+    serve()
+    renderDetail()
+    const box = await focusRegion(CARD)
+    await settleGuard()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await run(10_050)
+    expect(openRows()).toEqual(['proposal:41'])
+    await run(30_000)
+    vi.useRealTimers()
+    expect(posts().map(([verb]) => verb)).toEqual(['send', 'settle'])
+    expect(region(CARD)).toBeNull()
+  })
+
+  test('没发出去：卡片回来，写明原因', async () => {
+    pending.decisions = [sendCard()]
+    const card = pending.decisions[0]
+    serve()
+    const send = assistantApi.getMockImplementation()!
+    assistantApi.mockImplementation((path, init) => {
+      if (!path.endsWith('/settle')) return send(path, init)
+      pending.decisions = [card]
+      return { state: 'ready', error_code: 'E_UPSTREAM', error_message: 'SMTP 554' }
+    })
+    renderDetail()
+    const box = await openRegion(CARD)
+    await settleGuard()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.click(sendBtn(box))
+    await run(12_000)
+    vi.useRealTimers()
+    expect(rowKeys()).toEqual(['7'])
+    expect(useToastStore.getState().items).toHaveLength(1)
+    fireEvent.click(document.querySelector('[data-task-row="7"]')!)
+    expect(sendBtn(await openRegion(CARD))).toBeTruthy()
+  })
+
+  test('Esc 从正文里退出来：改动留着，这一行不收起', async () => {
+    pending.decisions = [sendCard()]
+    renderDetail()
+    const box = await focusRegion(CARD)
+    fireEvent.keyDown(box, { key: 'e' })
+    const input = within(box).getByRole('textbox')
+    fireEvent.change(input, { target: { value: '周五到。' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(within(box).queryByRole('textbox')).toBeNull()
+    expect(box.textContent).toContain('周五到。')
+    expect(openRows()).toEqual(['7'])
+    expect(document.activeElement).toBe(box)
+  })
+})
+
+describe('助手自己加进来的任务', () => {
+  const added = { found_by: 'triage', created_by_kind: 'system', undo_suggestion_id: 31 } as const
+
+  test('展开后能撤销添加，撤完刷新并提示', async () => {
+    assistantApi.mockImplementation((path) => (path.endsWith('/undo') ? {} : null))
+    const { client } = renderDetail({}, { items: [item(added)] })
+    const refetch = vi.spyOn(client, 'invalidateQueries')
+    fireEvent.click(await screen.findByRole('button', { name: '推进联调' }))
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('matters.tasks.undoAdd') }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(assistantApi.mock.calls.map(([path]) => path)).toContain(
+      '/api/assistant/suggestions/31/undo'
+    )
+    expect(refetch).toHaveBeenCalled()
+  })
+
+  test('用户自己加的没有这个入口', async () => {
+    renderDetail({}, { items: [item({ undo_suggestion_id: null })] })
+    fireEvent.click(await screen.findByRole('button', { name: '推进联调' }))
+    expect(
+      await screen.findByRole('button', { name: i18n.t('matters.item.deleteItem') })
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: i18n.t('matters.tasks.undoAdd') })).toBeNull()
   })
 })
 
@@ -651,7 +869,7 @@ describe('不进决策队列的提案', () => {
     expect(await screen.findByRole('dialog', {}, { timeout: 3000 })).toBeTruthy()
   })
 
-  test('归档事项的提案没有卡：行动项行的「去看提案」直接打开审阅弹窗', async () => {
+  test('归档事项的提案没有卡：任务行的「去看提案」直接打开审阅弹窗', async () => {
     mattersApi.listUpdates.mockResolvedValue({ items: [proposalSummary()] } as never)
     mattersApi.getUpdate.mockResolvedValue(reviewUpdate)
     dispatchState.items = [dispatchRow({ id: 5, state: 'proposed', update_id: 41, question: null })]
@@ -662,7 +880,7 @@ describe('不进决策队列的提案', () => {
     expect(await screen.findByRole('dialog', {}, { timeout: 3000 })).toBeTruthy()
   })
 
-  test('活跃事项里没过期、但不在牌堆里的提案：什么都不做', async () => {
+  test('活跃事项里没过期、但不在队列里的提案：什么都不做', async () => {
     pending.updates = [proposalSummary()]
     pending.decisions = []
     renderDetail()
@@ -675,20 +893,21 @@ describe('不进决策队列的提案', () => {
   })
 })
 
-describe('助手正在做', () => {
-  test('没有运行时整节不显示', async () => {
+describe('助手的步骤写在任务下面', () => {
+  test('没有运行时不显示', async () => {
     renderDetail()
     await screen.findByText('推进联调')
     await waitFor(() => expect(fetch).toHaveBeenCalled())
-    expect(screen.queryByTestId('matter-assistant-work')).toBeNull()
+    expect(screen.queryByTestId('matter-task-steps')).toBeNull()
   })
 
   test('按快照显示步骤；实时事件推进它；工作说明里的标记只当文本', async () => {
     pending.steps = [snapshot()]
     dispatchState.items = [dispatchRow({ id: 5, state: 'running', question: null })]
     const { client } = renderDetail()
-    const section = await screen.findByTestId('matter-assistant-work')
-    expect(within(section).getByText('推进联调')).toBeTruthy()
+    const section = await screen.findByTestId('matter-task-steps')
+    expect(section.closest('[data-item="7"]')).not.toBeNull()
+    expect(document.querySelector('[data-task-group="agent"] [data-item="7"]')).not.toBeNull()
     const work = await waitFor(() => {
       const el = section.querySelector('[data-work-text]')
       expect(el).not.toBeNull()
@@ -720,7 +939,7 @@ describe('助手正在做', () => {
     )
   })
 
-  test('跑完的一轮收成一行摘要；重新进入事项页显示同一份快照', async () => {
+  test('跑完的一轮：任务行写「助手做完了」并能撤销，展开看到一行摘要', async () => {
     pending.steps = [
       snapshot({
         dispatch_state: 'done',
@@ -739,37 +958,58 @@ describe('助手正在做', () => {
       })
     ]
     dispatchState.items = [dispatchRow({ id: 5, state: 'done', question: null, ended_at: 3 })]
-    const first = renderDetail()
-    const section = await screen.findByTestId('matter-assistant-work')
-    await waitFor(() => expect(section.querySelector('[data-run-summary]')).not.toBeNull())
-    expect(section.querySelectorAll('[data-run-summary]')).toHaveLength(1)
-    const text = section.textContent
-    first.unmount()
+    mattersApi.patchItem.mockResolvedValue({ matter: matter(), undo: null })
+    renderDetail({}, { items: [item({ status: 'done', completed_at: Date.now() })] })
+    // 「已完成」默认收着，但助手刚做完的这一条要露出来
+    const row = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-task-group="done"] [data-item="7"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(row.textContent).toContain('助手做完了')
+    expect(screen.queryByTestId('matter-task-steps')).toBeNull()
 
-    renderDetail()
-    const again = await screen.findByTestId('matter-assistant-work')
-    await waitFor(() => expect(again.querySelector('[data-run-summary]')).not.toBeNull())
-    expect(again.textContent).toBe(text)
+    fireEvent.click(within(row).getByRole('button', { name: '推进联调' }))
+    await waitFor(() => expect(row.querySelectorAll('[data-run-summary]')).toHaveLength(1))
+
+    fireEvent.click(within(row).getByRole('button', { name: '撤销「推进联调」的完成' }))
+    await waitFor(() =>
+      expect(mattersApi.patchItem).toHaveBeenCalledWith(
+        MATTER_ID,
+        7,
+        { status: 'open', completed_at: null },
+        { expectedVersion: 3 }
+      )
+    )
   })
 
-  test('等回答的一轮有「去回答」，点了把那张卡提到最前', async () => {
-    pending.decisions = [proposalCard(41), answerCard(5, 7)]
-    pending.steps = [snapshot({ dispatch_state: 'awaiting_input', outcome: 'awaiting_input' })]
-    dispatchState.items = [dispatchRow({ id: 5, state: 'awaiting_input' })]
+  test('在等同一件事里的另一轮：任务行写明在等', async () => {
+    pending.steps = [
+      snapshot({
+        dispatch_state: 'queued',
+        outcome: 'queued',
+        waiting_on: 'same_matter',
+        steps: []
+      })
+    ]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'queued', question: null })]
     renderDetail()
-    const section = await screen.findByTestId('matter-assistant-work')
-    await waitFor(() => expect(frontCardId()).toBe('proposal:41'))
+    expect(await screen.findByText(i18n.t('assistant.task.waitingSameMatter'))).toBeTruthy()
+  })
 
-    fireEvent.click(within(section).getByRole('button', { name: i18n.t('agentActivity.goAnswer') }))
-    await waitFor(() => expect(frontCardId()).toBe('dispatch:5'))
+  test('排队但没有在等别的一轮：只写排队中', async () => {
+    dispatchState.items = [dispatchRow({ id: 5, state: 'queued', question: null })]
+    renderDetail()
+    expect(await screen.findByText(i18n.t('matters.dispatch.state.queued'))).toBeTruthy()
+    expect(screen.queryByText(i18n.t('assistant.task.waitingSameMatter'))).toBeNull()
   })
 
   test('任务行的助手标记：有快照的行按快照的状态画，没有快照也没有徽标的行不画', async () => {
     pending.steps = [snapshot()]
     dispatchState.items = [dispatchRow({ id: 5, state: 'running', question: null })]
     renderDetail()
-    await screen.findByTestId('matter-assistant-work')
-    const block = screen.getByTestId('item-dispatch-block')
+    await screen.findByTestId('matter-task-steps')
+    const block = document.querySelector('[data-item="7"]')!
     await waitFor(() =>
       expect(block.querySelector('.aa-root[data-state]')?.getAttribute('data-state')).toBe(
         'running'

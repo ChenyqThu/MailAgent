@@ -2,7 +2,7 @@
 // `contacts/ContactSkeleton.tsx` —— 同一套材质语言、同一条「几何对不上就是白闪一下再跳版」
 // 的纪律，只是把行几何换成 `MatterList::MatterRow` 的。
 //
-// 🔴 骨架只吃**列表体 / 详情体 / 看板体**：头部 chrome（搜索框、筛选按钮）在数据到达前就能
+// 🔴 骨架只吃**列表体 / 详情体**：头部 chrome（搜索框、筛选按钮）在数据到达前就能
 // 用，做成骨架等于把可用的东西藏起来（ContactSkeleton 的裁量 7 同款）。整页骨架
 // （MattersWorkspaceSkeleton）是例外 —— 那一屏真实组件一个都还没渲染，chrome 也得占位。
 //
@@ -17,33 +17,30 @@ import { useLayoutEffect, useRef, useState } from 'react'
 
 import { cn } from '@shared/lib/cn'
 
-import type { MatterTab } from './matterListQuery'
-
 /**
  * 清单行的高度估值（px）。**两个消费方共用这一个数**，别在第二处手抄：
  *   1. 本文件的骨架行高 —— 骨架要跟真实行对齐，不然数据到达时会跳版；
  *   2. `MatterList` 虚拟列表的 `useDynamicRowHeight({ defaultRowHeight })` —— 行真实高度由
  *      ResizeObserver 量出来后覆盖，这个值只影响「还没量到的行」的滚动条长度与首帧窗口大小。
  *
- * 数值来源（`MatterRow` 的实际几何）：py-2.5(20) + border-b(1) + 行1(20) + mt-1.5(6) +
- * 行2(16) + mt-1.5(6) + 行3(22) ≈ 91；没有行 3 的两行行 ≈ 63。取中间的 80。
+ * 数值来源（`MatterRow` 的实际几何）：上下留白 20 + 标题 20 + 状态一句话 20 = 60。
  */
-export const MATTER_ROW_HEIGHT_ESTIMATE = 80
+export const MATTER_ROW_HEIGHT_ESTIMATE = 60
 
 /** 量不到可视高度时的回落行数。 */
 const FALLBACK_ROW_COUNT = 8
 
 /** 行内条宽循环表（照 ContactSkeleton：固定表而不是 `Math.random()` —— render 期调随机数
  *  既违反纯度，也会让每次重渲染条宽跳动，把「安静地占位」变成「一屏抖动」）。 */
-const ROW_BAR_WIDTHS: ReadonlyArray<{ title: number; next: number; type: number }> = [
-  { title: 148, next: 176, type: 54 },
-  { title: 112, next: 138, type: 68 },
-  { title: 186, next: 152, type: 46 },
-  { title: 132, next: 194, type: 62 },
-  { title: 164, next: 124, type: 58 },
-  { title: 120, next: 168, type: 72 },
-  { title: 176, next: 146, type: 50 },
-  { title: 140, next: 182, type: 64 }
+const ROW_BAR_WIDTHS: ReadonlyArray<{ title: number; next: number }> = [
+  { title: 148, next: 176 },
+  { title: 112, next: 138 },
+  { title: 186, next: 152 },
+  { title: 132, next: 194 },
+  { title: 164, next: 124 },
+  { title: 120, next: 168 },
+  { title: 176, next: 146 },
+  { title: 140, next: 182 }
 ]
 
 /** 一根骨架条。圆角固定 4 —— 骨架条不是控件，不占 v3 四档圆角的语义位（同 ContactSkeleton）。 */
@@ -65,7 +62,7 @@ function Bar({
   )
 }
 
-/** 清单体骨架：行几何（px-4 / py-2.5 / border-b / 三行）与 `MatterRow` 同。 */
+/** 清单体骨架：行几何（左边 16、上下 8、两行）与 `MatterRow` 同。 */
 export function MatterListSkeleton(): React.ReactElement {
   const hostRef = useRef<HTMLDivElement>(null)
   const [rowCount, setRowCount] = useState(FALLBACK_ROW_COUNT)
@@ -98,25 +95,12 @@ export function MatterListSkeleton(): React.ReactElement {
         return (
           <div
             key={`matter-skel-row-${index}`}
-            className="border-b border-ink-border px-4 py-2.5"
+            className="px-4 py-2.5"
             style={{ height: MATTER_ROW_HEIGHT_ESTIMATE }}
           >
-            {/* 行 1 —— 标题 + 编号 + 右端状态 chip 位。 */}
-            <span className="flex items-center gap-2">
+            <span className="flex flex-col gap-2 pt-1">
               <Bar w={bars.title} h={12} />
-              <Bar w={44} h={9} className="opacity-70" />
-              <span aria-hidden className="flex-1" />
-              <Bar w={52} h={14} className="rounded-full opacity-70" />
-            </span>
-            {/* 行 2 —— 下一步 + 更新时间。 */}
-            <span className="mt-1.5 flex items-center gap-2">
               <Bar w={bars.next} h={10} className="opacity-70" />
-              <span aria-hidden className="flex-1" />
-              <Bar w={30} h={9} className="opacity-70" />
-            </span>
-            {/* 行 3 —— 事项类型徽标位。 */}
-            <span className="mt-1.5 flex items-center gap-2">
-              <Bar w={bars.type} h={12} className="rounded-full opacity-70" />
             </span>
           </div>
         )
@@ -125,96 +109,31 @@ export function MatterListSkeleton(): React.ReactElement {
   )
 }
 
-/** 详情体骨架：头部（标题 / 元信息 / 状态 chip 行）+ tab 条位 + 正文两段。 */
+/** 详情体骨架：几何跟随 `MatterDetail`（标题栏留白、标题、目标、状态、入口一行、任务列表）。 */
 export function MatterDetailSkeleton(): React.ReactElement {
   return (
     <div
       aria-hidden
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-ink-0/35"
+      className="h-full min-h-0 overflow-hidden"
       data-testid="matter-detail-skeleton"
     >
-      <div className="shrink-0 border-b border-ink-border px-5 py-4">
-        <div className="flex items-center gap-1.5">
-          <Bar w={62} h={10} className="opacity-70" />
-          <Bar w={78} h={10} className="opacity-70" />
-        </div>
-        <Bar w={286} h={19} className="mt-2" />
-        <div className="mt-3 flex items-center gap-1.5">
-          <Bar w={64} h={16} className="rounded-full opacity-70" />
-          <Bar w={48} h={16} className="rounded-full opacity-70" />
-          <Bar w={72} h={16} className="rounded-full opacity-70" />
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-4 border-b border-ink-border px-5 py-2.5">
-        {[0, 1, 2].map((index) => (
-          <Bar key={`matter-skel-tab-${index}`} w={index === 0 ? 40 : 52} h={11} />
-        ))}
-      </div>
-      <div className="min-h-0 flex-1 space-y-5 overflow-hidden px-5 pt-4">
-        <div className="space-y-2.5">
-          <Bar w={72} h={11} />
-          <Bar w="100%" h={10} className="opacity-70" />
-          <Bar w="92%" h={10} className="opacity-70" />
-          <Bar w="54%" h={10} className="opacity-70" />
-        </div>
-        <div className="space-y-2.5">
-          <Bar w={88} h={11} />
-          {[0, 1, 2].map((index) => (
-            <span key={`matter-skel-item-${index}`} className="flex items-center gap-3">
-              <Bar w={14} h={14} className="rounded-full opacity-70" />
-              <Bar w="62%" h={10} />
-              <span aria-hidden className="flex-1" />
-              <Bar w={40} h={9} className="opacity-70" />
-            </span>
+      <div className="mx-auto max-w-[776px] px-10 pt-[52px] max-[1180px]:px-7">
+        <Bar w={216} h={20} />
+        <Bar w={264} h={11} className="mt-5 opacity-70" />
+        <Bar w="58%" h={11} className="mt-4 opacity-70" />
+        <div className="mt-6 flex items-center gap-5">
+          {[38, 48, 38, 92].map((width, index) => (
+            <Bar key={`matter-skel-entry-${index}`} w={width} h={10} className="opacity-70" />
           ))}
         </div>
-      </div>
-    </div>
-  )
-}
-
-/** 看板体骨架：标题 + 四个 tile + 两段列表（几何跟随 `MatterFocus`）。 */
-export function MatterBoardSkeleton(): React.ReactElement {
-  return (
-    <div aria-hidden className="h-full overflow-hidden p-5" data-testid="matter-board-skeleton">
-      <div className="mx-auto max-w-[880px] space-y-5">
-        <div className="space-y-2">
-          <Bar w={132} h={22} />
-          <Bar w={268} h={11} className="opacity-70" />
-        </div>
-        <div className="grid grid-cols-4 gap-3 max-[1000px]:grid-cols-2">
-          {[0, 1, 2, 3].map((index) => (
-            <div
-              key={`matter-skel-tile-${index}`}
-              className="rounded-[var(--r-card)] border border-ink-border bg-ink-1/75 p-4"
-            >
-              <div className="flex items-center justify-between">
-                <Bar w={28} h={22} />
-                <Bar w={17} h={17} className="rounded-full opacity-70" />
-              </div>
-              <Bar w={64} h={10} className="mt-2 opacity-70" />
-            </div>
-          ))}
-        </div>
-        {[0, 1].map((section) => (
-          <div key={`matter-skel-section-${section}`}>
-            <Bar w={96} h={10} className="mb-2 opacity-70" />
-            <div className="divide-y divide-ink-border rounded-[var(--r-card)] border border-ink-border bg-ink-1/75">
-              {[0, 1, 2].map((index) => (
-                <div
-                  key={`matter-skel-section-${section}-row-${index}`}
-                  className="flex items-center gap-3 px-3 py-3"
-                >
-                  <Bar w={22} h={22} className="shrink-0 opacity-70" />
-                  <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                    <Bar w={index === 1 ? '48%' : '64%'} h={11} />
-                    <Bar w={132} h={9} className="opacity-70" />
-                  </span>
-                  <Bar w={56} h={14} className="rounded-full opacity-70" />
-                </div>
-              ))}
-            </div>
-          </div>
+        <Bar w={48} h={10} className="mt-10 opacity-70" />
+        {[212, 168, 244, 136, 190].map((width, index) => (
+          <span key={`matter-skel-item-${index}`} className="mt-[18px] flex items-center gap-2.5">
+            <Bar w={18} h={18} className="rounded-full opacity-70" />
+            <Bar w={width} h={11} />
+            <span aria-hidden className="flex-1" />
+            <Bar w={20} h={20} className="rounded-full opacity-70" />
+          </span>
         ))}
       </div>
     </div>
@@ -227,26 +146,25 @@ export function MatterBoardSkeleton(): React.ReactElement {
  * 🔴 只在**未知**时出；确定「事项已禁用」时仍然渲染 null（骨架的意思是「马上就有内容」，
  * 对一个关掉的模块永远等不到，那是欺骗）。判据在 MattersWorkspace。
  */
-export function MattersWorkspaceSkeleton({ tab }: { tab: MatterTab }): React.ReactElement {
+export function MattersWorkspaceSkeleton(): React.ReactElement {
   return (
     <div aria-hidden className="flex h-full min-h-0 flex-col" data-testid="matters-skeleton">
-      {/* 08-27 波 2 —— 几何跟随 MattersWorkspace 的新形态：清单列（含顶部视图行）在两个
-          视图下都在场，右栏按 tab 换看板 / 详情。 */}
       <div className="grid min-h-0 flex-1 grid-cols-[336px_minmax(420px,1fr)] max-[880px]:grid-cols-1">
-        <div className="flex min-h-0 flex-col border-r border-ink-border bg-ink-1/55">
-          {/* 视图行占位：单行 42px = py-1.5(6) + 行 30 + py-1.5(6)，条位照 MatterViewNav 的
-              两个视图钮 + 右端「新建」CTA。 */}
-          <div className="flex h-[42px] shrink-0 items-center gap-3 border-b border-ink-border px-3.5">
-            <Bar w={76} h={14} />
-            <Bar w={52} h={14} />
-            <Bar w={52} h={14} className="ml-auto opacity-70" />
+        <div className="flex min-h-0 flex-col border-r border-[var(--hairline)]">
+          {/* 表头占位：和 MatterViewNav 加上搜索框那一行同高。 */}
+          <div className="flex h-11 shrink-0 items-center pl-4 pr-[15px]">
+            <Bar w={32} h={13} />
+            <Bar w={14} h={14} className="ml-auto opacity-70" />
+          </div>
+          <div className="shrink-0 pb-2 pl-3 pr-[38px]">
+            <Bar w="100%" h={30} className="rounded-[var(--r-ctl)] opacity-70" />
           </div>
           <div className="min-h-0 flex-1">
             <MatterListSkeleton />
           </div>
         </div>
         <div className="min-h-0 max-[880px]:hidden">
-          {tab === 'board' ? <MatterBoardSkeleton /> : <MatterDetailSkeleton />}
+          <MatterDetailSkeleton />
         </div>
       </div>
     </div>

@@ -13,15 +13,6 @@ export const knobs = defineKnobs('ambient', {
     unit: 'ms',
     help: '系统通知出现后多久自动收起；鼠标停在上面时不收。'
   },
-  bannerArm: {
-    label: '通知触发的待确认停留',
-    default: 8000,
-    min: 3000,
-    max: 20000,
-    step: 500,
-    unit: 'ms',
-    help: '在通知上点对外动作的按钮后，卡片保持「待确认」多久再退回。比主窗口长：还要回到 App 里确认。'
-  },
   budget: {
     label: '每日主动通知上限',
     default: 6,

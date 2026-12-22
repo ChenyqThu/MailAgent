@@ -2,13 +2,15 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { DECK_EXIT_IDS } from '../../../src/shared/decisions/store'
+import { DECK_EXIT_IDS, createDecisionDeckStore } from '../../../src/shared/decisions/store'
 import type { DecisionCardModel } from '../../../src/shared/decisions/types'
+import { DECK_TIMING_DEFAULTS } from '../../../src/shared/lib/motion-tokens'
 import {
   TIMING,
   batchCard,
   card,
   exitCalls,
+  fakeClock,
   flush,
   ids,
   makeActions,
@@ -43,7 +45,7 @@ function hostile(answerable: 'no' | 'unknown'): DecisionCardModel {
 
 describe('S4：answerable 不是 yes 的卡走不到任何出口', () => {
   for (const answerable of ['no', 'unknown'] as const) {
-    test(`${answerable}：choose、primary、pickIndex、confirm、edit、ask、submitNote 都不调用出口`, async () => {
+    test(`${answerable}：choose、primary、pickIndex、edit、ask、submitNote 都不调用出口`, async () => {
       const actions = makeActions()
       const { deck, clock } = makeDeck([hostile(answerable), card('b')], actions, {
         answerDelayMs: 5000
@@ -53,7 +55,6 @@ describe('S4：answerable 不是 yes 的卡走不到任何出口', () => {
       deck.choose('approve', { via: 'drag', drag: { x: 200, rotate: 4, velocity: 900 } })
       deck.primary({ via: 'key' })
       for (let n = 1; n <= 9; n++) deck.pickIndex(n, { via: 'key' })
-      deck.confirm()
       deck.edit()
       deck.ask()
       deck.choose(DECK_EXIT_IDS.edit)
@@ -67,7 +68,6 @@ describe('S4：answerable 不是 yes 的卡走不到任何出口', () => {
       expect(exitCalls(actions)).toBe(0)
       const state = deck.getState()
       expect(state.queue[0]!.key).toBe(key)
-      expect(state.armed).toBeNull()
       expect(state.editing).toBeNull()
       expect(state.rejudging).toEqual({})
       expect(state.expanded).toEqual({})
@@ -95,186 +95,115 @@ describe('S4：answerable 不是 yes 的卡走不到任何出口', () => {
   }
 })
 
-describe('对外动作只确认一次，也不能少于一次', () => {
-  test('数字键、Enter、点击、拖动的第一次都只进入待确认', () => {
-    const actions = makeActions()
-    const { deck } = makeDeck([sendCard('s')], actions)
-    const tries: Array<() => void> = [
-      () => deck.pickIndex(1, { via: 'key' }),
-      () => deck.primary({ via: 'key' }),
-      () => deck.choose('send', { via: 'click' }),
-      () => deck.choose('send', { via: 'drag', drag: { x: 220, rotate: 4, velocity: 1200 } })
-    ]
-    for (const first of tries) {
-      first()
-      expect(deck.getState().armed?.optionId).toBe('send')
-      expect(actions.confirmOutbound).not.toHaveBeenCalled()
-      deck.escape()
-    }
-  })
-
-  test('没有待确认时 confirm 不发出', () => {
-    const actions = makeActions()
-    const { deck } = makeDeck([sendCard('s')], actions)
-    deck.confirm()
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-  })
-
-  test('待确认后第二次按下只确认一次，再按也不会再发', async () => {
-    const actions = makeActions()
-    const { deck, clock } = makeDeck([sendCard('s'), sendCard('t')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
-    deck.primary()
-    deck.primary()
-    await flush()
-    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
-    expect(deck.getState().armed?.key).toBe(deck.getState().queue[0]!.key)
-    expect(ids(deck)).toEqual(['t'])
-  })
-
-  test('待确认中换牌、放一边、选别的选项：退出待确认，确认落不到别的卡上', () => {
-    const actions = makeActions()
-    const { deck } = makeDeck([sendCard('s'), sendCard('t')], actions)
-    deck.primary()
-    deck.next()
-    expect(deck.getState().armed).toBeNull()
-    deck.confirm()
-    deck.prev()
-    deck.primary()
-    deck.choose('edit-send')
-    expect(deck.getState().armed).toBeNull()
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-  })
-
-  test('批量卡同样先待确认', () => {
-    const actions = makeActions()
-    const { deck } = makeDeck([batchCard('b')], actions)
-    deck.pickIndex(1)
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-    expect(deck.getState().notice).toMatchObject({ code: 'armed', params: { count: 3 } })
-  })
-})
-
-describe('进入待确认后 armSettleMs 内不接受确认（G1）', () => {
-  test('进入待确认后立即经 confirm、primary、choose、pickIndex 确认：出口一次都没调用，仍在待确认', () => {
-    const actions = makeActions()
-    const { deck, events } = makeDeck([sendCard('s')], actions)
-    deck.primary({ via: 'key' })
-    const armed = deck.getState().armed
-    const notice = deck.getState().notice
-    const eventCount = events.length
-    deck.confirm({ via: 'key' })
-    deck.primary({ via: 'key' })
-    deck.choose('send', { via: 'click' })
-    deck.choose('send', { via: 'drag', drag: { x: 220, rotate: 4, velocity: 1200 } })
-    deck.pickIndex(1, { via: 'key' })
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-    expect(deck.getState().armed).toBe(armed)
-    expect(deck.getState().notice).toBe(notice)
-    expect(events).toHaveLength(eventCount)
-    expect(ids(deck)).toEqual(['s'])
-  })
-
-  test('时钟走过 armSettleMs 之后确认：出口恰好调用一次', () => {
-    const actions = makeActions()
-    const { deck, clock } = makeDeck([sendCard('s')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs - 1)
-    deck.primary()
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-    clock.advance(1)
-    deck.primary()
-    deck.primary()
-    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
-  })
-
-  test('armSettleMs 为 0 时立即确认生效', () => {
-    const actions = makeActions()
-    const { deck } = makeDeck([sendCard('s')], actions, { armSettleMs: 0 })
-    deck.primary()
-    deck.primary()
-    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
-  })
-
-  test('这段时间内的确认被忽略后，armMs 到点仍退回待确认，什么都不发', () => {
-    const actions = makeActions()
-    const { deck, clock } = makeDeck([sendCard('s')], actions)
-    deck.primary()
-    deck.primary()
-    deck.confirm()
-    clock.advance(TIMING.armMs)
-    expect(deck.getState().armed).toBeNull()
-    expect(deck.getState().notice).toMatchObject({
-      code: 'disarmed',
-      params: { reason: 'timeout' }
-    })
-    expect(exitCalls(actions)).toBe(0)
-  })
-
-  test('退出待确认再进入：重新计时', () => {
-    const actions = makeActions()
-    const { deck, clock } = makeDeck([sendCard('s')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
-    deck.escape()
-    deck.primary()
-    deck.primary()
-    deck.confirm()
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-    expect(deck.getState().armed).not.toBeNull()
-    clock.advance(TIMING.armSettleMs)
-    deck.confirm()
-    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('同一张卡上两个对外选项：只确认正在待确认的那一个（G4）', () => {
-  const twoWay = (): DecisionCardModel =>
-    sendCard('s', {
-      recommendedId: 'send-a',
-      options: [opt('send-a', 'outbound'), opt('send-b', 'outbound'), opt('no', 'commit')]
-    })
-
-  const pickB: Array<[string, (deck: ReturnType<typeof makeDeck>['deck']) => void]> = [
-    ['choose', (deck) => deck.choose('send-b', { via: 'click' })],
-    ['pickIndex', (deck) => deck.pickIndex(2, { via: 'key' })]
+describe('对外动作按一次就交给出口，只交一次', () => {
+  const ways: Array<[string, (deck: ReturnType<typeof makeDeck>['deck']) => void]> = [
+    ['数字键', (deck) => deck.pickIndex(1, { via: 'key' })],
+    ['Enter', (deck) => deck.primary({ via: 'key' })],
+    ['点击', (deck) => deck.choose('send', { via: 'click' })]
   ]
 
-  for (const [how, chooseB] of pickB) {
-    test(`A 在待确认时经 ${how} 选 B：退出 A、B 进入待确认并重新计时，确认的是 B`, () => {
+  for (const [how, press] of ways) {
+    test(`${how}：按一次就发，紧接着的几次不把下一封也发掉`, () => {
       const actions = makeActions()
-      const { deck, clock, events } = makeDeck([twoWay()], actions)
-      deck.choose('send-a')
-      clock.advance(TIMING.armSettleMs)
-      expect(deck.getState().armed?.optionId).toBe('send-a')
-
-      chooseB(deck)
-      expect(actions.confirmOutbound).not.toHaveBeenCalled()
-      expect(deck.getState().armed?.optionId).toBe('send-b')
-      expect(events.slice(-2).map((e) => e.type)).toEqual(['disarm', 'arm'])
-      expect(events.at(-2)).toMatchObject({ type: 'disarm', reason: 'switch' })
-
-      chooseB(deck)
-      expect(actions.confirmOutbound).not.toHaveBeenCalled()
-      expect(deck.getState().armed?.optionId).toBe('send-b')
-
-      clock.advance(TIMING.armSettleMs)
-      chooseB(deck)
+      const { deck, clock } = makeDeck([sendCard('s'), sendCard('t')], actions)
+      press(deck)
       expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
-      expect(actions.confirmOutbound.mock.calls[0]![1].optionId).toBe('send-b')
-      expect(exitCalls(actions)).toBe(1)
+      expect(actions.confirmOutbound.mock.calls[0]![0].id).toBe('s')
+
+      press(deck)
+      clock.advance(TIMING.frontGuardMs - 1)
+      press(deck)
+      expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
+      expect(ids(deck)).toEqual(['t'])
+
+      clock.advance(1)
+      press(deck)
+      expect(actions.confirmOutbound).toHaveBeenCalledTimes(2)
+      expect(actions.confirmOutbound.mock.calls[1]![0].id).toBe('t')
     })
   }
 
-  test('A 在待确认时按 Enter：确认的仍是 A', () => {
+  test('同一张卡上两个对外选项：发的是按下的那一个', () => {
     const actions = makeActions()
-    const { deck, clock } = makeDeck([twoWay()], actions)
-    deck.choose('send-a')
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck(
+      [
+        sendCard('s', {
+          recommendedId: 'send-a',
+          options: [opt('send-a', 'outbound'), opt('send-b', 'outbound'), opt('no', 'commit')]
+        })
+      ],
+      actions
+    )
+    deck.choose('send-b', { via: 'click' })
+    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
+    expect(actions.confirmOutbound.mock.calls[0]![1].optionId).toBe('send-b')
+  })
+})
+
+describe('前牌刚换上来或内容刚变：frontGuardMs 内不接受对外动作', () => {
+  type Deck = ReturnType<typeof makeDeck>['deck']
+  const changes: Array<[string, (deck: Deck) => void]> = [
+    ['J 换牌', (deck) => deck.next()],
+    ['K 换牌', (deck) => deck.prev()],
+    ['前一张放一边', (deck) => deck.setAside()],
+    ['点名调到最前', (deck) => deck.promote('t')],
+    ['前一张被来源撤下', (deck) => deck.sync([sendCard('t')])],
+    [
+      '正文被助手重写',
+      (deck) =>
+        deck.sync([
+          sendCard('s', {
+            drafts: [{ id: 's-d1', channel: 'email', to: ['林若溪'], body: '重写过' }]
+          }),
+          sendCard('t')
+        ])
+    ],
+    ['换一副牌', (deck) => deck.reset()]
+  ]
+
+  for (const [what, change] of changes) {
+    test(`${what}：这段时间里按「发送」不发，也不改状态；过后才发`, () => {
+      const actions = makeActions()
+      const { deck, clock } = makeDeck([sendCard('s'), sendCard('t')], actions)
+      change(deck)
+      const before = deck.getState()
+      deck.primary({ via: 'key' })
+      deck.choose('send', { via: 'click' })
+      deck.pickIndex(1, { via: 'key' })
+      expect(actions.confirmOutbound).not.toHaveBeenCalled()
+      expect(deck.getState()).toBe(before)
+      clock.advance(TIMING.frontGuardMs)
+      deck.primary({ via: 'key' })
+      expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
+    })
+  }
+
+  test('刚打开的牌堆同样要等', () => {
+    const actions = makeActions()
+    const clock = fakeClock()
+    const deck = createDecisionDeckStore({ cards: [sendCard('s')], actions, clock })
+    deck.primary()
+    expect(actions.confirmOutbound).not.toHaveBeenCalled()
+    clock.advance(DECK_TIMING_DEFAULTS.frontGuardMs)
     deck.primary()
     expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
-    expect(actions.confirmOutbound.mock.calls[0]![1].optionId).toBe('send-a')
+  })
+
+  test('内容没变的 sync、改草稿、在底部加卡：不重新计时', () => {
+    const actions = makeActions()
+    const { deck } = makeDeck([sendCard('s')], actions)
+    deck.sync([sendCard('s'), sendCard('t')])
+    deck.setDraftBody(deck.getState().queue[0]!.key, 's-d1', '改过')
+    deck.primary()
+    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
+  })
+
+  test('普通作答不受影响，可以连着答', () => {
+    const actions = makeActions()
+    const { deck } = makeDeck([card('a'), card('b')], actions)
+    deck.primary()
+    deck.primary()
+    expect(actions.answer).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -282,8 +211,6 @@ describe('牌堆不决定何时发出', () => {
   test('撤销窗口倒数到零也不调用任何出口；撤销和停止其余都交给出口', async () => {
     const actions = makeActions()
     const { deck, clock } = makeDeck([batchCard('b')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
     deck.primary()
     await flush()
     const calls = exitCalls(actions)
@@ -300,9 +227,7 @@ describe('牌堆不决定何时发出', () => {
   test('undo 出口拒绝：卡片不回来，以出口返回为准', async () => {
     const actions = makeActions()
     actions.undo.mockResolvedValueOnce({ status: 'conflict' })
-    const { deck, clock } = makeDeck([sendCard('s')], actions)
-    deck.primary()
-    clock.advance(TIMING.armSettleMs)
+    const { deck } = makeDeck([sendCard('s')], actions)
     deck.primary()
     await flush()
     deck.undo()

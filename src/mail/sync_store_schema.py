@@ -15,6 +15,7 @@ from typing import Any, Dict, NamedTuple, Optional, TypedDict
 from loguru import logger
 
 from src.matters.models import (
+    MATTER_ITEM_DRAFT_BODY_MAX_CHARS,
     MATTER_ITEM_EXECUTOR_KINDS,
     MatterActorKind,
     MatterBuiltin,
@@ -28,6 +29,8 @@ from src.matters.models import (
     MatterIntakeVerdict,
     MatterIntakeVerdictBy,
     MatterItemDispatchState,
+    MatterItemDraftChannel,
+    MatterItemDraftState,
     MatterItemExecProfile,
     MatterItemKind,
     MatterItemStatus,
@@ -1253,6 +1256,53 @@ ORCHESTRATION_INDEX_DDLS = (
     "CREATE INDEX IF NOT EXISTS idx_agent_job_cost_day ON agent_job_cost(local_day)",
     "CREATE INDEX IF NOT EXISTS idx_agent_job_cost_dispatch ON agent_job_cost(dispatch_id)",
     MATTER_STEP_PLAN_INDEX_DDL,
+)
+
+
+# ==================== 写好等用户发的回信 DDL (v86) ====================
+# 行动项运行交出的回信正文, 收件人由服务端按原消息算好。每条任务最多一份没了结的
+# (ready / sending)。只由 src/matters/item_draft.py 写。
+#   source_ref        回的是哪一条: `email:{internal_id}` 或 `msg:{会话}/{消息}`。
+#   source_sender / source_excerpt / conversation_name
+#                     写的时候抄下来的, 卡片直接用, 不再跨库去读。都是别人写的文字, 不可信。
+#   send_ref          排进发送队列之后的编号: 邮件是 schedule_id, Teams 是 outbound_id。
+#   error_message     最近一次没发成的原因, 重新按发送时清掉。
+# 全部时间列是 epoch 毫秒。
+#
+# 🔴 独立成组, 不进任何老组, 本组只从 v86 块执行 —— 理由同 AGENT_RUN_LOG_TABLE_DDLS 头注
+# (v52 教训)。
+MATTER_ITEM_DRAFT_TABLE_DDLS = (
+    f"""CREATE TABLE IF NOT EXISTS matter_item_draft (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        matter_id INTEGER NOT NULL REFERENCES matter(id) ON DELETE CASCADE,
+        item_id INTEGER NOT NULL REFERENCES matter_item(id) ON DELETE CASCADE,
+        dispatch_id INTEGER NULL REFERENCES matter_item_dispatch(id) ON DELETE SET NULL,
+        channel TEXT NOT NULL CHECK (channel {sql_check_clause(MatterItemDraftChannel)}),
+        source_ref TEXT NOT NULL CHECK (length(source_ref) > 0),
+        source_sender TEXT NULL,
+        source_excerpt TEXT NULL,
+        conversation_name TEXT NULL,
+        to_json TEXT NOT NULL DEFAULT '[]',
+        cc_json TEXT NOT NULL DEFAULT '[]',
+        subject TEXT NULL,
+        body TEXT NOT NULL CHECK (
+            length(trim(body)) > 0 AND length(body) <= {MATTER_ITEM_DRAFT_BODY_MAX_CHARS}
+        ),
+        state TEXT NOT NULL CHECK (state {sql_check_clause(MatterItemDraftState)}),
+        send_ref TEXT NULL,
+        error_code TEXT NULL,
+        error_message TEXT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        sending_at INTEGER NULL,
+        ended_at INTEGER NULL
+    )""",
+)
+
+MATTER_ITEM_DRAFT_INDEX_DDLS = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_matter_item_draft_open "
+    "ON matter_item_draft(item_id) WHERE state IN ('ready', 'sending')",
+    "CREATE INDEX IF NOT EXISTS idx_matter_item_draft_matter ON matter_item_draft(matter_id)",
 )
 
 

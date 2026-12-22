@@ -355,8 +355,6 @@
       "unarchiveMatter": "Unarchive",
       "trashMatter": "Move matter to Trash",
       "restoreMatter": "Restore matter from Trash",
-      "mattersShowBoard": "Switch to Today board",
-      "mattersShowList": "Switch to matter list",
       "mattersViewArchived": "View archived matters",
       "mattersViewTrash": "View Trash",
       "mattersManageTags": "Manage matter tags",

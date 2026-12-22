@@ -19,7 +19,7 @@ test('节头不画图标块；第一组画卡片，第二组画分隔线行', ()
   const firstRow = sections[0]!.children[1]!
   const secondGroupRow = sections[1]!.children[1]!
   expect(firstRow.className).toContain('rounded-[var(--r-ctl)]')
-  expect(firstRow.className).toContain('border-ink-border')
+  expect(firstRow.className).toContain('bg-[var(--surface-card)]')
   expect(secondGroupRow.className).toContain('border-b')
 })
 

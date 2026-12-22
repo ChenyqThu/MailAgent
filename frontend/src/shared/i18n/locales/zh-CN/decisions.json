@@ -19,7 +19,9 @@
       "close": "关闭",
       "closeAll": "全部关闭",
       "closeDecline": "不用了",
-      "closeReview": "逐个看"
+      "closeReview": "逐个看",
+      "send": "发送",
+      "drop": "不用这份"
     },
     "via": {
       "review": "助手提议的修改",
@@ -32,7 +34,8 @@
       "startCalendar": "助手建议 · 来自会议",
       "startQuickAdd": "快速添加",
       "startOrganize": "助手建议 · 整理收集箱",
-      "close": "助手提议关闭"
+      "close": "助手提议关闭",
+      "send": "助手写好了回信"
     },
     "review": {
       "fallbackTitle": "助手提议了一份修改，等待审阅",
@@ -56,6 +59,22 @@
       "titleMany": "这 {count} 件任务可以关闭了吗？",
       "seen": "结果已经写好，之后没有新动静",
       "more": "还有 {count} 件"
+    },
+    "send": {
+      "original": "{sender}：{text}",
+      "unknownSender": "对方",
+      "failed": "上次没有发出。{reason}",
+      "resultUnknown": "不确定有没有发出，先到已发送里核对，不要直接再发",
+      "teamsOff": "Teams 没有启用或同步已暂停，没有发出",
+      "badBody": "正文是空的或超过 8000 字，没有发出",
+      "refused": {
+        "closed": "任务已经结束，回信没有发出",
+        "replied": "已经自己回过了，这份没有发出",
+        "newer_message": "对方又来了新消息，这份没有发出",
+        "sending": "已经在发送了",
+        "sent": "已经发出了",
+        "gone": "这份回信已经作废，没有发出"
+      }
     },
     "open": {
       "noSession": "这次运行没有会话记录，打不开审批卡"
@@ -118,8 +137,6 @@
         "emailCc": "发给 {to} · 抄送 {cc}",
         "email": "发给 {to}"
       },
-      "confirmSend": "确认发送",
-      "confirmSendCount": "确认发送 {count} 封",
       "option": {
         "note": "给助手的话",
         "acceptPicked": "接受所选 {count} 项",
@@ -146,11 +163,8 @@
       },
       "card": {
         "updated": "助手更新 · 刚刚",
-        "armedBadge": "还没发出",
         "draftBadge": "草稿",
         "edited": "已改",
-        "confirmHint": "确认",
-        "backHint": "退回",
         "draftEditLabel": "编辑给{to}的草稿",
         "draftEscHint": "退出编辑，改动保留",
         "why": "为什么推荐「{label}」：",
@@ -169,10 +183,7 @@
         "pickItem": "接受这一项的改动"
       },
       "drag": {
-        "rightArm": "{label} · 先待确认",
         "noteStale": "松手后助手重新看一遍",
-        "noteArm": "对外动作，松手只进入待确认",
-        "noteQueue": "松手即排队，排队期间可撤销",
         "noteAnswer": "松手即作答，{key} 可撤销",
         "noteOpen": "松手即打开，不会作答",
         "noteRetry": "松手后重新获取这张卡",
@@ -183,7 +194,6 @@
       "footer": {
         "hint": "切换 · 拖动牌面：向右{action}，向左放一边",
         "hintLeftOnly": "切换 · 拖动牌面：向左放一边",
-        "actionArm": "进入待确认",
         "actionAnswer": "作答",
         "actionRejudge": "重新判断",
         "actionOpen": "打开",
@@ -201,6 +211,7 @@
         "secondsBatch": "{seconds} 秒后开始逐封发送",
         "undo": "撤销",
         "stopRest": "停止其余",
+        "delivering": "正在发送",
         "sending": "正在逐封发送",
         "progress": "已发 {sent} / {total}",
         "next": "下一封给{to}",
@@ -220,9 +231,6 @@
         "answeredNote": "已交给助手：「{note}」"
       },
       "notice": {
-        "armed": "待确认：{what}还没有发出",
-        "disarmedTimeout": "待确认已退回：几秒内没有确认，什么都没有发出",
-        "disarmed": "已退出待确认，什么都没有发出",
         "setAside": "放一边 · {key} 撤销",
         "setAsideHint": "放一边，{hint} · {key} 撤销",
         "answered": "已选「{label}」 · {key} 撤销",
@@ -248,8 +256,7 @@
         "failed": "「{title}」没有成功",
         "failedMessage": "「{title}」没有成功：{message}",
         "failedPartial": "「{title}」发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出",
-        "failedPartialMessage": "「{title}」发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出：{message}",
-        "cannotConfirm": "现在还不能确认"
+        "failedPartialMessage": "「{title}」发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出：{message}"
       }
     }
   }

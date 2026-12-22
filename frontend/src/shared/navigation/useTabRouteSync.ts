@@ -27,7 +27,6 @@ import {
   isSingletonKind,
   isTabbedDomain,
   selectActiveTab,
-  selectActiveTargetId,
   selectRouteTarget,
   selectedTabIn,
   tabId,
@@ -90,14 +89,13 @@ export function reconcileRouteToTabs(target: RouteTarget): void {
   else state.showDomainHome(target)
 }
 
-/** 事项的看板没有对应的标签：看板 ⇔ 没有停在任何事项标签上。看板 / 清单怎么切归事项页自己管，
- *  这里只让标签跟着它。 */
+/** 事项页的选中归它自己管，这里只让标签跟着它：什么都没选时不停在任何事项标签上。 */
 export function alignMatterTabs(): void {
-  const { tab, selectedId } = useMatterWorkspace.getState()
+  const { selectedId } = useMatterWorkspace.getState()
   const state = useTabWorkspace.getState()
   const at = selectedTabIn(state, 'matters')
   if (at !== null && isSingletonKind(at.kind)) return
-  if (tab === 'board' || selectedId === null) {
+  if (selectedId === null) {
     if (at !== null) state.deselect('matters')
     return
   }
@@ -168,23 +166,8 @@ export function useTabRouteSync(): void {
 
   useEffect(() => {
     // 事项页一次操作常常先清选中再关标签：等这一轮改完，由接管的标签说了算。
-    const offMatters = useMatterWorkspace.subscribe((state, prev) => {
-      if (state.tab !== prev.tab || state.selectedId !== prev.selectedId) {
-        queueMicrotask(alignMatterTabs)
-      }
+    return useMatterWorkspace.subscribe((state, prev) => {
+      if (state.selectedId !== prev.selectedId) queueMicrotask(alignMatterTabs)
     })
-    // 看板上点回刚才那件事的标签：事项页的选中没变，不会自己切到清单。
-    const offTabs = useTabWorkspace.subscribe((state, prev) => {
-      const id = selectActiveTargetId(state, 'matter')
-      if (id === null || id === selectActiveTargetId(prev, 'matter')) return
-      const { tab, selectedId, setTab } = useMatterWorkspace.getState()
-      if (tab === 'board' && selectedId !== null && matterNumericId(selectedId) === id) {
-        setTab('list')
-      }
-    })
-    return () => {
-      offMatters()
-      offTabs()
-    }
   }, [])
 }

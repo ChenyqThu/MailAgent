@@ -169,6 +169,11 @@ export function buildContextSystemBlock(snapshot: AgentContextSnapshot): string 
   }
 
   if (snapshot.activeMatter) {
+    if (snapshot.activeMatter.focusedItem) {
+      parts.push(
+        `The user has matter item id=${snapshot.activeMatter.focusedItem.id} open (activeMatter.focusedItem). Unless they say otherwise, "this", "it" or "这件" means that item.`
+      )
+    }
     // 0812 —— 事项对话的检索范围开关已下线（恒全库），随之删掉这里那句「Matter retrieval scope: …」：
     // 一句永远只有一种取值的提示对模型没有信息量。
     for (const resource of snapshot.activeMatter.resources) {

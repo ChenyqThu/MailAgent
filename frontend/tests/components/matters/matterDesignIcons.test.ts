@@ -35,18 +35,10 @@ function extractMap(
 }
 
 // V3-01/V3-12 —— 左轨 12 档 `VIEW_ICONS` 已随视图列退役（v3 信息架构：两 tab + 查询模型）。
-// 闸随之改盯新结构 `matterListQuery.ts` 的三张表（tab / scope / 快捷筛选），性质不变：
+// 闸随之改盯新结构 `matterListQuery.ts` 的两张表（scope / 快捷筛选），性质不变：
 // 表被改名/挪走 → `extractMap` 的 indexOf 断言炸；少一项 → 逐 key 断言炸 —— 「抽取失败必须红」。
-describe('tab / 范围 / 快捷筛选图标 = 设计原型 list.jsx 的 ModuleTabs / MATTER_SCOPES / QUICK 表', () => {
+describe('范围 / 快捷筛选图标 = 设计原型 list.jsx 的 MATTER_SCOPES / QUICK 表', () => {
   const source = read('src/shared/components/matters/matterListQuery.ts')
-
-  it('模块 tab 2 项逐位对应', () => {
-    const actual = extractMap(source, 'export const MATTER_TAB_ICONS', ['list', 'board'])
-    expect(actual).toEqual({
-      list: 'Briefcase', // briefcase
-      board: 'BarChart3' // barchart
-    })
-  })
 
   it('范围 4 项逐位对应', () => {
     const actual = extractMap(source, 'export const MATTER_SCOPE_ICONS', [
@@ -143,21 +135,6 @@ describe('详情头 chips + tab 图标 = 设计原型 helpers.jsx 的 MATTER_STA
       on_track: 'ArrowUp', // arrowup
       at_risk: 'TriangleAlert', // alert
       off_track: 'ArrowDown' // arrowdown
-    })
-  })
-
-  it('详情 4 个 tab 各有 icon（此前一个都没有）', () => {
-    const actual = extractMap(source, 'export const MATTER_DETAIL_TAB_ICONS', [
-      'state',
-      'context',
-      'timeline',
-      'runs'
-    ])
-    expect(actual).toEqual({
-      state: 'Target', // target
-      context: 'Layers', // layers
-      timeline: 'History', // history
-      runs: 'Activity' // activity
     })
   })
 

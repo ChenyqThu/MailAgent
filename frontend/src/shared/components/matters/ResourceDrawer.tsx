@@ -219,7 +219,7 @@ export function ResourceDrawer({
         reason: 'user_unlinked_resource'
       })
     },
-    // G-33 —— 同 MatterContextTab 行级解除：服务端返回 restore descriptor，toast 带撤销。
+    // G-33 —— 同 MatterContextPanels 行级解除：服务端返回 restore descriptor，toast 带撤销。
     onSuccess: (result) => {
       pushUndoToast(t('matters.resource.unlinkedNoDelete'), result, matterId)
       onChanged()
@@ -401,14 +401,14 @@ export function ResourceDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="matter-resource-drawer-title"
-        className="absolute inset-y-0 right-0 flex max-w-[92vw] flex-col border-l border-ink-border bg-ink-1 shadow-md"
+        className="absolute inset-y-0 right-0 flex max-w-[92vw] flex-col border-l border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
         style={{ width: WIDTH }}
       >
         {/* 头部照设计 §5.2：来源方块 + 标题/副行 + 右上跳转 + 关闭。
             标题此前是整块跳转按钮（0811 dogfood），那次改动的内核是「不要恒 disabled 又
             不解释原因的死控件」—— 这里用**条件渲染**守住同一条：不可跳时右上按钮根本不出现，
             副行照旧写明「未提供来源链接」。 */}
-        <header className="flex items-start gap-3 border-b border-ink-border-soft px-5 py-4">
+        <header className="flex items-start gap-3 border-b border-[var(--hairline)] px-5 py-4">
           <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] bg-ink-4 text-ink-fg-2">
             <SourceIcon size={14} />
           </span>
@@ -455,7 +455,7 @@ export function ResourceDrawer({
           ) : null}
 
           {/* V3-18 —— 属性行：类型 / 来源 / 原文地址 / 最近活动 / 关联方式 / 内容可见性，每行带 icon。 */}
-          <section className="rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-4">
+          <section className="rounded-[var(--r-card)] bg-[var(--surface-card)] p-4">
             <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3.5 gap-y-2.5 text-meta">
               <Meta icon={<KindIcon size={12} />} label={t('matters.resource.type')}>
                 {t(`matters.context.kind.${resource.kind}`)}
@@ -518,7 +518,7 @@ export function ResourceDrawer({
                 </span>
               </Meta>
               {/* 设计稿这一行写死「手动关联 · 已确认」（原型 mock）。建议态资料上那是谎报，
-                  判据与 `MatterContextTab::ResourceRow` 同源：`link.confirmed_at`。 */}
+                  判据与 `MatterContextPanels::ResourceRow` 同源：`link.confirmed_at`。 */}
               <Meta icon={<Link2 size={12} />} label={t('matters.resource.linkMethod')}>
                 {t(
                   link.confirmed_at !== null
@@ -548,7 +548,7 @@ export function ResourceDrawer({
                 </fieldset>
               </Meta>
             </dl>
-            <div className="mt-3 space-y-1.5 border-t border-ink-border-soft pt-3 text-micro leading-[1.65] text-ink-fg-3">
+            <div className="mt-3 space-y-1.5 border-t border-[var(--hairline)] pt-3 text-micro leading-[1.65] text-ink-fg-3">
               {visibilityConsequence ? <p>{visibilityConsequence}</p> : null}
               <p>{t('matters.resource.visibilityGlobalHint')}</p>
             </div>
@@ -596,11 +596,11 @@ export function ResourceDrawer({
             {summary ? (
               // 摘要来自外部内容/模型输出，按不可信数据渲染：纯文本 + 保留换行，不跑
               // markdown/HTML 管线。
-              <p className="whitespace-pre-wrap break-words rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2 p-3.5 text-body leading-[1.75] text-ink-fg-1">
+              <p className="whitespace-pre-wrap break-words rounded-[var(--r-card)] bg-[var(--surface-card)] p-3.5 text-body leading-[1.75] text-ink-fg-1">
                 {summary}
               </p>
             ) : (
-              <p className="rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-2 p-3.5 text-meta leading-[1.7] text-ink-fg-3">
+              <p className="rounded-[var(--r-card)] bg-[var(--surface-card)] p-3.5 text-meta leading-[1.7] text-ink-fg-3">
                 {t('matters.resource.summaryEmpty')}
               </p>
             )}
@@ -622,7 +622,7 @@ export function ResourceDrawer({
               <h3 className="mb-2 text-meta font-semibold uppercase tracking-[0.08em] text-ink-fg-2">
                 {t('matters.resource.cachedExcerpt')}
               </h3>
-              <p className="whitespace-pre-wrap break-words rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2 p-3.5 text-meta leading-[1.7] text-ink-fg-2">
+              <p className="whitespace-pre-wrap break-words rounded-[var(--r-card)] bg-[var(--surface-card)] p-3.5 text-meta leading-[1.7] text-ink-fg-2">
                 {excerpt}
               </p>
             </section>
@@ -645,12 +645,12 @@ export function ResourceDrawer({
                 ) : null}
               </div>
               {trailEmptyReason ? (
-                <p className={cn('rounded-[var(--r-card)] border border-dashed border-ink-border bg-ink-2 p-3.5 leading-[1.7] text-ink-fg-3', metaCls)}>
+                <p className={cn('rounded-[var(--r-card)] bg-[var(--surface-card)] p-3.5 leading-[1.7] text-ink-fg-3', metaCls)}>
                   {t(`matters.resource.versionTrail.${trailEmptyReason}`)}
                 </p>
               ) : (
                 <>
-                  <div className="overflow-hidden rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2">
+                  <div className="overflow-hidden rounded-[var(--r-card)] bg-[var(--surface-card)]">
                     <TrailRow
                       revision={resource.revision}
                       timestamp={resource.last_checked_at}
@@ -704,7 +704,7 @@ export function ResourceDrawer({
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center gap-2 border-t border-ink-border-soft bg-ink-2 px-5 py-4">
+        <footer className="flex flex-wrap items-center gap-2 border-t border-[var(--hairline)] px-5 py-4">
           <button
             type="button"
             onClick={() => writeField('pinned', { pinned: !link.pinned })}
@@ -792,7 +792,7 @@ function TrailRow({
   const { i18n } = useTranslation()
   const Chevron = expanded ? ChevronDown : ChevronRight
   return (
-    <div className="flex gap-2.5 border-t border-ink-border-soft px-3 py-2.5 first:border-t-0">
+    <div className="flex gap-2.5 border-t border-[var(--hairline)] px-3 py-2.5 first:border-t-0">
       <span
         title={revision ? `${revisionLabel}: ${revision}` : revisionLabel}
         className={`w-[4.5rem] shrink-0 truncate font-mono text-micro ${

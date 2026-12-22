@@ -6,13 +6,14 @@
 //   - 抛出（throw）：motion 的 animate()，拖动松手时继承速度，键盘固定时长，EASE_OUT；
 //     飞行途中淡出，所以不会在舞台边缘被硬切。
 //   - 补位（layout）：后面的牌升到前牌位置，layout 弹簧；撤销回来用 panel 弹簧。
-//   - 按下（press）、计数跳动（swap）、待确认（arm）：在牌面组件里。
+//   - 按下（press）、计数跳动（swap）：在牌面组件里。
 // 动画期间再按键：settle() 先把所有在跑的动画直接跳到终态，再开始新动作，不排队、不吞键。
-// 补位保护：一张牌换到前牌后的 armSettleMs 内，鼠标点它的作答按钮不算（正要点的按钮可能已经换成这张的），
-// 键盘不受影响。牌堆第一次发牌时的前牌不在此列。
+// 补位保护：一张牌换到前牌后的 frontGuardMs 内，鼠标点它的作答按钮不算（正要点的按钮可能已经换成这张的），
+// 键盘不受影响。牌堆第一次发牌时的前牌不在此列。对外动作由状态机另外挡，不分鼠标键盘。
+// 拖动不触发对外动作：在正文上拖和划选文字太像，发送只认按钮和 Enter。
 // 减少动效：抛出和升起换成 120 ms 淡出淡入；拖动照常可用，松手后淡出代替抛出。
 //
-// 键盘：J / K 切换，数字键选项，Enter 推荐项，E 改一下，S 放一边，Z 撤销，Esc 退出待确认。
+// 键盘：J / K 切换，数字键选项，Enter 推荐项，E 改一下，S 放一边，Z 撤销，Esc 退出编辑。
 // 经 keymap.ts 的 decisions 作用域注册，同屏只有认领了键盘的那一副响应，焦点要在 keyboardRoot 里；
 // 按住不放的自动重复一律忽略。
 
@@ -37,7 +38,7 @@ import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
-import { matchesKeymap, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
+import { matchesKeymap } from '@shared/hooks/useKeymapShortcut'
 import { DECK_TIMING_DEFAULTS } from '@shared/lib/motion-tokens'
 
 import { DecisionCardView, type DecisionCardViewProps } from './DecisionCardView'
@@ -61,19 +62,30 @@ import type {
   DeckEntry,
   DeckNotice,
   DeckState,
+  DecisionActions,
+  DecisionCardModel,
+  DecisionOptionModel,
   DecisionOptionRole,
   DragRelease
 } from './types'
 import { UndoTray } from './UndoBar'
+import { useDeckKeys } from './useDeckKeys'
 import { useDeckEvents, useDeckState } from './useDeckStore'
 
 // ── 键盘 ──────────────────────────────────────────────────────────────────
 
-/** 向右拖相当于主选项，页脚提示按它的作用写 */
+/** 向右拖相当于主选项；对外动作不能靠拖动触发，向右拖只弹回 */
+function dragRightOption(
+  card: DecisionCardModel,
+  actions: DecisionActions
+): DecisionOptionModel | null {
+  const primary = primaryOption(card, actions)
+  return primary?.role === 'outbound' ? null : primary
+}
+
+/** 页脚提示按向右拖的作用写 */
 function footerActionKey(role: DecisionOptionRole): string {
   switch (role) {
-    case 'outbound':
-      return 'decisions.deck.footer.actionArm'
     case 'rejudge':
       return 'decisions.deck.footer.actionRejudge'
     case 'open':
@@ -83,106 +95,6 @@ function footerActionKey(role: DecisionOptionRole): string {
     default:
       return 'decisions.deck.footer.actionAnswer'
   }
-}
-
-/** 按住不放的自动重复不算：消费掉，不往下传 */
-function swallowRepeat(evt: KeyboardEvent): boolean {
-  if (!evt.repeat) return false
-  evt.preventDefault()
-  return true
-}
-
-/** 牌堆处理了这个键：拦下浏览器的默认输入，否则 E、数字键让输入框拿到焦点后字符会跟着进去 */
-function handled(evt: KeyboardEvent): true {
-  evt.preventDefault()
-  return true
-}
-
-function isEmptyDeck(store: DecisionDeckStore): boolean {
-  return store.getState().queue.length === 0
-}
-
-function useDeckKeys(
-  store: DecisionDeckStore,
-  enabled: boolean,
-  root: React.RefObject<HTMLElement | null>
-): void {
-  const opts = { enabled, root }
-  // 牌堆里没有卡时，J、K、数字、Enter、E、S 让给页面（「今天」页的列表键）：不拦默认动作，
-  // 返回未处理。Z 和 Esc 不在此列：空牌堆上仍能撤回刚才的放一边或作答
-  const onNext = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.next({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onPrev = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.prev({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onPick = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.pickIndex(Number(evt.key), { via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onPrimary = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (swallowRepeat(evt)) return true
-      // 焦点在按钮上时 Enter 就是点这个按钮，走和鼠标相同的路径，不再另外触发一次
-      if (evt.target instanceof Element && evt.target.closest('button, a')) return false
-      store.primary({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onEdit = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.edit()
-      return handled(evt)
-    },
-    [store]
-  )
-  const onAside = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (isEmptyDeck(store)) return false
-      if (!swallowRepeat(evt)) store.setAside({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onUndo = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (!swallowRepeat(evt)) store.undo({ via: 'key' })
-      return handled(evt)
-    },
-    [store]
-  )
-  const onEscape = useCallback(
-    (evt: KeyboardEvent): boolean => {
-      if (!swallowRepeat(evt)) store.escape()
-      return handled(evt)
-    },
-    [store]
-  )
-  useKeymapShortcut('decisionsNext', onNext, opts)
-  useKeymapShortcut('decisionsPrev', onPrev, opts)
-  useKeymapShortcut('decisionsPick', onPick, opts)
-  useKeymapShortcut('decisionsPrimary', onPrimary, opts)
-  useKeymapShortcut('decisionsEdit', onEdit, opts)
-  useKeymapShortcut('decisionsAside', onAside, opts)
-  useKeymapShortcut('decisionsUndo', onUndo, opts)
-  useKeymapShortcut('decisionsEscape', onEscape, opts)
 }
 
 // ── 动画登记：settle() 让在跑的动画直接到终态 ─────────────────────────────
@@ -276,7 +188,6 @@ function faceProps({
     interactive,
     showKeys,
     now,
-    armed: state.armed?.key === entry.key,
     editing: state.editing?.key === entry.key ? state.editing.mode : null,
     rejudging: Boolean(state.rejudging[entry.key]),
     pressed,
@@ -470,33 +381,18 @@ function StackCard({
   const rightTint = useTransform(() => engaged.get() * clamp01(x.get() / geo.threshold))
   const leftTint = useTransform(() => engaged.get() * clamp01(-x.get() / geo.threshold))
 
-  const armed = state.armed?.key === entry.key
   const card = entry.card
-  const primary = primaryOption(card, store.actions)
+  const dragRight = dragRightOption(card, store.actions)
   const laterOption = card.options.find((o) => o.role === 'later') ?? LATER_EXIT
-  const outbound = primary?.role === 'outbound'
-  const primaryLabel = primary ? optionLabel(ctx, primary.label, primary.id) : ''
-  const rightLabel = !primary
-    ? ''
-    : card.stale
-      ? primaryLabel
-      : outbound
-        ? armed
-          ? t('decisions.deck.confirmSend')
-          : t('decisions.deck.drag.rightArm', { label: primaryLabel })
-        : primaryLabel
+  const rightLabel = dragRight ? optionLabel(ctx, dragRight.label, dragRight.id) : ''
   const undoKeyText = shortcutDisplay('decisionsUndo') ?? ''
   const rightNote = card.stale
     ? t('decisions.deck.drag.noteStale')
-    : outbound
-      ? armed
-        ? t('decisions.deck.drag.noteQueue')
-        : t('decisions.deck.drag.noteArm')
-      : primary?.role === 'open'
-        ? t('decisions.deck.drag.noteOpen')
-        : primary?.role === 'retry'
-          ? t('decisions.deck.drag.noteRetry')
-          : t('decisions.deck.drag.noteAnswer', { key: undoKeyText })
+    : dragRight?.role === 'open'
+      ? t('decisions.deck.drag.noteOpen')
+      : dragRight?.role === 'retry'
+        ? t('decisions.deck.drag.noteRetry')
+        : t('decisions.deck.drag.noteAnswer', { key: undoKeyText })
   const leftNote = laterOption.hint
     ? t('decisions.deck.drag.noteLaterHint', { hint: laterOption.hint })
     : t('decisions.deck.drag.noteLater', { key: undoKeyText })
@@ -524,7 +420,7 @@ function StackCard({
   const onClickCapture = (e: React.MouseEvent): void => {
     const since = frontSince.current
     if (!front || since === null || e.detail === 0) return
-    if (Date.now() - since >= m.ms(DECK_TIMING_DEFAULTS.armSettleMs)) return
+    if (Date.now() - since >= m.ms(DECK_TIMING_DEFAULTS.frontGuardMs)) return
     if (!(e.target instanceof Element) || !e.target.closest('[data-option]')) return
     e.preventDefault()
     e.stopPropagation()
@@ -546,15 +442,15 @@ function StackCard({
       springBack(v)
       return
     }
-    // 向右拖相当于 Enter：没有推荐项的卡（不可作答、答题卡）只弹回
-    if (off > 0 && !primary) {
+    // 向右拖相当于 Enter：没有推荐项的卡（不可作答、答题卡）和对外动作只弹回
+    if (off > 0 && !dragRight) {
       springBack(v)
       return
     }
     const drag: DragRelease = { x: off, rotate: tiltOf(off, geo), velocity: v }
     if (off > 0) store.primary({ via: 'drag', drag })
     else store.setAside({ via: 'drag', drag })
-    // 卡还在前牌（对外动作进入待确认、过期卡开始重新判断）：回到原位
+    // 卡还在前牌（过期卡开始重新判断、只是打开）：回到原位
     if (store.getState().queue[0]?.key === entry.key) springBack(v)
   }
 
@@ -640,17 +536,19 @@ function StackCard({
         {front ? (
           <>
             {/* 拖动中：边缘着色，写出松手后要做的事 */}
-            <motion.div
-              aria-hidden
-              className="dk-tint-right pointer-events-none absolute inset-0 rounded-[var(--r-card)]"
-              style={{ opacity: rightTint }}
-            />
+            {dragRight ? (
+              <motion.div
+                aria-hidden
+                className="dk-tint-right pointer-events-none absolute inset-0 rounded-[var(--r-card)]"
+                style={{ opacity: rightTint }}
+              />
+            ) : null}
             <motion.div
               aria-hidden
               className="dk-tint-left pointer-events-none absolute inset-0 rounded-[var(--r-card)]"
               style={{ opacity: leftTint }}
             />
-            {primary ? (
+            {dragRight ? (
               <DragLabel
                 side="right"
                 active={over === 'right'}
@@ -987,8 +885,8 @@ export function DecisionDeck({
     const id = `g${++ghostSerial.current}`
     setGhosts((list) => [...list, { ...g, id }])
   }
-  const snapshot = (entry: DeckEntry, armedOverride?: boolean): Snapshot => {
-    const face = faceProps({
+  const snapshot = (entry: DeckEntry): Snapshot =>
+    faceProps({
       entry,
       state: renderedRef.current,
       store,
@@ -999,8 +897,6 @@ export function DecisionDeck({
       now,
       pressed: null
     })
-    return armedOverride === undefined ? face : { ...face, armed: armedOverride }
-  }
 
   const pressPulse = (key: string, optionId: string): void => {
     const n = ++pulseSerial.current
@@ -1021,8 +917,7 @@ export function DecisionDeck({
         addGhost({
           kind: 'throw',
           dir: e.direction,
-          // 对外动作确认时，牌面上主按钮是「确认发送」
-          face: snapshot(e.entry, e.type === 'queue' ? true : undefined),
+          face: snapshot(e.entry),
           drag: e.drag,
           pressed: e.via === 'drag' || e.option.id === DECK_EXIT_IDS.note ? null : e.option.id
         })
@@ -1076,9 +971,6 @@ export function DecisionDeck({
         else if (e.option.role === 'retry') onRetry?.()
         if (e.via !== 'click' && e.via !== 'drag') pressPulse(e.entry.key, e.option.id)
         return
-      case 'arm':
-        if (e.via !== 'click' && e.via !== 'drag') pressPulse(e.entry.key, e.option.id)
-        return
       case 'reset':
         registry.settle()
         setGhosts([])
@@ -1099,7 +991,7 @@ export function DecisionDeck({
   const empty = state.queue.length === 0
   const stackHeight = geo.height + 2 * geo.peekOffset
   const showEmpty = empty && ghosts.every((g) => g.kind !== 'throw' && g.kind !== 'withdraw')
-  const frontPrimary = state.queue[0] ? primaryOption(state.queue[0].card, store.actions) : null
+  const frontDrag = state.queue[0] ? dragRightOption(state.queue[0].card, store.actions) : null
 
   return (
     <div
@@ -1169,9 +1061,9 @@ export function DecisionDeck({
                   <Kbd shortcut="decisionsPrev" />
                 </>
               ) : null}
-              {frontPrimary
+              {frontDrag
                 ? t('decisions.deck.footer.hint', {
-                    action: t(footerActionKey(frontPrimary.role))
+                    action: t(footerActionKey(frontDrag.role))
                   })
                 : t('decisions.deck.footer.hintLeftOnly')}
             </span>

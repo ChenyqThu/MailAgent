@@ -41,8 +41,16 @@ export interface MatterUndoToastPusher {
    *                 几次时，按写入顺序传数组：撤销从最后一次往回做；有一次不可逆就不给按钮。
    * @param matterId 撤销成功后要失效的事项（撤销落在服务端，缓存必须跟着走）
    * @param onUndone 撤销成功后的额外善后（恢复选中、把行放回原位等）
+   * @param extra    `detail` 是提示的第二行；`afterUndo` 是反向写入之后还要做的一步，它失败也算
+   *                 没撤销成。
    */
-  (title: string, result: unknown, matterId: string | null, onUndone?: () => void): void
+  (
+    title: string,
+    result: unknown,
+    matterId: string | null,
+    onUndone?: () => void,
+    extra?: { detail?: string; afterUndo?(): Promise<unknown> }
+  ): void
 }
 
 export function useMatterUndoToast(): MatterUndoToastPusher {
@@ -51,19 +59,21 @@ export function useMatterUndoToast(): MatterUndoToastPusher {
   const queryClient = useQueryClient()
 
   return useCallback(
-    (title, result, matterId, onUndone) => {
+    (title, result, matterId, onUndone, extra) => {
       const descriptors = (Array.isArray(result) ? result : [result]).map(readMatterUndoDescriptor)
       const undoable = descriptors.filter((descriptor) => descriptor !== null)
       if (undoable.length === 0 || undoable.length < descriptors.length) {
-        useToastStore.getState().push({ variant: 'success', title })
+        useToastStore.getState().push({ variant: 'success', title, detail: extra?.detail })
         return
       }
       offerUndo({
         title,
+        detail: extra?.detail,
         undo: async () => {
           for (const descriptor of [...undoable].reverse()) {
             await chatApi.applyUndo(descriptor, { reason: MATTER_UNDO_REASON })
           }
+          await extra?.afterUndo?.()
         },
         onUndone: () => {
           void refreshMatter(queryClient, matterId)
@@ -71,7 +81,7 @@ export function useMatterUndoToast(): MatterUndoToastPusher {
         },
         onUndoError: (error) => {
           // 几次写入可能只撤销了一部分，界面要换成真实状态。
-          if (undoable.length > 1) void refreshMatter(queryClient, matterId)
+          if (undoable.length > 1 || extra?.afterUndo) void refreshMatter(queryClient, matterId)
           // 版本冲突 = 撤销之后事项又被改过 —— 这恰恰是"盲目回滚"最不该发生的时刻，
           // 如实说，不重试（同 useMatterUndoRunner 的处置）。
           if ((error as { code?: string } | null)?.code === 'E_VERSION_CONFLICT') {

@@ -1,5 +1,4 @@
 import {
-  Activity,
   ArrowDown,
   ArrowUp,
   Ban,
@@ -9,15 +8,12 @@ import {
   FileText,
   Gavel,
   HelpCircle,
-  History,
   Hourglass,
   Inbox,
-  Layers,
   ListChecks,
   Milestone,
   Minus,
   Play,
-  Target,
   TriangleAlert,
   X,
   type LucideIcon
@@ -127,15 +123,6 @@ export const MATTER_PRIORITY_TONES: Record<MatterPriority, MatterTone> = {
   p1: 'warn',
   p2: 'neutral',
   p3: 'neutral'
-}
-
-export type MatterDetailTab = 'state' | 'context' | 'timeline' | 'runs'
-
-export const MATTER_DETAIL_TAB_ICONS: Record<MatterDetailTab, LucideIcon> = {
-  state: Target, // target
-  context: Layers, // layers
-  timeline: History, // history
-  runs: Activity // activity
 }
 
 /**

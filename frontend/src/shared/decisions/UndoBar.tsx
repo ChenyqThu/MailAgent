@@ -66,6 +66,14 @@ export function UndoBar({
   switch (p.phase) {
     case 'window':
       icon = <Clock size={13} className="text-coral" />
+      if (left === 0 && !batch) {
+        text = (
+          <span className="text-ink-fg-1">
+            {t('decisions.deck.undo.delivering')} · {what}
+          </span>
+        )
+        break
+      }
       text = (
         <>
           <span className="font-medium text-ink-fg">{t('decisions.deck.undo.queued')}</span>

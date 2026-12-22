@@ -6,6 +6,12 @@
     "builtin": {
       "inbox": "收集箱"
     },
+    "inbox": {
+      "openCount": "{count} 件没做完",
+      "openFailed": "没能打开收集箱",
+      "add": "写一件事，回车就记下",
+      "empty": "都有着落了"
+    },
     "views": {
       "focus": "聚焦",
       "attention": "需关注",
@@ -19,11 +25,6 @@
       "completed": "已完成",
       "archived": "已归档",
       "trash": "废纸篓"
-    },
-    "moduleTabs": {
-      "list": "事项",
-      "board": "今日看板",
-      "boardBadgeHint": "{attention} 个事项需关注 · {review} 个事项有待审阅的提案"
     },
     "scope": {
       "all": "全部",
@@ -64,7 +65,6 @@
         "none": "无期限"
       },
       "untagged": "无标签",
-      "collapsed": "已折叠",
       "toggle": "折叠或展开该分组"
     },
     "sort": {
@@ -93,6 +93,7 @@
     },
     "filter": {
       "trigger": "筛选",
+      "triggerActive": "筛选，已选 {count} 项",
       "title": "筛选与排序",
       "filterBy": "筛选依据",
       "status": "状态",
@@ -111,7 +112,7 @@
       "direction": "方向",
       "clearAll": "清除全部筛选",
       "clear": "清除",
-      "removeChip": "移除该筛选",
+      "removeChip": "移除筛选：{name}",
       "summaryGroup": "分组 {group}",
       "summarySort": "排序 {sort}"
     },
@@ -130,11 +131,11 @@
       "filtersRelaxed": "已调整筛选以显示「{title}」",
       "restoreFilters": "恢复原来的筛选",
       "revealSelected": "放宽筛选以显示它",
-      "healthHint": "健康度：{label}",
       "countHint": "「{scope}」共 {total} 个，当前显示 {shown} 个",
       "archived": "已归档",
       "trashDays": "废纸篓 · {count} 天后清除",
-      "dueRelative": "{value}到期"
+      "dueRelative": "{value}到期",
+      "needsYou": "{count} 件需要你"
     },
     "nextAction": {
       "action": "{title}",
@@ -159,39 +160,13 @@
       "hintSearch": "换个关键词，或切到「全部」再搜一次。",
       "hintSearchAll": "换个关键词，或去「已归档」「废纸篓」里找找。"
     },
-    "focus": {
-      "title": "今天需要你的判断",
-      "summary": "{openCount} 个进行中的事项 · {attentionCount} 条需关注信号 · {reviewCount} 份提案待审阅",
-      "attention": "需关注",
-      "review": "有待审阅提案",
-      "dueSoon": "7 天内到期 / 逾期",
-      "nonext": "缺少下一步",
-      "signalCount": "{count} 条信号",
-      "proposalCount": "{count} 份提案",
-      "tileHint": {
-        "attn": "在清单中查看需关注的事项",
-        "proposal": "在清单中查看有待审阅提案的事项",
-        "due": "在清单中查看 7 天内到期或已逾期的事项",
-        "nonext": "在清单中查看缺少下一步的事项"
-      },
-      "reviewSection": "待审阅 · Agent 提案",
-      "changeCount": "{count} 项变化",
-      "hasField": "会修改事项字段",
-      "sourceCount": "{count} 条带来源",
-      "attentionSection": "需关注信号",
-      "attentionHint": "点开事项处理",
-      "attentionEmpty": "没有需关注信号",
-      "attentionEmptyDetail": "出现逾期、临近截止、跟进失败或健康下降时，会在这里提醒你。",
-      "firstRunTitle": "还没有事项",
-      "firstRunHint": "事项把一件持续推进的工作，和相关的邮件、联系人、文件放在一起。打开一封邮件，点工具栏里的「事项」就能把它变成事项；也可以直接新建。",
+    "firstRun": {
+      "title": "还没有事项",
+      "hint": "事项把一件持续推进的工作，和相关的邮件、联系人、文件放在一起。打开一封邮件，点工具栏里的「事项」就能把它变成事项；也可以直接新建。",
       "allArchivedTitle": "没有进行中的事项",
       "allArchivedHint": "事项都已归档，可以在事项列表的「已归档」范围里查看或取消归档。",
       "openArchived": "查看已归档",
-      "archivedUnknownHint": "没能确认是否有已归档的事项。重新加载后再看，或直接去「已归档」里找。",
-      "partial": "看板只统计了已加载的 {count} 个事项，还有更多没有加载。",
-      "loadMore": "加载更多",
-      "dueSection": "临近到期",
-      "dueEmpty": "7 天内没有到期项"
+      "archivedUnknownHint": "没能确认是否有已归档的事项。重新加载后再看，或直接去「已归档」里找。"
     },
     "error": {
       "listTitle": "事项列表没有加载出来",
@@ -203,7 +178,8 @@
       "flagsTitle": "事项页没有加载出来",
       "flagsHint": "没能读取事项功能的开关设置，可能是 MailAgent 后台服务暂时没有响应。",
       "proposalsTitle": "待审阅的提案没有加载出来",
-      "dispatchesTitle": "行动项的派发记录没有加载出来"
+      "dispatchesTitle": "任务的执行记录没有加载出来",
+      "decisionsTitle": "需要你决定的事没有加载出来"
     },
     "attention": {
       "kind": {
@@ -306,10 +282,7 @@
       "editTitle": "编辑事项标题",
       "previousMatter": "上一条事项",
       "nextMatter": "下一条事项",
-      "type": "事项类型",
       "typeUnset": "未指定类型",
-      "typeSearchPlaceholder": "搜索或新建类型…",
-      "typeCreate": "新建类型「{name}」",
       "more": "更多",
       "priority": "事项优先级",
       "status": "事项状态",
@@ -318,9 +291,6 @@
       "health": "事项健康度",
       "trashedBanner": "已移到废纸篓 · {count} 天后永久清除；关联的邮件与外部文档不受影响",
       "archivedBanner": "已归档于{time} · 归档不改变事项状态，历史记录也都保留",
-      "waitingBoth": "等待 {names} · {context}",
-      "waitingNames": "等待 {names}",
-      "waitingContext": "等待 · {context}",
       "waitingEdit": "编辑等待原因",
       "waitingAdd": "记下在等什么",
       "waitingClear": "清除等待原因",
@@ -378,13 +348,6 @@
         "--c-crit": "红",
         "--c-ai": "紫"
       }
-    },
-    "tabs": {
-      "state": "状态",
-      "context": "上下文",
-      "timeline": "进展",
-      "label": "事项详情",
-      "runs": "运行"
     },
     "typeLabel": {
       "客户交付": "客户交付",
@@ -458,15 +421,7 @@
       "markDone": "标为已完成"
     },
     "item": {
-      "addTitle": "添加事项条目",
-      "kind": "类型",
-      "name": "标题",
       "description": "补充说明",
-      "add": "添加",
-      "empty": "还没有条目。先补一个能推动事项前进的结构化条目。",
-      "addKind": "新增{kind}",
-      "openCount": "{count} 项未完成",
-      "checklist": "清单 {count} 项",
       "status": {
         "open": "待开始",
         "in_progress": "进行中",
@@ -492,37 +447,30 @@
       }
     },
     "assistant": {
-      "workTitle": "助手正在做",
       "owner": {
-        "mine": "我的",
-        "agent": "交给助手",
         "foundTriage": "助手建议",
         "foundQuickAdd": "快速添加",
-        "toAgent": "改为交给助手",
-        "toMine": "改为我的",
-        "endedHint": "已结束的行动项不能交给助手",
-        "failed": "没能改归属",
-        "dispatchFailed": "已交给助手，但没能开始，可以在这一行重新派发"
+        "toMine": "我来做",
+        "failed": "没能改由谁来做",
+        "dispatchFailed": "已交给助手，但没能开始，可以重新交一次",
+        "addedByAssistant": "助手加的"
       }
     },
     "dispatch": {
       "sectionTitle": "交给 Agent",
-      "start": "派给 Agent",
-      "starting": "派发中…",
-      "executor": "接手的 Agent",
-      "builtinExecutor": "内建跟进 Agent",
+      "start": "交给助手",
+      "executor": "由谁来做",
+      "builtinExecutor": "内置助手",
       "customExecutor": "自定义 Agent",
-      "profile": "派发方式",
+      "profile": "怎么做",
       "profileFromSettings": "按助手设置",
-      "confirm": "派发",
-      "cancelDispatch": "取消派发",
-      "canceling": "正在取消",
-      "canceled": "已取消派发「{title}」",
-      "canceledDetail": "Agent 会停下，这一轮已做的不保留",
-      "cancelSkipped": "这次派发已经自己结束，没有取消",
-      "cancelFailed": "没能取消派发，Agent 还在继续",
-      "answer": "回答",
-      "actionFailed": "派发操作没有完成",
+      "confirm": "交给助手",
+      "canceling": "正在停下",
+      "canceled": "已让助手停下「{title}」",
+      "canceledDetail": "这一轮已经做的不保留",
+      "cancelSkipped": "这一轮已经自己结束了",
+      "cancelFailed": "没能停下，助手还在继续",
+      "actionFailed": "没能交给助手",
       "review": "去看提案",
       "history": "执行历史 {count} 次",
       "attempt": "第 {count} 轮",
@@ -547,10 +495,11 @@
         "propose_only": "产出落成提案，等你采纳才写进事项。",
         "edit_with_approval": "产出逐条审批后写入。",
         "autonomous": "产出直接写进这条行动项，事后仍可撤销。"
-      }
+      },
+      "restart": "重新交给助手",
+      "stop": "停下"
     },
     "progress": {
-      "sectionTitle": "事情的进展",
       "add": "记进展",
       "empty": "还没有进展记录。",
       "emptyHint": "这里记的是事情的发展脉络：目标、关键进展、关键信号、里程碑、决议。Agent 会日常维护，你也可以自己记一条。",
@@ -787,7 +736,6 @@
       "is_waiting_on": "等待标记"
     },
     "context": {
-      "stakeholders": "干系人",
       "unnamedStakeholder": "未命名干系人",
       "noRole": "未填写角色或组织",
       "waiting": "等待对方回复",
@@ -928,7 +876,6 @@
     },
     "relations": {
       "title": "关联事项",
-      "hint": "轻量有向关系，不做层级汇总",
       "add": "关联事项",
       "addTitle": "关联另一个事项",
       "addDescription": "选一个事项、说清是什么关系。关系是有向的，从当前事项指向它。",
@@ -1156,10 +1103,10 @@
         "title": "上下文缺口 · 这件事还没有关联资料",
         "ask": "让 Agent 找",
         "prompt": "帮我找找与本事项相关的邮件和资料，确认相关的建立关联。"
-      }
+      },
+      "removeTask": "不带这条任务"
     },
     "runs": {
-      "title": "跟进运行",
       "emptyTitle": "还没有跟进运行",
       "loadFailed": "跟进运行没加载出来",
       "emptyHint": "配置跟进规则让它按时间或事件自己跑；也可以在事项对话里让它当场跑一轮。",
@@ -1179,7 +1126,6 @@
       "startFailed": "没能开始跟进",
       "startConflict": "这个事项刚在别处被改过，已载入最新内容。请重试。",
       "cancelFailed": "没能取消这次跟进",
-      "runNowChatHint": "在 AI 对话里跟进这件事，过程留在对话记录里",
       "runNowPrompt": "帮我跟进这件事（{publicId} · {title}）。先读它当前的状态、未完成的条目、干系人与已关联的邮件/文档，再检索最近有没有新证据；然后告诉我：有什么新进展、卡在哪、下一步该做什么。需要改事项本身（状态、行动项、摘要等）时，先说清楚要改什么再动手，我会在审批卡上确认。",
       "status": {
         "queued": "排队中",
@@ -1189,7 +1135,8 @@
         "warn": "部分降级",
         "fail": "失败",
         "canceled": "已取消"
-      }
+      },
+      "cancelRun": "取消这次运行"
     },
     "runOverlay": {
       "runningTitle": "跟进运行中",
@@ -1479,7 +1426,6 @@
       "contractEmpty": "当前没有取到任务契约全文。可打开上方「全局配置」查看。",
       "summaryActive": "将按「{plan}」触发，结果进「运行」，改写仍需你接受",
       "summaryDisabled": "已停用 · 不会自动运行",
-      "open": "配置跟进规则",
       "stale": "这个事项在别处已被改动。直接保存会覆盖那次改动。",
       "reload": "重新加载",
       "saving": "保存中…",
@@ -1595,7 +1541,7 @@
       "childNotFound": "要修改的内容已经不存在，可能刚被删除。",
       "matterNotFound": "这个事项已经不存在，可能刚被删除。",
       "invalidState": "它的状态已经变了，不能再执行这一步。请按最新状态操作。",
-      "dispatchActive": "这条行动项已经有一轮派发在进行。请等它结束，或先取消它。",
+      "dispatchActive": "助手已经在做这件任务。请等它结束，或先让它停下。",
       "depBlocked": "这条行动项还有前置任务没完成，前置完成后才能开始。",
       "depCycle": "这样加会让任务之间互相等待，没有加上。",
       "itemMoveBlocked": "助手正在处理这些任务，或者有改动等你审。处理完再移动。",
@@ -1643,6 +1589,111 @@
         "thisWeek": "本周",
         "nextWeek": "下周",
         "thisMonth": "本月"
+      }
+    },
+    "page": {
+      "markDone": "标为完成",
+      "done": "已完成",
+      "goalAdd": "写下目标",
+      "due": "截止 {date}",
+      "stateAdd": "写一句现在的状态",
+      "panels": {
+        "label": "事项资料",
+        "resources": "资料",
+        "stakeholders": "干系人",
+        "progress": "进展",
+        "brief": "助手该知道什么",
+        "runs": "运行记录"
+      },
+      "panelClose": "关闭「{name}」",
+      "suggested": "有待确认的资料建议",
+      "checksAdd": "加完成标志",
+      "waiting": "在等",
+      "dueLabel": "截止"
+    },
+    "tasks": {
+      "label": "任务",
+      "groups": {
+        "mine": "需要我",
+        "agent": "助手在做",
+        "next": "接下来",
+        "others": "等别人",
+        "done": "已完成"
+      },
+      "empty": "还没有任务。写下第一件要做的事，按回车就加上。",
+      "add": "加一件任务",
+      "addBlocker": "记一个阻塞",
+      "addQuestion": "记一个待解问题",
+      "addKind": "选择类型",
+      "completed": "已完成「{title}」",
+      "replyReady": "回信写好了，看过就能发",
+      "undoAdd": "撤销添加",
+      "undoneAdd": "已撤销，「{title}」不再列在这里",
+      "assistantDone": "助手做完了",
+      "undo": "撤销",
+      "undoLabel": "撤销「{title}」的完成",
+      "who": {
+        "mine": "你来做",
+        "agent": "交给助手",
+        "agentBusy": "助手在做",
+        "agentAsks": "助手等你决定",
+        "me": "我"
+      },
+      "descriptionAdd": "加说明",
+      "descriptionEdit": "改说明",
+      "notFound": "这条任务已经不在这件事里了",
+      "check": "做完：{title}",
+      "source": {
+        "email": "邮件",
+        "teams": "Teams",
+        "calendar": "会议"
+      },
+      "suggested": "助手建议",
+      "reopen": "改回没做完"
+    },
+    "recent": {
+      "title": "最近的进展",
+      "all": "全部进展",
+      "empty": "还没有进展。有了新情况，记一条在这里。"
+    },
+    "more": {
+      "copyId": "复制编号",
+      "idCopied": "已复制编号 {id}",
+      "type": "类型",
+      "tags": "标签",
+      "due": "截止日期",
+      "noDue": "未设",
+      "status": "状态",
+      "priority": "优先级",
+      "runNow": "运行一轮跟进",
+      "rules": "跟进规则",
+      "typeNew": "新建类型…",
+      "tagsNone": "无",
+      "copyFailed": "没能复制编号"
+    },
+    "decision": {
+      "pressKey": "按 {key}"
+    },
+    "move": {
+      "action": "移到事项…",
+      "select": "多选",
+      "selectMany": "选择多个任务",
+      "selected": "选了 {count} 件",
+      "toolbar": "选中的任务",
+      "pick": "移到哪个事项",
+      "search": "归到哪个事项",
+      "newName": "新事项的名字",
+      "createNamed": "新建「{title}」",
+      "done": "「{title}」已移到「{target}」",
+      "doneMany": "{count} 件任务已移到「{target}」",
+      "failed": "没能移过去",
+      "depsRemoved": "和留在原处的任务之间有 {count} 条前后关系，已去掉。",
+      "waitingCleared": "等着的人不是那件事项的干系人，已清掉。",
+      "blocked": {
+        "running": "助手正在做，做完或停下后才能移",
+        "awaiting_input": "助手在等你回答，答完才能移",
+        "pending_review": "有改动等你审，审完才能移",
+        "kind": "阻塞和待解问题说的是这件事项，不能单独移走"
       }
     }
   }

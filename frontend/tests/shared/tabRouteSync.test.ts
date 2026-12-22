@@ -191,10 +191,10 @@ describe('reconcileRouteToTabs —— 路由变了，标签跟过去', () => {
   })
 })
 
-describe('事项的看板没有对应的标签', () => {
-  test('切到看板 → 没有标签高亮；停在搜索页时不去动它', () => {
+describe('事项标签跟着事项页的选中走', () => {
+  test('什么都没选 → 没有标签高亮；停在搜索页时不去动它', () => {
     useTabWorkspace.getState().openTab('matter', 9)
-    useMatterWorkspace.setState({ tab: 'board', selectedId: null })
+    useMatterWorkspace.setState({ selectedId: null })
     alignMatterTabs()
     expect(active()).toBeNull()
     expect(useTabWorkspace.getState().tabs).toHaveLength(1)

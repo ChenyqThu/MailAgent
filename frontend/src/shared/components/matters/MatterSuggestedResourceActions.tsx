@@ -92,7 +92,7 @@ export function MatterSuggestedResourceActions({
             event.stopPropagation()
             if (!pending) confirm.mutate()
           }}
-          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2 py-1 text-meta font-medium text-white aria-busy:cursor-progress"
+          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2 py-1 text-meta font-medium text-accent-fg aria-busy:cursor-progress"
         >
           {pending ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} />}
           {t('matters.resource.confirmSuggestion')}
@@ -106,7 +106,7 @@ export function MatterSuggestedResourceActions({
             reject([item])
           }}
           data-suggestion-reject=""
-          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2 py-1 text-meta text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
         >
           <X size={11} />
           {t('matters.resource.rejectSuggestion')}
@@ -180,7 +180,7 @@ export function MatterSuggestedResourceBulkActions({
   return (
     <div
       data-testid="matter-resource-suggestion-bulk"
-      className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--r-card)] border border-ai/25 bg-ai/[0.06] px-3 py-2"
+      className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--r-card)] bg-ai/[0.06] px-3 py-2"
     >
       <Sparkles size={13} className="shrink-0 text-ai" />
       <span className="min-w-0 flex-1 text-meta text-ink-fg-1">
@@ -190,7 +190,7 @@ export function MatterSuggestedResourceBulkActions({
         type="button"
         disabled={busy}
         onClick={() => confirm.mutate()}
-        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-meta font-medium text-white disabled:opacity-50"
+        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] bg-ai px-2.5 py-1 text-meta font-medium text-accent-fg disabled:opacity-50"
       >
         {busy ? <Loader2 size={11} className="animate-spin" /> : <CheckCheck size={11} />}
         {t('matters.resource.bulkConfirm')}
@@ -199,7 +199,7 @@ export function MatterSuggestedResourceBulkActions({
         type="button"
         disabled={busy}
         onClick={() => reject(suggested)}
-        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1 text-meta text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
+        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-2.5 py-1 text-meta text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
       >
         <XCircle size={11} />
         {t('matters.resource.bulkReject')}

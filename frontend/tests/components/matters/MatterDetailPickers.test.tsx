@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
-// 轮 3 #2 —— 详情头四个选择控件按设计复刻后的行为契约：
-//   • 状态：chip 打开八档单选菜单；选一档 → patch({ status })（乐观锁）。
+// 「更多」菜单里直接改单个字段：
+//   • 状态：菜单里展开单选；选一档 → patch({ status })（乐观锁）。
 //   • 标签：创建流带 StylePicker —— 默认样式只写 matter.tags（与旧隐式建标签路径同）；
 //     选了非默认样式才额外 upsert 定义行（api.setTagStyle）。
 // 优先级（Popmenu 面板）走 MatterChatSurfaces.test 的既有交互链，不在这里重复。
@@ -59,15 +59,18 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+const openField = async (label: string): Promise<void> => {
+  fireEvent.click(screen.getByRole('button', { name: '更多' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(`^${label}`) }))
+}
+
 describe('状态选择菜单', () => {
-  test('chip 打开菜单，选一档 → patch({ status })', async () => {
+  test('从「更多」选一档 → patch({ status })', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
-    fireEvent.click(screen.getByRole('button', { name: '事项状态' }))
-    expect((await screen.findByRole('menu')).textContent).toContain('状态变更会写入时间线')
-
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '已完成' }))
+    await openField('状态')
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: '已完成' }))
     await waitFor(() =>
       expect(mattersApi.patch).toHaveBeenCalledWith(
         'MAT-0042',
@@ -80,14 +83,13 @@ describe('状态选择菜单', () => {
 
   test('选中当前档不发写请求，Esc 关闭', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
-    fireEvent.click(screen.getByRole('button', { name: '事项状态' }))
-    await screen.findByRole('menu')
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '进行中' }))
+    await openField('状态')
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: '进行中' }))
     expect(mattersApi.patch).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: '事项状态' }))
+    fireEvent.keyDown(document.body, { key: 's' })
     await screen.findByRole('menu')
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
@@ -98,9 +100,9 @@ describe('状态选择菜单', () => {
 describe('标签创建流（设计 TagPicker + StylePicker）', () => {
   test('默认样式：只写 matter.tags，不 upsert 定义行', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
-    fireEvent.click(screen.getByRole('button', { name: '标签' }))
+    await openField('标签')
     const input = await screen.findByPlaceholderText('搜索或创建标签')
     fireEvent.change(input, { target: { value: '上线' } })
     fireEvent.click(await screen.findByText('创建标签「上线」'))
@@ -117,9 +119,9 @@ describe('标签创建流（设计 TagPicker + StylePicker）', () => {
 
   test('选了非默认样式：额外 setTagStyle upsert（形状 + 颜色）', async () => {
     renderDetail()
-    await screen.findByText('Vendor launch')
+    await screen.findByRole('heading', { name: 'Vendor launch' })
 
-    fireEvent.click(screen.getByRole('button', { name: '标签' }))
+    await openField('标签')
     const input = await screen.findByPlaceholderText('搜索或创建标签')
     fireEvent.change(input, { target: { value: '上线' } })
 

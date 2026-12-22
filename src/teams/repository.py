@@ -2598,6 +2598,49 @@ class TeamsRepository:
             conn.close()
         return row is not None
 
+    def newest_inbound_after(
+        self, conversation_id: str, message_id: int, *, before_ms: Optional[int] = None
+    ) -> Optional[int]:
+        """这条消息之后对方又说的最新一条，没有就是空。`before_ms` 只看这个时刻之前入库的。
+
+        范围同 `is_answered`：频道按线程算。群聊里别人之间的闲聊不算，只看原来那位说的和
+        提到我的。
+        """
+        account = self.get_active_primary_account()
+        if account is None:
+            return None
+        kinds = tuple(sorted(NON_FTS_KINDS))
+        conn = self.db.connect()
+        try:
+            row = conn.execute(
+                "SELECT MAX(n.message_id) FROM teams_message m "
+                "JOIN teams_conversation c "
+                "ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id "
+                "JOIN teams_message n "
+                "ON n.account_id = m.account_id AND n.conversation_id = m.conversation_id "
+                "AND n.message_id > m.message_id "
+                "WHERE m.account_id = ? AND m.conversation_id = ? AND m.message_id = ? "
+                "AND n.is_from_me = 0 AND n.deleted_at_ms IS NULL "
+                f"AND n.kind NOT IN ({','.join('?' for _ in kinds)}) "
+                "AND (? IS NULL OR n.ingested_at_ms <= ?) "
+                "AND CASE c.chat_type "
+                "WHEN 'channel' THEN COALESCE(n.thread_root_id, n.message_id) "
+                "= COALESCE(m.thread_root_id, m.message_id) "
+                "WHEN 'oneOnOne' THEN 1 "
+                "ELSE n.mentions_me = 1 OR n.sender_mri = m.sender_mri END",
+                (
+                    str(account["account_id"]),
+                    conversation_id,
+                    int(message_id),
+                    *kinds,
+                    before_ms,
+                    before_ms,
+                ),
+            ).fetchone()
+        finally:
+            conn.close()
+        return int(row[0]) if row[0] is not None else None
+
     def build_name_lookup(
         self,
         account_id: str,

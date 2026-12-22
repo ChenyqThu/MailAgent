@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ClipboardList } from 'lucide-react'
+import { ClipboardList, ListChecks } from 'lucide-react'
 
 import type {
   AgentContextSnapshot,
@@ -32,6 +32,7 @@ import { startMatterChatWithPrompt } from '@shared/state/ai-chat-panel'
 
 import { MatterContextGapCard } from './MatterContextGapCard'
 import type { MatterChatSurface } from './matterChatContext'
+import { useMatterWorkspace } from './matterWorkspaceStore'
 import { useMatterContextSnapshot } from './useMatterContextSnapshot'
 import { useMatterUndoRunner } from './useMatterUndoRunner'
 
@@ -195,6 +196,11 @@ export function useMatterConversation(
     [thinkingEnabled]
   )
   const snapshotEnabled = enabled && chipTarget !== null
+  // 事项页上展开着的任务：标记和快照都从这里取，换一条任务只换它们，不动输入框里的字。
+  const chatTask = useMatterWorkspace((state) => state.chatTask)
+  const dropChatTask = useMatterWorkspace((state) => state.dropChatTask)
+  const task = chatTask?.matterPublicId === chipTarget?.publicId ? chatTask : null
+  const focusedItem = useMemo(() => (task ? { id: task.itemId, title: task.title } : null), [task])
   // D15 —— composer 上的置顶资料 chip（G-21）连同它唯一的移除入口一起退役，快照于是照旧
   // 带上全部置顶摘录（注入面零变化；hook 侧那个恒空的剔除参数也已一并删除）。
   const {
@@ -205,6 +211,7 @@ export function useMatterConversation(
     publicId: chipTarget?.publicId ?? '',
     scope: contextScope,
     capabilities,
+    focusedItem,
     enabled: snapshotEnabled
   })
 
@@ -258,13 +265,24 @@ export function useMatterConversation(
   // 🔴 只收**显示层**：注入模型的那份快照一个字节没变（剔除入口没了 ⇒ 置顶摘录照旧
   // 全带，hook 侧那个恒空的剔除参数也已删掉）。代价是「本轮临时排除某份置顶资料」这个能力
   // 没有了 —— owner 明确要单 chip，排除入口若要回来该走事项页的置顶开关，不是 composer。
+  // 点开一条任务时再多一颗任务标记，去掉它只影响对话，左边的任务照样展开着。
   const chip = chipTarget ? (
-    <ConversationContextChip
-      icon={<ClipboardList size={12} strokeWidth={2} className="shrink-0 text-coral" />}
-      label={`${chipTarget.publicId} · ${chipTarget.title}`}
-      removeLabel={t('matters.chat.removeContext')}
-      onRemove={onRemoveChip}
-    />
+    <>
+      <ConversationContextChip
+        icon={<ClipboardList size={12} strokeWidth={2} className="shrink-0 text-coral" />}
+        label={`${chipTarget.publicId} · ${chipTarget.title}`}
+        removeLabel={t('matters.chat.removeContext')}
+        onRemove={onRemoveChip}
+      />
+      {task ? (
+        <ConversationContextChip
+          icon={<ListChecks size={12} strokeWidth={2} className="shrink-0 text-ink-fg-2" />}
+          label={task.title}
+          removeLabel={t('matters.chat.removeTask')}
+          onRemove={dropChatTask}
+        />
+      ) : null}
+    </>
   ) : null
 
   // 检索范围控件下线后这一格只剩「快照读不到」与「上下文缺口卡」两件事；两件都没有就整块不渲染

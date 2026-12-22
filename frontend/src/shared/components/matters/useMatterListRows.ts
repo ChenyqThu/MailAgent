@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import type {
   Matter,
   MatterAttentionSignal,
+  MatterInbox,
   MatterListResponse,
   MatterTagDefinition,
   MatterUpdate
@@ -53,9 +54,16 @@ export interface MatterListPartial {
   failedReason?: string
 }
 
+export interface MatterFailedFilter {
+  kind: 'attention' | 'proposals'
+  onRetry(): void
+}
+
 export interface MatterListRows {
   now: number
-  /** 活跃事项（看板吃这一份），与当前范围无关。 */
+  /** 收集箱和它没做完的任务数；还没用过、或清单还没读出来时为 null。 */
+  inbox: MatterInbox | null
+  /** 活跃事项，与当前范围无关。 */
   liveMatters: readonly Matter[]
   livePending: boolean
   liveLoaded: boolean
@@ -63,8 +71,6 @@ export interface MatterListRows {
   /** 一个活跃事项都没有时，是不是都归档了；还没查到为 null，查已归档失败为 'unknown'。 */
   onlyArchived: boolean | 'unknown' | null
   retryArchived: () => void
-  /** 活跃事项还有没加载的。 */
-  livePartial: MatterListPartial | null
   retryLive: () => void
   /** 当前范围已加载的行（不含搜索命中）。 */
   scopeRows: readonly Matter[]
@@ -72,23 +78,19 @@ export interface MatterListRows {
   scopeLoaded: boolean
   /** 筛选、搜索、排序之后的最终可见有序集。 */
   visible: Matter[]
-  /** 需关注信号 / 待审提案第一次还在读：计数不知道，不显示 0，也不说「没有」。 */
-  attentionPending: boolean
-  reviewPending: boolean
   /** 服务端检索还没给出当前搜索词的结果。 */
   searchPending: boolean
   /** 一行都没有时该出骨架而不是空态。 */
   loading: boolean
   onRetry: (() => void) | undefined
   onRetrySearch: (() => void) | undefined
+  /** 正在用的快捷筛选靠的数据没读出来：这时筛不出东西，不能说成「没有」。 */
+  failedFilter: MatterFailedFilter | null
   partial: MatterListPartial | null
   scopeTotal: number | null
   queryContext: MatterQueryContext
-  attentionItems: readonly MatterAttentionSignal[]
   attentionIndex: MatterAttentionIndex
-  onRetryAttention: (() => void) | undefined
   updateIndex: ReadonlyMap<string, readonly MatterUpdate[]>
-  reviewUnavailable: boolean
   tags: readonly MatterTagDefinition[]
 }
 
@@ -115,8 +117,7 @@ export function useMatterListRows({
   const api = useMattersApi()
   const query = useMatterWorkspace((state) => state.query)
   const search = useMatterWorkspace((state) => state.search)
-  const tab = useMatterWorkspace((state) => state.tab)
-  // 筛选、分组、排序、上下条导航和看板用同一个「此刻」，跨过午夜时一起换档。
+  // 筛选、分组、排序和上下条导航用同一个「此刻」，跨过午夜时一起换档。
   const now = useNowTick(60_000)
 
   const live = useInfiniteQuery({ ...matterLiveListOptions(api), enabled })
@@ -128,11 +129,10 @@ export function useMatterListRows({
   })
   const list = serverScope !== null ? scoped : live
 
-  // 筛选和看板计数都在客户端算，只覆盖已加载的页。这时把剩下的页自动取完，第 100 条之后的
-  // 事项也筛得出来、算得进去；没有筛选的清单仍按需「加载更多」。出错就停，留给手动重试。
+  // 筛选在客户端算，只覆盖已加载的页。这时把剩下的页自动取完，第 100 条之后的
+  // 事项也筛得出来；没有筛选的清单仍按需「加载更多」。出错就停，留给手动重试。
   const filtering = activeMatterFilterCount(query) > 0
-  const needAllLive =
-    tab === 'board' || (serverScope === null && (filtering || query.scope !== 'all'))
+  const needAllLive = serverScope === null && (filtering || query.scope !== 'all')
   const needAllScoped = serverScope !== null && filtering
   useEffect(() => {
     for (const [target, needed] of [
@@ -151,6 +151,7 @@ export function useMatterListRows({
     }
   }, [enabled, live, needAllLive, needAllScoped, scoped])
   const liveMatters = useMemo(() => flattenPages(live.data), [live.data])
+  const inbox = live.data?.pages[0]?.inbox ?? null
   const noLiveMatters = live.data !== undefined && liveMatters.length === 0
   const archived = useInfiniteQuery({
     ...matterScopeListOptions(api, 'archived'),
@@ -183,7 +184,8 @@ export function useMatterListRows({
   useEffect(() => {
     for (const matter of liveMatters) registerMatterIdentity(matter.id, matter.public_id)
     for (const matter of rows) registerMatterIdentity(matter.id, matter.public_id)
-  }, [liveMatters, rows])
+    if (inbox) registerMatterIdentity(inbox.matter.id, inbox.matter.public_id)
+  }, [inbox, liveMatters, rows])
 
   const attentionQuery = useGlobalAttention(enabled)
   const attentionItems = useMemo(
@@ -265,9 +267,21 @@ export function useMatterListRows({
     }
   }
 
+  const usesAttention = query.quick.includes('attn')
+  const usesProposals = query.quick.includes('proposal')
+  const failedFilter: MatterFailedFilter | null =
+    usesAttention && attentionQuery.isError && !attentionQuery.data
+      ? { kind: 'attention', onRetry: () => void attentionQuery.refetch() }
+      : usesProposals && pendingUpdates.isError && !pendingUpdates.data
+        ? { kind: 'proposals', onRetry: () => void pendingUpdates.refetch() }
+        : null
+  const filterPending =
+    (usesAttention && attentionQuery.isLoading) || (usesProposals && pendingUpdates.isLoading)
+
   const { refetch: refetchLive } = live
   return {
     now,
+    inbox,
     liveMatters,
     livePending: live.isPending,
     liveLoaded: live.data !== undefined,
@@ -282,37 +296,21 @@ export function useMatterListRows({
           ? null
           : (archived.data?.pages[0]?.items.length ?? 0) > 0,
     retryArchived: () => void archived.refetch(),
-    livePartial: live.hasNextPage
-      ? {
-          kind: 'loaded',
-          count: liveMatters.length,
-          onLoadMore: () => loadMore(live),
-          loadingMore: live.isFetchingNextPage,
-          failedReason: failedReason(live)
-        }
-      : null,
     retryLive: () => void refetchLive(),
     scopeRows,
     scopePending: list.isPending,
     scopeLoaded: list.data !== undefined,
     visible,
-    attentionPending: attentionQuery.isLoading,
-    reviewPending: pendingUpdates.isLoading,
     searchPending,
-    loading: list.isPending || searchPending,
+    loading: list.isPending || searchPending || filterPending,
     onRetry: list.isError && scopeRows.length === 0 ? () => void list.refetch() : undefined,
     onRetrySearch: searchFailed ? () => void searchQuery.refetch() : undefined,
+    failedFilter,
     partial,
     scopeTotal,
     queryContext,
-    attentionItems,
     attentionIndex,
-    onRetryAttention:
-      attentionQuery.isError && !attentionQuery.data
-        ? () => void attentionQuery.refetch()
-        : undefined,
     updateIndex,
-    reviewUnavailable: pendingUpdates.isError && !pendingUpdates.data,
     tags: tagsQuery.data?.items ?? NO_TAGS
   }
 }

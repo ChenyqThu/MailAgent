@@ -97,6 +97,8 @@ const selected = (): string | null => store().selectedId
 const shownDetail = (): string | null | undefined =>
   screen.queryByTestId('matter-detail')?.getAttribute('data-matter-id')
 const row = (id: string): HTMLElement | null => document.querySelector(`[data-matter-row="${id}"]`)
+/** 行里可聚焦的那颗按钮 */
+const rowButton = (id: string): HTMLElement => row(id)!.querySelector('button')!
 const press = (key: string, target: Element = document.body): void =>
   void fireEvent.keyDown(target, { key })
 const searchBox = (): HTMLInputElement => screen.getByPlaceholderText(/里搜索…$/)
@@ -201,7 +203,7 @@ describe('清单行的右键菜单', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
 
-    fireEvent.keyDown(row('MAT-0003')!, { key: 'F10', shiftKey: true })
+    fireEvent.keyDown(rowButton('MAT-0003'), { key: 'F10', shiftKey: true })
     expect(screen.getByRole('menu', { name: '事项3' })).toBeTruthy()
   })
 
@@ -326,12 +328,11 @@ describe('⌘K 里的事项页命令', () => {
       .registrations.find((registration) => registration.title === '事项')!
   }
 
-  test('切看板、看各个范围、管理标签、全部快捷筛选', async () => {
+  test('看各个范围、管理标签、全部快捷筛选；没有单独的今日看板', async () => {
     await open()
     const group = await pageGroup()
     expect(group.level).toBe('page')
     expect(group.commands.map((command) => command.label)).toEqual([
-      '切到今日看板',
       '查看已归档的事项',
       '查看废纸篓',
       '管理事项标签',
@@ -345,9 +346,20 @@ describe('⌘K 里的事项页命令', () => {
       '范围：已完成',
       '打开筛选与排序菜单'
     ])
-    act(() => group.commands[1].run())
+    act(() => group.commands[0].run())
     expect(store().query.scope).toBe('archived')
-    expect(store().tab).toBe('list')
+  })
+
+  test('按「今日看板」搜到的是四个统计对应的筛选，执行后清单就按它筛', async () => {
+    await open()
+    const board = (await pageGroup()).commands.filter((command) =>
+      command.keywords?.includes('今日看板')
+    )
+    expect(board.map((command) => command.id)).toEqual(
+      expect.arrayContaining(['quick-attn', 'quick-proposal', 'quick-due', 'quick-nonext'])
+    )
+    act(() => void board.find((command) => command.id === 'quick-due')!.run())
+    expect(store().query.quick).toEqual(['due'])
   })
 
   test('有筛选时才出「清除全部筛选」，执行后筛选清空、范围不动', async () => {
@@ -448,8 +460,8 @@ describe('键盘', () => {
     press('k')
     expect(selected()).toBe('MAT-0002')
     expect(useTabWorkspace.getState().tabs).toHaveLength(1)
-    expect(row('MAT-0002')!.getAttribute('aria-current')).toBe('true')
-    expect(row('MAT-0001')!.hasAttribute('aria-current')).toBe(false)
+    expect(rowButton('MAT-0002').getAttribute('aria-current')).toBe('true')
+    expect(rowButton('MAT-0001').hasAttribute('aria-current')).toBe(false)
   })
 
   test('正在看的那条被筛掉之后，J 从它原来的位置接着走', async () => {
@@ -492,10 +504,10 @@ describe('键盘', () => {
     expect(searchBox().value).toBe('')
     expect(document.activeElement).toBe(searchBox())
     press('ArrowDown', searchBox())
-    await waitFor(() => expect(document.activeElement).toBe(row('MAT-0002')))
+    await waitFor(() => expect(document.activeElement).toBe(rowButton('MAT-0002')))
     // 焦点在行上时跟着选中走。
-    press('j', row('MAT-0002')!)
-    await waitFor(() => expect(document.activeElement).toBe(row('MAT-0003')))
+    press('j', rowButton('MAT-0002'))
+    await waitFor(() => expect(document.activeElement).toBe(rowButton('MAT-0003')))
 
     searchBox().focus()
     press('Escape', searchBox())

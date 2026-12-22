@@ -11,7 +11,6 @@ import {
   type DeckEntry,
   type DeckState,
   deckHeadline,
-  deckKnobs,
   useTextCtx
 } from '../deck/api'
 import { INITIAL_CARDS } from './data'
@@ -21,9 +20,8 @@ import { knobs } from './tokens'
 /** 一份共用状态：牌堆（「需要我」队列）和送达中枢 */
 export function useAmbientHub(deck: DecisionDeckStore): AmbientHub {
   const k = useKnobs(knobs)
-  const kd = useKnobs(deckKnobs)
   const [hub] = useState(() => new AmbientHub(deck))
-  hub.config = { budget: k.budget, armMs: kd.armTimeout, bannerArmMs: k.bannerArm }
+  hub.config = { budget: k.budget }
   useEffect(() => hub.attach(), [hub])
   return hub
 }

@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 //
-// G-04 清单行信息密度：设计 `list.jsx::MatterRow` 的三行结构。这道测试盯的是**信息在不在**
-// （状态 / 优先级 / 编号 / 下一步 / 到期 / 更新时间 / 头像组 / 待审阅 / 关注信号 / 标签），
-// 不盯像素 —— 改动前这一行只有健康色点 + 标题 + 优先级 + 下一步 + 标签 + 编号。
+// 清单行写什么、不写什么：名称、一句现在的状态、几件等着用户；优先级只标 P0，到期只在 7 天内
+// 或已逾期时写。编号、类型、干系人、更新时间和健康度不在行上。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -32,7 +31,7 @@ afterEach(() => {
 })
 
 describe('MatterList row', () => {
-  test('renders the three-row density: identity, next step + people, signals + type', () => {
+  test('名称、现在的状态、7 天内的到期和「需要我」的数字；其余字段不上行', () => {
     renderList(
       matter({
         due_at: NOW + 2 * DAY,
@@ -48,8 +47,7 @@ describe('MatterList row', () => {
           } as never
         ],
         stakeholder_summary: [
-          { display_name: '张三', email_normalized: 'z@example.com', is_waiting_on: true },
-          { display_name: '李四', email_normalized: 'l@example.com', is_waiting_on: false }
+          { display_name: '张三', email_normalized: 'z@example.com', is_waiting_on: true }
         ],
         stakeholder_count: 5
       }),
@@ -59,22 +57,30 @@ describe('MatterList row', () => {
       }
     )
 
-    // 行 1 —— 身份与状态
     expect(screen.getByText('Vendor launch')).toBeTruthy()
-    expect(screen.getByText('MAT-0042')).toBeTruthy()
-    expect(screen.getByText('P1')).toBeTruthy()
-    expect(screen.getByText('进行中')).toBeTruthy()
-    expect(screen.getByText('待审阅')).toBeTruthy()
-
-    // 行 2 —— 下一步（走 i18n 键，不是硬编码串）、到期、更新时间、头像组
     expect(screen.getByText('给客户回签署版本')).toBeTruthy()
-    expect(screen.getByText(/到期$/)).toBeTruthy()
-    expect(screen.getByTitle('张三')).toBeTruthy()
-    expect(screen.getByText('+3')).toBeTruthy()
+    expect(screen.getByText('后天到期')).toBeTruthy()
+    expect(screen.getByText('2 件需要你')).toBeTruthy()
 
-    // 行 3 —— 关注信号 + 事项类型（E16 dogfood 轮 2：标签列表换成单一类型徽标）
-    expect(screen.getByText('临近截止')).toBeTruthy()
-    expect(screen.getByText('客户交付')).toBeTruthy()
+    for (const gone of ['MAT-0042', 'P1', '进行中', '待审阅', '临近截止', '客户交付', '+3']) {
+      expect(screen.queryByText(gone)).toBeNull()
+    }
+    expect(screen.queryByTitle('张三')).toBeNull()
+  })
+
+  test('有现状就写现状，没有才写下一步', () => {
+    renderList(matter({ current_summary: '等 Dev 的报价' }))
+    expect(screen.getByText('等 Dev 的报价')).toBeTruthy()
+  })
+
+  test('P0 才标；到期超过 7 天不写，逾期要写', () => {
+    renderList(matter({ priority: 'p0', due_at: NOW + 9 * DAY }))
+    expect(screen.getByText('P0')).toBeTruthy()
+    expect(screen.queryByText(/到期$/)).toBeNull()
+    cleanup()
+
+    renderList(matter({ due_at: NOW - DAY }))
+    expect(screen.getByText('昨天到期')).toBeTruthy()
   })
 
   test('falls back to the localized missing-next-step copy and omits the avatar stack', () => {
@@ -91,16 +97,14 @@ describe('MatterList row', () => {
     expect(screen.getByText('「已归档」里没有事项')).toBeTruthy()
   })
 
-  // R-#7 —— critical 行改为整行淡色底，不再画左侧竖条（左侧 `w-[3px]` 条由 selected 独占）。
-  test('critical row is a whole-row tint, not a side bar', () => {
+  test('严重的信号写在状态前面，行本身不染色', () => {
     const { container } = renderList(matter(), {
       signals: [{ id: 9, kind: 'deadline_near', state: 'open', severity: 'critical' }]
     })
 
     const row = container.querySelector('[data-critical="true"]')
-    expect(row).toBeTruthy()
-    expect(row?.className).toContain('bg-[rgb(var(--c-fail)/0.05)]')
-    expect(container.querySelector('.bg-fail')).toBeNull()
+    expect(row?.textContent).toContain('临近截止')
+    expect(row?.className).not.toContain('c-fail')
   })
 })
 
@@ -110,7 +114,7 @@ describe('MatterList row', () => {
 describe('scope chip baseline follows the default scope (task 08-14)', () => {
   test('默认 all 范围下不出现范围 chip', () => {
     renderList(matter())
-    expect(screen.queryByTitle('移除该筛选')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^移除筛选/ })).toBeNull()
   })
 
   test('切到非 all 的范围出现 chip，点击移除复位到 all（不是旧默认值 open）', () => {
@@ -131,7 +135,7 @@ describe('scope chip baseline follows the default scope (task 08-14)', () => {
       />
     )
 
-    const chip = screen.getByRole('button', { name: '已完成' })
+    const chip = screen.getByRole('button', { name: '移除筛选：已完成' })
     fireEvent.click(chip)
     expect(onQueryChange).toHaveBeenCalledWith(expect.objectContaining({ scope: 'all' }))
   })

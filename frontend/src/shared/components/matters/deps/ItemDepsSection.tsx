@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, X } from 'lucide-react'
 
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
@@ -12,27 +12,35 @@ import { cn } from '@shared/lib/cn'
 import { useMattersApi } from '../hooks'
 import { matterDetailQueryOptions } from '../matterDetailQuery'
 
-import { depCandidates, depStatusText, depsOf, type ItemDep } from './itemDepsModel'
+import {
+  MAX_DEPS_PER_ITEM,
+  depCandidates,
+  depStatusText,
+  depsOf,
+  type ItemDep
+} from './itemDepsModel'
 import { useItemDepWrites } from './useItemDeps'
-
-/** 一条行动项最多几个前置（阶段 3 契约 9.1，服务端 `MAX_DEPS_PER_ITEM`）。到了就不给加，免得撞 409 */
-const MAX_DEPS_PER_ITEM = 8
 
 export function ItemDepsSection({
   matterId,
   itemId,
-  deps
+  deps,
+  picking,
+  onPickingChange
 }: {
   matterId: string
   itemId: number
   /** 本事项全部活着的依赖 */
   deps: readonly ItemDep[]
-}): React.ReactElement {
+  /** 正在选要加哪一个。入口在任务的操作行。 */
+  picking: boolean
+  onPickingChange(picking: boolean): void
+}): React.ReactElement | null {
   const { t } = useTranslation()
   const api = useMattersApi()
   const microCls = useCjkMonoSwap('text-micro')
-  const [open, setOpen] = useState(false)
-  const [picking, setPicking] = useState(false)
+  const [toggled, setOpen] = useState(false)
+  const open = toggled || picking
 
   // 版本和候选都来自事项详情；事项页已经取过，这里命中同一份缓存。收起时不挂，免得白取一次
   const detail = useQuery({
@@ -43,6 +51,7 @@ export function ItemDepsSection({
   const writes = useItemDepWrites(matterId, detail.data?.matter.version ?? null)
 
   const own = depsOf(deps, itemId)
+  if (own.length === 0 && !picking) return null
   const candidates = depCandidates(detail.data?.items ?? [], deps, itemId)
   const canWrite = detail.data !== undefined && !writes.isPending
 
@@ -50,24 +59,26 @@ export function ItemDepsSection({
     'rounded-[var(--r-ctl)] px-1.5 py-0.5 text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50'
 
   return (
-    <div data-testid="item-deps-section" className="mt-1.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className={cn(
-          'inline-flex items-center gap-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2',
-          microCls
-        )}
-      >
-        {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-        {t('assistant.task.deps.title', { count: own.length })}
-      </button>
+    <div data-testid="item-deps-section">
+      {own.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open)
+            onPickingChange(false)
+          }}
+          className={cn(
+            'inline-flex items-center gap-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2',
+            microCls
+          )}
+        >
+          {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+          {t('assistant.task.deps.title', { count: own.length })}
+        </button>
+      )}
       {open && (
         <div className="mt-1 space-y-1 pl-4">
-          {own.length === 0 && (
-            <p className={cn('text-ink-fg-3', microCls)}>{t('assistant.task.deps.empty')}</p>
-          )}
           <ul className="space-y-1">
             {own.map((dep) => (
               <li
@@ -97,18 +108,7 @@ export function ItemDepsSection({
             <p className={cn('text-ink-fg-3', microCls)}>
               {t('assistant.task.deps.limit', { count: MAX_DEPS_PER_ITEM })}
             </p>
-          ) : !picking ? (
-            <button
-              type="button"
-              data-testid="item-dep-add"
-              disabled={!canWrite}
-              onClick={() => setPicking(true)}
-              className={cn('inline-flex items-center gap-1', buttonCls, microCls)}
-            >
-              <Plus size={11} />
-              {t('assistant.task.deps.add')}
-            </button>
-          ) : (
+          ) : picking ? (
             <div
               role="group"
               aria-label={t('assistant.task.deps.pickLabel')}
@@ -127,9 +127,12 @@ export function ItemDepsSection({
                   data-item={candidate.id}
                   disabled={!canWrite}
                   onClick={() =>
-                    void writes
-                      .add({ itemId, dependsOnItemId: candidate.id })
-                      .then((added) => added && setPicking(false))
+                    void writes.add({ itemId, dependsOnItemId: candidate.id }).then((added) => {
+                      // 收起候选以后，刚加上的那一条还看得到
+                      if (!added) return
+                      setOpen(true)
+                      onPickingChange(false)
+                    })
                   }
                   className={cn(
                     'max-w-[16rem] truncate border border-ink-border',
@@ -143,13 +146,13 @@ export function ItemDepsSection({
               <button
                 type="button"
                 aria-label={t('assistant.task.deps.pickClose')}
-                onClick={() => setPicking(false)}
+                onClick={() => onPickingChange(false)}
                 className={buttonCls}
               >
                 <X size={11} />
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       )}
     </div>
