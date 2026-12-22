@@ -61,6 +61,7 @@ import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcu
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { NAV_DOMAINS } from '@shared/navigation/registry'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
+import { isCommandQuery, useTabSearch } from '@shared/state/search-session'
 import { openSearchTab, reopenClosedTab } from '@shared/state/tab-commands'
 import { closableTabs, closeTabs, requestCloseTab } from '@shared/state/tab-workspace-bridge'
 import {
@@ -684,11 +685,14 @@ function ObjectTab({
     disabled: closing,
     transition: reduceMotion ? null : DRAG_TRANSITION
   })
-  // 搜索标签标题恒定（不读快照 ⇒ 切语言即时跟）；对象标签 deeplink 这类入口先开着
-  // 空标题，详情加载完由消费方 updateTab 补（store 契约）。
+  // 搜索标签显示正在搜的词，没有在搜时是「新标签页」（不读快照 ⇒ 切语言即时跟）；对象标签
+  // deeplink 这类入口先开着空标题，详情加载完由消费方 updateTab 补（store 契约）。
+  const searching = useTabSearch((s) =>
+    tab.kind === 'search' && !isCommandQuery(s.query) ? s.query.trim() : ''
+  )
   const title =
     tab.kind === 'search'
-      ? t('tabs.searchTitle')
+      ? searching || t('tabs.searchTitle')
       : tab.kind === 'browser'
         ? tab.title || t('tabs.browserTitle')
         : tab.title === ''

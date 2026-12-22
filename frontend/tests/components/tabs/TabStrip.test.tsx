@@ -42,6 +42,7 @@ vi.stubGlobal('ResizeObserver', FakeResizeObserver)
 
 import i18n from '../../../src/shared/i18n'
 import { TabStrip } from '@shared/components/tabs/TabStrip'
+import { useTabSearch } from '@shared/state/search-session'
 import {
   MAIN_SLOT,
   SEARCH_TAB_ID,
@@ -55,6 +56,7 @@ await i18n.changeLanguage('zh-CN')
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
   roInstances.length = 0
+  useTabSearch.getState().setQuery('')
   useTabWorkspace.setState({
     tabs: [],
     active: MAIN_SLOT,
@@ -172,7 +174,7 @@ describe('TabStrip — 对象标签', () => {
     expect(screen.getAllByRole('tab')[1].textContent).toContain('未命名')
   })
 
-  test('搜索标签标题恒「新标签页」（按 kind 取 i18n，不读快照）', () => {
+  test('搜索标签显示正在搜的词；没有在搜、或在找命令时是「新标签页」，不读快照', () => {
     render(<TabStrip />)
     act(() => {
       // 快照故意塞别的字 —— 渲染必须无视它（切语言即时跟的前提）。
@@ -181,6 +183,10 @@ describe('TabStrip — 对象标签', () => {
     const tab = screen.getAllByRole('tab')[1]
     expect(tab.textContent).toContain('新标签页')
     expect(tab.textContent).not.toContain('快照里的旧标题')
+    act(() => useTabSearch.getState().setQuery('预算 '))
+    expect(tab.querySelector('.ttab-title')!.textContent).toBe('预算')
+    act(() => useTabSearch.getState().setQuery('/归档'))
+    expect(tab.querySelector('.ttab-title')!.textContent).toBe('新标签页')
     // 可关（⌘W / 关闭钮），与对象标签同款
     expect(screen.getAllByRole('button', { name: '关闭标签' })).toHaveLength(1)
   })
