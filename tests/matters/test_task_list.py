@@ -126,7 +126,7 @@ def test_items_keep_the_shape_of_the_matter_page(env):
     [plain] = env.service.list_items(env.pid)
     extra = {
         "matter_public_id", "matter_title", "matter_builtin", "latest_dispatch", "blocked",
-        "source_kind", "waiting_on_name",
+        "source_kind", "waiting_on_name", "waiting_since",
     }
     assert set(item) - set(plain) == extra
     assert {key: item[key] for key in plain} == plain
@@ -263,6 +263,31 @@ def test_waiting_on_name_falls_back_to_the_address_and_skips_removed_people(env)
     }
 
 
+def test_waiting_since_is_when_the_wait_began_not_the_last_edit(env):
+    def person(pid: str) -> int:
+        data = {"display_name": "林某", "email": "lin@example.test"}
+        return int(env.service.create_stakeholder(pid, data, **_mutation(env, pid))["stakeholder"]["id"])
+
+    lin = person(env.pid)
+    _item(env, "一建好就在等", waiting_on_stakeholder_id=lin)
+    later = _item(env, "后来才等")
+    _item(env, "不等谁")
+    env.clock.now = NOW + DAY
+    _patch(env, later, waiting_on_stakeholder_id=lin)
+    env.clock.now = NOW + 3 * DAY
+    _patch(env, later, title="改过标题")
+    assert {title: item["waiting_since"] for title, item in _by_title(env).items()} == {
+        "一建好就在等": NOW, "改过标题": NOW + DAY, "不等谁": None,
+    }
+
+    # 换到另一件事项，那边也有这个人：接着等，不重新算
+    target = _matter(env, "另一件")
+    person(target)
+    move_items(env.service, env.pid, [later], target, **_mutation(env, env.pid))
+    moved = _by_title(env)["改过标题"]
+    assert (moved["waiting_on_name"], moved["waiting_since"]) == ("林某", NOW + DAY)
+
+
 def test_only_tasks_the_assistant_added_can_be_undone(env):
     auto, by_hand, moved = (_suggest(env, key) for key in ("auto", "hand", "moved"))
     env.service.auto_start_suggestion(auto, owner="me")
@@ -325,7 +350,7 @@ def test_the_number_of_queries_does_not_grow(env, monkeypatch):
         env.service.dispatch_item(env.pid, item_id, idempotency_key=f"q{n}", source="desktop_ui")
         env.service.auto_start_suggestion(_suggest(env, f"q{n}", ref=str(n)), owner="me")
         env.service.later_suggestion(_suggest(env, f"l{n}"), later_until_ms=NOW + DAY, actor=USER)
-    assert _count_queries(env, monkeypatch) == before == 7
+    assert _count_queries(env, monkeypatch) == before == 8
     assert len(list_tasks(env.service)["items"]) == 24
 
 

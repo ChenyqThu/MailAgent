@@ -185,6 +185,8 @@ export interface MatterTask extends MatterItem {
   blocked: boolean
   source_kind: MatterTaskSourceKind
   waiting_on_name: string | null
+  /** 从什么时候开始等这个人；不在等谁时为 null */
+  waiting_since: number | null
 }
 
 /** `later` 是放到稍后、还没到时间的建议；没做完的超过上限时 `truncated` 为真 */

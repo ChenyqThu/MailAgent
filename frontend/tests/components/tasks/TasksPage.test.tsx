@@ -227,7 +227,7 @@ describe('列表和详情', () => {
         title: '拿到报价',
         status: 'waiting',
         waiting_on_name: '林岚',
-        updated_at: NOW - 3 * DAY
+        waiting_since: NOW - 3 * DAY
       })
     ]
     mount()

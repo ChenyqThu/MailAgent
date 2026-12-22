@@ -143,7 +143,7 @@ export function TaskDetail({
       {waitingOn !== null ? (
         <WaitingLine
           name={waitingOn}
-          days={Math.floor((now - item.updated_at) / DAY_MS)}
+          days={Math.floor((now - (item.waiting_since ?? now)) / DAY_MS)}
           onWrite={
             assistantAvailable
               ? () =>
@@ -235,7 +235,6 @@ function WaitingLine({
   onWrite
 }: {
   name: string
-  /** 任务最近一次改动到现在；等的起点没有单独记 */
   days: number
   /** 助手关着时没有 */
   onWrite: (() => void) | undefined

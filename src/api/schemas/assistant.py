@@ -308,7 +308,7 @@ class LaterSuggestionDto(SuggestionDto):
 class MatterTasksData(BaseModel):
     """`GET /api/matters/tasks`。``items`` 是行动项的现有字段，加 ``undo_suggestion_id``、
     ``matter_public_id``、``matter_title``、``matter_builtin``、``latest_dispatch``、``blocked``、
-    ``source_kind``、``waiting_on_name``。"""
+    ``source_kind``、``waiting_on_name``、``waiting_since``（从什么时候开始等这个人，毫秒）。"""
 
     items: list[dict[str, Any]]
     later: list[LaterSuggestionDto]

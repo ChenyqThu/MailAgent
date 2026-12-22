@@ -52,6 +52,7 @@ export function task(patch: Partial<MatterTask> = {}): MatterTask {
     blocked: false,
     source_kind: 'email',
     waiting_on_name: null,
+    waiting_since: null,
     ...patch
   } as MatterTask
 }

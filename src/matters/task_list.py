@@ -49,6 +49,16 @@ _LATEST_DISPATCH_SQL = """
         SELECT MAX(id) FROM matter_item_dispatch
         WHERE item_id IN (SELECT value FROM json_each(?)) GROUP BY item_id)
 """
+# 没有出现在结果里的，是新建时就写了在等谁。先走 `matter` 才用得上事件表的索引；换过事项的
+# 任务，改动记在原来那件底下，所以不按所属事项筛。
+_WAITING_SINCE_SQL = """
+    SELECT e.item_id, MAX(e.happened_at) AS since
+    FROM matter m JOIN matter_event e ON e.matter_id = m.id AND e.kind = 'item_updated'
+    WHERE e.item_id IN (SELECT value FROM json_each(?)) AND EXISTS (
+        SELECT 1 FROM json_each(e.payload_json, '$.fields')
+        WHERE value = 'waiting_on_stakeholder_id')
+    GROUP BY e.item_id
+"""
 _LATER_SQL = f"""
     SELECT s.*, m.public_id AS matter_public_id, m.title AS matter_title,
            m.builtin AS matter_builtin, NULL AS started_matter_public_id
@@ -110,6 +120,11 @@ def list_tasks(service: MatterService) -> dict[str, Any]:
         mark_undoable(conn, dispatches.values())
         blocked = blocked_item_ids(conn)
         suggestions = started_suggestions(conn)
+        waiting = [int(row["id"]) for row in rows if row["waiting_on_name"] is not None]
+        waiting_since = {
+            int(row["item_id"]): int(row["since"])
+            for row in conn.execute(_WAITING_SINCE_SQL, (json.dumps(waiting),))
+        }
         later = [dict(row) for row in conn.execute(_LATER_SQL, (now,))]
 
     items = []
@@ -123,5 +138,10 @@ def list_tasks(service: MatterService) -> dict[str, Any]:
         )
         item["latest_dispatch"] = dispatches.get(item_id)
         item["blocked"] = item_id in blocked
+        item["waiting_since"] = (
+            None
+            if item["waiting_on_name"] is None
+            else waiting_since.get(item_id, item["created_at"])
+        )
         items.append(item)
     return {"items": items, "later": later, "truncated": len(open_rows) > OPEN_TASK_LIMIT}
