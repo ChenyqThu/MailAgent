@@ -11,6 +11,7 @@
 import { useEffect, useRef } from 'react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 
+import type { MatterListView } from '@shared/components/matters/matterListQuery'
 import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { matterNumericId, matterPublicIdOf } from '@shared/components/matters/matterTabIdentity'
 import { presetObjectScroll } from '@shared/hooks/useViewMemory'
@@ -108,18 +109,12 @@ const SOURCES: Record<HistoryPlace, (loc: RouteLocation) => HistoryPageState | n
     }
   },
   matters: () => {
-    const { tab, query, search, selectedId, initialSelectionApplied } =
-      useMatterWorkspace.getState()
-    const view = { tab, query, search }
-    if (tab === 'board') {
-      return { container: 'board', item: null, view, pending: !initialSelectionApplied }
-    }
+    const { query, search, selectedId } = useMatterWorkspace.getState()
     const item = matterNumericId(selectedId)
     return {
-      container: 'list',
       item,
       title: item === null ? null : (getObjectTab('matter', item)?.title ?? null),
-      view,
+      view: { query, search },
       pending: selectedId !== null && item === null
     }
   },
@@ -225,14 +220,13 @@ function openEntry(entry: HistoryEntry): boolean {
     }
     case 'matters': {
       const matters = useMatterWorkspace.getState()
-      const { tab, query, search } = view as Pick<typeof matters, 'tab' | 'query' | 'search'>
+      const { query, search } = view as MatterListView
       const publicId = typeof item === 'number' ? matterPublicIdOf(item) : null
       if (publicId !== null) {
         matters.selectMatter(publicId, { title })
         if (useMatterWorkspace.getState().selectedId !== publicId) return false
       }
       matters.restoreView({ query, search })
-      matters.setTab(tab)
       return true
     }
     case 'chats':

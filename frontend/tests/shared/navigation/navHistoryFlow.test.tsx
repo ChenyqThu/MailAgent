@@ -17,6 +17,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => ({}) }))
 
 import { GlobalShortcuts } from '@shared/components/keyboard/GlobalShortcuts'
+import {
+  _resetMatterIdentityForTest,
+  registerMatterIdentity
+} from '@shared/components/matters/matterTabIdentity'
+import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { __resetDomainLocations } from '@shared/navigation/domain-location'
 import {
   goBack,
@@ -76,7 +81,15 @@ async function mount() {
   >
   const router = createRouter({
     routeTree: rootRoute.addChildren(
-      ['/', '/today', '/contacts', '/settings', '/admin/calendar', '/search'].map((path) =>
+      [
+        '/',
+        '/today',
+        '/matters',
+        '/contacts',
+        '/settings',
+        '/admin/calendar',
+        '/search'
+      ].map((path) =>
         createRoute({
           getParentRoute: () => rootRoute,
           path,
@@ -123,6 +136,8 @@ beforeEach(() => {
   })
   useActiveEmail.setState({ activeInternalId: null, navTargetId: null })
   useEmailFilter.setState({ view: 'inbox', customMailbox: null })
+  useMatterWorkspace.setState(useMatterWorkspace.getInitialState(), true)
+  _resetMatterIdentityForTest()
 })
 
 afterEach(() => {
@@ -166,6 +181,26 @@ describe('前进后退', () => {
     )
     expect(trail().at(-2)).toBe('contacts:5')
     expect(useNavHistory.getState().index).toBe(trail().length - 2)
+  })
+
+  test('回到事项：还是那一件，搜索词也在', async () => {
+    registerMatterIdentity(7, 'mt_7')
+    const { go, step, path } = await mount()
+    await go('/matters')
+    await step(() => {
+      useMatterWorkspace.getState().markInitialSelectionApplied()
+      useMatterWorkspace.getState().selectMatter('mt_7', { title: '续约' })
+      useMatterWorkspace.getState().setSearch('续')
+    })
+    await go('/today')
+    act(() => {
+      useMatterWorkspace.getState().setSearch('')
+      useMatterWorkspace.setState({ selectedId: null })
+    })
+    await step(goBack)
+    await waitFor(() => expect(path()).toBe('/matters'))
+    expect(useMatterWorkspace.getState()).toMatchObject({ selectedId: 'mt_7', search: '续' })
+    expect(useNavHistory.getState().replay).toBeNull()
   })
 
   test('标签满了又都锁着，那封邮件打不开：停在原处，位置不动', async () => {
