@@ -437,7 +437,9 @@ export function MatterTaskRowLine({
           <p className="flex min-w-0 items-center text-aux text-ink-fg-3">
             {origin.length > 0 ? (
               <>
-                <span className={place ? 'min-w-0 truncate' : 'shrink-0'}>{origin[0]}</span>
+                <span className={place ? 'min-w-0 shrink-[9999] truncate' : 'shrink-0'}>
+                  {origin[0]}
+                </span>
                 {origin.length > 1 ? (
                   <span className="shrink-0 whitespace-pre"> · {origin[1]}</span>
                 ) : null}
