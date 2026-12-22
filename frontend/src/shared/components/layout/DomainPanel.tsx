@@ -2,8 +2,7 @@
 // task 08-27-l4-tab-workspace P1 — 定宽 336（左列总宽 392 = 导轨 56 + 336）：
 //   · mail / chats 转 'page' 域（列表列由页面自己出），本组件不再渲染邮件
 //     MAILBOXES / 文件夹树 / compose CTA / 账户 popover / agents tab 行；
-//   · today 域 = 当天五节跳转（TodayNavPanel）；calendar 域 = 分组日历树
-//     （CalendarSourcePanel）；ops / settings 仍是 registry 投影行
+//   · calendar 域 = 分组日历树（CalendarSourcePanel）；ops / settings 仍是 registry 投影行
 //     （P3 起 reports 也转 'page'：报告清单列就是它的二级栏；P4a 起 agents（团队）
 //     也转 'page'：TeamWorkspace 自管清单列，过渡的 TeamNavPanel 已退役）。
 //
@@ -43,7 +42,6 @@ import {
 } from '@shared/lib/settingsTabs'
 import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { CalendarSourcePanel } from '@shared/components/calendar/CalendarSourcePanel'
-import { TodayNavPanel } from '@shared/components/today/TodayNavPanel'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { FEEDBACK_BOARD_URL } from '@shared/feedback/contract'
@@ -231,9 +229,7 @@ export function DomainPanel({
         </div>
 
         {/* ── 域内容 ─────────────────────────────────────────────────── */}
-        {domain === 'today' ? (
-          <TodayNavPanel />
-        ) : domain === 'calendar' ? (
+        {domain === 'calendar' ? (
           <CalendarSourcePanel />
         ) : (
           <nav className="flex-1 overflow-y-auto scrollbar-thin px-1.5 pb-2 pt-1.5 space-y-px">

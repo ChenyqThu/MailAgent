@@ -702,7 +702,7 @@ def _autonomy_agent_tools(agent_id: str) -> Optional[frozenset[str]]:
         if not _agent_facade()._custom_agents_enabled():
             return None
         store = get_report_store()
-        if load_autonomy(store.db_path) != AUTONOMY_PROACTIVE:
+        if load_autonomy(store.db_path, agent_id) != AUTONOMY_PROACTIVE:
             return None
         agent = store.get_agent(agent_id)
         if agent is None or agent.get("type") != "custom" or not agent.get("enabled"):

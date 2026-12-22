@@ -640,6 +640,44 @@ def test_an_explicit_profile_argument_wins_over_the_item_default(service):
     assert result["dispatch"]["exec_profile"] == "propose_only"
 
 
+@pytest.mark.parametrize(
+    ("total", "own", "executor", "level", "profile"),
+    [
+        ("proactive", "careful", "deal_desk", "careful", "propose_only"),
+        ("careful", "proactive", "deal_desk", "proactive", "autonomous"),
+        ("proactive", "careful", None, "proactive", "autonomous"),
+        ("careful", "proactive", None, "careful", "propose_only"),
+        ("careful", None, "deal_desk", "careful", "propose_only"),
+    ],
+)
+def test_a_dispatch_takes_the_level_of_whoever_runs_it(
+    service, tmp_path, total, own, executor, level, profile
+):
+    db = tmp_path / "dispatch.db"
+    save_proactive_settings(
+        db, {"autonomy": total, "agent_autonomy": {"deal_desk": own} if own else {}}
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO report_agent (id, type, enabled, title, updated_at) "
+            "VALUES ('deal_desk', 'custom', 1, '交易台', 1)"
+        )
+    public_id, item_id = _seed(service)
+
+    result = service.dispatch_item(
+        public_id, item_id, executor_id=executor, **_mutation("d-1")
+    )
+
+    assert result["dispatch"]["exec_profile"] == profile
+    # 之后各轮能不能存回信草稿只看事件里这一份。
+    with sqlite3.connect(db) as conn:
+        frozen = conn.execute(
+            "SELECT json_extract(payload_json, '$.autonomy') FROM matter_event "
+            "WHERE kind='item_dispatched'"
+        ).fetchone()[0]
+    assert frozen == level
+
+
 def test_careful_mode_keeps_the_propose_only_default(service, tmp_path):
     save_proactive_settings(tmp_path / "dispatch.db", {"autonomy": "careful"})
     public_id, item_id = _seed(service)

@@ -3097,6 +3097,56 @@
       "mattersFailed": "事项读不到",
       "empty": "没有会自己开跑的任务"
     },
+    "autonomy": {
+      "title": "放手程度",
+      "helper": "能撤回的直接做，撤不回的才问你。",
+      "loadFailed": "放手程度没有读出来",
+      "saveFailed": "没能保存放手程度",
+      "levels": {
+        "careful": {
+          "name": "谨慎",
+          "desc": "看到新的事先问你，点了头才动手。"
+        },
+        "proactive": {
+          "name": "主动",
+          "desc": "有把握的先做，做完拿给你看。要发出去的，由你按发送。"
+        }
+      },
+      "rulesTitle": "这一档会怎么做",
+      "rules": {
+        "read": "读邮件和 Teams、查资料",
+        "addTask": "把看出的任务加进清单，能代办的交给助手开工",
+        "taskResult": "助手做完任务后，把结果写进任务",
+        "saveDraft": "处理任务时把回信存进草稿箱",
+        "replyDraft": "回一句就能办完的事，先写好回信",
+        "markDone": "助手自己加的任务，看到你回过了就标成完成",
+        "agentWrites": "自定义 Agent 自动运行时给邮件打标、归档、置顶、重新同步、存草稿"
+      },
+      "outcomes": {
+        "do": "直接做",
+        "undo": "直接做，可撤销",
+        "sureUndo": "有把握的直接做，可撤销",
+        "ask": "先问你",
+        "send": "写好，等你按发送",
+        "none": "不做"
+      },
+      "alwaysTitle": "任何一档都要问你",
+      "always": {
+        "send": "发邮件和 Teams 消息",
+        "calendar": "改期、回应和删除日程",
+        "exec": "在这台电脑上运行命令",
+        "web": "在网页上提交",
+        "external": "把内容交给外部 AI"
+      },
+      "alwaysHelper": "放手程度改不了这些。建过放行规则、设过免审批或开了完全授权的，以那些设置为准。",
+      "agents": {
+        "title": "单独设置",
+        "helper": "只管这个 Agent 自己的操作和交给它的任务。",
+        "follow": "跟随总设置",
+        "label": "{name} 的放手程度",
+        "loadFailed": "自定义 Agent 没有读出来"
+      }
+    },
     "proactive": {
       "title": "助手主动",
       "helper": "助手在后台整理新邮件和消息、提出建议，并在工作时段内发出简报和提醒。改动立即生效。",

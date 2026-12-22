@@ -631,3 +631,16 @@ def test_an_owner_rule_hit_keeps_its_rule_id(client, fresh_agent_cfg, custom_age
                             "agentId": "dms"}).json()["data"]
     assert _evaluate(client, "email_flag") == {"decision": "auto_allow", "rule_id": rule["id"]}
     assert _evaluate(client, "email_pin") == ALLOW
+
+
+def test_an_agent_with_its_own_level_is_judged_by_it(client, fresh_agent_cfg, custom_agent_env):
+    from src.proactive.settings import save_proactive_settings
+
+    db = custom_agent_env.db_path
+    save_proactive_settings(db, {"agent_autonomy": {"dms": "careful"}})
+    assert _evaluate(client, "email_flag") == ASK
+    assert _evaluate(client, "email_flag", agent="nightly", mode="cron_headless") == ALLOW
+
+    save_proactive_settings(db, {"autonomy": "careful", "agent_autonomy": {"dms": "proactive"}})
+    assert _evaluate(client, "email_flag") == ALLOW
+    assert _evaluate(client, "email_flag", agent="nightly", mode="cron_headless") == ASK

@@ -14,7 +14,7 @@ import { useKeymapPresence, useKeymapShortcut } from '@shared/hooks/useKeymapSho
 import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { TODAY_SECTIONS, useTodaySection } from '@shared/state/today-section'
 
-/** 行主按钮上的属性（TodayItemRow / TodaySectionRow 以字面量写在 JSX 里）。 */
+/** 行主按钮上的属性（各行组件以字面量写在 JSX 里）。 */
 const TODAY_ROW_ATTR = 'data-today-row'
 
 interface Options {
@@ -26,7 +26,10 @@ interface Options {
 }
 
 function rowsIn(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(`[${TODAY_ROW_ATTR}]`))
+  // 正在收起的行和节还在 DOM 里，不算。
+  return Array.from(root.querySelectorAll<HTMLElement>(`[${TODAY_ROW_ATTR}]`)).filter(
+    (row) => row.closest('[inert]') === null
+  )
 }
 
 function focusedRow(root: HTMLElement): HTMLElement | null {

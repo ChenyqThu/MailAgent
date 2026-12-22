@@ -10,6 +10,7 @@ import type {
 import { isLiveDispatchState } from '../matterDispatchVocab'
 
 const SOON_MS = 7 * 86_400_000
+const ASSISTANT_DONE_SHOWN_MS = 86_400_000
 
 /** 任务列表里的三种条目，也是列表末尾能直接加的三种。 */
 export const MATTER_TASK_KINDS = ['action', 'blocker', 'question'] as const satisfies readonly [
@@ -47,6 +48,19 @@ export function isTaskEnded(item: MatterItem): boolean {
 /** 到期只在七天内或已经逾期时才占一行的位置。 */
 export function taskDueShown(item: MatterItem, now: number): boolean {
   return item.due_at !== null && !isTaskEnded(item) && item.due_at < now + SOON_MS
+}
+
+/** 助手刚做完的在「已完成」外面再留一天，免得做完了什么都看不到。 */
+export function justDoneByAssistant(
+  item: MatterItem,
+  latest: MatterItemDispatch | undefined,
+  now: number
+): boolean {
+  return (
+    item.completed_at !== null &&
+    now - item.completed_at < ASSISTANT_DONE_SHOWN_MS &&
+    latest?.state === 'done'
+  )
 }
 
 export function taskGroupOf(

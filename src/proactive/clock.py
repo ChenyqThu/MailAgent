@@ -153,6 +153,15 @@ def next_brief_at(now_ms: int, settings: Mapping[str, Any]) -> int:
     return brief_due_at((today + timedelta(days=1)).isoformat(), settings)
 
 
+def previous_work_end_at(now_ms: int, settings: Mapping[str, Any]) -> int:
+    """今天之前最近一个工作日的下班时刻（周一给的是周五的）。``work_days`` 为空时用昨天的。"""
+    zone = settings_zone(settings)
+    today = date.fromisoformat(local_day(now_ms, zone))
+    days = [today - timedelta(days=offset) for offset in range(1, 8)]
+    day = next((d for d in days if d.isoweekday() in settings["work_days"]), days[0])
+    return _at_ms(day, _minutes(settings["work_end"]), zone)
+
+
 #: 收尾时刻在下班前多少分钟（阶段 6 契约 3.2）。
 WRAP_UP_LEAD_MIN = 60
 

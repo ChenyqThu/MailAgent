@@ -49,6 +49,7 @@ from .resource_proposal import (
 )
 from .service import Actor, MatterError, MatterService, proposal_change_count
 from .service_dispatch import CLOSED_ITEM_STATUSES
+from .update_undo import undoable_updates
 
 MATTER_FOLLOWUP_JOB_TYPE = "matter_followup"
 
@@ -1121,6 +1122,7 @@ class MatterRunService(MatterService):
                 str(matter["public_id"]),
                 notice_title(matter),
                 item_id,
+                update_id,
                 dispatch,
                 summary,
                 reply_ready=draft is not None,
@@ -1251,6 +1253,7 @@ class MatterRunService(MatterService):
         public_id: str,
         matter_title: str,
         item_id: int,
+        update_id: int,
         dispatch: Mapping[str, Any],
         summary: Optional[str],
         *,
@@ -1276,6 +1279,7 @@ class MatterRunService(MatterService):
                 item = conn.execute(
                     "SELECT title FROM matter_item WHERE id=?", (item_id,)
                 ).fetchone()
+                undoable = update_id in undoable_updates(conn, [update_id])
             item_title = str(item["title"]) if item is not None else "行动项"
             self._notify_center.publish(
                 category="results",
@@ -1285,7 +1289,9 @@ class MatterRunService(MatterService):
                     if reply_ready
                     else f"{matter_title} · 助手处理了「{item_title}」"
                 ),
-                body=(summary or "").strip() or "结果已经写进事项，可以在事项里撤销。",
+                body=(summary or "").strip() or (
+                    "结果已经写进事项，可以在事项里撤销。" if undoable else "结果已经写进事项。"
+                ),
                 severity="info",
                 dedupe_key=f"item_dispatch_done:{dispatch_id}",
                 payload={

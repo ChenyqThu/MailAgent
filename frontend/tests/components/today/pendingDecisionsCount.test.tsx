@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
-// 「下一个硬时间点」的「要拍板」只数非建议卡；「需要我」节头计数仍包含建议卡（阶段 2 契约 9.3）。
-// 确认关闭卡同建议卡：不算「要拍板」，节头计数包含（阶段 6 契约 3.4）。
+// 「在那之前有 N 件要拍板」只数非建议卡；「需要我」的条数仍包含建议卡（阶段 2 契约 9.3）。
+// 确认关闭卡同建议卡（阶段 6 契约 3.4）。
 
 import { describe, expect, test, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
@@ -20,6 +20,9 @@ vi.mock('@shared/decisions/useDecisionQueue', () => ({
     refetch: vi.fn()
   })
 }))
+vi.mock('@shared/api/assistant', () => ({
+  getAssistantActivity: () => new Promise(() => undefined)
+}))
 vi.mock('@shared/components/today/useTodayData', () => ({
   useTodayData: () => ({
     groups: [],
@@ -27,7 +30,7 @@ vi.mock('@shared/components/today/useTodayData', () => ({
     isError: false,
     runsError: false,
     nowMs: Date.UTC(2026, 11, 20, 12),
-    refreshRuns: vi.fn(),
+    day: { startMs: Date.UTC(2026, 11, 20, 8), endMs: Date.UTC(2026, 11, 21, 8) },
     reloadFailed: vi.fn()
   })
 }))
@@ -53,7 +56,7 @@ function run() {
 }
 
 describe('pendingDecisions', () => {
-  test('建议卡不算「要拍板」，节头计数照常包含', () => {
+  test('建议卡不算「要拍板」，「需要我」的条数照常包含', () => {
     queue.cards = [
       { id: 'a', kind: 'review' },
       { id: 'b', kind: 'start' },
@@ -61,10 +64,10 @@ describe('pendingDecisions', () => {
     ]
     const sections = run()
     expect(sections.pendingDecisions).toBe(1)
-    expect(sections.byId.decide.count).toBe(3)
+    expect(sections.counts.decide).toBe(3)
   })
 
-  test('确认关闭卡不算「要拍板」，节头计数照常包含', () => {
+  test('确认关闭卡不算「要拍板」，「需要我」的条数照常包含', () => {
     queue.cards = [
       { id: 'a', kind: 'review' },
       { id: 'b', kind: 'close' },
@@ -73,7 +76,7 @@ describe('pendingDecisions', () => {
     ]
     const sections = run()
     expect(sections.pendingDecisions).toBe(2)
-    expect(sections.byId.decide.count).toBe(4)
+    expect(sections.counts.decide).toBe(4)
   })
 
   test('没有建议卡时两者相等', () => {
@@ -83,6 +86,6 @@ describe('pendingDecisions', () => {
     ]
     const sections = run()
     expect(sections.pendingDecisions).toBe(2)
-    expect(sections.byId.decide.count).toBe(2)
+    expect(sections.counts.decide).toBe(2)
   })
 })

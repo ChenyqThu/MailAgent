@@ -21,6 +21,7 @@ import { describeError } from '@shared/lib/describeError'
 import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
+import { AutonomySection } from '../proactive/AutonomySection'
 import { ProactiveSettingsSection } from '../proactive/ProactiveSettingsSection'
 import { RoutinesSection } from '../routines/RoutinesSection'
 import { settingsTabLabelKey } from '../settingsTabMeta'
@@ -48,6 +49,8 @@ export function MattersTab(): React.ReactElement {
         title={t(settingsTabLabelKey('matters'))}
         description={t('settings.matters.description')}
       />
+
+      <AutonomySection />
 
       <Section title={t('settings.matters.section')} helper={t('settings.matters.helper')}>
         <Row

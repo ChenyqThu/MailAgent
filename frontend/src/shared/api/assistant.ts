@@ -6,6 +6,7 @@
 import type {
   AmbientCatchUpDto,
   AmbientData,
+  AssistantActivityData,
   BriefData,
   BriefEntryDto,
   BriefSeenData,
@@ -27,6 +28,7 @@ import { request } from './http_client'
 export type {
   AmbientCatchUpDto,
   AmbientData,
+  AssistantActivityData,
   BriefData,
   BriefEntryDto,
   BriefSeenData,
@@ -213,6 +215,11 @@ export function markBriefSeen(runId: number): Promise<BriefSeenData> {
 
 export function getProactiveStatus(): Promise<ProactiveStatusData> {
   return request(resolveApiBaseUrl(), 'GET', '/assistant/status')
+}
+
+/** 上一个工作日下班以来看过多少，今天没有先问就做了什么（新的在前） */
+export function getAssistantActivity(): Promise<AssistantActivityData> {
+  return request(resolveApiBaseUrl(), 'GET', '/assistant/activity')
 }
 
 /** 最近 days 个本地日（1 到 30，缺省 7，含今天）的度量，新的在前 */

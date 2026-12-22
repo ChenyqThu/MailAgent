@@ -14,6 +14,7 @@ import { useRouter, useRouterState } from '@tanstack/react-router'
 import type { MatterListView } from '@shared/components/matters/matterListQuery'
 import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
 import { matterNumericId, matterPublicIdOf } from '@shared/components/matters/matterTabIdentity'
+import { useTasksView } from '@shared/components/tasks/tasksStore'
 import { presetObjectScroll } from '@shared/hooks/useViewMemory'
 import { openChatTab, useActiveChat } from '@shared/state/active-chat'
 import { useActiveEmail } from '@shared/state/active-email'
@@ -43,7 +44,6 @@ import {
 } from '@shared/state/tab-workspace-bridge'
 import { selectRouteTarget, useTabWorkspace } from '@shared/state/tab-workspace'
 import { useTeamsWorkspace } from '@shared/state/teams'
-import { useTodaySection } from '@shared/state/today-section'
 
 import { SINGLETON_PATH, recordRouteLocation, type RouteSearch } from './domain-location'
 
@@ -132,7 +132,11 @@ const SOURCES: Record<HistoryPlace, (loc: RouteLocation) => HistoryPageState | n
       useTeamsWorkspace.getState()
     return { item: selectedConversationId, title: selectedTitle, view: { filter, searchQuery } }
   },
-  today: () => ({ item: null, view: useTodaySection.getState().section }),
+  today: () => ({ item: null }),
+  tasks: () => {
+    const { selected: item, selectedTitle, auto, filter, grouping } = useTasksView.getState()
+    return { item, title: selectedTitle || null, auto, view: { filter, grouping } }
+  },
   calendar: () => {
     const { currentDate } = useCalendarView.getState()
     return { item: dayKey(currentDate), view: currentDate }
@@ -161,8 +165,9 @@ function sample(): void {
   const { pathname, search } = mountedRouter.state.location as RouteLocation
   const place = historyPlaceOf(pathname)
   if (place === null || !placeSettled(place)) return
-  // 资料库地址里的 ?file= 是一次性的打开请求，回放它会顶掉要恢复的文件。
-  const here = { place, pathname, search: place === 'library' ? {} : search }
+  // 资料库地址里的 ?file= 和任务页的 ?item= 是一次性的打开请求，回放它会顶掉要恢复的那一个。
+  const oneShot = place === 'library' || place === 'tasks'
+  const here = { place, pathname, search: oneShot ? {} : search }
   settleReplay(here)
   const { replay, restore } = useNavHistory.getState()
   if (replay !== null) return
@@ -246,9 +251,13 @@ function openEntry(entry: HistoryEntry): boolean {
       teams.selectConversation(item as string | null, { title })
       break
     }
-    case 'today':
-      useTodaySection.getState().setSection(view as 'decide')
+    case 'tasks': {
+      const tasks = useTasksView.getState()
+      const { filter, grouping } = view as Pick<typeof tasks, 'filter' | 'grouping'>
+      useTasksView.setState({ filter, grouping })
+      if (item !== null) tasks.open(item)
       break
+    }
     case 'calendar':
       useCalendarView.getState().setCurrentDate(view as Date)
       break
@@ -344,9 +353,9 @@ export function useNavHistoryRecorder(): void {
       useActiveEmail,
       useEmailFilter,
       useMatterWorkspace,
+      useTasksView,
       useActiveChat,
       useTeamsWorkspace,
-      useTodaySection,
       useCalendarView,
       useTabSearch
     ]

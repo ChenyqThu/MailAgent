@@ -24,12 +24,12 @@ export function matterKeysYield(target: EventTarget | null): boolean {
 }
 
 /** `selectedId` 的上一条 / 下一条，到头返回 null。它不在当前清单里时，从它上次的位置接着走。 */
-export function adjacentMatterId(
-  ids: readonly string[],
-  selectedId: string | null,
+export function adjacentMatterId<T extends string | number>(
+  ids: readonly T[],
+  selectedId: T | null,
   offset: -1 | 1,
-  lastSeen: readonly string[]
-): string | null {
+  lastSeen: readonly T[]
+): T | null {
   const index = selectedId === null ? -1 : ids.indexOf(selectedId)
   if (index >= 0) return ids[index + offset] ?? null
   const seenAt = selectedId === null ? -1 : lastSeen.indexOf(selectedId)

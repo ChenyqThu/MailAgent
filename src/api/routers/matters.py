@@ -14,7 +14,9 @@ from pydantic import BaseModel, Field
 from src.api.app import APIError, success_payload
 from src.api.auth import verify_cf_access
 from src.api.deps import get_settings
+from src.api.routers.assistant import suggestion_dto
 from src.api.schemas import SuccessEnvelope
+from src.api.schemas.assistant import MatterTasksData
 from src.api.schemas.matters import (
     MatterAgentDefaultsData,
     MatterAttentionListData,
@@ -72,6 +74,8 @@ from src.api.schemas.matters import (
     MatterUpdateAcceptRequest,
     MatterUpdateDetailData,
     MatterUpdateRejectRequest,
+    MatterUpdateUndoData,
+    MatterUpdateUndoRequest,
     MatterUpdatesListData,
     MutationEnvelope,
     MutationOnly,
@@ -86,6 +90,7 @@ from src.matters.item_move import move_items
 from src.matters.item_owner import set_item_owner
 from src.matters.run_service import MatterRunService
 from src.matters.service import Actor, MatterError, MatterService
+from src.matters.task_list import list_tasks
 
 
 @lru_cache(maxsize=4)
@@ -519,6 +524,26 @@ async def list_live_item_dispatches(
         service.list_live_item_dispatches, states=states or None, limit=limit
     )
     return success_payload(result, request=request, meta_extra={"limit": limit})
+
+
+@router.get("/tasks", response_model=SuccessEnvelope[MatterTasksData])
+async def list_matter_tasks(
+    request: Request, service: MatterService = Depends(get_matter_service)
+):
+    """全部进行中事项的任务和稍后的建议（任务页）。
+
+    🔴 路由位置必须留在 `GET /{matter_id}` **之前**，原因同 `/updates`。
+    """
+    result = await _acall(list_tasks, service)
+    later = [
+        {
+            **suggestion_dto(row),
+            "matter_title": row["matter_title"],
+            "matter_builtin": row["matter_builtin"],
+        }
+        for row in result["later"]
+    ]
+    return success_payload({**result, "later": later}, request=request)
 
 
 @router.get(
@@ -1744,6 +1769,30 @@ async def reject_update(
         update_id,
         reason=body.reason,
         **args,
+    )
+    return success_payload(result, request=request)
+
+
+@router.post(
+    "/{matter_id}/updates/{update_id}/undo",
+    response_model=SuccessEnvelope[MatterUpdateUndoData],
+    response_model_exclude_unset=True,
+)
+async def undo_auto_accepted_update(
+    matter_id: str,
+    update_id: int,
+    body: MatterUpdateUndoRequest,
+    request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    service: MatterService = Depends(get_matter_service),
+):
+    """撤销助手自动写进任务的结果。今日页上也能撤，那里拿不到事项版本，所以版本可以不给。"""
+    result = _call(
+        service.undo_auto_accepted,
+        matter_id,
+        update_id,
+        expected_version=body.mutation.expected_version,
+        **_mutation_args(body.mutation, idempotency_key, require_version=False),
     )
     return success_payload(result, request=request)
 

@@ -1,8 +1,8 @@
-// 「助手正在做」分组模型的闸（L4 批次 2 设计 §4.2 / §6，阶段 1B 契约 4.4、4.5）。
+// 「正在做」和「已替你做的」里运行、派发的分组模型（阶段 1B 契约 4.4、4.5）。
 //
 // 钉的是三件「改了会静默错」的事：
-//   ① 9 值读态 → 组的映射（等批准和已过期的运行不进这一节、24h 之外的终态直接不进）；
-//   ② 组序与组内排序（按发生时刻降序）；
+//   ① 9 值读态 → 组的映射（等批准和已过期的运行不进、昨天跑完的不进）；
+//   ② 组序与组内排序（排队的在后，其余按发生时刻降序）；
 //   ③ 🔴 时间戳单位归一：run 是**秒**、matter 是**毫秒**，混用差 1000 倍。
 //
 // 期望值手写，不从被测函数反推。
@@ -15,7 +15,6 @@ import { MATTER_ITEM_DISPATCH_STATES } from '../../src/shared/api/types/matter'
 import type { MatterItemDispatch, MatterItemDispatchState } from '../../src/shared/api/types/matter'
 import {
   TODAY_GROUP_IDS,
-  TODAY_RECENT_LIMIT,
   buildTodayItems,
   epochToMs,
   groupTodayItems,
@@ -25,6 +24,7 @@ import {
 } from '../../src/shared/components/today/todayGroups'
 
 const NOW_MS = Date.UTC(2026, 7, 25, 12, 0, 0)
+const DAY_START_MS = NOW_MS - 8 * 3600_000
 const SECOND = 1000
 
 /** 测试用 translate：把 key 与插值拼成可断言的串（不依赖真实文案）。 */
@@ -89,14 +89,14 @@ describe('todayGroupOf — 9 值读态 → 组', () => {
     ['paused_expired', null],
     ['failed', 'attention'],
     ['completed', 'recent'],
-    ['skipped', 'recent'],
+    ['skipped', null],
     ['paused_approved', 'recent'],
-    ['paused_rejected', 'recent']
+    ['paused_rejected', null]
   ]
 
-  test.each(cases)('%s → %s（终态按 24h 内计）', (state, expected) => {
+  test.each(cases)('%s → %s（终态按今天的计）', (state, expected) => {
     const items = buildTodayItems({ runs: [run({ state })] }, ctx)
-    expect(todayGroupOf(items[0]!, NOW_MS)).toBe(expected)
+    expect(todayGroupOf(items[0]!, DAY_START_MS)).toBe(expected)
   })
 
   test('🔴 等批准和已过期的运行不进这一节：前者在牌堆里，后者在「已失效」分组里', () => {
@@ -110,18 +110,18 @@ describe('todayGroupOf — 9 值读态 → 组', () => {
         },
         ctx
       ),
-      NOW_MS
+      DAY_START_MS
     )
     expect(groups).toEqual([])
   })
 
-  test('24h 之外的终态 run 不进这一节（回顾面不是历史全量）', () => {
-    const stale = run({
-      state: 'completed',
-      finishedAt: NOW_MS / SECOND - 25 * 3600
-    })
-    const items = buildTodayItems({ runs: [stale] }, ctx)
-    expect(todayGroupOf(items[0]!, NOW_MS)).toBeNull()
+  test('昨天跑完的 run 不进，哪怕还不到 24 小时', () => {
+    const at = (ms: number): TodayGroupId | null => {
+      const done = run({ state: 'completed', finishedAt: ms / SECOND })
+      return todayGroupOf(buildTodayItems({ runs: [done] }, ctx)[0]!, DAY_START_MS)
+    }
+    expect(at(DAY_START_MS - 1000)).toBeNull()
+    expect(at(DAY_START_MS)).toBe('recent')
   })
 })
 
@@ -137,7 +137,7 @@ describe('groupTodayItems — 组序与组内排序', () => {
         },
         ctx
       ),
-      NOW_MS
+      DAY_START_MS
     )
     expect(groups.map((group) => group.id)).toEqual(['inProgress', 'attention'])
     // 手写 canary：组序表本身没被改过。
@@ -155,20 +155,36 @@ describe('groupTodayItems — 组序与组内排序', () => {
         },
         ctx
       ),
-      NOW_MS
+      DAY_START_MS
     )
     expect(idsOf(groups, 'attention')).toEqual(['run:11', 'run:10'])
   })
 
-  test('最近结果封顶 20 条', () => {
-    const runs = Array.from({ length: 26 }, (_unused, index) =>
+  test('排队的在正在跑的后面，哪怕派得更晚', () => {
+    const groups = groupTodayItems(
+      buildTodayItems(
+        {
+          runs: [],
+          dispatches: [
+            dispatchRow({ id: 1, state: 'queued', dispatched_at: NOW_MS - 1_000 }),
+            dispatchRow({ id: 2, state: 'running', dispatched_at: NOW_MS - 600_000 }),
+            dispatchRow({ id: 3, state: 'running', dispatched_at: NOW_MS - 60_000 })
+          ]
+        },
+        ctx
+      ),
+      DAY_START_MS
+    )
+    expect(idsOf(groups, 'inProgress')).toEqual(['dispatch:3', 'dispatch:2', 'dispatch:1'])
+  })
+
+  test('几百条不丢', () => {
+    const runs = Array.from({ length: 300 }, (_unused, index) =>
       run({ jobId: 100 + index, state: 'completed', finishedAt: NOW_MS / SECOND - index * 60 })
     )
-    const groups = groupTodayItems(buildTodayItems({ runs }, ctx), NOW_MS)
-    expect(idsOf(groups, 'recent')).toHaveLength(TODAY_RECENT_LIMIT)
-    // 留下的是最新的那 20 条。
-    expect(idsOf(groups, 'recent')[0]).toBe('run:100')
-    expect(idsOf(groups, 'recent').at(-1)).toBe('run:119')
+    expect(
+      idsOf(groupTodayItems(buildTodayItems({ runs }, ctx), DAY_START_MS), 'recent')
+    ).toHaveLength(300)
   })
 })
 
@@ -191,7 +207,7 @@ describe('🔴 时间戳单位归一（async_jobs 秒 / matter 毫秒）', () =>
         },
         ctx
       ),
-      NOW_MS
+      DAY_START_MS
     )
     expect(idsOf(groups, 'attention')).toEqual(['run:7', 'dispatch:31'])
   })
@@ -251,7 +267,7 @@ describe('todayGroupOf — 派发执行态 → 组', () => {
 
   test.each(cases)('%s → %s', (state, expected) => {
     const items = buildTodayItems({ runs: [], dispatches: [dispatchRow({ state })] }, ctx)
-    expect(todayGroupOf(items[0]!, NOW_MS)).toBe(expected)
+    expect(todayGroupOf(items[0]!, DAY_START_MS)).toBe(expected)
   })
 
   test('🔴 词表全覆盖：MATTER_ITEM_DISPATCH_STATES 每个值都在上面的表里', () => {
@@ -288,13 +304,21 @@ describe('buildTodayItems — 派发行装配', () => {
     expect(build(null)?.triageLogic).toBe('')
   })
 
-  test('at：失败取 ended_at，还在跑的回落 updated_at', () => {
+  test('at：失败取 ended_at，还没结束的取派出去的时刻（用时从这里算）', () => {
     const at = (row: Partial<MatterItemDispatch>): number => {
       const [item] = buildTodayItems({ runs: [], dispatches: [dispatchRow(row)] }, ctx)
       return item?.at ?? -1
     }
     expect(at({ state: 'failed', ended_at: NOW_MS - 30_000 })).toBe(NOW_MS - 30_000)
-    expect(at({ state: 'running', updated_at: NOW_MS - 5_000 })).toBe(NOW_MS - 5_000)
+    expect(at({ state: 'running', updated_at: NOW_MS - 5_000 })).toBe(NOW_MS - 300_000)
+  })
+
+  test('主助手自己做的不带智能体编号，交给自定义智能体的带', () => {
+    const agentOf = (executorId: string): string | null | undefined =>
+      buildTodayItems({ runs: [], dispatches: [dispatchRow({ executor_id: executorId })] }, ctx)[0]
+        ?.agentId
+    expect(agentOf('matter_followup')).toBeNull()
+    expect(agentOf('weekly-digest')).toBe('weekly-digest')
   })
 
   test('🔴 跨事项标识缺席 → 不渲染（点开去不了事项页）', () => {

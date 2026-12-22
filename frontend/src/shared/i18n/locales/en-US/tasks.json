@@ -1,0 +1,82 @@
+{
+  "tasks": {
+    "nav": "Tasks",
+    "add": {
+      "agent": "Write a task, press Enter to hand it over",
+      "me": "Write a task, press Enter to add",
+      "switch": "Change who does it",
+      "owner": {
+        "agent": "Hand to assistant",
+        "me": "I'll do it"
+      }
+    },
+    "replyReady": "Reply ready",
+    "adding": "Adding…",
+    "addFailed": "Couldn't add the task",
+    "blocked": "Waiting on an earlier task",
+    "noMatter": "Not in a matter yet",
+    "notFound": "Can't find this task",
+    "notFoundHint": "It may have been deleted, or its matter was archived.",
+    "truncated": "Too many open tasks. Only some are listed here.",
+    "filter": {
+      "label": "Filter",
+      "all": "All",
+      "mine": "Mine",
+      "assistant": "Assistant's"
+    },
+    "grouping": {
+      "label": "Group by",
+      "state": "By status",
+      "matter": "By matter",
+      "source": "By source"
+    },
+    "groups": {
+      "mine": "Needs you",
+      "agent": "In progress",
+      "next": "Up next",
+      "others": "Waiting on others",
+      "later": "Later",
+      "done": "Done"
+    },
+    "source": {
+      "email": "Email",
+      "teams": "Teams",
+      "calendar": "Calendar",
+      "manual": "Added by you",
+      "other": "Other"
+    },
+    "who": {
+      "agent": "Assistant",
+      "me": "You"
+    },
+    "detail": {
+      "label": "Task details",
+      "back": "Back to list",
+      "steps": "Steps"
+    },
+    "waiting": {
+      "days": "Waiting on {name} for {count, plural, one {# day} other {# days}}",
+      "write": "Draft a nudge",
+      "prompt": "“{title}” is still waiting on {name}. Draft a nudge to {name} and show it to me first. Don't send it."
+    },
+    "say": {
+      "placeholder": "Tell the assistant something",
+      "send": "Send to assistant"
+    },
+    "later": {
+      "until": "Comes back at {time}",
+      "handed": "Handed to the assistant: {title}",
+      "started": "Added to your list: {title}"
+    },
+    "empty": {
+      "title": "No tasks yet",
+      "hint": "Things to do from new mail, Teams and your calendar will show up here. You can also write one in the box at the top left.",
+      "mine": "No tasks for you",
+      "assistant": "No tasks with the assistant"
+    },
+    "error": {
+      "title": "Couldn't load your tasks",
+      "hint": "The MailAgent background service may not be responding right now. Your tasks are safe."
+    }
+  }
+}

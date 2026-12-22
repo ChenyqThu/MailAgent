@@ -36,6 +36,8 @@ FIELD_CLASSES = frozenset(
 )
 
 FIELD_CLASS: dict[str, str] = {
+    # 助手自己加的任务用的是模型写的标题。
+    "ActivityDoneDto.title": "llm_output",
     "AdminHealthData.error": "diagnostic",
     "AgendaEntry.title": "user_content",
     "AgentPolicyRuleDto.note": "user_content",
@@ -117,6 +119,8 @@ FIELD_CLASS: dict[str, str] = {
     "MatterUpdateDto.summary": "llm_output",
     "MatterUpdateSummaryDto.summary": "llm_output",
     "McpApiKeyDto.label": "user_content",
+    "LaterSuggestionDto.title": "llm_output",
+    "LaterSuggestionDto.why": "llm_output",
     "McpAvailableToolOptionDto.title": "proper_name",
     "McpExposedToolDto.description": "agent_facing",
     "McpExposedToolDto.title": "proper_name",

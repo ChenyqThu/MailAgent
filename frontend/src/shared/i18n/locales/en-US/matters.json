@@ -675,6 +675,9 @@
       "update_accepted_plain": "Accepted the proposal",
       "update_rejected": "Rejected the proposal",
       "update_superseded": "A pending proposal was superseded by a newer one",
+      "update_undone": "Undid what the assistant wrote to the action item {title}",
+      "update_undone_kept": "Undid what the assistant wrote to the action item {title}, except {count, plural, one {# thing} other {# things}} you changed afterwards",
+      "update_undone_plain": "Undid what the assistant wrote to an action item",
       "attention_opened": "New attention signal · {kind}",
       "attention_opened_plain": "A new attention signal appeared",
       "attention_resolved": "Attention signal resolved",
@@ -1487,6 +1490,7 @@
       "update_accepted": "Proposal accepted",
       "update_rejected": "Proposal rejected",
       "update_superseded": "Update superseded",
+      "update_undone": "Assistant result undone",
       "agent_binding_changed": "Follow-up agent changed",
       "attention_opened": "Attention raised",
       "attention_resolved": "Attention resolved",
@@ -1632,6 +1636,16 @@
       "assistantDone": "Done by the assistant",
       "undo": "Undo",
       "undoLabel": "Undo completing “{title}”",
+      "resultWritten": "The result was written into this task",
+      "undoResult": "Undo the result written into “{title}”",
+      "resultUndone": "Undid the result of “{title}”",
+      "resultUndoFailed": "Couldn’t undo the result",
+      "resultKept": "Your own changes were kept: {what}",
+      "keptParts": {
+        "item_ids": "added tasks",
+        "progress_ids": "progress",
+        "resource_ids": "resources"
+      },
       "who": {
         "mine": "Yours",
         "agent": "With the assistant",
@@ -1687,6 +1701,7 @@
       "done": "Moved “{title}” to “{target}”",
       "doneMany": "Moved {count} tasks to “{target}”",
       "failed": "Could not move",
+      "someFailed": "Some tasks weren’t moved",
       "depsRemoved": "Removed {count} dependencies on tasks that stayed behind.",
       "waitingCleared": "The person being waited on is not a stakeholder there, so that was cleared.",
       "blocked": {

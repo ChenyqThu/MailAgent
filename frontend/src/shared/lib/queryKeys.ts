@@ -381,6 +381,8 @@ export const qk = {
      *  与 `pendingUpdates` 同一处境 —— 跨事项、没有 id 可挂，任何 detail 前缀都覆盖不到它，
      *  所以它也必须显式列进 `refreshMatter()` 的清单。 */
     itemDispatches: () => ['matters', 'item-dispatches'] as const,
+    /** 任务页：全部进行中事项的任务和稍后的建议。跨事项，由 `refreshMatter` 显式失效。 */
+    tasks: () => ['matters', 'tasks'] as const,
     config: () => ['matters', 'config'] as const,
     /** 事项页「助手正在做」的步骤快照（`GET /api/matters/{id}/run-steps`）。🔴 不挂在 `detail`
      *  前缀下：事项写入后 `refreshMatter` 不重取它，运行中事项被改也不会打断 SSE 写进来的步骤流。 */
@@ -402,7 +404,9 @@ export const qk = {
     settings: () => ['assistant', 'settings'] as const,
     status: () => ['assistant', 'status'] as const,
     brief: (day?: string) => ['assistant', 'brief', day ?? 'today'] as const,
-    metrics: (days?: number) => ['assistant', 'metrics', days ?? 7] as const
+    metrics: (days?: number) => ['assistant', 'metrics', days ?? 7] as const,
+    /** 今日页：看过多少、没有先问就做了什么。 */
+    activity: () => ['assistant', 'activity'] as const
   },
 
   // 通讯录（Contact Directory WP2）。顶层 `contacts` 段是人物库的唯一 key 域

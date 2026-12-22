@@ -54,6 +54,12 @@ def blocked_by(conn: sqlite3.Connection, item_id: int) -> list[dict[str, Any]]:
     ]
 
 
+def blocked_item_ids(conn: sqlite3.Connection) -> set[int]:
+    """全部被没完成的前置挡住的行动项，判法同 `blocked_by`。"""
+    rows = conn.execute(_LIVE_DEPS_SQL + " AND p.status <> ?", (MatterItemStatus.DONE.value,))
+    return {int(row["item_id"]) for row in rows}
+
+
 def require_not_blocked(conn: sqlite3.Connection, item_id: int) -> None:
     """派发、继续的闸门：有没完成的前置就 409 `E_DEP_BLOCKED`，提示里只写前置的编号。"""
     blockers = blocked_by(conn, item_id)

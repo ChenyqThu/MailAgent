@@ -24,6 +24,7 @@ from src.api.deps import get_settings
 from src.api.schemas import SuccessEnvelope
 from src.api.schemas.assistant import (
     AmbientData,
+    AssistantActivityData,
     BriefData,
     BriefSeenData,
     CatchUpSeenData,
@@ -49,6 +50,7 @@ from src.matters.repository import MatterRepository
 from src.matters.service import Actor, MatterError
 from src.matters.suggestions import MatterSuggestionService
 from src.proactive import presence, runs
+from src.proactive.activity import build_activity
 from src.proactive.brief import read_brief
 from src.proactive.clock import local_day, next_brief_at, settings_zone
 from src.proactive.metrics import METRICS_MAX_DAYS, build_metrics, build_status
@@ -82,7 +84,7 @@ def _call(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
         ) from exc
 
 
-def _suggestion_dto(row: Mapping[str, Any]) -> dict[str, Any]:
+def suggestion_dto(row: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "id": row["id"],
         "kind": row["kind"],
@@ -110,7 +112,7 @@ def _suggestion_dto(row: Mapping[str, Any]) -> dict[str, Any]:
 async def _mutate(request: Request, fn: Callable[..., Any], *args: Any, **kwargs: Any):
     # 「开始」会建事项、行动项并派发，都是阻塞的 sqlite 调用，放线程池（契约 9.1）。
     result = await asyncio.to_thread(_call, fn, *args, **kwargs)
-    data = {**result, "suggestion": _suggestion_dto(result["suggestion"])}
+    data = {**result, "suggestion": suggestion_dto(result["suggestion"])}
     return success_payload(data, request=request, source="sqlite")
 
 
@@ -350,6 +352,19 @@ def _status(db_path: str, now_ms: int) -> dict[str, Any]:
 @router.get("/status", response_model=SuccessEnvelope[ProactiveStatusData])
 async def get_status(request: Request, settings=Depends(get_settings)):
     data = await asyncio.to_thread(_status, str(settings.sync_store_db_path), _now_ms())
+    return success_payload(data, request=request, source="sqlite")
+
+
+def _activity(db_path: str, now_ms: int) -> dict[str, Any]:
+    return build_activity(
+        db_path, resolve_ai_chat_db_path(), load_proactive_settings(db_path), now_ms=now_ms
+    )
+
+
+@router.get("/activity", response_model=SuccessEnvelope[AssistantActivityData])
+async def get_activity(request: Request, settings=Depends(get_settings)):
+    """上一个工作日下班以来看过多少，今天没有先问就做了什么。"""
+    data = await asyncio.to_thread(_activity, str(settings.sync_store_db_path), _now_ms())
     return success_payload(data, request=request, source="sqlite")
 
 

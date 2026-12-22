@@ -131,8 +131,6 @@ vi.mock('@shared/hooks/useMailApi', () => ({
     },
     // 历史上供 TeamNavPanel（P1 过渡二级栏）消费；P4a 团队域转 'page' 后 shell 侧
     // 已无消费点，留着作无害兜底（避免未来 shell 侧新增 report 读面时 mock 缺腿）。
-    // P4c 起 TodayNavPanel 真的要用 report.list / listRuns（二级栏计数与主区同源，
-    // 走同一个 useTodaySections）。
     report: {
       getConfig: vi.fn().mockResolvedValue([
         { id: 'a1', title: '跟进员', type: 'custom', enabled: true, description: '盯事项推进' },
@@ -145,7 +143,6 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-// P4c — 今日二级栏的计数走 useTodaySections（与主区同源），它会拉日历 agenda。
 vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
   localOlsonTz: () => 'Asia/Shanghai',
   useCalendarAgenda: () => ({
@@ -222,16 +219,15 @@ import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { answerDto, listData, reviewDto } from '../shared/decisions/fixtures'
 import { useFolderDraftStore } from '../../src/shared/components/settings/parts/folderDraft'
 
-/** 门控全开时的导轨格（自上而下 = 屏幕上的顺序），**手写**期望。08-27 批：对象域在前、
- *  页面域在后（两组之间有 .nav-rail-sep 分隔线）。09-02 对话域拆分：AI Chat 升对象域
- *  （跨过分隔线排到「事项」后面）、群聊拿到自己的一格（页面域末位）。09-03 资料库域：
- *  页面域末位再加一格（rail.order 9 —— 群聊 8 与运维 10 之间那个空位），共十二格。 */
+/** 门控全开时的导轨格（自上而下 = 屏幕上的顺序），**手写**期望。「AI 对话」和「日历」之间是
+ *  .nav-rail-sep 分隔线。 */
 const ALL_RAIL = [
+  '今日',
+  '任务',
   '邮件',
   'Teams',
   '事项',
   'AI 对话',
-  '今日',
   '日历',
   '通讯录',
   '团队',
@@ -259,6 +255,7 @@ function makeWrappedRouter(
   const paths = [
     '/',
     '/today',
+    '/tasks',
     '/sessions',
     '/teams',
     '/groups',
@@ -367,8 +364,8 @@ describe('nav shell 结构契约', () => {
   afterEach(() => cleanup())
 
   test('exactly one [data-app-nav] root（rail + panel 收在单个 flex item）', async () => {
-    // 08-27 批：mail 转 'page' 域（'/' 无 DomainPanel），用有面板的 today 域验结构。
-    const { container } = await renderShell('/today')
+    // 08-27 批：mail 转 'page' 域（'/' 无 DomainPanel），用有面板的 ops 域验结构。
+    const { container } = await renderShell('/admin/llm')
     expect(container.querySelectorAll('[data-app-nav]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-nav-rail]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-nav-panel]')).toHaveLength(1)
@@ -404,7 +401,7 @@ describe('nav shell 结构契约', () => {
 describe('IconRail ↔ nav registry 投影', () => {
   afterEach(() => cleanup())
 
-  test('门控全开：12 格，顺序 = 分隔线上组（Teams 在邮件下方）→ 下组（手写 + 投影两半）', async () => {
+  test('门控全开：13 格，顺序 = 分隔线上组 → 下组（手写 + 投影两半）', async () => {
     const { container } = await renderShell()
     expect(railLabels(container)).toEqual(ALL_RAIL)
     expect(railLabels(container)).toEqual(projectedRail())
@@ -421,7 +418,7 @@ describe('IconRail ↔ nav registry 投影', () => {
     gates.teams = false
     const { container } = await renderShell()
     expect(railLabels(container)).toEqual(
-      ALL_RAIL.filter((l) => l !== '事项' && l !== '通讯录' && l !== 'Teams')
+      ALL_RAIL.filter((l) => !['任务', '事项', '通讯录', 'Teams'].includes(l))
     )
   })
 
@@ -454,6 +451,7 @@ describe('IconRail ↔ nav registry 投影', () => {
       ['/', '邮件'],
       ['/teams', 'Teams'],
       ['/sessions', 'AI 对话'],
+      ['/tasks', '任务'],
       ['/admin/llm', '运维'],
       ['/admin/calendar', '日历']
     ] as const) {
@@ -496,6 +494,7 @@ describe('IconRail ↔ nav registry 投影', () => {
       'Teams',
       '事项',
       '今日',
+      '任务',
       '日历',
       '通讯录',
       '团队',
@@ -515,6 +514,7 @@ describe('IconRail ↔ nav registry 投影', () => {
       { to: '/teams' },
       { to: '/matters' },
       { to: '/today' },
+      { to: '/tasks' },
       { to: '/admin/calendar' },
       { to: '/contacts' },
       { to: '/agents' },
@@ -638,16 +638,10 @@ describe('DomainPanel ↔ nav registry 投影', () => {
     }
   })
 
-  test('今日域：面板 = 当天五节跳转（TodayNavPanel）', async () => {
+  test('今日域没有二级栏：不渲染面板，左列只有导轨', async () => {
     const { container } = await renderShell('/today')
-    expect(container.querySelector('[data-nav-panel] [data-today-nav]')).toBeTruthy()
-    expect(panelRowLabels(container)).toEqual([
-      '需要我',
-      '助手正在做',
-      '今天的会',
-      '待回邮件',
-      '临期事项'
-    ])
+    expect(container.querySelector('[data-nav-panel]')).toBeNull()
+    expect(document.documentElement.style.getPropertyValue('--app-second-w')).toBe('0px')
   })
 
   test('日历域：面板 = 分组日历树（CalendarSourcePanel，三组各一个组头）', async () => {
@@ -714,13 +708,8 @@ describe('DomainPanel ↔ nav registry 投影', () => {
   })
 
   test('面板头 = 域名', async () => {
-    const { container } = await renderShell('/today')
-    expect(container.querySelector('[data-nav-panel] .nav-panel-header')!.textContent).toContain(
-      '今日'
-    )
-    cleanup()
-    const { container: c2 } = await renderShell('/admin/llm')
-    expect(c2.querySelector('[data-nav-panel] .nav-panel-header')!.textContent).toContain('运维')
+    const { container } = await renderShell('/admin/llm')
+    expect(container.querySelector('[data-nav-panel] .nav-panel-header')!.textContent).toContain('运维')
   })
 })
 
@@ -768,14 +757,14 @@ describe('按域折叠（09-01 侧栏批）', () => {
   afterEach(() => cleanup())
 
   test('收起只作用于当前主菜单的列表，导轨还在', async () => {
-    const { container } = await renderShell('/today')
+    const { container } = await renderShell('/admin/llm')
     expect(shell(container).getAttribute('data-collapsed')).toBe('false')
     act(() => toggleNavPanel())
     expect(shell(container).getAttribute('data-collapsed')).toBe('true')
     expect(container.querySelector('[data-nav-rail]')?.hasAttribute('data-open')).toBe(false)
     const { prefs } = useNavShell.getState()
-    expect(domainPref(prefs, 'today').collapsed).toBe(true)
-    expect(domainPref(prefs, 'ops').collapsed).toBe(false)
+    expect(domainPref(prefs, 'ops').collapsed).toBe(true)
+    expect(domainPref(prefs, 'calendar').collapsed).toBe(false)
     // 变量由 store 唯一写入：折叠 = 56 / 0。
     expect(document.documentElement.style.getPropertyValue('--app-nav-w')).toBe('56px')
     expect(document.documentElement.style.getPropertyValue('--app-second-w')).toBe('0px')
@@ -797,8 +786,8 @@ describe('按域折叠（09-01 侧栏批）', () => {
       expect(domainPref(useNavShell.getState().prefs, 'mail').collapsed).toBe(false)
       cleanup()
       act(() => toggleNavPanel())
-      // 今日页在同样的宽度下列表仍并排。
-      await renderShell('/today')
+      // 运维页在同样的宽度下列表仍并排。
+      await renderShell('/admin/llm')
       expect(navW()).toBe('392px')
     } finally {
       window.matchMedia = real
@@ -806,22 +795,22 @@ describe('按域折叠（09-01 侧栏批）', () => {
   })
 
   test('收起列表 → 折叠并持久化到新键；重新渲染同域回放，别的域不受影响', async () => {
-    const { container } = await renderShell('/today')
+    const { container } = await renderShell('/admin/llm')
     act(() => toggleNavPanel())
     expect(shell(container).getAttribute('data-collapsed')).toBe('true')
     expect(JSON.parse(window.localStorage.getItem(NAV_SHELL_STORAGE_KEY) ?? '{}')).toEqual({
-      today: { collapsed: true, width: 336 }
+      ops: { collapsed: true, width: 336 }
     })
     cleanup()
-    const { container: again } = await renderShell('/today')
+    const { container: again } = await renderShell('/admin/llm')
     expect(shell(again).getAttribute('data-collapsed')).toBe('true')
     // 折叠态没有拖宽手柄；面板本体仍挂载（不卸载）。
     expect(again.querySelector('[data-nav-resize]')).toBeNull()
     expect(again.querySelector('[data-nav-panel]')).toBeTruthy()
     cleanup()
-    const { container: ops } = await renderShell('/admin/llm')
-    expect(shell(ops).getAttribute('data-collapsed')).toBe('false')
-    expect(ops.querySelector('[data-nav-resize]')).toBeTruthy()
+    const { container: calendar } = await renderShell('/admin/calendar')
+    expect(shell(calendar).getAttribute('data-collapsed')).toBe('false')
+    expect(calendar.querySelector('[data-nav-resize]')).toBeTruthy()
   })
 
   test('拖宽夹取：+60 → 396；−200 → 280 夹住；+300 → 420 夹住；双击复位 336', async () => {
@@ -843,12 +832,12 @@ describe('按域折叠（09-01 侧栏批）', () => {
     fireEvent.doubleClick(handle)
     expect(widthOf()).toBe(336)
     // 只动了 ops，别的域仍是默认。
-    expect(domainPref(useNavShell.getState().prefs, 'today').width).toBe(336)
+    expect(domainPref(useNavShell.getState().prefs, 'calendar').width).toBe(336)
     expect(document.documentElement.hasAttribute('data-nav-dragging')).toBe(false)
   })
 
   test('`[` 翻当前域折叠；焦点在 <input> 里时 `[` 不触发', async () => {
-    const { container } = await renderShell('/today', { withShortcuts: true })
+    const { container } = await renderShell('/admin/llm', { withShortcuts: true })
     fireEvent.keyDown(document.body, { key: '[' })
     expect(shell(container).getAttribute('data-collapsed')).toBe('true')
     fireEvent.keyDown(document.body, { key: '[' })
@@ -866,20 +855,20 @@ describe('全域 peek（09-01 侧栏批）', () => {
   afterEach(() => cleanup())
 
   test('展开态 hover / 聚焦导轨格不 peek', async () => {
-    const { container } = await renderShell('/today')
+    const { container } = await renderShell('/admin/llm')
     fireEvent.focus(railCell(container, 'mail'))
     await sleep(400)
     expect(container.querySelector('[data-nav-peek]')).toBeNull()
   })
 
-  test('折叠态聚焦今日格 → 150ms 后 peek 浮出（内容 = 五节）；Esc 关', async () => {
-    useNavShell.getState().setCollapsed('today', true)
-    const { container } = await renderShell('/today')
+  test('折叠态聚焦运维格 → 150ms 后 peek 浮出（内容 = 面板行）；Esc 关', async () => {
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
     expect(shell(container).getAttribute('data-collapsed')).toBe('true')
-    fireEvent.focus(railCell(container, 'today'))
+    fireEvent.focus(railCell(container, 'ops'))
     // 150ms 之内还没有（延时进入）。
     expect(container.querySelector('[data-nav-peek]')).toBeNull()
-    await waitFor(() => expect(container.querySelector('[data-nav-peek="today"]')).toBeTruthy(), {
+    await waitFor(() => expect(container.querySelector('[data-nav-peek="ops"]')).toBeTruthy(), {
       timeout: 1500
     })
     // peek 里的是 DomainPanel 的 peek 变体（不是契约闸认的常驻那份）。
@@ -889,7 +878,7 @@ describe('全域 peek（09-01 侧栏批）', () => {
       Array.from(container.querySelectorAll('[data-nav-panel-peek] .row')).map((row) =>
         (row.querySelector('span.flex-1') as HTMLElement | null)?.textContent?.trim()
       )
-    ).toEqual(['需要我', '助手正在做', '今天的会', '待回邮件', '临期事项'])
+    ).toEqual(panelRowLabels(container))
     // 左列边界不动：浮层脱流。
     expect(document.documentElement.style.getPropertyValue('--app-nav-w')).toBe('56px')
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -897,22 +886,22 @@ describe('全域 peek（09-01 侧栏批）', () => {
   })
 
   test('折叠态键盘进 peek：格上按 → 打开并把焦点移进去，焦点在 peek 里不关，Esc 还给格', async () => {
-    useNavShell.getState().setCollapsed('today', true)
-    const { container } = await renderShell('/today')
-    const cell = railCell(container, 'today')
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
+    const cell = railCell(container, 'ops')
     cell.focus()
     fireEvent.keyDown(cell, { key: 'ArrowRight' })
-    await waitFor(() => expect(container.querySelector('[data-nav-peek="today"]')).toBeTruthy())
-    const peek = container.querySelector<HTMLElement>('[data-nav-peek="today"]')!
+    await waitFor(() => expect(container.querySelector('[data-nav-peek="ops"]')).toBeTruthy())
+    const peek = container.querySelector<HTMLElement>('[data-nav-peek="ops"]')!
     await waitFor(() => expect(peek.contains(document.activeElement)).toBe(true))
     // 焦点离开格进到 peek：格的 blur 排了关闭，peek 的 focus 要把它取消。
     fireEvent.blur(cell, { relatedTarget: document.activeElement })
     fireEvent.focus(document.activeElement!)
     await sleep(400)
-    expect(container.querySelector('[data-nav-peek="today"]')).toBeTruthy()
+    expect(container.querySelector('[data-nav-peek="ops"]')).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
     await waitFor(() => expect(container.querySelector('[data-nav-peek]')).toBeNull())
-    expect(document.activeElement).toBe(railCell(container, 'today'))
+    expect(document.activeElement).toBe(railCell(container, 'ops'))
     // 焦点回到格上不能把刚用 Esc 关掉的 peek 又弹出来。
     await sleep(400)
     expect(container.querySelector('[data-nav-peek]')).toBeNull()
@@ -921,8 +910,8 @@ describe('全域 peek（09-01 侧栏批）', () => {
   // 0902 dogfood 轮 1：owner 要的邮件 peek 是「切邮箱」的那份清单（demo 同款），不是把
   // 邮件行再画一遍 —— 邮件行在右边的主列表里本来就有。
   test('折叠态聚焦邮件格 → peek 是邮箱列表两段（五视图 + 已同步文件夹）；点行切视图并关', async () => {
-    useNavShell.getState().setCollapsed('today', true)
-    const { container, router } = await renderShell('/today')
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container, router } = await renderShell('/admin/llm')
     const navigate = vi.spyOn(router, 'navigate').mockImplementation(async () => {})
     fireEvent.focus(railCell(container, 'mail'))
     await waitFor(() => expect(container.querySelector('[data-nav-peek="mail"]')).toBeTruthy(), {
@@ -957,8 +946,8 @@ describe('全域 peek（09-01 侧栏批）', () => {
   })
 
   test('邮件 peek 点自定义文件夹行 → 写 customMailbox 过滤 key（完整 display_name）+ 切回邮件域', async () => {
-    useNavShell.getState().setCollapsed('today', true)
-    const { container, router } = await renderShell('/today')
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container, router } = await renderShell('/admin/llm')
     const navigate = vi.spyOn(router, 'navigate').mockImplementation(async () => {})
     fireEvent.focus(railCell(container, 'mail'))
     // 等 discover 那棵树（seed 树的根标签是 imap 原名 'Projects'，会误导下面的断言）。
@@ -972,17 +961,52 @@ describe('全域 peek（09-01 侧栏批）', () => {
     navigate.mockRestore()
   })
 
+  // 今日没有列表，浮层里没有东西可放。
+  test('折叠态鼠标停在今日格上：不弹空浮层', async () => {
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
+    fireEvent.pointerEnter(railCell(container, 'today'))
+    await sleep(400)
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+  })
+
+  test('从开着浮层的格移到今日格：浮层立刻关掉，也不换成空浮层', async () => {
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
+    fireEvent.pointerEnter(railCell(container, 'ops'))
+    await waitFor(() => expect(container.querySelector('[data-nav-peek="ops"]')).toBeTruthy())
+    fireEvent.pointerLeave(railCell(container, 'ops'))
+    fireEvent.pointerEnter(railCell(container, 'today'))
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+    await sleep(400)
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+  })
+
+  test('键盘走到今日格：关掉别的主菜单的浮层；按 → 不弹空浮层，焦点留在格上', async () => {
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
+    fireEvent.keyDown(railCell(container, 'ops'), { key: 'ArrowRight' })
+    await waitFor(() => expect(container.querySelector('[data-nav-peek="ops"]')).toBeTruthy())
+    const today = railCell(container, 'today')
+    act(() => today.focus())
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+    fireEvent.keyDown(today, { key: 'ArrowRight' })
+    await sleep(400)
+    expect(container.querySelector('[data-nav-peek]')).toBeNull()
+    expect(document.activeElement).toBe(today)
+  })
+
   test('折叠态已下线的 groups 不再出现', async () => {
-    useNavShell.getState().setCollapsed('today', true)
-    const { container } = await renderShell('/today')
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
     expect(
       container.querySelector('[data-nav-rail] .nav-rail-cell[data-domain="groups"]')
     ).toBeNull()
   })
 
   test('离开导轨 300ms 后关；切域时 peek 随之关', async () => {
-    useNavShell.getState().setCollapsed('today', true)
-    const { container } = await renderShell('/today')
+    useNavShell.getState().setCollapsed('ops', true)
+    const { container } = await renderShell('/admin/llm')
     const cell = railCell(container, 'calendar')
     fireEvent.focus(cell)
     await waitFor(
@@ -1004,7 +1028,7 @@ describe('状态点形状按 registry 单源（09-01 侧栏批）', () => {
 
   test('事项格：关注计数为 0 且有进行中派发 → dot', async () => {
     signals.dispatches = 2
-    const { container } = await renderShell('/today')
+    const { container } = await renderShell('/admin/llm')
     await waitFor(() => {
       expect(
         railCell(container, 'matters').querySelector('.railbadge')?.getAttribute('data-shape')
@@ -1063,7 +1087,7 @@ describe('主菜单隐藏后的浮出', () => {
     container.querySelector('[data-nav-rail]')!.getAttribute('data-open')
 
   test('指到左边缘浮出，离开收回；隐藏期间列表也收起，恢复后回到自己的记忆', async () => {
-    const { container } = await renderShell('/today')
+    const { container } = await renderShell('/admin/llm')
     act(() => useNavShell.getState().setRailHidden(true))
     expect(shell(container).getAttribute('data-collapsed')).toBe('true')
     expect(open(container)).toBe('false')

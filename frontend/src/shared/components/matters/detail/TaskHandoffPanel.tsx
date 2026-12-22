@@ -38,16 +38,16 @@ export function TaskHandoffPanel({
 }): React.ReactElement {
   const { t } = useTranslation()
   const [executorId, setExecutorId] = useState<string>(BUILTIN_EXECUTOR)
-  // 没选过的任务按「主动 / 谨慎」设置定，和服务端的取法一致。
+  // 没选过的任务按放手程度定（执行者单独设过用单独的），和服务端的取法一致。
   const settings = useQuery({
     queryKey: qk.assistant.settings(),
     queryFn: getProactiveSettings,
     staleTime: SETTINGS_STALE_MS,
     enabled: !item.exec_profile
   })
+  const autonomy = settings.data?.agent_autonomy?.[executorId] ?? settings.data?.autonomy
   const profile =
-    item.exec_profile ??
-    (settings.data && (settings.data.autonomy === 'proactive' ? 'autonomous' : 'propose_only'))
+    item.exec_profile ?? (autonomy && (autonomy === 'proactive' ? 'autonomous' : 'propose_only'))
 
   return (
     <div

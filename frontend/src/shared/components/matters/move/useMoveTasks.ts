@@ -10,8 +10,9 @@ import { matterTitle } from '@shared/lib/matterTitle'
 import { qk } from '@shared/lib/queryKeys'
 
 import { useMattersApi } from '../hooks'
-import { queueMatterWrite, refreshMatter, useMatterMutation } from '../matterMutation'
+import { refreshMatter, useMatterMutation } from '../matterMutation'
 import { toastMatterFailure } from '../matterWriteErrorText'
+import { queueTaskWrite } from '../queueTaskWrite'
 import { useMatterUndoToast } from '../useMatterUndoToast'
 
 /** 移到哪：已有的事项、收集箱，或用这个名字新建一个。 */
@@ -21,20 +22,22 @@ export type MoveDestination =
   | { kind: 'new'; title: string }
 
 export interface MoveRequest {
-  ids: readonly number[]
+  /** 要移的任务，按现在所在的事项分开 */
+  from: readonly { matterId: string; ids: readonly number[] }[]
   /** 只移一条时写在提示里 */
   title: string
   to: MoveDestination
 }
 
 interface MoveOutcome {
-  moved: MatterItemsMoveResult
+  moved: { matterId: string; result: MatterItemsMoveResult }[]
   /** 为这次移动新建的事项 */
   createdId: string | null
+  /** 移了一部分以后停下的原因 */
+  error: unknown
 }
 
 export function useMoveTasks(
-  matterId: string,
   /** 移成之后、任务从列表里消失之前调用，用来安排焦点。 */
   onMoved: (ids: readonly number[]) => void
 ): { move(request: MoveRequest): void; pending: boolean } {
@@ -42,21 +45,22 @@ export function useMoveTasks(
   const api = useMattersApi()
   const queryClient = useQueryClient()
   const pushUndoToast = useMatterUndoToast()
-  const detailKey = qk.matters.detail(matterId)
 
   const mutation = useMatterMutation({
-    matterId,
-    mutationFn: async ({ ids, to }: MoveRequest): Promise<MoveOutcome> => {
-      const seen = queryClient.getQueryData<MatterDetailResponse>(detailKey)?.matter.version
-      if (seen === undefined) throw new Error('Matter is not loaded')
+    matterId: ({ from }: MoveRequest) => from[0]?.matterId,
+    mutationFn: async ({ from, to }: MoveRequest): Promise<MoveOutcome> => {
       const created = to.kind === 'new' ? (await api.create({ title: to.title })).matter : null
       const targetId = to.kind === 'matter' ? to.publicId : (created?.public_id ?? null)
+      const moved: MoveOutcome['moved'] = []
       try {
-        const moved = await queueMatterWrite(queryClient, matterId, seen, (expectedVersion) =>
-          moveMatterItems(resolveApiBaseUrl(), matterId, ids, targetId, { expectedVersion })
-        )
-        return { moved, createdId: created?.public_id ?? null }
+        for (const { matterId, ids } of from) {
+          const result = await queueTaskWrite(queryClient, api, matterId, (expectedVersion) =>
+            moveMatterItems(resolveApiBaseUrl(), matterId, ids, targetId, { expectedVersion })
+          )
+          moved.push({ matterId, result })
+        }
       } catch (error) {
+        if (moved.length > 0) return { moved, createdId: created?.public_id ?? null, error }
         // 没移成就把刚建的空事项收走，不给清单留一个没人要的。
         if (created) {
           await api
@@ -66,31 +70,41 @@ export function useMoveTasks(
         }
         throw error
       }
+      return { moved, createdId: created?.public_id ?? null, error: null }
     },
-    onSuccess: ({ moved, createdId }, { ids, title }) => {
+    onSuccess: ({ moved, createdId, error }, { title }) => {
+      const results = moved.map(({ result }) => result)
+      const ids = results.flatMap((result) => result.item_ids)
       onMoved(ids)
-      const gone = new Set(moved.item_ids)
-      queryClient.setQueryData<MatterDetailResponse>(
-        detailKey,
-        (current) =>
-          current && { ...current, items: current.items?.filter((item) => !gone.has(item.id)) }
-      )
-      void refreshMatter(queryClient, matterId)
-      void refreshMatter(queryClient, moved.target.public_id)
-      const target = matterTitle(moved.target.title, moved.target.builtin, t)
+      const gone = new Set(ids)
+      for (const { matterId } of moved) {
+        queryClient.setQueryData<MatterDetailResponse>(
+          qk.matters.detail(matterId),
+          (current) =>
+            current && { ...current, items: current.items?.filter((item) => !gone.has(item.id)) }
+        )
+      }
+      const { target } = results[0]!
+      const refresh = (): void => {
+        for (const { matterId } of moved) void refreshMatter(queryClient, matterId)
+        void refreshMatter(queryClient, target.public_id)
+      }
+      refresh()
+      const name = matterTitle(target.title, target.builtin, t)
+      const depsRemoved = results.reduce((sum, row) => sum + row.removed_dependency_count, 0)
       const lost = [
-        moved.removed_dependency_count > 0
-          ? t('matters.move.depsRemoved', { count: moved.removed_dependency_count })
-          : null,
-        moved.warnings?.includes('waiting_on_cleared') ? t('matters.move.waitingCleared') : null
+        depsRemoved > 0 ? t('matters.move.depsRemoved', { count: depsRemoved }) : null,
+        results.some((row) => row.warnings?.includes('waiting_on_cleared'))
+          ? t('matters.move.waitingCleared')
+          : null
       ].filter((line) => line !== null)
       pushUndoToast(
         ids.length === 1
-          ? t('matters.move.done', { title, target })
-          : t('matters.move.doneMany', { count: ids.length, target }),
-        moved,
-        matterId,
-        () => void refreshMatter(queryClient, moved.target.public_id),
+          ? t('matters.move.done', { title, target: name })
+          : t('matters.move.doneMany', { count: ids.length, target: name }),
+        results,
+        moved[0]!.matterId,
+        refresh,
         {
           detail: lost.length > 0 ? lost.join(' ') : undefined,
           // 新建的事项随撤销一起收走。移回去以后它的版本变了，取最新的。
@@ -103,9 +117,10 @@ export function useMoveTasks(
                 }
         }
       )
+      if (error !== null) toastMatterFailure(t('matters.move.someFailed'), error, t)
     },
-    onError: (error) => {
-      void refreshMatter(queryClient, matterId)
+    onError: (error, { from }) => {
+      for (const { matterId } of from) void refreshMatter(queryClient, matterId)
       toastMatterFailure(t('matters.move.failed'), error, t)
     }
   })

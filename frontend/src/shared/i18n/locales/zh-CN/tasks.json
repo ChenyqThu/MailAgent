@@ -1,0 +1,82 @@
+{
+  "tasks": {
+    "nav": "任务",
+    "add": {
+      "agent": "写一件事，回车交给助手",
+      "me": "写一件事，回车加上",
+      "switch": "换谁来做",
+      "owner": {
+        "agent": "交给助手",
+        "me": "我来做"
+      }
+    },
+    "replyReady": "回信写好了",
+    "adding": "正在添加…",
+    "addFailed": "没有加上",
+    "blocked": "等前面的任务",
+    "noMatter": "还没归到事项",
+    "notFound": "找不到这条任务",
+    "notFoundHint": "可能已经删掉，或者它的事项已经归档。",
+    "truncated": "没做完的任务太多，这里只列出一部分。",
+    "filter": {
+      "label": "筛选",
+      "all": "全部",
+      "mine": "我的",
+      "assistant": "助手的"
+    },
+    "grouping": {
+      "label": "分组方式",
+      "state": "按状态",
+      "matter": "按事项",
+      "source": "按来源"
+    },
+    "groups": {
+      "mine": "需要我",
+      "agent": "正在做",
+      "next": "接下来",
+      "others": "等别人",
+      "later": "稍后",
+      "done": "已完成"
+    },
+    "source": {
+      "email": "邮件",
+      "teams": "Teams",
+      "calendar": "日程",
+      "manual": "自己写的",
+      "other": "其他"
+    },
+    "who": {
+      "agent": "助手来做",
+      "me": "我来做"
+    },
+    "detail": {
+      "label": "任务详情",
+      "back": "返回列表",
+      "steps": "步骤"
+    },
+    "waiting": {
+      "days": "在等 {name}，{count} 天了",
+      "write": "写一封催的",
+      "prompt": "「{title}」这件事还在等 {name}。帮我写一封催 {name} 的草稿，先给我看，不要发出去。"
+    },
+    "say": {
+      "placeholder": "和它说一句",
+      "send": "发给助手"
+    },
+    "later": {
+      "until": "放到 {time} 再提",
+      "handed": "已交给助手：{title}",
+      "started": "已加到清单：{title}"
+    },
+    "empty": {
+      "title": "还没有任务",
+      "hint": "新邮件、Teams 和日程里要做的事会出现在这里，也可以在左上角的输入框里写一件。",
+      "mine": "没有归你做的任务",
+      "assistant": "没有交给助手的任务"
+    },
+    "error": {
+      "title": "任务没加载出来",
+      "hint": "可能是 MailAgent 后台服务暂时没有响应，已有的任务不受影响。"
+    }
+  }
+}
