@@ -21,6 +21,7 @@ export interface RegisterGlobalShortcutsOptions {
   ensureMainWindow: () => Promise<BrowserWindow | null>
   resolveApiPort: () => number
   onSseEvent?: (listener: (payload: unknown) => void) => () => void
+  onStatusChange?: (status: ShortcutStatus) => void
 }
 
 let _status: ShortcutStatus = { enabled: false, needsMe: 'off', quickAdd: 'off' }
@@ -34,12 +35,19 @@ function tryRegister(accelerator: string, callback: () => void): ShortcutRegistr
   }
 }
 
-export function registerGlobalShortcuts(opts: RegisterGlobalShortcutsOptions): () => void {
-  const reveal = (focus: 'deck' | 'quick-add'): void => {
-    if (!showTrayPopover(focus)) {
-      void dispatchTrayAction({ kind: 'openToday' }, opts.ensureMainWindow)
-    }
+/** 呼出「需要我」/ 快速添加；托盘关掉时改开主窗口的「今天」。 */
+export function revealQuickAccess(
+  focus: 'deck' | 'quick-add',
+  ensureMainWindow: () => Promise<BrowserWindow | null>
+): void {
+  if (!showTrayPopover(focus)) {
+    void dispatchTrayAction({ kind: 'openToday' }, ensureMainWindow)
   }
+}
+
+export function registerGlobalShortcuts(opts: RegisterGlobalShortcutsOptions): () => void {
+  const reveal = (focus: 'deck' | 'quick-add'): void =>
+    revealQuickAccess(focus, opts.ensureMainWindow)
 
   const unregister = (): void => {
     globalShortcut.unregister(NEEDS_ME_ACCELERATOR)
@@ -53,13 +61,14 @@ export function registerGlobalShortcuts(opts: RegisterGlobalShortcutsOptions): (
     if (enabled === _status.enabled) return
     if (!enabled) {
       unregister()
-      return
+    } else {
+      _status = {
+        enabled: true,
+        needsMe: tryRegister(NEEDS_ME_ACCELERATOR, () => reveal('deck')),
+        quickAdd: tryRegister(QUICK_ADD_ACCELERATOR, () => reveal('quick-add'))
+      }
     }
-    _status = {
-      enabled: true,
-      needsMe: tryRegister(NEEDS_ME_ACCELERATOR, () => reveal('deck')),
-      quickAdd: tryRegister(QUICK_ADD_ACCELERATOR, () => reveal('quick-add'))
-    }
+    opts.onStatusChange?.({ ..._status })
   }
 
   const refresh = async (): Promise<void> => {

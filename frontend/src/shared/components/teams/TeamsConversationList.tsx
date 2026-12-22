@@ -381,7 +381,7 @@ export function TeamsConversationList(): React.ReactElement {
   return (
     <aside
       aria-label={t('nav.domain.teams')}
-      className="flex h-full w-full flex-col border-r border-ink-border bg-ink-1/55"
+      className="flex h-full w-full flex-col border-r border-[var(--hairline)]"
     >
       {/* Header + Channels Manager + Manual Sync + Quick Pause Sync toggle */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-border px-3 py-2.5">

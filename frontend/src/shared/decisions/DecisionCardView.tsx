@@ -496,7 +496,7 @@ function MoreMenu({
           <motion.ul
             key="menu"
             role="menu"
-            className="absolute bottom-full right-0 z-30 mb-1.5 min-w-[132px] rounded-[var(--r-ctl)] bg-ink-3 p-1 shadow-[0_8px_22px_-10px_rgb(0_0_0/0.55),inset_0_0_0_1px_rgb(var(--ink-border)/0.7)] dark:bg-ink-2"
+            className="absolute bottom-full right-0 z-30 mb-1.5 min-w-[132px] rounded-[var(--r-ctl)] bg-ink-2 p-1 shadow-[0_8px_22px_-10px_rgb(0_0_0/0.55),inset_0_0_0_1px_rgb(var(--ink-border)/0.7)]"
             initial={m.reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, transition: m.reduced ? m.fade : m.tween('arm') }}
@@ -952,7 +952,7 @@ export function DecisionCardView({
     <article
       className={cn(
         'dk-card relative flex flex-col overflow-hidden rounded-[var(--r-card)] border',
-        'border-ink-border/70 bg-ink-3 dark:border-ink-border/45 dark:bg-ink-2',
+        'border-ink-border/70 bg-ink-2 dark:border-ink-border/45',
         compact ? 'p-3' : 'px-4 pb-3.5 pt-3.5',
         className
       )}

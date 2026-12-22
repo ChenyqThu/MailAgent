@@ -4,9 +4,8 @@
  * task 09-01-sidebar-fluid-optimization（owner 看过 demo 后拍板 A′+C 混合）按**域**
  * 记忆重新引入：56px 图标导轨常驻，第二列（DomainPanel / page 域清单列）每域各记一份
  * `{collapsed, width}`，宽 280–420 可拖，折叠 = --app-second-w 收 0。
- * 材质（0825 dogfood 拍板）：rail/panel 一律挂 --tier-side —— 画布的不透明
- * ink 明度序会掉出 v3 surface-tier 透明体系（左 288px 对 Frosted/Surface
- * 失效、吃不到壁纸辉光，与右侧透明面直接色裂）；分层交给 hairline。
+ * 底色：导轨和顶栏直接露出外壳底色；第二列和页面都在 .app-canvas 里，用它的底色，
+ * 自己不铺底，之间一根 hairline 分栏。
  *
  * Authored CSS class names are load-bearing — Tailwind never sees these so
  * the contract survives purge. 结构契约（`railbtn > svg` 直子等）有渲染期闸
@@ -37,26 +36,45 @@
   transition: none;
 }
 
+/* ── 顶栏以下：左边 56px 导轨，其余是内容板 ──
+ * 🔴 .app-canvas 不能加 position / transform / contain / filter。导轨和拖宽手柄在 DOM 上是它的
+ * 后代（.app-nav 必须和页面同一行，见 AppShell 头注），靠绝对定位到 .app-body 才不被它的
+ * overflow 裁掉；一旦它成为定位参照，导轨就会整条消失。 */
+.app-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px 56px;
+}
+.app-body[data-nav-mode='drawer'] {
+  padding-left: 8px;
+}
+.app-canvas {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: rgb(var(--ink-1));
+}
+
 .app-nav {
   display: flex;
   flex-shrink: 0;
-  /* 拖宽手柄（.nav-resize-handle）按 --app-nav-w 绝对定位在左列右缘 —— page 域时
-   * .app-nav 自身只有 56 宽（清单列在页面里），手柄仍要落在 392 那条线上。 */
-  position: relative;
 }
 
 /* ── IconRail · 56px 常驻 ── */
 .nav-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: 56px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: var(--tier-side);
-  border-right: 1px solid var(--hairline);
 }
-/* rail 头 41px (border-box 含底边) — 与 DomainPanel 头 / 右侧内容区顶栏
- * (各页页头等, height:41) 的分割线共线（画布修正版基线）。 */
+/* rail 头 41px — 与 DomainPanel 头 / 各页页头 (height:41) 等高。 */
 .nav-rail-header {
   height: 41px;
   width: 100%;
@@ -64,7 +82,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-bottom: 1px solid var(--hairline);
   margin-bottom: 8px;
 }
 .nav-rail-avatar {
@@ -119,7 +136,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   color: rgb(var(--ink-fg-3));
   transition:
     background-color 120ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -127,7 +144,7 @@
 }
 .nav-rail-toggle:hover,
 .nav-rail-toggle:focus-visible {
-  background: rgb(var(--ink-3));
+  background: rgb(var(--ink-fg) / 0.07);
   color: rgb(var(--ink-fg));
 }
 .nav-rail-toggle > svg {
@@ -136,8 +153,8 @@
 }
 /* 格 = 40×40 按钮 + 9px 标签（画布 .railbtn/.raillabel/.railbadge 逐属性）。
  * 0825 dogfood: hover/selected 的 pill 从 40×40 icon 框上移到**整格**（icon 与
- * 标签同框——wash 只包 icon 时标签悬在框外像掉出来的）; selected 配方对齐全 app
- * 选中签名 --sel-wash（画布的 accent 0.18 渐变偏重, 与其他栏不一致）。 */
+ * 标签同框——wash 只包 icon 时标签悬在框外像掉出来的）; selected 用全 app
+ * 同一份 --sel-wash。 */
 .nav-rail-cell {
   width: 44px;
   display: flex;
@@ -145,7 +162,7 @@
   align-items: center;
   gap: 2px;
   padding: 2px 0 4px;
-  border-radius: 11px;
+  border-radius: var(--r-ctl);
   transition:
     background-color 120ms cubic-bezier(0.4, 0, 0.2, 1),
     color 120ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -160,10 +177,9 @@
   position: relative;
   transition: color 120ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-/* hover 态画布未 spec — 沿用行 hover 语言 (ink-3 一档提亮)。 */
 .nav-rail-cell:hover,
 .nav-rail-cell:focus-visible {
-  background: rgb(var(--ink-3));
+  background: rgb(var(--ink-fg) / 0.05);
 }
 .nav-rail-cell:hover .railbtn,
 .nav-rail-cell:focus-visible .railbtn {
@@ -214,7 +230,7 @@
   padding: 0;
   top: 6px;
   right: 7px;
-  box-shadow: 0 0 0 2px rgb(var(--ink-0) / 0.6);
+  box-shadow: 0 0 0 2px rgb(var(--ink-0));
 }
 .raillabel {
   font-size: 9px;
@@ -224,6 +240,10 @@
 }
 .nav-rail-cell[data-selected='true'] .raillabel {
   color: rgb(var(--c-accent));
+}
+/* 浅色外壳上再叠选中底色，9px 的强调色字对比度不到 4.5，用深一档。 */
+:root[data-theme='light'] .nav-rail-cell[data-selected='true'] .raillabel {
+  color: rgb(var(--c-accent-hi));
 }
 
 /* ── DomainPanel · 宽读 --app-second-w（每域一份记忆，默认 336；折叠态 0）。
@@ -236,7 +256,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--tier-side);
   border-right: 1px solid var(--hairline);
 }
 .nav-panel-inner {
@@ -263,12 +282,11 @@
 .nav-panel--peek {
   width: 100%;
   border-right: 0;
-  background: transparent;
 }
 .nav-panel--peek .nav-panel-inner {
   width: 100%;
 }
-/* 面板头 41px — 域名 + 域级动作位, 分割线与 rail 头共线。 */
+/* 面板头 41px — 域名 + 域级动作位, 分割线与页面页头共线。 */
 .nav-panel-header {
   height: 41px;
   flex-shrink: 0;
@@ -296,14 +314,12 @@
 /* ─── task 08-27-l4-tab-workspace P2 — 顶栏标签工作区 (原型 Main.dc.html .rtop 1:1) ─
  * 44px 顶栏 = 左段 .topbar-left (与左列共宽, 跟随 --app-nav-w) + 右段标签条
  * .tstrip。标签几何 (PAD_L 10 / 主标签 168 / 分隔 11 / gap 3 / 标签高 34 底对齐)
- * 与滑动面/断口坐标由 TabStrip.tsx 按容器实测算好以内联 style 写入; 这里只管
- * 形态与材质。合成色契约 (激活标签内部 = 内容面) 见 :root 的 --tab-strip-surface。 */
+ * 与滑动面坐标由 TabStrip.tsx 按容器实测算好以内联 style 写入; 这里只管形态。
+ * 激活标签用内容板的底色, 和下面的内容板连成一片。 */
 .topbar-left {
   width: var(--app-nav-w, 392px);
   flex-shrink: 0;
   overflow: hidden;
-  background: var(--tier-side);
-  border-right: 1px solid var(--hairline);
 }
 /* 🔴 折叠态保底 80：左段宽跟 --app-nav-w（折叠后 56），而 macOS 红绿灯是 OS 画在上层的、
  * 占 x 7–59（TitleBar 里那 72px 占位随内层一起 visibility:hidden 了）⇒ 标签条从 x=56 起画，
@@ -313,13 +329,9 @@
 .topbar-left:not([data-nav-mode='drawer']) {
   width: max(var(--app-nav-w, 392px), 80px);
 }
-/* 折叠态的 80 右缘与 rail 的 56 边界错位，那条竖 hairline 画出来是条断头线 —— 隐掉。 */
-.topbar-left[data-collapsed='true'] {
-  border-right-color: transparent;
-}
 /* 内层同样读 --app-nav-w（折叠态 56、抽屉态 44），过渡由 :root 的变量过渡负责。
  * 🔴 这里**不能**像 .nav-panel-inner 那样定宽：左段的内容是「72px 红绿灯位 + 弹性空档 +
- * 行尾控件簇」，簇必须贴着左列右缘那条 hairline。定宽 392 时，二级栏拖窄到 280（左列 336）
+ * 行尾控件簇」，簇必须贴着左列右缘。定宽 392 时，二级栏拖窄到 280（左列 336）
  * 会被 .topbar-left 的 overflow:hidden 直接裁掉簇尾的「?」与亮暗钮；拖宽到 420 则簇停在
  * 392、与 476 的边界脱节。中间只有空档在伸缩，没有会换行的行，所以跟随变量是安全的。 */
 .topbar-left-inner {
@@ -348,9 +360,7 @@
   flex-shrink: 0;
   align-self: center;
   padding: 0 10px 0 6px;
-  background: var(--tier-bar);
   height: 100%;
-  border-bottom: 1px solid var(--hairline);
 }
 
 /* ── page 域清单列外壳（InboxLayout / Matters / Contacts / Team / Reports / Chats / Search）
@@ -363,6 +373,8 @@
   display: flex;
   min-height: 0;
   overflow: hidden;
+  /* 分栏线统一成 hairline，盖过页面自己写的边框颜色。 */
+  border-color: var(--hairline);
 }
 .nav-second-col[data-collapsed='true'] {
   visibility: hidden;
@@ -375,11 +387,12 @@
   min-height: 0;
 }
 
-/* ── 拖宽手柄：贴在左列右缘（--app-nav-w 那条线）的 7px 热区，hover / 拖拽时显 1px accent 线。 */
+/* ── 拖宽手柄：贴在左列右缘（--app-nav-w 那条线）的 7px 热区，hover / 拖拽时显 1px accent 线。
+ * 定位参照是 .app-body：page 域的清单列在页面里，.app-nav 自身没有宽度。 */
 .nav-resize-handle {
   position: absolute;
   top: 0;
-  bottom: 0;
+  bottom: 8px;
   left: calc(var(--app-nav-w, 392px) - 4px);
   width: 7px;
   cursor: col-resize;
@@ -403,13 +416,13 @@
 }
 
 /* ── peek 浮层（折叠态 hover / 聚焦导轨格 150ms 后浮出该域第二列；离开 300ms 关）。
- * 脱流不改 --app-nav-w；材质 = .glass-pop（08-05 拍板浮层不透明）；宽由 NavPeek 按该域
+ * 脱流不改 --app-nav-w；底色和投影用 .glass-pop；四边和内容板留 8px；宽由 NavPeek 按该域
  * 记忆值写内联；z 40 与 batch-bar 同层、低于 popover 50。 */
 .nav-peek {
   position: fixed;
-  left: 62px;
+  left: 64px;
   top: 52px;
-  bottom: 8px;
+  bottom: 16px;
   z-index: 40;
   display: flex;
   flex-direction: column;
@@ -459,7 +472,7 @@
   left: 0;
   z-index: 45;
   width: min(var(--app-drawer-w, 392px), calc(100vw - 48px));
-  background: rgb(var(--ink-1));
+  background: rgb(var(--ink-0));
   box-shadow: var(--pop-shadow);
   -electron-corner-smoothing: system-ui;
   transform: translateX(-100%);
@@ -473,9 +486,13 @@
   visibility: visible;
   transition: transform 220ms var(--ease-out-strong);
 }
+.app-nav[data-nav-mode='drawer'] .nav-rail {
+  position: static;
+}
 .app-nav[data-nav-mode='drawer'] .nav-panel {
   width: auto;
   flex: 1;
+  background: rgb(var(--ink-1));
 }
 .app-nav[data-nav-mode='drawer'] .nav-panel-inner {
   width: 100% !important;
@@ -505,42 +522,25 @@
   align-items: flex-end;
   gap: 3px;
   padding: 0 12px 0 10px;
-  /* 材质 = .glass-bar (TSX 同挂两类) —— solid / reduced-transparency 的既有
-   * 覆盖自动生效。滑动缓动是原型的 iOS sheet 曲线 (R2 拍板照抄, 与
-   * --ease-out-strong 不同——出手更缓, morph 面不「弹」)。 */
+  /* 滑动缓动是原型的 iOS sheet 曲线 (R2 拍板照抄, 与 --ease-out-strong 不同——出手更缓,
+   * morph 面不「弹」)。 */
   --tstrip-ease: cubic-bezier(0.32, 0.72, 0, 1);
   --tstrip-dur: 440ms;
 }
-/* hairline 两段 — 在激活标签 (含两侧外凹圆角 ±12px) 范围内**断开**, 断口跟随
- * 滑动面用同一条缓动。
- * 🔴 不能改成整条线 + z-index 盖: 激活面是半透明的, 盖不住底下 0.065 的线,
- * 两层叠出 ~0.13 反而比两边都亮 —— 正是 owner 报过的「还有条分割线」。 */
-.tstrip-hair {
-  position: absolute;
-  bottom: 0;
-  height: 1px;
-  background: var(--hairline);
-  z-index: 1;
-  transition:
-    left var(--tstrip-dur) var(--tstrip-ease),
-    width var(--tstrip-dur) var(--tstrip-ease);
-}
 /* 激活标签滑动面 — left/width 过渡 (🔴 不是 scaleX: scaleX 会把两侧外凹圆角
- * 拉变形)。bottom:0 让底边正好压在 hairline 那一行上, 断口处面内颜色 = 内容面
- * ⇒ 激活标签与内容区连成一片, 不溢出内容区。 */
+ * 拉变形)。 */
 .tstrip-surface {
   position: absolute;
   bottom: 0;
   height: 34px;
-  background: var(--tab-strip-surface);
-  border-radius: 11px 11px 0 0;
+  background: rgb(var(--ink-1));
+  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
   z-index: 2;
   transition:
     left var(--tstrip-dur) var(--tstrip-ease),
     width var(--tstrip-dur) var(--tstrip-ease);
 }
-/* 两侧向外凹的圆角 (12px 略大于标签自身的 11px —— 凹角略大于凸角, 衔接更顺)。
- * 圆心上移 0.5px 让伪元素底边整行落在实色侧, 与断开的 hairline 严丝合缝。 */
+/* 两侧向外凹的圆角。圆心上移 0.5px 让伪元素底边整行落在实色侧。 */
 .tstrip-surface::before,
 .tstrip-surface::after {
   content: '';
@@ -554,7 +554,7 @@
   background: radial-gradient(
     circle at 0 -0.5px,
     transparent 11.4px,
-    var(--tab-strip-surface) 11.9px
+    rgb(var(--ink-1)) 11.9px
   );
 }
 .tstrip-surface::after {
@@ -562,7 +562,7 @@
   background: radial-gradient(
     circle at 100% -0.5px,
     transparent 11.4px,
-    var(--tab-strip-surface) 11.9px
+    rgb(var(--ink-1)) 11.9px
   );
 }
 
@@ -570,7 +570,7 @@
 .ttab-main {
   width: 168px;
   height: 34px;
-  border-radius: 11px 11px 0 0;
+  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -651,7 +651,7 @@
 .tstrip-plus {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -672,7 +672,7 @@
  * 实际位置 (同曲线同时长的宽度过渡线性组合仍是同曲线)。 */
 .ttab {
   height: 34px;
-  border-radius: 11px 11px 0 0;
+  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -737,7 +737,7 @@
 .ttab-close {
   width: 18px;
   height: 18px;
-  border-radius: 5px;
+  border-radius: var(--r-small);
   display: none;
   align-items: center;
   justify-content: center;
@@ -787,7 +787,6 @@
    `--app-nav-w` 变量过渡，关停点在 nav shell 段那条 reduced-motion 规则里（`:root`
    打头的那组），本元素自己没有 transition 可关。 */
 @media (prefers-reduced-motion: reduce) {
-  .tstrip-hair,
   .tstrip-surface,
   .ttab-main,
   .ttab,

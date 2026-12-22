@@ -80,8 +80,8 @@ export function PopoutShell(): React.ReactElement {
   return (
     <RouterContextProvider router={router}>
       <InspectorProvider sessionKey={`popout:${chat.activeSessionId ?? 'new'}`} shortcutEnabled>
-        {/* 主题 v2 — 不给不透明底：独立窗口同样走「一块玻璃」，基底 tint 由 body::before 提供。 */}
-        <div className="flex h-screen w-screen flex-col">
+        {/* 独立窗口没有外壳，整窗就是内容板。 */}
+        <div className="flex h-screen w-screen flex-col bg-ink-1">
           {/* 无边框窗口靠这一条拖动；左侧 78px 给系统的红绿灯让位。 */}
           <div
             className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--hairline)] pl-[78px] pr-3"

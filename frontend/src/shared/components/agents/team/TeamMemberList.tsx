@@ -342,7 +342,7 @@ export function TeamMemberList({
       style={{
         // 宽读 `--app-second-w`（团队域自己的记忆，09-01 侧栏批；外壳在 TeamWorkspace）。
         width: fluid ? '100%' : 'var(--app-second-w, 336px)',
-        borderRight: fluid ? 'none' : '1px solid rgb(var(--ink-border))'
+        borderRight: fluid ? 'none' : '1px solid var(--hairline)'
       }}
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-ink-border-soft px-3.5 pb-2.5 pt-3.5">

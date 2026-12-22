@@ -3,9 +3,9 @@
 // 左段（.topbar-left，authored CSS）：macOS hiddenInset 红绿灯占位 72px + 行尾控件簇。
 // dogfood 轮4：右簇整体迁入左段，顺序 = 更新（有新版本才出现）· 搜索 ⌘K · 助手标记（事项
 // 功能开着才出现，阶段 1B 契约 Q3 的默认位置）· 通知铃铛 · 亮暗切换 · 快捷键帮助；顶栏
-// 右侧**完全腾空**给标签条（TabStrip 不再收 trailing，断开的 hairline 一直延伸到行末，
+// 右侧**完全腾空**给标签条（TabStrip 不再收 trailing，
 // 右侧零常驻控件）。助手标记是簇里的一员，跟着簇走，不在右侧另占位置。宽度跟随 --app-nav-w（nav-shell
-// store 写），右缘竖 hairline 与左列边界共线。Windows 无红绿灯：占位无条件渲染（对平台
+// store 写），右缘与左列边界共线。Windows 无红绿灯：占位无条件渲染（对平台
 // 无分支，与旧版一致——win 上只是 72px 留白，不是回归）。
 //
 // 08-27 dogfood 修正批：品牌字「MailAgent」删除；主题色 / 磨砂 / 中英文三枚 picker
@@ -114,7 +114,6 @@ export function TitleBar(): React.ReactElement {
       className="h-titlebar shrink-0 flex items-stretch select-none"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
-      {/* 左段 —— 材质 tier-side（透明），与下方 rail/panel 连成一列。 */}
       <div
         className="topbar-left"
         data-collapsed={leftCollapsed ? 'true' : 'false'}
@@ -150,7 +149,7 @@ export function TitleBar(): React.ReactElement {
         </div>
       </div>
 
-      {/* 右段 · 标签条独占（主标签 + 对象标签 + morphing 滑动面 + 断开的 hairline，
+      {/* 右段 · 标签条独占（主标签 + 对象标签 + morphing 滑动面，
           见 components/tabs/TabStrip.tsx）。整行保持可拖拽，交互件各自 no-drag。 */}
       <TabStrip />
 

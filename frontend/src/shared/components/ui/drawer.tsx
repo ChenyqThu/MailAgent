@@ -115,14 +115,14 @@ export function Drawer({
             transition={reduceMotion ? { duration: 0.2, ease: EASE_OUT } : SPRING_PANEL}
             className={cn(
               'absolute inset-y-0 z-[61] flex max-w-[92%] flex-col focus:outline-none',
-              side === 'right' ? 'right-0' : 'left-0 border-r border-[var(--hairline-strong)]',
+              side === 'right' ? 'right-0' : 'left-0 border-r border-[var(--hairline)]',
               className
             )}
             style={{
               width,
-              background: 'color-mix(in srgb, var(--glass-base) 94%, transparent)',
-              borderLeft: side === 'right' ? '1px solid var(--hairline-strong)' : undefined,
-              boxShadow: 'var(--shadow-raised)'
+              background: 'rgb(var(--ink-2))',
+              borderLeft: side === 'right' ? '1px solid var(--hairline)' : undefined,
+              boxShadow: 'var(--pop-shadow)'
             }}
           >
             {children}

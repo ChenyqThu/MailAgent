@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, dialog, Menu } from 'electron'
+import { app, shell, BrowserWindow, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { typedIpcHandle, typedIpcOn } from './ipc/typedHandle'
@@ -6,6 +6,7 @@ import {
   applyNativeSurface,
   bootNativeTheme,
   getPersistedSurface,
+  opaqueWindowBg,
   registerAppearanceIpc,
   surfaceWindowOptions
 } from './appearance'
@@ -59,6 +60,7 @@ import {
   updateSettingsPatch
 } from './handlers/settings'
 import { registerGlobalShortcuts } from './global_shortcuts'
+import { registerAppMenu } from './app_menu'
 import { registerPresence } from './presence'
 import { registerTray } from './tray'
 import { registerComputerUseOverlay } from './computer_use_overlay'
@@ -217,7 +219,7 @@ function createWindow(opts: { onboarding?: boolean } = {}): BrowserWindow {
     // backgroundColor (含本对象字面量里的) — 非 transparent 窗口会丢弃
     // alpha, 不透明底直接盖死 vibrancy (真机「零透明」)。onboarding 向导
     // 窗保持不透明 (.ob 自带不透明底, 不必引入透明窗复杂度)。
-    ...(opts.onboarding ? { backgroundColor: '#0E1013' } : surfaceWindowOptions()),
+    ...(opts.onboarding ? { backgroundColor: opaqueWindowBg() } : surfaceWindowOptions()),
     webPreferences: {
       // electron-vite outputs the preload bundle as `.mjs` (ESM); Electron 28+
       // loads .mjs preloads natively. Sprint 1 hardcoded `.js` and the file
@@ -301,7 +303,6 @@ function createPopoutWindow(emailId: number, sessionId: number | null): void {
     show: false,
     title: 'MailAgent — AI Chat',
     titleBarStyle: 'hiddenInset',
-    // 主题 v2 — popout 与主窗同走「一块玻璃」(PopoutShell 已去不透明底)。
     // backgroundColor 完全交给 surfaceWindowOptions: frosted 路径不能出现
     // 任何不透明锚 (alpha 被丢弃会盖死 vibrancy, 见 createWindow 注释)。
     ...surfaceWindowOptions(),
@@ -366,8 +367,7 @@ function createDetachedWindow(kind: 'email' | 'report', id: string): void {
     show: false,
     title: kind === 'email' ? 'MailAgent — Email' : 'MailAgent — Report',
     titleBarStyle: 'hiddenInset',
-    // 与主窗 / popout 同走「一块玻璃」: backgroundColor 全交给 surfaceWindowOptions
-    // (frosted 路径不能出现任何不透明锚, 见 createWindow 注释)。
+    // backgroundColor 全交给 surfaceWindowOptions (见 createWindow 注释)。
     ...surfaceWindowOptions(),
     webPreferences: {
       preload: join(mainDirname, '../preload/index.mjs'),
@@ -430,60 +430,6 @@ app.whenReady().then(async () => {
     }
   }
 
-  // Sprint 11 user-feedback — macOS app menu name. Electron's binary
-  // Info.plist hardcodes CFBundleName="Electron" so the leftmost macOS
-  // app menu reads "Electron" in dev. Rebuild the app menu with the
-  // product name explicitly to fix it. `app.setName` (done at module
-  // load) drives `{appName}` substitution in the role labels — but the
-  // menu first item label needs to be set explicitly because macOS hides
-  // the literal label of the first menu and renders the app's CFBundleName.
-  if (process.platform === 'darwin') {
-    const appMenu = Menu.buildFromTemplate([
-      {
-        label: 'MailAgent',
-        submenu: [
-          { role: 'about', label: 'About MailAgent' },
-          { type: 'separator' },
-          { role: 'services' },
-          { type: 'separator' },
-          { role: 'hide', label: 'Hide MailAgent' },
-          { role: 'hideOthers' },
-          { role: 'unhide' },
-          { type: 'separator' },
-          { role: 'quit', label: 'Quit MailAgent' }
-        ]
-      },
-      { role: 'editMenu' },
-      { role: 'viewMenu' },
-      {
-        label: 'AI',
-        submenu: [
-          {
-            label: 'General Agent',
-            // No accelerator — ⌘O is owned by the renderer GlobalShortcuts
-            // (useShortcut('cmd+o')). A menu accelerator would double-fire with
-            // the renderer binding and immediately toggle the dialog shut, so
-            // the menu only does click → IPC → renderer navigates to /sessions
-            // and starts a new session there (same action as ⌘O, 08-27 P2).
-            click(): void {
-              void ensureMainWindow().then((win): void => {
-                if (!win || win.isDestroyed()) return
-                const send = (): void => win.webContents.send('mailagent:open-general-agent')
-                if (win.webContents.isLoading()) {
-                  win.webContents.once('did-finish-load', send)
-                } else {
-                  send()
-                }
-              })
-            }
-          }
-        ]
-      },
-      { role: 'windowMenu' }
-    ])
-    Menu.setApplicationMenu(appMenu)
-  }
-
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
@@ -492,6 +438,8 @@ app.whenReady().then(async () => {
   // first-paint flash; register appearance IPC sinks for renderer broadcasts.
   bootNativeTheme()
   registerAppearanceIpc()
+  // 要在开第一个窗口之前：按键拦截挂在之后创建的每个 webContents 上。
+  const appMenu = registerAppMenu({ ensureMainWindow })
   // REVIEW-LOG C-02: install before-quit hook so in-flight CLI subprocesses
   // get SIGTERM'd instead of orphaned when the user Cmd+Qs mid-call.
   registerCliLifecycle()
@@ -751,7 +699,12 @@ app.whenReady().then(async () => {
     getPersistedSurface
   })
   registerPresence({ resolveApiPort, onSseEvent })
-  registerGlobalShortcuts({ ensureMainWindow, resolveApiPort, onSseEvent })
+  registerGlobalShortcuts({
+    ensureMainWindow,
+    resolveApiPort,
+    onSseEvent,
+    onStatusChange: appMenu.setGlobalShortcutStatus
+  })
 
   // F6 — deeplink sink: 聚焦/按需重建主窗口 + 把 target 转给 renderer (useDeeplinkRouter).
   setDeeplinkSink((target) => {

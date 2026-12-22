@@ -28,7 +28,7 @@ export function BrowserTabPage(): React.ReactElement {
   }, [navigate])
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-ink-0">
+    <div className="flex h-full min-h-0 flex-col">
       <ManagedBrowserPane
         mode="tab"
         onReturnToSidebar={handleReturnToSidebar}

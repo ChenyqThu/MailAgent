@@ -106,7 +106,7 @@ function EmptyShell({ children }: { children: React.ReactNode }): React.ReactEle
   return (
     <main
       aria-label={t('nav.domain.mail')}
-      className="relative flex-1 min-w-0 bg-ink-3 flex items-center justify-center"
+      className="relative flex-1 min-w-0 flex items-center justify-center"
     >
       {belowLg && activeId !== null && (
         <HoverTip text={t('toolbar.backToList', { defaultValue: '返回列表' })} asChild>
@@ -599,10 +599,10 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
   return (
     <main
       aria-label={t('nav.domain.mail')}
-      className="relative flex-1 min-w-0 glass-3 flex flex-col min-h-0"
+      className="relative flex-1 min-w-0 flex flex-col min-h-0"
     >
       {composeShouldRender && (
-        <div ref={composeScopeRef} className="absolute inset-0 z-20 flex flex-col bg-ink-3">
+        <div ref={composeScopeRef} className="absolute inset-0 z-20 flex flex-col bg-ink-1">
           <ComposePanel
             initialTabDraft={tabSync.composeTabDraft}
             guardRef={tabSync.overlayGuardRef}

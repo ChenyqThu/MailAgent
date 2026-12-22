@@ -1,17 +1,12 @@
-// 两套外观并排。每一栏把自己的变量写在容器上，里面用的是同一批真实组件。
+// 现行的颜色、字号和圆角，直接读产品变量。
 
 import type { CSSProperties, ReactNode } from 'react'
 
 import { Button } from '@shared/components/ui/button'
 import { StatusText } from '@shared/components/ui/StatusText'
 
-import type { LookName, Settings } from './look'
-import { contrast, hex, paint, readVars, type Rgb, type Vars } from './tokens'
-
-const COLUMNS: Array<[LookName, string]> = [
-  ['now', '现在'],
-  ['next', '新版']
-]
+import type { Settings } from './look'
+import { contrast, hex, paint, readVar, type Rgb } from './tokens'
 
 const PRIORITIES = [
   ['crit', '紧急'],
@@ -21,57 +16,42 @@ const PRIORITIES = [
   ['low', '低']
 ] as const
 
-interface Side {
-  look: LookName
-  vars: Vars
+const RADII = [
+  ['--r-small', '勾选框'],
+  ['--r-tag', '小标签'],
+  ['--r-ctl', '按钮、行'],
+  ['--r-card', '卡片、浮层']
+] as const
+
+const color = (name: string): Rgb => paint(`rgb(${readVar(name)})`)
+
+interface Surfaces {
   shell: Rgb
   board: Rgb
   card: Rgb
   float: Rgb
 }
 
-function readSide(look: LookName): Side {
-  const vars = readVars(look)
-  const base = `rgb(${vars['--ink-0']})`
-  const shellLayers = look === 'now' ? [base, vars['--glass-base']!] : [base]
-  const boardLayers = [
-    ...shellLayers,
-    look === 'now' ? vars['--tier-detail']! : `rgb(${vars['--ink-1']})`
-  ]
-  return {
-    look,
-    vars,
-    shell: paint(...shellLayers),
-    board: paint(...boardLayers),
-    card: paint(...boardLayers, vars['--surface-card']!),
-    float: paint(`rgb(${vars['--ink-2']})`)
-  }
-}
-
 export function Foundations({ settings }: { settings: Settings }): React.ReactElement {
   // settings 变了就重新读一遍；读取是同步的，不会闪。
-  const sides = COLUMNS.map(([look]) => readSide(look))
+  const surfaces: Surfaces = {
+    shell: color('--ink-0'),
+    board: color('--ink-1'),
+    card: paint(`rgb(${readVar('--ink-1')})`, readVar('--surface-card')),
+    float: color('--ink-2')
+  }
   return (
     <div
-      className="grid gap-6 min-[1000px]:grid-cols-2"
+      className="g-board grid gap-x-12 gap-y-8 p-6 min-[1000px]:grid-cols-2"
       key={`${settings.theme}-${settings.accent}`}
     >
-      {sides.map((side, i) => (
-        <div
-          key={side.look}
-          className="rounded-[12px] p-6 text-ink-fg"
-          style={{ ...(side.vars as CSSProperties), background: hex(side.board) }}
-        >
-          <h3 className="mb-6 text-aux font-semibold text-ink-fg-2">{COLUMNS[i]![1]}</h3>
-          <div className="grid gap-8">
-            <Levels side={side} />
-            <AccentAndCritical side={side} />
-            <Priorities side={side} />
-            <FontSizes side={side} />
-            <Radii look={side.look} />
-          </div>
-        </div>
-      ))}
+      <Levels surfaces={surfaces} />
+      <AccentAndCritical surfaces={surfaces} />
+      <FontSizes />
+      <div className="grid content-start gap-8">
+        <Priorities board={surfaces.board} />
+        <Radii />
+      </div>
     </div>
   )
 }
@@ -85,18 +65,18 @@ function Part({ title, children }: { title: string; children: ReactNode }): Reac
   )
 }
 
-function Levels({ side }: { side: Side }): React.ReactElement {
+function Levels({ surfaces }: { surfaces: Surfaces }): React.ReactElement {
   const levels: Array<[string, Rgb, CSSProperties]> = [
-    ['外壳', side.shell, {}],
-    ['内容板', side.board, {}],
-    ['卡片', side.card, {}],
-    ['浮层', side.float, { boxShadow: side.vars['--popmenu-shadow-elev'] }]
+    ['外壳', surfaces.shell, {}],
+    ['内容板', surfaces.board, {}],
+    ['卡片', surfaces.card, {}],
+    ['浮层', surfaces.float, { boxShadow: 'var(--popmenu-shadow-elev)' }]
   ]
   return (
     <Part title="四级底色">
       <div
         className="grid grid-cols-2 gap-3 rounded-[12px] p-3 min-[641px]:grid-cols-4"
-        style={{ background: hex(side.shell) }}
+        style={{ background: hex(surfaces.shell) }}
       >
         {levels.map(([label, color, style]) => (
           <div
@@ -113,27 +93,27 @@ function Levels({ side }: { side: Side }): React.ReactElement {
   )
 }
 
-function AccentAndCritical({ side }: { side: Side }): React.ReactElement {
-  const accent = paint(`rgb(${side.vars['--c-accent']})`)
-  const critical = paint(`rgb(${side.vars['--c-crit']})`)
-  const onAccent = paint(`rgb(${side.vars['--c-accent-fg']})`)
+function AccentAndCritical({ surfaces }: { surfaces: Surfaces }): React.ReactElement {
+  const accent = color('--c-accent')
+  const critical = color('--c-crit')
+  const onAccent = color('--c-accent-fg')
   const rows: Array<[string, Rgb]> = [
     ['强调色', accent],
-    ['紧急', critical]
+    ['紧急、出错、删除', critical]
   ]
   return (
-    <Part title="强调色和紧急">
+    <Part title="强调色和红色">
       <div className="grid grid-cols-2 gap-3">
-        {rows.map(([label, color]) => (
+        {rows.map(([label, value]) => (
           <div key={label}>
-            <div className="h-14 rounded-[8px]" style={{ background: hex(color) }} />
+            <div className="h-14 rounded-[8px]" style={{ background: hex(value) }} />
             <div className="mt-2 flex items-baseline justify-between text-aux">
-              <span style={{ color: hex(color) }}>{label}</span>
-              <span className="font-mono text-micro text-ink-fg-2">{hex(color)}</span>
+              <span style={{ color: hex(value) }}>{label}</span>
+              <span className="font-mono text-micro text-ink-fg-2">{hex(value)}</span>
             </div>
             <dl className="mt-1 text-aux text-ink-fg-2">
-              <Ratio label="内容板上" value={contrast(color, side.board)} />
-              <Ratio label="卡片上" value={contrast(color, side.card)} />
+              <Ratio label="内容板上" value={contrast(value, surfaces.board)} />
+              <Ratio label="卡片上" value={contrast(value, surfaces.card)} />
             </dl>
           </div>
         ))}
@@ -158,7 +138,7 @@ function Ratio({ label, value }: { label: string; value: string }): React.ReactE
   )
 }
 
-function Priorities({ side }: { side: Side }): React.ReactElement {
+function Priorities({ board }: { board: Rgb }): React.ReactElement {
   return (
     <Part title="邮件优先级和对比度">
       <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -166,7 +146,7 @@ function Priorities({ side }: { side: Side }): React.ReactElement {
           <span key={tone} className="flex items-center gap-2">
             <StatusText tone={tone}>{label}</StatusText>
             <span className="text-aux tabular-nums text-ink-fg-3">
-              {contrast(paint(`rgb(${side.vars[`--c-${tone}`]})`), side.board)}
+              {contrast(color(`--c-${tone}`), board)}
             </span>
           </span>
         ))}
@@ -175,16 +155,14 @@ function Priorities({ side }: { side: Side }): React.ReactElement {
   )
 }
 
-function FontSizes({ side }: { side: Side }): React.ReactElement {
-  const aux = side.vars['--fs-aux']!
-  const title = side.vars['--fs-subj']!
+function FontSizes(): React.ReactElement {
   const rows: Array<[string, string, string]> = [
-    [title, 'text-subj font-semibold', '发布排期需要今天定下来'],
-    ['15px', 'text-lead font-medium', '分组标题 Section title'],
-    ['14px', 'text-body', '正文和列表标题 Body text'],
-    [aux, 'text-aux text-ink-fg-2', '辅助说明 Supporting text'],
-    ['12px', 'text-meta text-ink-fg-2', '10:24  128 KB'],
-    ['11px', 'text-micro text-ink-fg-2', 'ENG-2041']
+    ['subj', 'text-subj font-semibold', '发布排期需要今天定下来'],
+    ['lead', 'text-lead font-medium', '分组标题 Section title'],
+    ['body', 'text-body', '正文和列表标题 Body text'],
+    ['aux', 'text-aux text-ink-fg-2', '辅助说明 Supporting text'],
+    ['meta', 'text-meta text-ink-fg-2', '10:24  128 KB'],
+    ['micro', 'text-micro text-ink-fg-2', 'ENG-2041']
   ]
   return (
     <Part title="字号">
@@ -192,7 +170,7 @@ function FontSizes({ side }: { side: Side }): React.ReactElement {
         {rows.map(([size, className, sample]) => (
           <div key={className} className="flex items-baseline gap-4">
             <span className="w-6 shrink-0 text-right text-aux tabular-nums text-ink-fg-3">
-              {parseInt(size)}
+              {parseInt(readVar(`--fs-${size}`))}
             </span>
             <span className={className}>{sample}</span>
           </div>
@@ -202,15 +180,15 @@ function FontSizes({ side }: { side: Side }): React.ReactElement {
   )
 }
 
-function Radii({ look }: { look: LookName }): React.ReactElement {
-  const sizes = look === 'now' ? [4, 5, 6, 7, 8, 9, 10, 12, 14] : [6, 8, 12]
+function Radii(): React.ReactElement {
   return (
     <Part title="圆角">
-      <div className="flex flex-wrap gap-3">
-        {sizes.map((size) => (
-          <div key={size} className="text-center text-aux tabular-nums text-ink-fg-2">
-            <div className="mb-1 size-10 bg-ink-fg/10" style={{ borderRadius: size }} />
-            {size}
+      <div className="flex flex-wrap gap-6">
+        {RADII.map(([name, use]) => (
+          <div key={name} className="text-aux text-ink-fg-2">
+            <div className="mb-2 size-10 bg-ink-fg/10" style={{ borderRadius: `var(${name})` }} />
+            <div className="tabular-nums text-ink-fg">{parseInt(readVar(name))}</div>
+            {use}
           </div>
         ))}
       </div>

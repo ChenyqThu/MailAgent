@@ -1241,7 +1241,7 @@
         "meta": "9 presets",
         "note": "Used for the Island notification border, the selected row in the inbox, the AI draft button, and the batch-bar badge.",
         "names": {
-          "coral": "Coral",
+          "coral": "Terracotta",
           "cobalt": "Cobalt",
           "teal": "Teal",
           "rose": "Rose",
@@ -1270,7 +1270,7 @@
       "surface": {
         "title": "Surface",
         "meta": "2 styles",
-        "frostedMeta": "Frosted · one sheet of glass: OS-level blur + tint. Mood & tuning below.",
+        "frostedMeta": "The top bar and left navigation let the desktop show through, using the system blur",
         "solidMeta": "Solid · opaque with no blur or glow. Lightest on resources — same as the system “Reduce transparency” setting."
       },
       "tabWorkspace": {
@@ -1306,32 +1306,6 @@
         "composeLineHeight": {
           "label": "Compose line height",
           "meta": "Spacing in the composer and in sent mail"
-        }
-      },
-      "glass": {
-        "title": "Glass mood",
-        "meta": "Frosted only",
-        "mood": {
-          "neutral": "Silver",
-          "neutralMeta": "Near-neutral and restrained — closest to the macOS system material. Reading first.",
-          "tinted": "Tinted",
-          "tintedMeta": "Accent mixed into the glass + one ambient light from the top-left. Strongest brand feel.",
-          "bright": "Bright",
-          "brightMeta": "Whitened base with lifted brightness — airy and light, close to acrylic.",
-          "recommended": "default"
-        },
-        "moodResetDone": "Switched to “{mood}”; advanced tuning was reset",
-        "knobs": {
-          "title": "Advanced glass tuning",
-          "reset": "Reset",
-          "resetDone": "Glass settings reset to default",
-          "alpha": "Opacity",
-          "blur": "Base blur",
-          "sat": "Saturation boost",
-          "mix": "Accent tint",
-          "ambient": "Ambient light",
-          "blurNote": "Blur is provided by the OS here; this slider only applies on platforms without native glass.",
-          "note": "Switching mood resets tuning; Reset only clears the sliders, not the mood. Everything applies live and is stored locally."
         }
       },
       "diagnostics": {

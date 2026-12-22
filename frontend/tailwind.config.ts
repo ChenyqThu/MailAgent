@@ -63,7 +63,7 @@ export default {
         'secondary-foreground': 'rgb(var(--ink-fg) / <alpha-value>)',
         accent: 'rgb(var(--ink-4) / <alpha-value>)',
         'accent-foreground': 'rgb(var(--ink-fg) / <alpha-value>)',
-        destructive: 'rgb(var(--c-danger) / <alpha-value>)',
+        destructive: 'rgb(var(--c-fail) / <alpha-value>)',
         'destructive-foreground': 'rgb(var(--c-accent-fg) / <alpha-value>)',
         popover: 'rgb(var(--ink-2) / <alpha-value>)',
         'popover-foreground': 'rgb(var(--ink-fg) / <alpha-value>)',

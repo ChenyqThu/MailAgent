@@ -423,7 +423,7 @@ export function GroupChatWorkspace({
       {paneMounted && (
         <aside
           ref={paneRef}
-          className="glass-panel relative h-full w-[300px] shrink-0 overflow-hidden border-l border-ink-border"
+          className="relative h-full w-[300px] shrink-0 overflow-hidden border-l border-[var(--hairline)]"
         >
           {/* 话题面与详情面互换时两层叠着淡入淡出；收起时内容也由它留到淡出播完。 */}
           <AnimatePresence initial={false}>

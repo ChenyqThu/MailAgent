@@ -524,7 +524,7 @@ function AgentViewLayoutInner(): React.ReactElement {
           />
           <aside
             style={{ width: sidebarWidth }}
-            className="flex min-h-0 shrink-0 flex-col border-l border-ink-border bg-ink-1"
+            className="flex min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]"
           >
             <ManagedBrowserPane
               mode="sidebar"

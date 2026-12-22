@@ -1,8 +1,6 @@
 // D7 · AI 建议值签名（跨模块复用件，原型 `cui.jsx::SuggestRow` :98-113）。
 //
-// 「还没落地」的视觉签名 = **虚线** + `--c-ai` 紫 + sparkles 前缀 + 逐项「采纳 / 忽略」；
-// 「已是事实」的字段则是实线容器、无标记、无按钮（见通讯录身份信息区的 FieldRow）。
-// 🔒 有意**不用 accent**：accent 在本仓表达「选中 / 主操作」，借去表达 AI 会抢语义（D7）。
+// 还没采纳的值靠行首的 AI 图标和行尾的「采纳 / 忽略」辨认，已经生效的字段两样都没有。
 //
 // 首个消费方是通讯录画像卡的建议值区；设计规格 §3 点名它要能被事项的 Agent 提案、
 // 邮件摘要的建议动作直接套用，故落在 ui/ 而不是 contacts/。
@@ -10,6 +8,8 @@
 import { Check, Sparkles } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+
+import { Button } from './button'
 
 export interface SuggestRowProps {
   /** 字段名（11px 弱字，在值上方）。调用方负责 i18n。 */
@@ -40,10 +40,7 @@ export function SuggestRow({
 }: SuggestRowProps): React.ReactElement {
   return (
     <div
-      className={cn(
-        'flex items-start gap-2.5 rounded-[var(--r-ctl)] border border-dashed border-ai/[0.38] bg-ai/[0.05] py-2 pl-[9px] pr-2.5',
-        className
-      )}
+      className={cn('flex items-start gap-2.5 py-1.5', className)}
     >
       <Sparkles size={13} aria-hidden className="mt-0.5 shrink-0 text-ai" />
       <div className="min-w-0 flex-1">
@@ -54,23 +51,13 @@ export function SuggestRow({
         <div className="break-all text-body text-ink-fg">{value}</div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onAdopt}
-          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] border border-coral/30 bg-coral/10 px-2.5 py-1 text-meta font-medium text-coral transition-colors duration-fast ease-standard hover:bg-coral/[0.17] disabled:pointer-events-none disabled:opacity-50"
-        >
-          <Check size={12} aria-hidden />
+        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onAdopt}>
+          <Check aria-hidden />
           {adoptLabel}
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onIgnore}
-          className="rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-1 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] disabled:pointer-events-none disabled:opacity-50"
-        >
+        </Button>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onIgnore}>
           {ignoreLabel}
-        </button>
+        </Button>
       </div>
     </div>
   )

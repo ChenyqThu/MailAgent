@@ -36,7 +36,7 @@ export function TeamsLayout(): React.ReactElement {
 
   if (!teamsEnabled) {
     return (
-      <div className="flex flex-1 min-h-0 min-w-0 items-center justify-center bg-ink-3 p-6">
+      <div className="flex flex-1 min-h-0 min-w-0 items-center justify-center p-6">
         <EmptyState
           icon={<MessageSquareMore size={26} />}
           title={t('teams.disabled.title')}
@@ -79,7 +79,7 @@ export function TeamsLayout(): React.ReactElement {
             'flex min-h-0',
             belowLg
               ? selectedConversationId !== null
-                ? 'absolute inset-0 z-30 flex-col bg-ink-3'
+                ? 'absolute inset-0 z-30 flex-col bg-ink-1'
                 : 'hidden'
               : 'flex-1 min-w-0'
           )}
@@ -106,7 +106,7 @@ export function TeamsLayout(): React.ReactElement {
               onTitleResolved={setConversationTitle}
             />
           ) : (
-            <div className="flex flex-1 items-center justify-center bg-ink-3 p-6">
+            <div className="flex flex-1 items-center justify-center p-6">
               <EmptyState
                 icon={<MessageSquareMore size={24} />}
                 title={t('teams.emptySelection.title')}

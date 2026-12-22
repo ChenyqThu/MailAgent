@@ -585,7 +585,7 @@ function PeekVeil({ veil }: { veil: MotionValue<number> }): React.JSX.Element {
     <>
       <motion.div
         aria-hidden
-        className="pointer-events-none absolute inset-x-px bottom-px h-[52px] rounded-b-[calc(var(--r-card)-1px)] bg-ink-3 dark:bg-ink-2"
+        className="pointer-events-none absolute inset-x-px bottom-px h-[52px] rounded-b-[calc(var(--r-card)-1px)] bg-ink-2"
         style={{ opacity: edge }}
       />
       <motion.div
@@ -628,7 +628,7 @@ function DragLabel({
     >
       <motion.div
         className={cn(
-          'flex max-w-[260px] flex-col gap-1 rounded-[10px] bg-ink-3 p-1.5 pb-1 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(var(--ink-border)/0.7)] dark:bg-ink-2',
+          'flex max-w-[260px] flex-col gap-1 rounded-[10px] bg-ink-2 p-1.5 pb-1 shadow-[0_6px_18px_-8px_rgb(0_0_0/0.45),inset_0_0_0_1px_rgb(var(--ink-border)/0.7)]',
           side === 'right' ? 'items-start' : 'items-end'
         )}
         style={{ opacity }}
@@ -644,10 +644,10 @@ function DragLabel({
             side === 'right'
               ? active
                 ? 'dk-cta'
-                : 'bg-ink-3 text-coral shadow-[inset_0_0_0_1px_rgb(var(--c-accent)/0.6)] dark:bg-ink-2'
+                : 'bg-ink-2 text-coral shadow-[inset_0_0_0_1px_rgb(var(--c-accent)/0.6)]'
               : active
                 ? 'bg-ink-fg-2 text-ink-0'
-                : 'bg-ink-3 text-ink-fg-1 shadow-[inset_0_0_0_1px_rgb(var(--ink-fg-2)/0.5)] dark:bg-ink-2'
+                : 'bg-ink-2 text-ink-fg-1 shadow-[inset_0_0_0_1px_rgb(var(--ink-fg-2)/0.5)]'
           )}
         >
           {title}

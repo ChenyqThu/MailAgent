@@ -221,12 +221,11 @@ export function AgentThreadList(props: AgentThreadListProps): React.ReactElement
     <aside
       data-nav-second
       className={cn(
-        // 会话侧栏材质与右侧对话区（AgentThread glass-3）统一为玻璃，暗色下不再是孤立纯色块。
-        'glass-panel flex h-full shrink-0 flex-col overflow-hidden',
+        'flex h-full shrink-0 flex-col overflow-hidden',
         fluid
           ? 'w-full'
           : cn(
-              'border-r border-ink-border transition-[width] duration-base ease-standard motion-reduce:transition-none',
+              'border-r border-[var(--hairline)] transition-[width] duration-base ease-standard motion-reduce:transition-none',
               // 08-27 标签工作区批：对话域的页面自管列充当二级栏，展开态宽读
               // `--app-second-w`（09-01 侧栏批：对话域自己的记忆，默认 336）。折叠到
               // 48px rail 是用户主动行为，保留；P3 对话域重做时再统一。

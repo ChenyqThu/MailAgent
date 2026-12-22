@@ -15,7 +15,7 @@ export function SearchTabPage(): React.ReactElement {
     <PageFrame
       labelKey="tabs.searchTitle"
       // 吸顶的月份标题要盖住滚过去的行，底色必须不透明；整页用同一个底色，标题条才看不出来。
-      mainClassName="min-w-0 flex-1 overflow-hidden bg-[var(--sx-bg)] [--sx-bg:rgb(var(--ink-0))]"
+      mainClassName="min-w-0 flex-1 overflow-hidden [--sx-bg:rgb(var(--ink-1))]"
     >
       <SearchSurface session={useTabSearch} onRun={clearCommand} />
     </PageFrame>

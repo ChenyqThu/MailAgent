@@ -1,22 +1,20 @@
 // 顶部开关的状态。写在地址里，刷新和截图都能回到同一个样子。
 
 export const ACCENTS = [
-  ['coral', '默认'],
+  ['coral', '陶土'],
   ['cobalt', '钴蓝'],
   ['teal', '青绿'],
-  ['rose', '玫瑰'],
-  ['slate', '石板'],
+  ['rose', '玫红'],
+  ['slate', '石板灰'],
   ['olive', '橄榄'],
   ['amber', '琥珀'],
-  ['emerald', '翠绿'],
-  ['violet', '紫']
+  ['emerald', '翡翠'],
+  ['violet', '紫罗兰']
 ] as const
 
 export type Accent = (typeof ACCENTS)[number][0]
-export type LookName = 'now' | 'next'
 
 export interface Settings {
-  look: LookName
   theme: 'light' | 'dark'
   accent: Accent
   reduce: boolean
@@ -25,7 +23,6 @@ export interface Settings {
 const params = new URLSearchParams(location.search)
 
 export const initial: Settings = {
-  look: params.get('look') === 'now' ? 'now' : 'next',
   theme: params.get('theme') === 'dark' ? 'dark' : 'light',
   accent: ACCENTS.find(([id]) => id === params.get('accent'))?.[0] ?? 'coral',
   reduce: params.get('reduce') === '1'
@@ -36,7 +33,6 @@ export const frame = params.get('frame')
 
 export function query(s: Settings, extra: Record<string, string> = {}): string {
   return `?${new URLSearchParams({
-    look: s.look,
     theme: s.theme,
     accent: s.accent,
     ...(s.reduce ? { reduce: '1' } : {}),
@@ -49,8 +45,6 @@ export function apply(s: Settings): void {
   root.dataset.theme = s.theme
   root.classList.toggle('dark', s.theme === 'dark')
   root.dataset.accent = s.accent
-  if (s.look === 'next') root.dataset.look = 'next'
-  else delete root.dataset.look
   if (s.reduce) root.dataset.reduce = '1'
 }
 

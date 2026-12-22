@@ -110,8 +110,8 @@ function ToastCard({
       role="status"
       aria-live={toast.variant === 'error' ? 'assertive' : 'polite'}
       className={cn(
-        'relative w-[320px] overflow-hidden rounded-md border border-ink-border bg-ink-2',
-        'shadow-[var(--shadow-raised)]'
+        'relative w-[320px] overflow-hidden rounded-[var(--r-pop)] border border-[var(--hairline)] bg-ink-2',
+        'shadow-[var(--pop-shadow)]'
       )}
     >
       <div className="flex items-start gap-2.5 px-3 py-2.5">

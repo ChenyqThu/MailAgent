@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { Switch } from '@shared/components/ui/switch'
@@ -27,14 +27,10 @@ export function App(): React.ReactElement {
       location.reload()
       return
     }
-    // 先换变量再渲染：并排对比的那一块在渲染时读取变量的取值。
+    // 先换变量再渲染：颜色那一块在渲染时读取变量的取值。
     apply(next)
     setSettings(next)
   }
-  useEffect(() => {
-    document.title = `组件陈列 · ${settings.look === 'next' ? '新版' : '现在'}`
-  }, [settings.look])
-
   return (
     <>
       <header className="g-bar">
@@ -74,15 +70,6 @@ export function App(): React.ReactElement {
               options={[
                 { value: 'light', label: '浅色' },
                 { value: 'dark', label: '深色' }
-              ]}
-            />
-            <SegmentedControl
-              ariaLabel="外观"
-              value={settings.look}
-              onChange={(look) => change({ look })}
-              options={[
-                { value: 'now', label: '现在' },
-                { value: 'next', label: '新版' }
               ]}
             />
           </div>

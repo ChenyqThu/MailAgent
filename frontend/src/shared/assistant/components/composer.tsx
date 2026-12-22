@@ -361,7 +361,7 @@ export function ThreadComposer(): React.JSX.Element {
       }}
       // 0813 — 底色从 ink-2 降到 ink-1（= 消息区 ThreadPrimitive.Root 的底色）：ink-2 让给了
       // 里面那张 ComposerFrame 卡，于是「卡浮在对话底色上」与通用面（BorderGlow 卡 = ink-2
-      // 浮在 glass-3 上）同构；顶部 hairline 保留，窄侧栏里仍需要这条结构线。
+      // 浮在内容板上）同构；顶部 hairline 保留，窄侧栏里仍需要这条结构线。
       className="border-t border-[var(--hairline)] bg-ink-1 px-3 py-2.5"
     >
       {/* issue #61 Lane 3 (A2) — drag&drop lands files on the same adapter pipeline as paste /

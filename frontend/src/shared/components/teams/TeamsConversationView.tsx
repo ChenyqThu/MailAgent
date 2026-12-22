@@ -1206,14 +1206,14 @@ function TeamsConversationViewInner({
       data-testid="teams-conversation-view"
       aria-label={convTitle}
       className={cn(
-        'flex min-h-0 flex-1 flex-col bg-ink-3',
+        'flex min-h-0 flex-1 flex-col',
         isDrawer && 'rounded-[var(--r-card)] border border-ink-border bg-ink-2'
       )}
     >
       {/* Header */}
       <header
         className={cn(
-          'flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-ink-border-soft bg-ink-2/60',
+          'flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)]',
           isDrawer ? 'px-3 py-2.5' : 'px-5 py-3'
         )}
       >

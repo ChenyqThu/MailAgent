@@ -1,34 +1,8 @@
 /// <reference types="vite/client" />
-// 读两套变量的实际取值，让「现在」和「新版」能在同一页并排。
+// 读产品变量的实际取值，算出最后看到的颜色和对比度。
 
-import overlaysCss from '../../src/electron/renderer/styles/overlays.css?raw'
-import tokensCss from '../../src/electron/renderer/styles/tokens.css?raw'
-import nextCss from './next.css?raw'
-import type { LookName } from './look'
-
-const NAMES = [
-  ...new Set(
-    [...`${tokensCss}\n${overlaysCss}\n${nextCss}`.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map(
-      (m) => m[1]!
-    )
-  )
-].filter((name) => !name.startsWith('--app-'))
-
-export type Vars = Record<string, string>
-
-export function readVars(look: LookName): Vars {
-  const root = document.documentElement
-  const before = root.dataset.look
-  if (look === 'next') root.dataset.look = 'next'
-  else delete root.dataset.look
-  const style = getComputedStyle(root)
-  // 没定义的写成 initial：否则「现在」那一栏会继承外面整页的新值，组件用不到自己的后备值。
-  const vars = Object.fromEntries(
-    NAMES.map((name) => [name, style.getPropertyValue(name).trim() || 'initial'])
-  ) as Vars
-  if (before) root.dataset.look = before
-  else delete root.dataset.look
-  return vars
+export function readVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
 export type Rgb = [number, number, number]

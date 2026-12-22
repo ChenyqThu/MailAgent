@@ -16,7 +16,7 @@
 }
 .sx-panel {
   /* 吸顶的月份标题要盖住从下面滚过去的行，底色和所在容器一致。 */
-  --sx-bg: rgb(var(--ink-1));
+  --sx-bg: rgb(var(--ink-2));
   position: fixed;
   z-index: 50;
   left: 50%;
@@ -24,17 +24,15 @@
   width: min(1080px, calc(100% - 48px));
   height: min(700px, calc(100% - 96px));
   transform: translateX(-50%);
-  border-radius: 16px;
+  border-radius: var(--r-pop);
   overflow: hidden;
   background: var(--sx-bg);
-  border: 1px solid rgb(var(--ink-border) / 0.7);
+  border: 1px solid var(--hairline);
   box-shadow:
     0 32px 80px -16px rgb(0 0 0 / 0.55),
     0 8px 24px -8px rgb(0 0 0 / 0.35);
 }
 :root[data-theme='light'] .sx-panel {
-  --sx-bg: rgb(var(--ink-3));
-  border-color: rgb(var(--ink-border));
   box-shadow:
     0 32px 80px -20px rgb(15 23 42 / 0.28),
     0 6px 20px -8px rgb(15 23 42 / 0.14);
@@ -50,7 +48,7 @@
   z-index: 1;
   height: 28px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: var(--r-ctl);
   white-space: nowrap;
   font-size: 13px;
   color: rgb(var(--ink-fg-2));
@@ -72,7 +70,7 @@
   left: 0;
   top: 0;
   height: 28px;
-  border-radius: 7px;
+  border-radius: var(--r-ctl);
   background: rgb(var(--ink-fg) / 0.09);
   transition:
     transform 160ms var(--ease-out-strong),
@@ -153,7 +151,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
-  border-radius: 4px;
+  border-radius: var(--r-small);
 }
 .sx-month i {
   display: block;
@@ -272,7 +270,7 @@
 /* 时间线里还没加载到的行。 */
 .sx-blank {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--r-small);
   background: rgb(var(--ink-fg) / 0.07);
 }
 

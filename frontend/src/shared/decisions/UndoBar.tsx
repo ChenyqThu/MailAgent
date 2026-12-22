@@ -174,7 +174,7 @@ export function UndoBar({
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-[var(--r-ctl)] border border-ink-border/60 bg-ink-3 shadow-[0_6px_18px_-12px_rgb(0_0_0/0.5)] dark:bg-ink-2',
+        'relative overflow-hidden rounded-[var(--r-ctl)] border border-ink-border/60 bg-ink-2 shadow-[0_6px_18px_-12px_rgb(0_0_0/0.5)]',
         compact ? micro : meta
       )}
       data-pending={p.id}
@@ -259,7 +259,7 @@ function AnswerUndoBar({
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-[var(--r-ctl)] border border-ink-border/60 bg-ink-3 shadow-[0_6px_18px_-12px_rgb(0_0_0/0.5)] dark:bg-ink-2',
+        'relative overflow-hidden rounded-[var(--r-ctl)] border border-ink-border/60 bg-ink-2 shadow-[0_6px_18px_-12px_rgb(0_0_0/0.5)]',
         micro
       )}
       data-answer-undo={notice.code}

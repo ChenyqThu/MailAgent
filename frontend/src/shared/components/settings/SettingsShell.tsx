@@ -3,7 +3,7 @@
 // Layout:
 //   PageFrame (TitleBar + nav shell)
 //     └── SettingsShell
-//           └── content pane (760 max-w, glass-3 surface, overflow-y-auto)
+//           └── content pane (760 max-w, overflow-y-auto)
 //                 └── one <Tabs.Content> per tab
 //
 // 节导航**只有一处**：域二级栏（DomainPanel 的设置分支，词表/图标同源
@@ -146,13 +146,13 @@ export function SettingsShell(): React.ReactElement {
       <section
         ref={contentRef}
         aria-label={t('nav.settings')}
-        className={`glass-3 flex-1 min-w-0 min-h-0 ${
+        className={`flex-1 min-w-0 min-h-0 ${
           isConnectorsTab ? 'flex flex-col overflow-hidden' : 'overflow-y-auto scrollbar-thin'
         }`}
       >
         <div
           ref={headerRef}
-          className="sticky top-0 z-20 shrink-0 border-b border-ink-border-soft bg-ink-1/85 backdrop-blur-md"
+          className="sticky top-0 z-20 shrink-0 border-b border-[var(--hairline)] bg-ink-1"
         >
           <div className="relative z-10 px-4 py-2">
             <div className="mx-auto w-full max-w-[760px]">

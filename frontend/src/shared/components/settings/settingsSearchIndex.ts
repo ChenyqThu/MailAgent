@@ -33,7 +33,9 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       'theme',
       'accent',
       'language',
-      'glass',
+      'surface',
+      'frosted',
+      'solid',
       'font',
       'diagnostics',
       'dark mode',
@@ -46,7 +48,9 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
       '夜间',
       '强调色',
       '语言',
-      '玻璃',
+      '窗口材质',
+      '磨砂',
+      '实色',
       '字体',
       '诊断'
     ]

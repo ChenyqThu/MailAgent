@@ -448,7 +448,7 @@ export function DragReorderList({
     <MotionConfig reducedMotion="user">
       <div className={cn('relative w-full', className)}>
         <ul
-          className="relative flex flex-col gap-2"
+          className="relative flex flex-col"
           ref={listRef}
           role="list"
           aria-label={messages.listLabel}
@@ -462,7 +462,10 @@ export function DragReorderList({
                 key={item.id}
                 data-id={item.id}
                 data-reorder-item
-                className={`relative touch-none select-none ${lifted ? 'z-10' : ''}`}
+                className={cn(
+                  'relative touch-none select-none border-[var(--hairline)] [&+&]:border-t',
+                  lifted && 'z-10'
+                )}
                 style={{ y: yFor(item.id) }}
                 onPointerDown={(event) => handlePointerDown(event, index)}
                 onPointerMove={handlePointerMove}
@@ -471,8 +474,8 @@ export function DragReorderList({
               >
                 <motion.div
                   className={cn(
-                    'reorder-card flex items-center gap-2.5 py-2.5 pl-2 pr-3.5 bg-card rounded-xl',
-                    lifted ? 'reorder-card-lifted cursor-grabbing' : 'cursor-grab',
+                    'reorder-card flex items-center gap-2.5 rounded-[var(--r-row)] py-2.5 pl-2 pr-3.5',
+                    lifted ? 'reorder-card-lifted cursor-grabbing bg-card' : 'cursor-grab',
                     rowClassName
                   )}
                   initial={false}
@@ -482,7 +485,7 @@ export function DragReorderList({
                   <button
                     type="button"
                     data-reorder-grip
-                    className="grid place-items-center w-9 h-9 rounded-lg text-muted-foreground/70 cursor-grab [transition:background-color_200ms_ease,color_200ms_ease] hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                    className="grid place-items-center w-9 h-9 rounded-[var(--r-ctl)] text-muted-foreground/70 cursor-grab [transition:background-color_200ms_ease,color_200ms_ease] hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
                     aria-label={messages.grip(item.label, index + 1, items.length, isGrabbed)}
                     aria-pressed={isGrabbed}
                     onKeyDown={(event) => handleGripKeyDown(event, index)}
@@ -506,7 +509,7 @@ export function DragReorderList({
                           {item.label}
                         </span>
                         {item.meta && (
-                          <span className="text-[0.6875rem] text-muted-foreground/70">
+                          <span className="text-aux text-muted-foreground">
                             {item.meta}
                           </span>
                         )}

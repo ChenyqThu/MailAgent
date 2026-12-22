@@ -49,6 +49,7 @@ import { useActiveEmail } from './state/active-email'
 // RouterProvider's sibling — co-located here so they share the router
 // context with the rest of the route tree.
 import { CommandPalette } from './components/command/CommandPalette'
+import { useAppMenu } from './components/command/useAppMenu'
 import { GlobalShortcuts } from './components/keyboard/GlobalShortcuts'
 import { KeyboardHelpModal } from './components/keyboard/KeyboardHelpModal'
 import { ComposeNewModal } from './components/email/compose/ComposeNewModal'
@@ -162,13 +163,11 @@ function useDeeplinkRouter(): void {
 }
 
 /**
- * 监听 main 菜单 (AI → General Agent) 转发的 'mailagent:open-general-agent' →
- * 进 AI Chat 域 (/sessions) **并开一个新会话标签**。菜单项不绑 accelerator（⌘O 由
- * renderer GlobalShortcuts 拥有），只走 click → IPC → 这里。RootLayout 仅主 shell
- * 渲染（popout 绕过 router），与 main 端「只发主窗口」对齐。legacy Cmd+O centered
- * dialog 已随 legacy runtime 退役（S3 W2）。
+ * 监听 main 托盘（新建 AI 会话）转发的 'mailagent:open-general-agent' →
+ * 进 AI Chat 域 (/sessions) **并开一个新会话标签**。RootLayout 仅主 shell
+ * 渲染（popout 绕过 router），与 main 端「只发主窗口」对齐。
  *
- * 🔴 与 ⌘O 同一套动作：同一个入口的两个触发面行为必须一致，否则「菜单点进去落在上一次
+ * 🔴 与 ⌘O 同一套动作：同一个入口的两个触发面行为必须一致，否则「托盘点进去落在上一次
  * 的会话、快捷键开新的」。动作本身收敛在 `state/active-chat.ts::openNewChatTab`。
  */
 function useGeneralAgentMenu(): void {
@@ -308,6 +307,7 @@ const PopmenuShowcaseMount = import.meta.env.DEV
 function RootLayout(): React.ReactElement {
   useDeeplinkRouter()
   useGeneralAgentMenu()
+  useAppMenu()
   useTrayNavigation()
   useNotificationClickNavigation()
   useTabRouteSync()

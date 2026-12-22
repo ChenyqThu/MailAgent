@@ -10,18 +10,12 @@
   /* = lab-theme 的 --ease-smooth-out, 与组件里的 EASE 常量同一条曲线。 */
   --popmenu-ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* 🔴 面板必须**不透明** (bg-popover): 叠起来的层靠遮罩压暗, 给面板本身
-   * 上玻璃/透明度会让每一层都透出来, 读成「叠了好几份菜单」。
-   * 阴影几何逐字取自原实现 (亮色档见下方 [data-theme='light']); 暗色沿用同
-   * 一组 offset/blur/spread 只抬 alpha —— 原值是给亮底调的, 暗底上等于没有。 */
-  --popmenu-shadow-elev:
-    0 0 0 1px rgb(0 0 0 / 0.5), 0 14px 34px -10px rgb(0 0 0 / 0.55),
-    0 5px 14px -6px rgb(0 0 0 / 0.4);
+   * 上透明度会让每一层都透出来, 读成「叠了好几份菜单」。 */
+  --popmenu-shadow-elev: 0 0 0 1px rgb(255 255 255 / 0.1), 0 12px 32px rgb(0 0 0 / 0.45);
   --popmenu-shadow-behind: 0 0 0 1px rgb(0 0 0 / 0.45), 0 1px 2px -1px rgb(0 0 0 / 0.4);
 }
 :root[data-theme='light'] {
-  --popmenu-shadow-elev:
-    0 0 0 1px rgb(0 0 0 / 0.07), 0 14px 34px -10px rgb(0 0 0 / 0.26),
-    0 5px 14px -6px rgb(0 0 0 / 0.12);
+  --popmenu-shadow-elev: 0 0 0 1px rgb(0 0 0 / 0.07), 0 12px 32px rgb(0 0 0 / 0.18);
   --popmenu-shadow-behind: 0 0 0 1px rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.08);
 }
 /* 前面板独占整栈的层次感; 它后面的层塌成一条细边, 阴影不随深度叠加变糊。 */
@@ -34,25 +28,18 @@
 
 /* ============ DragReorderList (ui/DragReorderList.tsx) ============
  * 移植自 lab.moumen.dev 的 drag-to-reorder-list (registry item 原源码)。
- * 原实现把 rest/lifted 两档 boxShadow 写在 motion animate() 内联值里 (黑色
+ * 原实现把 lifted 的 boxShadow 写在 motion animate() 内联值里 (黑色
  * rgba, 亮色调的值暗色下等于没有) —— 落到这里的变量档做双主题, 过渡时长/
  * 曲线与组件内 LIFT 常量 (0.16s / [0.22,1,0.36,1]) 保持一致; scale 仍由
  * motion animate()。阴影几何逐字取自原实现 (亮色档), 暗色沿用同一组
  * offset/blur/spread 只抬 alpha (popmenu 同款手法)。 */
 :root {
-  --reorder-shadow-rest:
-    0 0 0 1px rgb(0 0 0 / 0.45), 0 1px 2px -1px rgb(0 0 0 / 0.4),
-    0 2px 4px 0 rgb(0 0 0 / 0.3);
   --reorder-shadow-lift: 0 0 0 1px rgb(0 0 0 / 0.5), 0 12px 28px -10px rgb(0 0 0 / 0.6);
 }
 :root[data-theme='light'] {
-  --reorder-shadow-rest:
-    0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06),
-    0 2px 4px 0 rgb(0 0 0 / 0.04);
   --reorder-shadow-lift: 0 0 0 1px rgb(0 0 0 / 0.06), 0 12px 28px -10px rgb(0 0 0 / 0.28);
 }
 .reorder-card {
-  box-shadow: var(--reorder-shadow-rest);
   transition: box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .reorder-card-lifted {
@@ -101,9 +88,6 @@
 }
 
 /* ─── AI Chat panel — tool-row + qchip + draft-card ─────────────────── */
-/* 主题 v2: 旧 .ai-bg (渐变 + glass-lg blur) 删除, AIChatPanel 容器改挂
- * .glass-panel (tier overlay, 无 backdrop-filter) — 见「一块玻璃」结构。 */
-
 /* AI tool-call row — mono one-liner showing a backend tool invocation
  * inside an assistant message (DESIGN.md §6.3). */
 .ai-tool-row {
@@ -115,7 +99,7 @@
   line-height: 1.6;
   color: rgb(var(--ink-fg-2));
   padding: 3px 8px;
-  border-radius: 4px;
+  border-radius: var(--r-small);
   background: rgb(var(--ink-fg) / 0.04);
   max-width: 100%;
 }
@@ -178,8 +162,7 @@
 /* Draft preview card — coral ring + faint glow because the draft IS the
  * primary AI output (the one place we lean on color for emphasis). */
 .draft-card {
-  /* 主题 v2 — 面板内卡片非浮层, 去 blur (底下是 tier overlay 无文字) */
-  background: rgb(var(--ink-3) / 0.85);
+  background: rgb(var(--ink-3));
   border: 1px solid rgb(var(--c-accent) / 0.3);
   box-shadow: 0 0 0 2px rgb(var(--c-accent) / 0.06);
   border-radius: 6px;
@@ -210,7 +193,7 @@
   width: min(760px, calc(100vw - 32px));
   height: min(760px, calc(100vh - 72px - 24px - 28px));
   z-index: 50;
-  border-radius: 14px;
+  border-radius: var(--r-pop);
   overflow: hidden;
 }
 

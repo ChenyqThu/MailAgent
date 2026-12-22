@@ -381,16 +381,15 @@ afterEach(() => {
 })
 
 describe('Teams M6 UI deliverables', () => {
-  test('TeamsConversationList aligns secondary column surface to bg-ink-1/55 and border-ink-border', async () => {
+  test('TeamsConversationList 不自己铺底，用细线和正文分栏', async () => {
     render(
       <Wrapper>
         <TeamsConversationList />
       </Wrapper>
     )
     const aside = await screen.findByLabelText('Teams')
-    expect(aside.className).toContain('bg-ink-1/55')
-    expect(aside.className).toContain('border-ink-border')
-    expect(aside.className).not.toContain('border-ink-border-soft')
+    expect(aside.className).not.toMatch(/\bbg-/)
+    expect(aside.className).toContain('border-[var(--hairline)]')
 
     const searchInput = screen.getByPlaceholderText('搜索本地 Teams 消息…')
     expect(searchInput.className).toContain('bg-ink-2')

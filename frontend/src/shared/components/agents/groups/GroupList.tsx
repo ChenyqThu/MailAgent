@@ -159,10 +159,10 @@ export function GroupList({
     <aside
       data-nav-second
       className={cn(
-        'glass-panel flex h-full shrink-0 flex-col overflow-hidden',
+        'flex h-full shrink-0 flex-col overflow-hidden',
         // 09-01 侧栏批：清单列读对话域的记忆宽（默认 336），折叠时整列隐藏——与 AgentThreadList 同契约，
-        // 否则 `[` 折叠后顶栏左段收到 56 而这一列纹丝不动，hairline 与列边界错开。
-        narrow ? 'w-full' : 'w-[var(--app-second-w,336px)] border-r border-ink-border'
+        // 否则 `[` 折叠后顶栏左段收到 56 而这一列纹丝不动，分栏线与列边界错开。
+        narrow ? 'w-full' : 'w-[var(--app-second-w,336px)] border-r border-[var(--hairline)]'
       )}
       style={
         navHidden && !narrow ? { width: 0, visibility: 'hidden', borderRightWidth: 0 } : undefined

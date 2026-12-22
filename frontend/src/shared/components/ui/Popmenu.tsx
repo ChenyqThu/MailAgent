@@ -24,8 +24,8 @@
 //   两者必须相等，否则标题会在 morph 结束时「跳」一下。故**每一行都留 16px 前置
 //   槽**（勾选框 / 单选勾 / 自定义图标 / 空占位），不给「有图标的行」和「没图标的
 //   行」两种标签起点。
-//   例外：整个面板都没有图标和勾选时，空占位的宽度读 --popmenu-blank（平时不定义，
-//   等于 16px）。收掉以后标题的横向位移由实测补上，会多滑一段，不会跳。
+//   例外：整个面板都没有图标和勾选时不留空位。标题的横向位移由实测补上，会多滑一段，
+//   不会跳。
 //
 // 与原实现的差异仅两类（内容 + 颜色），逐条见 README 式清单：
 //   内容：原组件只有 label/icon/hint 一种行；这里扩成 label/separator/action/
@@ -947,7 +947,7 @@ function Row({
 }: {
   item: PopmenuItem
   index: number
-  /** 整个面板都没有图标和勾选：行首空位可以收掉，宽度由 --popmenu-blank 定。 */
+  /** 整个面板都没有图标和勾选：行首不留空位。 */
   blankLead: boolean
   /** 顶层且未在退场 —— 只有这时行才是真正可交互的 menuitem。 */
   live: boolean
@@ -985,10 +985,7 @@ function Row({
       <span className="inline-flex h-4 w-4 flex-none items-center justify-center">
         {item.icon ?? (item.checked && <CheckIcon />)}
       </span>
-    ) : blankLead ? (
-      // 负边距在宽度收到 0 时刚好抵掉 10px 的间隔。
-      <span className="mr-[calc((var(--popmenu-blank,1rem)-1rem)*0.625)] w-[var(--popmenu-blank,1rem)] flex-none" />
-    ) : (
+    ) : blankLead ? null : (
       <span className="inline-flex h-4 w-4 flex-none items-center justify-center text-muted-foreground">
         {item.icon}
       </span>
@@ -1110,7 +1107,7 @@ function CheckBox({ checked }: { checked: boolean }): React.ReactElement {
     <span
       aria-hidden
       className={cn(
-        'inline-flex h-4 w-4 flex-none items-center justify-center rounded-[var(--r-small,4px)] border-[1.5px] [transition:background-color_250ms_var(--popmenu-ease),border-color_250ms_var(--popmenu-ease)]',
+        'inline-flex h-4 w-4 flex-none items-center justify-center rounded-[var(--r-small)] border-[1.5px] [transition:background-color_250ms_var(--popmenu-ease),border-color_250ms_var(--popmenu-ease)]',
         checked ? 'border-coral bg-coral/100 text-accent-fg' : 'border-muted-foreground/60'
       )}
     >

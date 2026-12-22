@@ -2,8 +2,7 @@
 // switch tab 效果不一致……我比较喜欢报告类型切换那里的」）。
 //
 // Visual baseline = authored `.seg`（index.css）：半透 ink track + hairline
-// 边框，active 胶囊是半透 ink-fg wash（暗）/ 近白（亮）——没有硬实底，玻璃
-// 材质下不割裂。本组件复用那套规则，并新增一个「测量式」滑动指示器
+// 边框，active 胶囊是半透 ink-fg wash（暗）/ 近白（亮）。本组件复用那套规则，并新增一个「测量式」滑动指示器
 // （`.seg-indicator`）：position:absolute + translateX(px) + width(px)，由
 // active button 的 offsetLeft/offsetWidth 驱动 —— 与旧 BackendSelector thumb
 // 的 translateX(100%) 两等分手法不同，能支持不等宽段（SessionsPage 的过滤
@@ -41,7 +40,7 @@ interface SegmentedControlProps<T extends string> {
   /** sm = h-7（默认，报告 cadence 基准）· md = h-8（chat BackendSelector）。 */
   size?: 'sm' | 'md'
   /** 'accent' → 选中段 coral 实底 + 白字加粗（强调用，如账户页「邮件源选择」，
-   *  默认 wash 胶囊在玻璃上太淡看不出选中）；'default'（默认）→ 玻璃 wash 胶囊。 */
+   *  默认 wash 胶囊太淡看不出选中）；'default'（默认）→ wash 胶囊。 */
   tone?: 'default' | 'accent'
   className?: string
 }

@@ -11,9 +11,11 @@
 // 🔴 这个兄弟位是 AssistantChatDock sidebar 模式挤压正文的前提 (dock 头注释),
 // 别在 children 外再包一层 div。
 //
-// 外层 div 的 class 逐字沿用两个旧壳的公共结构: `flex flex-col h-full
-// text-ink-fg` (只写 text 不写 bg —— 把 body::before 的 wallpaper 透出来,
-// Sprint 18 review 的既有结论) + 中行 `flex flex-1 min-h-0`。
+// 中间这一行就是内容板 `.app-canvas`：不透明底、圆角、裁切都由它给，第二列、页面和 AI
+// 侧栏不再铺底。顶栏和 56px 导轨在它外面，直接露出外壳底色（`body::before`）。几何见
+// nav-shell.css。
+
+import { useNavShell } from '@shared/state/nav-shell'
 
 import { Sidebar } from './Sidebar'
 import { TitleBar } from './TitleBar'
@@ -22,12 +24,15 @@ import { TitleBar } from './TitleBar'
 // rail 底部状态点（IconRail），更新指示本就在 TitleBar 的 UpdateIndicator，版本号
 // 在设置域面板 footer；其余段是纯展示，随组件删。
 export function AppShell({ children }: { children: React.ReactNode }): React.ReactElement {
+  const navMode = useNavShell((s) => s.mode)
   return (
     <div className="flex flex-col h-full overflow-hidden text-ink-fg">
       <TitleBar />
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <Sidebar />
-        {children}
+      <div className="app-body" data-nav-mode={navMode}>
+        <div className="app-canvas">
+          <Sidebar />
+          {children}
+        </div>
       </div>
     </div>
   )

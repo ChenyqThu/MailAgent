@@ -48,7 +48,7 @@ export const StatefulButton = forwardRef<HTMLButtonElement, StatefulButtonProps>
         disabled={disabled || isLoading}
         aria-busy={isLoading}
         className={cn(
-          'h-auto min-h-8 px-[18px] py-2 text-[13.5px]',
+          'h-auto min-h-8 px-[18px] py-1.5',
           state === 'error' && 'bg-fail text-accent-fg hover:opacity-90',
           className
         )}

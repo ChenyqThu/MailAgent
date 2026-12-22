@@ -204,11 +204,10 @@ describe('thread shell 的槽', () => {
     expect(mail).toContain('[--aa-cutout:rgb(var(--ink-1))]')
     cleanup()
 
-    // Agent 对话：glass-3，半透明；不透明档（surface 为 solid、减少透明度）是 ink-3。
+    // Agent 对话：和内容板同色。
     mount(<AgentThread pendingSlot={pending} />)
     const agent = await surfaceOf()
-    expect(agent).toContain('glass-3')
-    expect(agent).toContain('[--aa-cutout:rgb(var(--ink-3))]')
+    expect(agent).toContain('[--aa-cutout:rgb(var(--ink-1))]')
   })
 })
 
