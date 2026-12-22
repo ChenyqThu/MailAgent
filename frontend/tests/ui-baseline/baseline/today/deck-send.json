@@ -8,9 +8,11 @@
     "button「放一边」 快捷键 S",
     "button「〈邮件主题行〉」",
     "button「去回复」",
-    "button「待回邮件操作」",
+    "button「已完成」 快捷键 E",
+    "button「无需回复」",
     "button「2 封待回邮件」",
     "button「〈任务行〉」",
+    "button「忽略「〈任务〉」」",
     "button「今天 8 件，4 件能撤销」",
     "button「〈日程行〉」"
   ],

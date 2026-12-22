@@ -1,5 +1,7 @@
 {
   "Teams 对话证据 / banner": [
+    "button「上一条 · 已经是第一条」 [不可用]",
+    "button「下一条 · 已经是最后一条」 [不可用]",
     "button「关闭」",
     "button「6 位成员」",
     "button「重新加载」",
@@ -11,7 +13,7 @@
     "button「会话洞察」"
   ],
   "今日": [
-    "button「关闭」"
+    "button「去回复」"
   ],
   "今日 / Teams 对话证据": [
     "button「引用回复」",

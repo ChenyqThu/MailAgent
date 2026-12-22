@@ -62,7 +62,10 @@ test('today', async ({ app }) => {
   const main = app.page.getByRole('main')
   await app.open('today')
   await app.capture('today', { narrow: true, tall: true })
-  await app.menu('reply-row-menu', main.getByRole('button', { name: '待回邮件操作' }))
+  await app.menu(
+    'mail-reader',
+    main.locator('[data-section="reply"]').getByTestId('today-section-item').first()
+  )
   await app.pop('quick-add', main.getByRole('button', { name: '快速添加' }))
 })
 
