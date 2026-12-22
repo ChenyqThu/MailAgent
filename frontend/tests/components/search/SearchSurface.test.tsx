@@ -337,6 +337,29 @@ describe('输入', () => {
     expect(input().value).toBe('预算表')
   })
 
+  test('排除条件和「或者」按原文显示，移除后剩下的仍是合法查询', async () => {
+    data = {
+      ...data,
+      over: {
+        query: {
+          terms: ['预算表'],
+          conditions: [
+            { raw: '-from:甲', field: '-from', value: '甲' },
+            { raw: 'from:乙 OR from:丙', field: 'or' }
+          ],
+          sort: 'default',
+          warnings: []
+        }
+      }
+    }
+    mount()
+    type('预算表 -from:甲 from:乙 OR from:丙')
+    fireEvent.click(await screen.findByRole('button', { name: '移除条件：from:乙 OR from:丙' }))
+    expect(input().value).toBe('预算表 -from:甲')
+    fireEvent.click(screen.getByRole('button', { name: '移除条件：-from:甲' }))
+    expect(input().value).toBe('预算表')
+  })
+
   test('输入法选词时的回车和方向键不处理', async () => {
     mount()
     type('预算表')

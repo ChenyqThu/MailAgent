@@ -748,7 +748,7 @@ export function SearchSurface({
                   }}
                   className="group inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-ink-fg/[0.08] px-2 sx-note text-ink-fg-1 hover:text-ink-fg"
                 >
-                  {label}
+                  <span className="max-w-[240px] truncate">{label}</span>
                   <X
                     size={12}
                     strokeWidth={2}

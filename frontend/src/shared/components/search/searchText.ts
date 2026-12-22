@@ -71,7 +71,10 @@ export function conditionLabel(
     const relative = !/\d/.test(raw)
     if (since && until) {
       const range = rangeText(since, until, t, lang)
-      return relative ? t('search.condition.relative', { raw, range }) : range
+      // 「上周，报价」的 raw 带着后面的逗号。
+      return relative
+        ? t('search.condition.relative', { raw: raw.replace(/[，、]$/, ''), range })
+        : range
     }
     if (since) return t('search.condition.since', { date: fullDay(`${since}T12:00:00`, lang) })
     if (until) return t('search.condition.until', { date: fullDay(`${until}T12:00:00`, lang) })
@@ -81,12 +84,20 @@ export function conditionLabel(
   return raw
 }
 
-/** 从输入里删掉这个条件的原文，只删一处。 */
+/** 从输入里删掉这个条件的原文，只删一处。它带着的 `OR` 一起删，单独剩下的 `OR` 不是合法写法。 */
 export function removeCondition(query: string, raw: string): string {
-  return query
-    .replace(raw, () => ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const text = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  // 优先找前后都断开的那一处：`from:a` 也会出现在 `-from:a`、`from:ab` 里。
+  // 「9月」这类说法后面可以直接接别的词。
+  const match =
+    new RegExp(`(?<!\\S)${text}(?!\\S)`).exec(query) ?? new RegExp(`(?<!\\S)${text}`).exec(query)
+  if (!match) return query
+  const before = query.slice(0, match.index).trimEnd()
+  const after = query.slice(match.index + raw.length).trimStart()
+  const joined = /(^|\s)OR$/.test(before)
+    ? `${before.slice(0, -2)} ${after}`
+    : `${before} ${after.replace(/^OR(?!\S)/, '')}`
+  return joined.replace(/\s+/g, ' ').trim()
 }
 
 /** 预览正文里标出搜索词。 */
