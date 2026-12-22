@@ -3,12 +3,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListChecks, Plus } from 'lucide-react'
 
 import type { MatterTask, MatterTaskList } from '@shared/api/matters'
 import type { MatterItemDispatch } from '@shared/api/types/matter'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { ListChecksIcon, PlusIcon } from '@shared/components/icons'
 import { useCursorMenu } from '@shared/components/library/cursorMenu'
 import { Button } from '@shared/components/ui/button'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
@@ -317,7 +317,7 @@ export function TasksBoard({
         id: 'add',
         label: t('shortcutHelp.binding.tasksAdd'),
         keywords: ['new task add', '新建 添加 任务'],
-        icon: Plus,
+        icon: PlusIcon,
         shortcut: 'tasksAdd',
         run: focusAdd
       }
@@ -377,7 +377,7 @@ export function TasksBoard({
   const emptyHint = (
     <EmptyState
       fill
-      icon={<ListChecks size={22} />}
+      icon={<ListChecksIcon size={22} active={false} />}
       title={t('tasks.empty.title')}
       hint={t('tasks.empty.hint')}
     />

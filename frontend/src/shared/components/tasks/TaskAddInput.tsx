@@ -3,6 +3,7 @@
 import { useEffect, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useDraft } from '@shared/hooks/useDraft'
 
@@ -42,6 +43,7 @@ export function TaskAddInput({
 
   return (
     <div className="flex h-8 items-center rounded-[var(--r-ctl)] bg-[var(--surface-card)] pr-1 focus-within:ring-2 focus-within:ring-coral/70">
+      {/* eslint-disable-next-line mailagent/no-raw-control -- 底色和焦点框画在外面那一格上，切换交给谁的按钮也在里面 */}
       <input
         ref={inputRef}
         value={title}
@@ -61,17 +63,19 @@ export function TaskAddInput({
       />
       {assistantAvailable ? (
         <HoverTip asChild text={t('tasks.add.switch')}>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             aria-label={t('common.labelValue', {
               label: t('tasks.add.switch'),
               value: t(`tasks.add.owner.${owner}`)
             })}
             onClick={() => setNewOwner(owner === 'agent' ? 'me' : 'agent')}
-            className="h-6 shrink-0 whitespace-nowrap rounded-[var(--r-ctl)] px-2 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+            className="h-6 shrink-0 px-2"
           >
             {t(`tasks.add.owner.${owner}`)}
-          </button>
+          </Button>
         </HoverTip>
       ) : null}
     </div>

@@ -22,7 +22,6 @@ import {
   Send,
   Sparkles,
   TriangleAlert,
-  Undo2,
   Users,
   X
 } from 'lucide-react'
@@ -30,6 +29,7 @@ import type { LucideIcon } from 'lucide-react'
 
 import type { MatterActorKind, MatterEvent } from '@shared/api/types/matter'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Undo2 } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import {
   Dialog,

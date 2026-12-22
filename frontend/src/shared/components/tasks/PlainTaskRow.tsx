@@ -37,6 +37,7 @@ export function PlainTaskRow({
     >
       <span className="grid size-7 shrink-0 place-items-center text-ink-fg-2">{icon}</span>
       <div className="min-w-0 flex-1 py-[7px]">
+        {/* eslint-disable-next-line mailagent/no-raw-control -- 和同一列里的任务行（MatterTaskRow）一个样子，那边换成 ListRow 时一起换 */}
         <button
           type="button"
           {...{ [TASK_ROW_ATTR]: rowKey }}

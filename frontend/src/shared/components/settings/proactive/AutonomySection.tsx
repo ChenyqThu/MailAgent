@@ -5,7 +5,6 @@
 
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, CircleHelp, Minus, Send, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -16,6 +15,13 @@ import {
 import type { ReportAgentConfig } from '@shared/api/types/report'
 import { AgentAvatar } from '@shared/components/agents/AgentAvatar'
 import { QueryBoundary } from '@shared/components/feedback/QueryBoundary'
+import {
+  AnimatedIconActiveProvider,
+  Check,
+  CircleHelpIcon,
+  Minus,
+  SendIcon
+} from '@shared/components/icons'
 import { useMatterAgentProfiles } from '@shared/components/matters/hooks'
 import { RadioGroup, RadioGroupItem } from '@shared/components/ui/radio-group'
 import {
@@ -41,12 +47,12 @@ const STALE_MS = 30_000
 
 type Outcome = 'do' | 'undo' | 'sureUndo' | 'ask' | 'send' | 'none'
 
-const OUTCOME_ICON: Record<Outcome, LucideIcon> = {
+const OUTCOME_ICON: Record<Outcome, React.ComponentType<{ size?: number; className?: string }>> = {
   do: Check,
   undo: Check,
   sureUndo: Check,
-  ask: CircleHelp,
-  send: Send,
+  ask: CircleHelpIcon,
+  send: SendIcon,
   none: Minus
 }
 
@@ -141,7 +147,9 @@ function AutonomyBlocks({ settings }: { settings: ProactiveSettingsDto }): React
                     outcome === 'ask' ? 'text-ink-fg' : 'text-ink-fg-2'
                   )}
                 >
-                  <Icon size={14} aria-hidden />
+                  <AnimatedIconActiveProvider active={false}>
+                    <Icon size={14} />
+                  </AnimatedIconActiveProvider>
                   {t(`settings.autonomy.outcomes.${outcome}`)}
                 </span>
               </li>

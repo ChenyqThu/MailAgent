@@ -2,9 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown } from 'lucide-react'
 import { List, type ListImperativeAPI } from 'react-window'
 
+import { ChevronDown } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 
@@ -166,9 +167,11 @@ function GroupingMenu({
   ]
   return (
     <>
-      <button
+      <Button
         ref={triggerRef}
         type="button"
+        variant="ghost"
+        size="sm"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t('common.labelValue', {
@@ -176,11 +179,11 @@ function GroupingMenu({
           value: t(`tasks.grouping.${grouping}`)
         })}
         onClick={() => setOpen(!open)}
-        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--r-ctl)] px-2 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+        className="shrink-0"
       >
         {t(`tasks.grouping.${grouping}`)}
-        <ChevronDown size={14} aria-hidden />
-      </button>
+        <ChevronDown aria-hidden />
+      </Button>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}

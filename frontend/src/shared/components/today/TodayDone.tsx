@@ -3,6 +3,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { cn } from '@shared/lib/cn'
 
@@ -28,17 +29,19 @@ export function TodayDone({
   const undoable = rows.filter((row) => row.undo !== null && !row.undone).length
   return (
     <>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         data-today-row="done"
         aria-expanded={open}
         aria-controls={regionId}
         onClick={() => setOpen(!open)}
-        className={cn(LINK_CLASS, 'flex min-h-7 items-center gap-1 text-aux text-ink-fg-2')}
+        className="-ml-2.5"
       >
         {t('today.done.summary', { count: rows.length, undoable, undone })}
         <CollapseChevron expanded={open} size={14} />
-      </button>
+      </Button>
       <CollapsibleRegion id={regionId} expanded={open} unmountOnExit>
         <ul className="text-aux">
           {rows.map((row) => (
@@ -70,6 +73,7 @@ function DoneRow({
         {link === null ? (
           <span className="line-clamp-2 break-words text-ink-fg">{text}</span>
         ) : (
+          // eslint-disable-next-line mailagent/no-raw-control -- 一句话的链接，最多两行；Button 不换行
           <button
             type="button"
             data-today-row={`${row.key}@${row.atMs}`}
@@ -92,8 +96,10 @@ function DoneRow({
         </span>
       ) : (
         undo !== null && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             aria-label={t('today.done.undoLabel', { text: row.text })}
             onClick={(event) => {
               const li = event.currentTarget.closest('li')
@@ -103,10 +109,10 @@ function DoneRow({
                 li?.querySelector<HTMLElement>('[data-undone]')?.focus({ preventScroll: true })
               )
             }}
-            className={cn(LINK_CLASS, '-mr-1 shrink-0 px-1 py-0.5 text-ink-fg-3')}
+            className="-mr-2 h-6 shrink-0 px-2"
           >
             {t('today.done.undo')}
-          </button>
+          </Button>
         )
       )}
     </li>

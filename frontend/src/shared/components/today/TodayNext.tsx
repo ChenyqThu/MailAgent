@@ -32,6 +32,7 @@ function NextRow({
   onOpen(link: TodayNextLink): void
 }): React.ReactElement {
   return (
+    // eslint-disable-next-line mailagent/no-raw-control -- 时间、标题、备注排在同一行，ListRow 的备注在第二行
     <button
       type="button"
       data-testid="today-next-item"

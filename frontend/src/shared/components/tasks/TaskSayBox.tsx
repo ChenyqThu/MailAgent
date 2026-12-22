@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp } from 'lucide-react'
 
 import type { MatterTask } from '@shared/api/matters'
+import { ArrowUpIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useDraft } from '@shared/hooks/useDraft'
 
@@ -28,6 +29,7 @@ export function TaskSayBox({ task }: { task: MatterTask }): React.ReactElement {
   }
   return (
     <div className="flex h-10 max-w-[680px] items-center rounded-[var(--r-card)] bg-[var(--surface-card)] pr-1.5 focus-within:ring-2 focus-within:ring-coral/70">
+      {/* eslint-disable-next-line mailagent/no-raw-control -- 底色和焦点框画在外面那一格上，发送按钮也在里面 */}
       <input
         value={text}
         placeholder={t('tasks.say.placeholder')}
@@ -46,15 +48,17 @@ export function TaskSayBox({ task }: { task: MatterTask }): React.ReactElement {
         className="h-full min-w-0 flex-1 bg-transparent px-3 text-body text-ink-fg outline-none placeholder:text-ink-fg-3"
       />
       <HoverTip asChild text={t('tasks.say.send')}>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           aria-label={t('tasks.say.send')}
           disabled={text.trim() === ''}
           onClick={send}
-          className="grid size-7 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-40"
+          className="size-7"
         >
-          <ArrowUp size={16} />
-        </button>
+          <ArrowUpIcon active={false} />
+        </Button>
       </HoverTip>
     </div>
   )

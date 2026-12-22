@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { AssistantMark, MarkIndicator } from '@shared/agent-activity/AssistantMark'
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { assistantAppearance } from '@shared/components/agents/agentAvatarIdentity'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
@@ -49,16 +50,18 @@ export function TodayHeader({
             {subtitle}
           </span>
           {looked !== undefined && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               aria-expanded={open}
               aria-controls={regionId}
               onClick={() => setOpen(!open)}
-              className="inline-flex items-center gap-0.5 rounded-[var(--r-ctl)] align-top text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              className="-my-1 -ml-1.5 h-6 gap-0.5 px-1.5 align-baseline"
             >
               {t('today.looked.toggle')}
               <CollapseChevron expanded={open} size={14} />
-            </button>
+            </Button>
           )}
         </p>
         {looked !== undefined && (

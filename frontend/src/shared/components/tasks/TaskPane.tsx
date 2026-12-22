@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft } from 'lucide-react'
 
+import { ArrowLeftIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
 const COLUMN_CLASS = 'mx-auto w-full max-w-[776px] px-10'
@@ -26,14 +27,15 @@ export function TaskPane({
     >
       <div className="hidden px-3 pt-2 max-[880px]:block">
         <HoverTip asChild text={t('tasks.detail.back')}>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             aria-label={t('tasks.detail.back')}
             onClick={onBack}
-            className="grid size-8 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
           >
-            <ArrowLeft size={16} />
-          </button>
+            <ArrowLeftIcon active={false} />
+          </Button>
         </HoverTip>
       </div>
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">

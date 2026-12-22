@@ -3,11 +3,11 @@
 import type { RowComponentProps } from 'react-window'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { Clock3, Loader2 } from 'lucide-react'
 
 import { AssistantMark } from '@shared/agent-activity'
 import { latestRunningStep } from '@shared/agent-activity/activity'
 import type { MatterTask } from '@shared/api/matters'
+import { ClockIcon, Loader2 } from '@shared/components/icons'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { agoText, useTextCtx } from '@shared/decisions/deckText'
 import { KIND_ICON } from '@shared/decisions/kindIcon'
@@ -224,7 +224,7 @@ function OtherRow({
     return (
       <PlainTaskRow
         {...shared}
-        icon={<Clock3 size={16} aria-hidden />}
+        icon={<ClockIcon size={16} active={false} />}
         line={line(
           place ?? newMatter ?? undefined,
           group.label.by === 'source' ? undefined : t(`tasks.source.${entry.source}`)

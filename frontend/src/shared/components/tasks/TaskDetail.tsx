@@ -122,6 +122,7 @@ export function TaskDetail({
       <TaskPaneMeta>
         <TaskSourceLabel source={entry.source}>
           {source ? (
+            // eslint-disable-next-line mailagent/no-raw-control -- 标题下面一行里的文字链接，太长要截断，颜色跟着这一行
             <button
               type="button"
               onClick={() => openResource(source)}

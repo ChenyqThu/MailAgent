@@ -84,6 +84,7 @@ export default function TasksPeekList({ onNavigate }: PeekListProps): React.Reac
               <ul className="px-1.5">
                 {group.entries.map((entry) => (
                   <li key={entry.key}>
+                    {/* eslint-disable-next-line mailagent/no-raw-control -- 浮层里的行没有分隔线，留白也比 ListRow 窄 */}
                     <button
                       type="button"
                       aria-current={entry.key === selected || undefined}

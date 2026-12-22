@@ -47,8 +47,31 @@ export interface TaskExecution {
   onProfileChange(profile: MatterItemExecProfile): void
 }
 
-const FACT_ACTION_CLASS =
-  'rounded-[var(--r-ctl)] underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50'
+/** 任务说明那一行里的文字动作，字号和颜色跟着这一行。 */
+function FactAction({
+  label,
+  disabled,
+  onClick,
+  children
+}: {
+  /** 读屏名字；不传就念按钮上的字 */
+  label?: string
+  disabled: boolean
+  onClick(): void
+  children: string
+}): React.ReactElement {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="rounded-[var(--r-ctl)] underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+    >
+      {children}
+    </button>
+  )
+}
 
 export function MatterTaskBody({
   matterId,
@@ -270,21 +293,19 @@ export function MatterTaskBody({
           {resultId !== null ? (
             <span className="inline-flex items-center gap-2">
               {t('matters.tasks.resultWritten')}
-              <button
-                type="button"
-                aria-label={t('matters.tasks.undoResult', { title: item.title })}
+              <FactAction
+                label={t('matters.tasks.undoResult', { title: item.title })}
                 disabled={busy || undoResult.pending}
                 onClick={() => undoResult.undo(item, resultId)}
-                className={FACT_ACTION_CLASS}
               >
                 {t('matters.tasks.undo')}
-              </button>
+              </FactAction>
             </span>
           ) : null}
           {onUndoAdd ? (
-            <button type="button" disabled={busy} onClick={onUndoAdd} className={FACT_ACTION_CLASS}>
+            <FactAction disabled={busy} onClick={onUndoAdd}>
               {t('matters.tasks.undoAdd')}
-            </button>
+            </FactAction>
           ) : null}
           {source ? (
             <button

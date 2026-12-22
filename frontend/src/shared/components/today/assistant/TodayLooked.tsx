@@ -3,12 +3,17 @@
 // 只在展开时挂载，挂上就把简报标记为看过。「打开」复用页面上已有的那副牌堆（由 TodaySurface
 // 传入），这里不另起牌堆、不另读决策队列。
 
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, type ComponentType, type RefObject } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, Inbox, Lightbulb, type LucideIcon } from 'lucide-react'
 
 import { getBrief, markBriefSeen, type BriefData, type BriefEntryDto } from '@shared/api/assistant'
+import {
+  CalendarClockIcon,
+  InboxIcon,
+  LightbulbIcon,
+  type AnimatedIconProps
+} from '@shared/components/icons'
 import type { ProductDeck } from '@shared/components/matters/decisions/useProductDeck'
 import { Button } from '@shared/components/ui/button'
 import { matterTitle } from '@shared/lib/matterTitle'
@@ -20,10 +25,10 @@ import { focusDeck } from './focusDeck'
 
 const BRIEF_STALE_MS = 60_000
 
-const ENTRY_ICONS: Record<BriefEntryDto['type'], LucideIcon> = {
-  suggestion: Lightbulb,
-  decision: Inbox,
-  due: CalendarClock
+const ENTRY_ICONS: Record<BriefEntryDto['type'], ComponentType<AnimatedIconProps>> = {
+  suggestion: LightbulbIcon,
+  decision: InboxIcon,
+  due: CalendarClockIcon
 }
 
 interface Props {
@@ -157,13 +162,13 @@ function BriefRow({
       data-testid="brief-row"
       className="flex items-center gap-2.5 rounded-[var(--r-ctl)] bg-ink-fg/[0.035] px-2.5 py-1.5"
     >
-      <Icon
-        size={14}
-        strokeWidth={2}
-        className="shrink-0 text-ink-fg-3"
-        aria-label={t(`today.brief.type.${entry.type}`)}
+      <span
         role="img"
-      />
+        aria-label={t(`today.brief.type.${entry.type}`)}
+        className="shrink-0 text-ink-fg-3"
+      >
+        <Icon size={14} strokeWidth={2} active={false} />
+      </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium text-ink-fg">{entry.title}</span>
         {(entry.next_step !== null || entry.matter_title !== null) && (
