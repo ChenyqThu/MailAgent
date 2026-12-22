@@ -63,7 +63,7 @@ export default function TasksPeekList({ onNavigate }: PeekListProps): React.Reac
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto pb-2">
         {query.isPending ? (
           <PeekSkeleton />
-        ) : query.data === undefined ? (
+        ) : query.isError && query.data === undefined ? (
           <PeekError text={t('tasks.error.title')} onReload={() => void query.refetch()} />
         ) : groups.length === 0 ? (
           <PeekEmpty text={t(filter === 'all' ? 'tasks.empty.title' : `tasks.empty.${filter}`)} />

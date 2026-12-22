@@ -1,8 +1,8 @@
 // 任务页的单键快捷键。弹窗、菜单或写新邮件浮窗盖在上面时全部让位，判断和事项页同一套。
+// 焦点在决定里时先由决定处理（它的键登记得晚）；刚答完、决定不接 J / K，就照常换任务。
 
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 
-import { decisionOwnsKey } from '../matters/assistant/decisionRegion'
 import { TASK_ROW_ATTR } from '../matters/detail/taskFocus'
 import { matterKeysYield } from '../matters/useMatterShortcuts'
 
@@ -31,7 +31,7 @@ export function useTaskShortcuts({
   onUndo(): boolean
 }): void {
   const run = (event: KeyboardEvent, action: () => boolean | void): boolean => {
-    if (matterKeysYield(event.target) || decisionOwnsKey(event)) return false
+    if (matterKeysYield(event.target)) return false
     if (action() === false) return false
     event.preventDefault()
     return true
