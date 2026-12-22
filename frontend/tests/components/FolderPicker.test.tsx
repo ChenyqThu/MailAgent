@@ -742,6 +742,27 @@ describe('FolderPicker — P4 管理操作', () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalled())
   })
 
+  test('输入法组词时的回车不提交文件夹名，Esc 不取消', async () => {
+    mockDiscover.mockResolvedValue(discoverResult())
+    mockCreateFolder.mockResolvedValue({ imap_name: 'Jira/Sub', restart_required: false })
+
+    renderPicker()
+    await screen.findByText('Jira')
+    const menuBtns = screen.getAllByRole('button', { name: '管理文件夹' })
+    fireEvent.click(menuBtns.find((b) => b.getAttribute('aria-disabled') !== 'true')!)
+    fireEvent.click(screen.getByRole('menuitem', { name: /新建子文件夹/ }))
+    const input = await screen.findByPlaceholderText('子文件夹名称')
+    fireEvent.change(input, { target: { value: 'xiang mu' } })
+
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 })
+    expect(mockCreateFolder).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'Escape', isComposing: true, keyCode: 229 })
+    expect(input.isConnected).toBe(true)
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(mockCreateFolder).toHaveBeenCalledWith('Jira', 'xiang mu'))
+  })
+
   test('rename restart_required=true → markRestartRequired 被调用', async () => {
     mockDiscover.mockResolvedValue(discoverResult())
     mockDiscover.mockResolvedValueOnce(discoverResult()).mockResolvedValueOnce(discoverResult())
