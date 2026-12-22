@@ -11,6 +11,8 @@ from src.mail import sync_store
 from src.repository import EmailRepository
 from src.search import sources
 from src.search.intent import interpret
+from src.teams.db import TeamsDb
+from src.teams.repository import TeamsRepository
 
 NOW = datetime(2026, 12, 21, tzinfo=timezone.utc)
 
@@ -58,6 +60,21 @@ def test_database_already_at_this_version_gets_the_index(email_db, monkeypatch):
     monkeypatch.setattr(sync_store, "_INITIALIZED_DBS", set())
     sync_store.SyncStore(str(email_db))
     _assert_mail_scans_are_covered(email_db)
+
+
+@pytest.mark.parametrize("query", ["报价", "上周", "from:nora 报价"])
+def test_teams_messages_are_read_from_the_index(tmp_path, query):
+    path = str(tmp_path / "teams_store.db")
+    repo = TeamsRepository(TeamsDb(path))
+    repo.upsert_account(account_id="a", tenant_id="t", user_mri="8:orgid:me", auth_state="ok")
+    with sqlite3.connect(path) as conn:
+        conn.execute("INSERT INTO teams_message_fts_cjk2 (rowid, content_bg) VALUES (1, '报价')")
+        plans = _plans(
+            conn,
+            lambda c: sources.search_teams(c, interpret(query, now=NOW), None, timezone.utc),
+            "teams_message ",
+        )
+    assert plans and all("COVERING INDEX idx_teams_msg_search" in p for p in plans)
 
 
 def test_mail_deleted_during_the_search_has_no_participants(email_db):

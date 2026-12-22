@@ -184,6 +184,8 @@ _DDL_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_teams_msg_thread_root ON teams_message(account_id, conversation_id, thread_root_id, message_id ASC) WHERE thread_root_id IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS idx_teams_msg_client_id ON teams_message(account_id, conversation_id, client_message_id) WHERE client_message_id IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS idx_teams_msg_sent_at ON teams_message(account_id, sent_at_ms)",
+    # 统一搜索取命中消息的时间和发送人时只扫这个索引，不读带正文的整张表。条件要和查询逐字一致。
+    "CREATE INDEX IF NOT EXISTS idx_teams_msg_search ON teams_message(account_id, sent_at_ms, conversation_id, sender_name) WHERE kind NOT IN ('system', 'call') AND deleted_at_ms IS NULL",
     """
     CREATE TABLE IF NOT EXISTS teams_message_raw (
         message_rowid   INTEGER PRIMARY KEY

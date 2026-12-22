@@ -412,13 +412,18 @@ def search_teams(
     if matches is not None and not matches:
         return []
     excluded = _excluded_ids(conn, intent, TEAMS_INDEX)
-    days: dict[tuple[str, Any], Row] = {}
-    for rowid, conversation, sender, sent_at_ms in conn.execute(
+    sql = (
         "SELECT id, conversation_id, sender_name, sent_at_ms FROM teams_message "
-        "WHERE account_id = ? AND kind NOT IN ('system', 'call') AND deleted_at_ms IS NULL",
-        (account[0],),
-    ):
-        if (matches is not None and rowid not in matches) or rowid in excluded:
+        "WHERE account_id = ? AND kind NOT IN ('system', 'call') AND deleted_at_ms IS NULL"
+    )
+    params = [account[0]]
+    if matches is not None:
+        # 加号让 SQLite 扫 idx_teams_msg_search，不按主键逐条读带正文的消息表。
+        sql += " AND +id IN (SELECT value FROM json_each(?))"
+        params.append(json.dumps(list(matches)))
+    days: dict[tuple[str, Any], Row] = {}
+    for rowid, conversation, sender, sent_at_ms in conn.execute(sql, params):
+        if rowid in excluded:
             continue
         timestamp = sent_at_ms / 1000
         if not intent.allows_time(timestamp) or not intent.allows_sender(sender or ""):
