@@ -1,0 +1,18 @@
+{
+  "新建日程": [
+    "button「关闭」 快捷键 Escape",
+    "button「恢复上次没保存的内容」",
+    "button「丢弃」",
+    "textbox「标题」",
+    "checkbox「全天」 [已选]",
+    "textbox「开始时间」",
+    "textbox「结束时间」",
+    "combobox「日历」 选项 默认日历 | Calendar | Team",
+    "combobox「重复」 选项 不重复 | 天 | 周 | 月 | 年",
+    "textbox「地点」",
+    "combobox「与会者」",
+    "textbox「描述」",
+    "button「取消」",
+    "button「创建」 快捷键 Meta+Enter"
+  ]
+}

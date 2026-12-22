@@ -1,0 +1,47 @@
+{
+  "日历": [
+    "button「关闭」"
+  ],
+  "日历 / 〈日程〉": [
+    "button「关闭」 快捷键 Escape",
+    "button「加入会议」",
+    "link「https://teams.microsoft.com/l/meetup-join/sample」",
+    "button「关联 Teams 聊天」",
+    "button「〈邮件主题行〉」",
+    "button「编辑」 快捷键 Meta+E",
+    "button「删除…」 快捷键 Backspace",
+    "button「AI 跟进这场会」",
+    "button「会前准备」",
+    "button「技术详情」"
+  ],
+  "日历 / 编辑日程": [
+    "button「关闭」 快捷键 Escape",
+    "textbox「标题」",
+    "checkbox「全天」",
+    "textbox「开始时间」",
+    "textbox「结束时间」",
+    "combobox「日历」 [不可用] 选项 默认日历 | Calendar | Team",
+    "textbox「重复间隔」",
+    "combobox「重复」 选项 不重复 | 天 | 周 | 月 | 年",
+    "combobox「结束方式」 选项 永不结束 | 次数后结束 | 直到日期",
+    "textbox「地点」",
+    "button「移除 ada.lin@example.com」",
+    "button「移除 ben.ortiz@example.com」",
+    "button「移除 chloe.park@example.com」",
+    "button「移除 dev.rao@example.com」",
+    "combobox「与会者」",
+    "textbox「描述」",
+    "button「取消」",
+    "button「保存」 快捷键 Meta+Enter",
+    "button「技术详情」"
+  ],
+  "编辑日程 / 每周重复日": [
+    "button「一」",
+    "button「二」",
+    "button「三」",
+    "button「四」",
+    "button「五」",
+    "button「六」",
+    "button「日」"
+  ]
+}

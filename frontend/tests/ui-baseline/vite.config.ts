@@ -16,6 +16,13 @@ const OWN_WEB_CHECK = [
   'src/shared/components/connectors/consoleShared.ts'
 ]
 
+/** 周期会议列表在网页版没有接口；用例给了数据（lib/calendar.ts）就用它，没给还是读取失败。 */
+const RECURRING = {
+  file: 'src/shared/api/HttpApi.ts',
+  from: "recurringDiscover: () => notImplemented('calendar.recurringDiscover')",
+  to: "recurringDiscover: async () => globalThis.__uibRecurring ?? notImplemented('calendar.recurringDiscover')"
+}
+
 const desktopFace: Plugin = {
   name: 'ui-baseline-desktop-face',
   enforce: 'pre',
@@ -26,6 +33,12 @@ const desktopFace: Plugin = {
     return resolve(here, 'shim/buildTarget.ts')
   },
   transform(code, id) {
+    if (id.endsWith(RECURRING.file)) {
+      if (!code.includes(RECURRING.from)) {
+        this.error(`${id} 里找不到 recurringDiscover，更新 tests/ui-baseline/vite.config.ts`)
+      }
+      return { code: code.replace(RECURRING.from, RECURRING.to), map: null }
+    }
     if (!OWN_WEB_CHECK.some((file) => id.endsWith(file))) return null
     const next = code.replace(/\?\.VITE_BUILD_TARGET\s*===\s*'web'/g, "?.VITE_BUILD_TARGET === '-'")
     if (next === code) this.error(`${id} 里找不到网页版判断，更新 tests/ui-baseline/vite.config.ts`)

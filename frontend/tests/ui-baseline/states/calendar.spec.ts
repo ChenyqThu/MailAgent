@@ -1,3 +1,14 @@
+import type { Locator } from '@playwright/test'
+
+import {
+  RECURRING,
+  withBusyCalendar,
+  withEmptyCalendar,
+  withInvite,
+  withRecurring,
+  withSync
+} from '../lib/calendar'
+import { fail } from '../lib/patch'
 import { test, type App } from '../lib/test'
 
 const week = async (app: App): Promise<void> => app.open('admin/calendar?view=week')
@@ -44,4 +55,237 @@ test('new', async ({ app }) => {
 test('event', async ({ app }) => {
   await week(app)
   await app.pop('event', app.page.getByRole('button', { name: /^1:1 with Ada/ }))
+})
+
+const event = (app: App, name: string): Locator =>
+  app.page.getByRole('main').getByRole('button', { name }).first()
+
+const openEvent = async (app: App, name: string, state: string, view = 'week'): Promise<void> => {
+  await withBusyCalendar(app.page)
+  await app.open(`admin/calendar?view=${view}`)
+  await app.pop(state, event(app, name))
+}
+
+/** 提示条停留时长不固定，截图前先关掉。 */
+const clearToasts = async (app: App): Promise<void> => {
+  const close = app.page.locator('[data-toast-id]').getByRole('button', { name: '关闭提示' })
+  while (await close.count()) await close.first().click()
+  await app.settle()
+}
+
+// 全天、跨天、暂定、已拒绝、已取消、重点、重叠、Agent 排程都在这几张里。
+for (const [name, view] of [
+  ['busy-day', 'today'],
+  ['busy-week', 'week'],
+  ['busy-month', 'month'],
+  ['busy-agenda', 'agenda']
+]) {
+  test(name, async ({ app }) => {
+    await withBusyCalendar(app.page)
+    await withSync(app.page, null)
+    await app.open(`admin/calendar?view=${view}`)
+    await app.capture(name, { narrow: true })
+  })
+}
+
+for (const view of ['week', 'month', 'agenda']) {
+  test(`selected-${view}`, async ({ app }) => {
+    await withBusyCalendar(app.page)
+    await app.open(`admin/calendar?view=${view}`)
+    await app.page.keyboard.press('j')
+    await app.capture(`selected-${view}`)
+  })
+}
+
+test('month-more', async ({ app }) => {
+  await withBusyCalendar(app.page)
+  await app.open('admin/calendar?view=month')
+  await app.pop('month-more', app.page.getByRole('button', { name: /^还有 \d+ 项$/ }))
+})
+
+test('legend', async ({ app }) => {
+  await week(app)
+  await app.page.getByRole('button', { name: '日程状态图例' }).focus()
+  // 基准环境藏起了所有悬停提示，图例单独放出来。
+  await app.page
+    .locator('[role="tooltip"]')
+    .filter({ hasText: '空心描边' })
+    .evaluate((tip: HTMLElement) => tip.style.setProperty('display', 'block', 'important'))
+  await app.capture('legend')
+})
+
+test('hidden', async ({ app }) => {
+  await week(app)
+  for (const name of [/^邮箱日历/, /^事项日历/, /^Agent 日历/]) {
+    await app.click(app.page.getByRole('checkbox', { name }))
+  }
+  await app.capture('hidden', { narrow: true })
+})
+
+for (const view of ['week', 'month', 'agenda']) {
+  test(`empty-${view}`, async ({ app }) => {
+    await withEmptyCalendar(app.page)
+    await withSync(app.page, null)
+    await app.open(`admin/calendar?view=${view}`)
+    await app.capture(`empty-${view}`)
+  })
+}
+
+for (const [name, error] of [
+  ['sync-failed', 'connection refused'],
+  ['sync-auth', '401 Unauthorized']
+] as const) {
+  test(name, async ({ app }) => {
+    await withEmptyCalendar(app.page)
+    await withSync(app.page, error)
+    await week(app)
+    await app.capture(name, { narrow: true })
+    await app.click(app.page.getByRole('button', { name: '同步详情' }))
+    await app.capture(`${name}-details`)
+  })
+}
+
+test('never-synced', async ({ app }) => {
+  await withEmptyCalendar(app.page)
+  await week(app)
+  await app.capture('never-synced')
+})
+
+for (const view of ['week', 'agenda']) {
+  test(`load-failed-${view}`, async ({ app }) => {
+    await fail(app.page, '/api/calendar/agenda', '/api/calendar/events', '/api/calendar/names')
+    await app.open(`admin/calendar?view=${view}`)
+    await app.page.getByText('日历数据加载失败').first().waitFor()
+    await app.capture(`load-failed-${view}`)
+  })
+}
+
+test('stale', async ({ app }) => {
+  await week(app)
+  await fail(app.page, '/api/calendar/agenda')
+  await app.page.getByRole('main').getByRole('button', { name: '同步', exact: true }).click()
+  await app.page.getByText(/刷新失败/).waitFor()
+  await clearToasts(app)
+  await app.capture('stale')
+})
+
+test('recurring-list', async ({ app }) => {
+  await withRecurring(app.page, RECURRING)
+  await app.open('admin/calendar?view=recurring')
+  await app.capture('recurring-list', { narrow: true })
+})
+
+test('recurring-empty', async ({ app }) => {
+  await withRecurring(app.page, [])
+  await app.open('admin/calendar?view=recurring')
+  await app.capture('recurring-empty')
+})
+
+for (const [state, name] of [
+  ['event-own', 'Roadmap draft'],
+  ['event-series', 'Weekly planning'],
+  ['event-tentative', 'Vendor demo'],
+  ['event-declined', 'Pricing review'],
+  ['event-all-day', 'Design sprint'],
+  ['event-multi-day', 'Partner visit'],
+  ['event-agent', 'Release helper'],
+  ['event-matter', 'Demo lab budget']
+]) {
+  test(state, async ({ app }) => {
+    await openEvent(app, name, state)
+  })
+}
+
+test('event-needs-reply', async ({ app }) => {
+  // 周视图里这场被同时段的事项标记盖住，点不到。
+  await openEvent(app, 'Launch sync', 'event-needs-reply', 'agenda')
+  await app.sub(
+    'event-details',
+    app.page.getByRole('dialog').getByRole('button', { name: '技术详情' })
+  )
+})
+
+test('event-narrow', async ({ app }) => {
+  await withBusyCalendar(app.page)
+  await week(app)
+  await app.overlay(() => event(app, 'Vendor demo').click())
+  await app.capture('event-narrow', { narrow: true })
+})
+
+test('event-failed', async ({ app }) => {
+  await fail(app.page, '/api/calendar/events/by-uid')
+  await week(app)
+  await app.overlay(() => event(app, '1:1 with Ada').click())
+  await app.page.getByText('没读到描述和重复规则').waitFor()
+  await app.capture('event-failed')
+})
+
+test('event-teams', async ({ app }) => {
+  await week(app)
+  await app.pop('event-teams', event(app, 'Lab tour'))
+  await app.sub('event-teams-chat', app.page.getByRole('button', { name: '打开会议聊天' }))
+})
+
+test('event-teams-link', async ({ app }) => {
+  await week(app)
+  await app.overlay(() => event(app, '1:1 with Ada').click())
+  await app.sub('event-teams-link', app.page.getByRole('button', { name: '关联 Teams 聊天' }))
+})
+
+test('scope', async ({ app }) => {
+  const { page } = app
+  await withBusyCalendar(page)
+  await week(app)
+  await app.overlay(() => event(app, 'Weekly planning').click())
+  await app.sub('scope-delete', page.getByRole('button', { name: '删除…' }))
+  await page.keyboard.press('Escape')
+  await app.settle()
+  await app.sub('edit-series', page.getByRole('button', { name: '编辑' }))
+  await page.getByRole('textbox', { name: '标题' }).fill('Weekly planning (new)')
+  await app.sub('scope-save', page.getByRole('button', { name: '保存', exact: true }))
+})
+
+test('edit-locked-rule', async ({ app }) => {
+  await withBusyCalendar(app.page)
+  await week(app)
+  await app.overlay(() => event(app, 'Metrics review').click())
+  await app.sub('edit-locked-rule', app.page.getByRole('button', { name: '编辑' }))
+})
+
+test('form', async ({ app }) => {
+  const { page } = app
+  const form = page.getByRole('dialog', { name: '新建日程' })
+  const open = (): Promise<void> => app.page.getByRole('button', { name: '新建日程' }).click()
+  await week(app)
+  await app.overlay(open)
+  await app.click(form.getByRole('button', { name: '创建' }))
+  await app.capture('form-invalid')
+  await form.getByRole('textbox', { name: '标题' }).fill('Launch dry run')
+  await form.getByRole('combobox', { name: '重复' }).selectOption('WEEKLY')
+  await form.getByRole('combobox', { name: '结束方式' }).selectOption('count')
+  await form.getByRole('textbox', { name: '地点' }).fill('Room 2')
+  const people = form.getByRole('combobox', { name: '与会者' })
+  await people.fill('ada')
+  await app.settle()
+  await app.capture('form-suggest')
+  await people.press('Enter')
+  await people.fill('guest@example.com')
+  await people.press('Enter')
+  await form.getByRole('textbox', { name: '描述' }).fill('Bring the checklist.')
+  await app.settle()
+  await app.capture('form-filled', { narrow: true })
+  await app.dismiss()
+  await clearToasts(app)
+  await app.overlay(open)
+  await app.capture('form-draft')
+  await app.click(form.getByRole('checkbox', { name: '全天' }))
+  await app.capture('form-all-day')
+})
+
+/** 邮件详情里的会议邀请卡片。 */
+test('invite', async ({ app }) => {
+  await withInvite(app.page)
+  await app.open('?view=inbox')
+  await app.click(app.page.getByText('Q2 launch checklist', { exact: true }))
+  await app.capture('invite', { narrow: true })
 })

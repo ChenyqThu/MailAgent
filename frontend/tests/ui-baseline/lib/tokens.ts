@@ -94,7 +94,18 @@ const DATA: Record<string, string[]> = {
     'Hiring debrief',
     'Vendor call',
     'Quarterly review',
-    'Offsite'
+    'Offsite',
+    // lib/calendar.ts
+    'Design sprint',
+    'Partner visit',
+    'Release day',
+    'Weekly planning',
+    'Metrics review',
+    'Roadmap draft',
+    'Vendor demo',
+    'Pricing review',
+    'Town hall',
+    'Contract call'
   ],
   会话: [
     'Launch crew',
