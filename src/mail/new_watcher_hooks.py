@@ -166,7 +166,8 @@ class _NewWatcherHooksMixin:
                     "JOIN matter_resource mr ON mr.resource_id=r.id "
                     "JOIN matter m ON m.id=mr.matter_id "
                     "WHERE r.provider=? AND r.external_key=? AND r.kind='thread' "
-                    "AND mr.deleted_at IS NULL AND mr.sub_state='active' AND m.deleted_at IS NULL",
+                    "AND mr.deleted_at IS NULL AND mr.sub_state='active' AND m.deleted_at IS NULL "
+                    "AND m.builtin IS NULL",
                     (EMAIL_PROVIDER, thread_key),
                 ).fetchall()
             service = MatterService(MatterRepository(db_path))

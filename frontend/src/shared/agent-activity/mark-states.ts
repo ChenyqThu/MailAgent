@@ -23,8 +23,5 @@ export function turnStageToAssistantState(stage: TurnStage): AssistantState {
   return TURN_STAGE_TO_ASSISTANT[stage]
 }
 
-/** 哪些状态画环：执行中是缺一段的实线环，卡住是虚线环。尺寸太小或头像是图片时改用角标 */
-export const RING_STATES: ReadonlySet<AssistantState> = new Set(['running', 'stuck'])
-
-/** 参与循环认领的状态：查看中（三个点依次变淡）、执行中（转动）、写稿中（摆动）；其余状态按静帧渲染 */
+/** 参与循环认领的状态。其余状态没有循环动画 */
 export const LOOP_STATES: ReadonlySet<AssistantState> = new Set(['checking', 'running', 'drafting'])

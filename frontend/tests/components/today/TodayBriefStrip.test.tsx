@@ -63,6 +63,7 @@ const SUGGESTION: BriefEntryDto = {
   next_step: '回信问能否提前到周一',
   matter_public_id: 'MAT-0012',
   matter_title: '机房改造',
+  matter_builtin: null,
   due_at_ms: null,
   urgency: 'now'
 }
@@ -73,6 +74,7 @@ const DECISION: BriefEntryDto = {
   next_step: null,
   matter_public_id: 'MAT-0012',
   matter_title: '机房改造',
+  matter_builtin: null,
   due_at_ms: null,
   urgency: null
 }
@@ -83,6 +85,7 @@ const DUE: BriefEntryDto = {
   next_step: null,
   matter_public_id: 'MAT-0003',
   matter_title: '办公室搬迁',
+  matter_builtin: null,
   due_at_ms: 1_766_000_000_000,
   urgency: null
 }
@@ -484,6 +487,14 @@ describe('焦点和动效', () => {
     await screen.findAllByTestId('brief-row')
     expect(second.stop()).toBe(false)
   })
+})
+
+test('收集箱里的条目，事项名用本地化的名字', async () => {
+  getBrief.mockResolvedValue(
+    brief({ top: [{ ...SUGGESTION, matter_title: 'Inbox', matter_builtin: 'inbox' }] })
+  )
+  mount()
+  expect((await screen.findByTestId('brief-row')).textContent).toContain('收集箱 · 下一步')
 })
 
 describe('纯文本', () => {

@@ -605,7 +605,7 @@ def list_contact_matters(
         "FROM matter_stakeholder ms "
         "JOIN matter m ON m.id = ms.matter_id "
         "WHERE ms.contact_id = ? AND ms.deleted_at IS NULL "
-        "  AND m.deleted_at IS NULL "
+        "  AND m.deleted_at IS NULL AND m.builtin IS NULL "
         "ORDER BY m.updated_at DESC",
         (contact_id,),
     ).fetchall()

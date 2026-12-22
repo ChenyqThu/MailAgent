@@ -199,6 +199,7 @@ def _entry(type_: str, ref: str, title: str, **values: Any) -> dict[str, Any]:
         "next_step": None,
         "matter_public_id": None,
         "matter_title": None,
+        "matter_builtin": None,
         "due_at_ms": None,
         "urgency": None,
     }
@@ -215,7 +216,7 @@ def _resolve(
     if kind == "suggestion":
         sid = int(entry["suggestion_id"])
         row = conn.execute(
-            "SELECT s.title, s.next_step, s.urgency, m.public_id, m.title AS matter_title "
+            "SELECT s.title, s.next_step, s.urgency, m.public_id, m.title AS matter_title, m.builtin "
             f"FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
             f"WHERE s.id = :id AND {_LISTED_SUGGESTION}",
             {"id": sid, "now": now_ms},
@@ -229,6 +230,7 @@ def _resolve(
             next_step=row["next_step"],
             matter_public_id=row["public_id"],
             matter_title=row["matter_title"],
+            matter_builtin=row["builtin"],
             urgency=row["urgency"],
         )
     if kind == "decision":
@@ -236,14 +238,14 @@ def _resolve(
         prefix, _, raw_id = card_id.partition(":")
         if prefix == "proposal":
             row = conn.execute(
-                "SELECT u.summary, m.public_id, m.title AS matter_title FROM matter_update u "
+                "SELECT u.summary, m.public_id, m.title AS matter_title, m.builtin FROM matter_update u "
                 f"JOIN matter m ON m.id = u.matter_id WHERE u.id = :id AND {_PENDING_PROPOSAL}",
                 {"id": int(raw_id)},
             ).fetchone()
             title = (row["summary"] or row["matter_title"]) if row else None
         elif prefix == "dispatch":
             row = conn.execute(
-                "SELECT i.title AS item_title, m.public_id, m.title AS matter_title "
+                "SELECT i.title AS item_title, m.public_id, m.title AS matter_title, m.builtin "
                 "FROM matter_item_dispatch d JOIN matter m ON m.id = d.matter_id "
                 f"JOIN matter_item i ON i.id = d.item_id WHERE d.id = :id AND {_AWAITING_DISPATCH}",
                 {"id": int(raw_id)},
@@ -259,6 +261,7 @@ def _resolve(
             title,
             matter_public_id=row["public_id"],
             matter_title=row["matter_title"],
+            matter_builtin=row["builtin"],
         )
     if kind == "due":
         public_id = str(entry["matter_public_id"])
@@ -280,7 +283,7 @@ def _resolve(
                 due_at_ms=int(row["due_at"]),
             )
         row = conn.execute(
-            "SELECT i.title, i.due_at, m.title AS matter_title FROM matter_item i "
+            "SELECT i.title, i.due_at, m.title AS matter_title, m.builtin FROM matter_item i "
             f"JOIN matter m ON m.id = i.matter_id WHERE i.id = :id AND m.public_id = :pid "
             f"AND {_OPEN_ITEM} AND {_OPEN_MATTER} AND i.due_at IS NOT NULL",
             {"id": int(item_id), "pid": public_id},
@@ -293,6 +296,7 @@ def _resolve(
             row["title"],
             matter_public_id=public_id,
             matter_title=row["matter_title"],
+            matter_builtin=row["builtin"],
             due_at_ms=int(row["due_at"]),
         )
     return None

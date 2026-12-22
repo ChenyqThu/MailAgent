@@ -20,6 +20,7 @@ import type { TFunction } from 'i18next'
 
 import type { AgentRunHistoryItem, AgentRunState } from '@shared/api/types'
 import type { MatterItemDispatch, MatterItemDispatchState } from '@shared/api/types/matter'
+import { matterTitle } from '@shared/lib/matterTitle'
 import { runErrorText } from '@shared/lib/runErrorText'
 
 /** 纯函数只要 key + 插值；不引 i18next 的 TFunction 类型（同 `matterDayGroups`）。 */
@@ -268,6 +269,11 @@ function buildDispatchItems(
     // 跨事项读面才带 `matter_public_id`（逐事项那条不带）。拿不到 = 这一行点开去不了
     // 事项页 —— 渲染一条按了没反应的行比不渲染更糟。
     if (publicId == null || publicId.length === 0) continue
+    const matterName = matterTitle(
+      dispatch.matter_title ?? publicId,
+      dispatch.matter_builtin,
+      ctx.t
+    )
     // 挂了那条用终止时刻；还在跑的没有终止时刻，回落 updated_at。
     const at = dispatch.ended_at ?? dispatch.updated_at
     items.push({
@@ -275,8 +281,8 @@ function buildDispatchItems(
       source: 'dispatch',
       state: dispatch.state,
       // 标题 = 那条行动项（这一行要处理的东西）；事项名另占一格（`matterTitle`）。
-      title: dispatch.item_title ?? dispatch.matter_title ?? publicId,
-      matterTitle: dispatch.matter_title ?? publicId,
+      title: dispatch.item_title ?? matterName,
+      matterTitle: matterName,
       triageLogic: dispatchTriageLogic(dispatch, ctx),
       triageDetail: dispatchTriageDetail(dispatch),
       at: epochToMs(at),

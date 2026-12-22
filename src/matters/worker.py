@@ -16,6 +16,7 @@ from src.notify.center import NotifyCenter
 from src.notify.center_models import NOTIFICATION_SEVERITY_VALUES
 
 from .attention import AttentionService
+from .inbox import notice_title
 from .models import MatterAttentionKind, MatterRunTrigger
 from .repository import MatterRepository
 from .run_service import MatterRunService
@@ -168,7 +169,7 @@ class MatterAgendaWorker:
             self._notify_center.publish(
                 category="action_required",
                 source=_NOTIFY_SOURCE,
-                title=str(matter["title"]),
+                title=notice_title(matter),
                 body=str(signal.get("why") or ""),
                 severity=(
                     severity if severity in NOTIFICATION_SEVERITY_VALUES else "warn"
@@ -510,6 +511,7 @@ class MatterAgendaWorker:
                     "JOIN matter m ON m.id=ms.matter_id "
                     "WHERE ms.deleted_at IS NULL AND m.deleted_at IS NULL "
                     "AND m.archived_at IS NULL AND m.status NOT IN ('done','canceled') "
+                    "AND m.builtin IS NULL "
                     "AND (ms.email_normalized=? OR (? IS NOT NULL AND ms.contact_id=?))",
                     (email, contact_id, contact_id),
                 ).fetchall()

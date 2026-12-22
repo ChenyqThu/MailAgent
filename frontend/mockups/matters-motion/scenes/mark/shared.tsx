@@ -5,7 +5,7 @@ import { createContext, useContext } from 'react'
 import { cn } from '@shared/lib/cn'
 
 /**
- * 全页同一时刻最多一处在循环（spec §8.1）：转动的环、呼吸、摆动、眨眼都只属于「当前持有者」。
+ * 全页同一时刻最多一处在循环（spec §8.1）：光环、三个点、眨眼都只属于「当前持有者」。
  * 点任一区块就把循环交给它，其余区块的标记停在静帧。
  */
 export type LoopOwner = 'drill' | 'matrix' | 'top' | 'row' | 'menu' | 'tray'

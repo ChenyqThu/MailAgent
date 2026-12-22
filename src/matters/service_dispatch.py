@@ -10,8 +10,9 @@ from loguru import logger
 
 from src.agents import gateway_stop
 from src.agents.cost_ledger import dispatch_spent_usd, spent_today_usd
+from src.agents.lanes import TRIGGER_AUTO
 from src.notify.center import NotifyCenter
-from src.proactive.clock import local_day, settings_zone
+from src.proactive.clock import local_day, settings_zone, zone_state
 from src.proactive.settings import (
     AUTONOMY_PROACTIVE,
     load_autonomy,
@@ -29,6 +30,7 @@ from .events import (
     ITEM_DISPATCH_RESUMED,
     ITEM_DISPATCH_SETTLED,
 )
+from .inbox import is_inbox
 from .item_deps import require_not_blocked
 from .models import (
     MATTER_ITEM_BUILTIN_EXECUTOR,
@@ -276,7 +278,7 @@ class _MatterDispatchMixin:
             dispatch = self._require_dispatch(conn, matter, dispatch_id)
             prior_job_id = dispatch.get("async_job_id")
             prior_computer_use_draft = self._extract_dispatch_computer_use_draft(
-                conn, int(matter["id"]), dispatch
+                conn, dispatch
             )
             if prior_computer_use_draft is not None:
                 if actor.kind != MatterActorKind.USER.value:
@@ -528,7 +530,7 @@ class _MatterDispatchMixin:
                 )
             prior_job_id = dispatch.get("async_job_id")
             prior_computer_use_draft = self._extract_dispatch_computer_use_draft(
-                conn, int(matter["id"]), dispatch
+                conn, dispatch
             )
             if prior_computer_use_draft is not None:
                 if actor.kind != MatterActorKind.USER.value:
@@ -664,6 +666,7 @@ class _MatterDispatchMixin:
         - ``started``：这一次把它改成了 `running`。
         - ``busy``：同事项另有执行中的派发，或有已开始未结束的跟进运行。什么都不改，
           worker 把任务退回排队、过一会再领（每事项单写入的第二道保证，第一道在调度器）。
+          收集箱只看同一条任务另有没有执行中的派发。
         - ``not_queued``：已被取消 / 已在跑 / 行不在了。
 
         🔴 判据是同一个写事务里的 CAS rowcount，不是「先读一遍看看是不是 queued」—— 读与写
@@ -676,11 +679,19 @@ class _MatterDispatchMixin:
             if dispatch is not None and dispatch["state"] == MatterItemDispatchState.QUEUED.value:
                 matter_id = int(dispatch["matter_id"])
                 busy = conn.execute(
-                    "SELECT EXISTS(SELECT 1 FROM matter_item_dispatch WHERE matter_id=? "
-                    "AND state=? AND id<>?) OR EXISTS(SELECT 1 FROM matter_run "
+                    "SELECT EXISTS(SELECT 1 FROM matter_item_dispatch d "
+                    "JOIN matter m ON m.id=d.matter_id WHERE d.matter_id=? "
+                    "AND d.state=? AND d.id<>? AND (m.builtin IS NULL OR d.item_id=?)) "
+                    "OR EXISTS(SELECT 1 FROM matter_run "
                     "WHERE matter_id=? AND started_at IS NOT NULL AND completed_at IS NULL "
                     "AND canceled_at IS NULL)",
-                    (matter_id, MatterItemDispatchState.RUNNING.value, dispatch_id, matter_id),
+                    (
+                        matter_id,
+                        MatterItemDispatchState.RUNNING.value,
+                        dispatch_id,
+                        int(dispatch["item_id"]),
+                        matter_id,
+                    ),
                 ).fetchone()[0]
                 if busy:
                     outcome = "busy"
@@ -1096,7 +1107,7 @@ class _MatterDispatchMixin:
 
     @staticmethod
     def _extract_dispatch_computer_use_draft(
-        conn: sqlite3.Connection, matter_id: int, dispatch: Mapping[str, Any]
+        conn: sqlite3.Connection, dispatch: Mapping[str, Any]
     ) -> Any:
         prior_job_id = dispatch.get("async_job_id")
         if isinstance(prior_job_id, int) and not isinstance(prior_job_id, bool):
@@ -1115,11 +1126,12 @@ class _MatterDispatchMixin:
                 if isinstance(params, Mapping) and "computer_use_draft" in params:
                     return params.get("computer_use_draft")
 
+        # 不按事项筛：任务移走之后，派发事件留在原来的事项里。
         event_rows = conn.execute(
             "SELECT payload_json FROM matter_event "
-            "WHERE matter_id = ? AND kind = ? AND item_id = ? "
+            "WHERE kind = ? AND item_id = ? "
             "ORDER BY id DESC LIMIT 20",
-            (matter_id, ITEM_DISPATCHED, int(dispatch["item_id"])),
+            (ITEM_DISPATCHED, int(dispatch["item_id"])),
         ).fetchall()
         dispatch_id = int(dispatch["id"])
         for row in event_rows:
@@ -1150,9 +1162,8 @@ class _MatterDispatchMixin:
             return False
         row = conn.execute(
             "SELECT payload_json FROM matter_event "
-            "WHERE matter_id=? AND kind=? AND item_id=? AND dedupe_key=?",
+            "WHERE kind=? AND item_id=? AND dedupe_key=?",
             (
-                int(dispatch["matter_id"]),
                 ITEM_DISPATCHED,
                 int(dispatch["item_id"]),
                 dispatch["idempotency_key"],
@@ -1167,6 +1178,22 @@ class _MatterDispatchMixin:
             and payload.get("dispatch_id") == int(dispatch["id"])
             and payload.get("autonomy") == AUTONOMY_PROACTIVE
         )
+
+    def hold_dispatch_banner(self, dispatch: Mapping[str, Any]) -> bool:
+        """这次派发的通知此刻是不是只进通知中心、不弹横幅：助手自己开始的，又在免打扰时段里。
+
+        用户自己点开始的不管时段，照他选的方式通知。
+        """
+        return (
+            dispatch["created_by_kind"] == MatterActorKind.SYSTEM.value
+            and zone_state(self.clock_ms(), load_proactive_settings(self.repository.db_path))
+            == "quiet"
+        )
+
+    def _is_inbox_id(self, matter_id: int) -> bool:
+        with self.repository.connect() as conn:
+            matter = self.repository.get_matter_by_id(conn, int(matter_id))
+        return matter is not None and is_inbox(matter)
 
     def _enqueue_dispatch_job(
         self,
@@ -1184,6 +1211,13 @@ class _MatterDispatchMixin:
             "dispatch_id": dispatch_id,
             "attempt": int(attempt),
         }
+        if self._is_inbox_id(matter_id):
+            # 收集箱里的任务互不相干，占用键落到任务上（`lanes.occupancy_keys`）。排队和
+            # 执行中的任务不能移动，所以这个键在它结束前一直有效。
+            job_params["occupancy_key"] = f"item:{int(dispatch['item_id'])}"
+        if attempt == 1 and dispatch["created_by_kind"] == MatterActorKind.SYSTEM.value:
+            # 只有第一轮：后面几轮是用户回答或点了继续，人在等。
+            job_params["trigger_kind"] = TRIGGER_AUTO
         if computer_use_draft is not None:
             job_params["computer_use_draft"] = dict(computer_use_draft)
         try:

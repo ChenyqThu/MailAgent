@@ -64,7 +64,7 @@ def test_review_only_pending_fresh_proposals_of_live_matters(world):
         "waiting_since_ms": NOW_MS - HOUR_MS,
         "answerable": "yes",
         "answerable_reason": None,
-        "matter": {"public_id": pid, "title": "供应商比价", "priority": "p1"},
+        "matter": {"public_id": pid, "title": "供应商比价", "priority": "p1", "builtin": None},
         "basis": {
             "matter_version": 9,
             "anchored_matter_version": 8,
@@ -353,7 +353,7 @@ def test_chat_session_entry_conditions(world):
         ]
     )
     got = find(items, f"chat:{good}:{NOW_MS - HOUR_MS}")
-    assert got["matter"] == {"public_id": pid, "title": "事项锚定", "priority": "p0"}
+    assert got["matter"] == {"public_id": pid, "title": "事项锚定", "priority": "p0", "builtin": None}
     assert got["source_ref"] == {"table": "ai_chat_sessions", "row_id": good}
     assert got["answer_via"] == {
         "route": "approval_session",

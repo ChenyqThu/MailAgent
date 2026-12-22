@@ -506,7 +506,7 @@ function proposalCard(updateId: number): DecisionItemDto {
   return {
     ...reviewDto,
     id: `proposal:${updateId}`,
-    matter: { public_id: 'MAT-0042', title: 'Vendor launch', priority: 'p1' },
+    matter: { public_id: 'MAT-0042', title: 'Vendor launch', priority: 'p1', builtin: null },
     answer_via: { ...reviewDto.answer_via, matter_public_id: 'MAT-0042', update_id: updateId },
     review: { ...reviewDto.review!, update_id: updateId }
   }

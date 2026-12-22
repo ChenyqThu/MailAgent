@@ -55,9 +55,8 @@ export function GroupPresenceRow({
           completed={false}
           config={resolveAgentAvatar(writer.agentId, avatar)}
           imageSrc={isAgentAvatarImage(avatar) ? avatar.data : undefined}
-          // 名字只进 thinking / calling-tool 两支的文案，而群侧恒不产这两态（见 groupTurnStage）
-          // —— 传真值是为了让共享组件永远拿到事实，而不是回落到那句对群毫无意义的「AI」。
           assistantName={writer.name}
+          showName
         />
       )}
       {queuedText != null && (

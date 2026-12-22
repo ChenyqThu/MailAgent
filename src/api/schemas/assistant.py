@@ -21,7 +21,7 @@ class SuggestionStartRequest(StrictModel):
 
 class SuggestionDto(BaseModel):
     id: int
-    kind: Literal["task", "matter"]
+    kind: Literal["task", "matter", "organize"]
     state: Literal["pending", "later", "started", "declined", "expired"]
     found_by: Literal["triage", "quick_add"]
     matter_public_id: Optional[str]
@@ -31,7 +31,7 @@ class SuggestionDto(BaseModel):
     new_matter_title: Optional[str]
     urgency: Literal["now", "today", "later"]
     proposed_owner: Literal["me", "agent"]
-    source_kind: Literal["email", "teams", "quick_add"]
+    source_kind: Literal["email", "teams", "quick_add", "calendar"]
     later_until_ms: Optional[int]
     started_owner: Optional[Literal["me", "agent"]]
     started_item_id: Optional[int]
@@ -124,6 +124,7 @@ class BriefEntryDto(BaseModel):
     next_step: Optional[str]
     matter_public_id: Optional[str]
     matter_title: Optional[str]
+    matter_builtin: Optional[Literal["inbox"]]
     due_at_ms: Optional[int]
     urgency: Optional[Literal["now", "today", "later"]]
 

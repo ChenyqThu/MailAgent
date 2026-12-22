@@ -29,6 +29,7 @@ import {
   matterTagsListSchema,
   matterUpdateProposeSchema,
   matterUpdateSchema,
+  MATTER_INBOX_TARGET,
   type MatterReviewUpdateInput
 } from './schemas'
 import {
@@ -148,12 +149,23 @@ export function createMatterReadTools(
     {
       name: 'matter_find',
       description:
-        'Find Matters by text and structured filters. Returns at most 50 compact summaries; use matter_get for bounded detail.',
+        'Find Matters by text and structured filters. Returns at most 50 compact summaries; use ' +
+        'matter_get for bounded detail. `inbox`（收集箱）is returned separately and never appears ' +
+        'in `items`: it is not a Matter, just where tasks without one wait. It is null until ' +
+        'first used; read its tasks with matter_get on its public_id.',
       inputSchema: matterFindSchema,
       run: async (input, signal) => {
         const result = await domain.listMatters(input, signal)
         return {
           count: result.items.length,
+          inbox: result.inbox
+            ? {
+                builtin: 'inbox',
+                public_id: result.inbox.matter.public_id,
+                version: result.inbox.matter.version,
+                open_item_count: result.inbox.open_item_count
+              }
+            : null,
           items: result.items.map((item) => {
             const matter = item as Record<string, unknown>
             return {
@@ -188,7 +200,7 @@ export function createMatterReadTools(
         'that matter_review_update needs), or followup (the follow-up configuration: triggers ' +
         'with their ids, run actions, bound agent profile, instructions and model overrides — ' +
         'include it to get the trigger_id that matter_followup_mutate needs). Resource bodies ' +
-        'are not returned.',
+        'are not returned. matter.builtin="inbox" marks the inbox: only its items can be changed.',
       inputSchema: matterGetSchema,
       run: (input, signal) => domain.getMatter(input.public_id, input.include, signal)
     },
@@ -347,18 +359,47 @@ export function createMatterWriteTools(
       name: 'matter_item_mutate',
       description:
         'Create, update, soft-delete, or restore one typed Matter item (action / milestone / ' +
-        'decision / blocker / question / note — the kind field explains when to use which).',
+        'decision / blocker / question / note — the kind field explains when to use which), or ' +
+        'move action items to another Matter. A one-off task that belongs to no Matter goes to ' +
+        'the inbox（收集箱）: create it without public_id instead of making a Matter for it. ' +
+        'operation="move" takes item_ids and target_public_id; it is refused with ' +
+        'E_ITEM_MOVE_BLOCKED while the assistant is working on an item, waiting for an answer, ' +
+        'or has unreviewed changes on it. Prerequisites that stay behind are dropped and ' +
+        'counted in removed_dependency_count.',
       inputSchema: matterItemMutateSchema,
       risk: 'edit',
-      run: (input, { signal }) =>
-        domain.mutateMatterItem(
+      run: async (input, { signal }) => {
+        const { operation } = input
+        if (operation === 'move') {
+          const target = input.target_public_id as string
+          return domain.moveMatterItems(
+            input.public_id as string,
+            input.item_ids as number[],
+            target === MATTER_INBOX_TARGET ? null : target,
+            mutation(input),
+            signal
+          )
+        }
+        if (input.public_id == null) {
+          const { matter } = await domain.openMatterInbox(signal)
+          return domain.mutateMatterItem(
+            matter.public_id,
+            'create',
+            undefined,
+            { kind: 'action', ...input.item },
+            mutation({ ...input, expected_version: matter.version }),
+            signal
+          )
+        }
+        return domain.mutateMatterItem(
           input.public_id,
-          input.operation,
+          operation,
           input.item_id,
-          input.operation === 'create' ? input.item : input.patch,
+          operation === 'create' ? input.item : input.patch,
           mutation(input),
           signal
         )
+      }
     },
     collector,
     guard

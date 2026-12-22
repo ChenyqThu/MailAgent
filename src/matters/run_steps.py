@@ -23,6 +23,7 @@ from typing import Any, Mapping, Optional
 from src.agents.cost_ledger import dispatch_spent_usd
 from src.events.publisher import safe_publish
 from src.matters.dispatch_outcome import classify_dispatch_end
+from src.matters.inbox import is_inbox
 from src.matters.models import (
     SIDE_EFFECT_TOOL_NAMES,
     MatterItemDispatchState,
@@ -321,7 +322,8 @@ def list_run_steps(service: MatterService, public_id: str) -> dict[str, Any]:
             (matter_id, *_ALWAYS_SHOWN_STATES, now - RESUMABLE_WINDOW_MS),
         ).fetchall()
         # 同事项另有在跑的锚定运行（派发或定时跟进）：排队中的派发要等它（阶段 3 契约 4.3）。
-        matter_busy = bool(
+        # 收集箱里的任务各跑各的，不等别的任务。
+        matter_busy = not is_inbox(matter) and bool(
             conn.execute(
                 "SELECT EXISTS(SELECT 1 FROM matter_item_dispatch WHERE matter_id=? AND state=?) "
                 "OR EXISTS(SELECT 1 FROM matter_run WHERE matter_id=? AND started_at IS NOT NULL "

@@ -232,11 +232,13 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_MatterDispatchesListData_: SuccessEnvelopeMatterDispatchesListData
   SuccessEnvelope_MatterDuplicateCandidatesData_: SuccessEnvelopeMatterDuplicateCandidatesData
   SuccessEnvelope_MatterExportData_: SuccessEnvelopeMatterExportData
+  SuccessEnvelope_MatterInboxDto_: SuccessEnvelopeMatterInboxDto
   SuccessEnvelope_MatterItemClosuresData_: SuccessEnvelopeMatterItemClosuresData
   SuccessEnvelope_MatterItemDepMutationData_: SuccessEnvelopeMatterItemDepMutationData
   SuccessEnvelope_MatterItemDepsListData_: SuccessEnvelopeMatterItemDepsListData
   SuccessEnvelope_MatterItemOwnerData_: SuccessEnvelopeMatterItemOwnerData
   SuccessEnvelope_MatterItemsListData_: SuccessEnvelopeMatterItemsListData
+  SuccessEnvelope_MatterItemsMoveData_: SuccessEnvelopeMatterItemsMoveData
   SuccessEnvelope_MatterListData_: SuccessEnvelopeMatterListData
   SuccessEnvelope_MatterLiveUpdatesData_: SuccessEnvelopeMatterLiveUpdatesData
   SuccessEnvelope_MatterMutationData_: SuccessEnvelopeMatterMutationData
@@ -1535,6 +1537,7 @@ export interface BriefEntryDto {
   next_step: string | null
   matter_public_id: string | null
   matter_title: string | null
+  matter_builtin: 'inbox' | null
   due_at_ms: number | null
   urgency: ('now' | 'today' | 'later') | null
   [k: string]: unknown
@@ -3670,6 +3673,7 @@ export interface DecisionMatterRefDto {
   public_id: string
   title: string
   priority: 'p0' | 'p1' | 'p2' | 'p3'
+  builtin: 'inbox' | null
   [k: string]: unknown
 }
 export interface DecisionBasisDto {
@@ -3768,10 +3772,13 @@ export interface DecisionApproveDto {
 /**
  * 助手建议（阶段 2 契约 9.3）。``title``、``why``、``next_step``、``new_matter_title``
  * 来自模型或用户粘贴的原文，前端只按纯文本显示（契约 S7）。
+ *
+ * `suggestion_kind='organize'` 是把收集箱里同一主题的任务归成一个事项：``new_matter_title``
+ * 是主题名，``organize_items`` 是此刻会移过去的任务；别的种类 ``organize_items`` 为空。
  */
 export interface DecisionStartDto {
   suggestion_id: number
-  suggestion_kind: 'task' | 'matter'
+  suggestion_kind: 'task' | 'matter' | 'organize'
   title: string
   why: string | null
   next_step: string | null
@@ -3779,17 +3786,23 @@ export interface DecisionStartDto {
   found_by: 'triage' | 'quick_add'
   urgency: 'now' | 'today' | 'later'
   proposed_owner: 'me' | 'agent'
-  source_kind: 'email' | 'teams' | 'quick_add'
+  source_kind: 'email' | 'teams' | 'quick_add' | 'calendar'
   source_resource: DecisionSourceResourceDto | null
   intake_count: number
   later_until_ms: number | null
   created_at_ms: number
+  organize_items: DecisionOrganizeItemDto[]
   [k: string]: unknown
 }
 export interface DecisionSourceResourceDto {
   provider: string
   kind: string
   external_key: string
+  [k: string]: unknown
+}
+export interface DecisionOrganizeItemDto {
+  item_id: number
+  item_title: string
   [k: string]: unknown
 }
 /**
@@ -5566,6 +5579,10 @@ export interface MatterDto {
   stakeholder_summary?: MatterStakeholderSummaryDto[] | null
   stakeholder_count?: number | null
   next_action?: MatterNextActionDto | null
+  /**
+   * Built-in matter. The inbox holds tasks without a matter; its own fields are read-only.
+   */
+  builtin?: 'inbox' | null
   minItems?: 0
   [k: string]: unknown
 }
@@ -5662,6 +5679,21 @@ export interface MatterExportData {
     [k: string]: unknown
   }[]
   minItems?: 0
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeMatterInboxDto {
+  status?: 'success'
+  schema_version?: number
+  data: MatterInboxDto
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface MatterInboxDto {
+  matter: MatterDto
+  open_item_count: number
   [k: string]: unknown
 }
 export interface SuccessEnvelopeMatterItemClosuresData {
@@ -5846,6 +5878,61 @@ export interface MatterItemsListData {
   minItems?: 0
   [k: string]: unknown
 }
+export interface SuccessEnvelopeMatterItemsMoveData {
+  status?: 'success'
+  schema_version?: number
+  data: MatterItemsMoveData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * `matter` 是原事项，`target` 是目标事项。`warnings` 里的 `waiting_on_cleared` 表示目标
+ * 事项里没有原来在等的那个人，等待对象已清空。
+ */
+export interface MatterItemsMoveData {
+  matter?: MatterDto | null
+  version?: number | null
+  event_ids?: number[]
+  warnings?: string[]
+  undo?: {
+    [k: string]: unknown
+  } | null
+  item?: {
+    [k: string]: unknown
+  } | null
+  progress?: {
+    [k: string]: unknown
+  } | null
+  dispatch?: {
+    [k: string]: unknown
+  } | null
+  resource?: {
+    [k: string]: unknown
+  } | null
+  link?: {
+    [k: string]: unknown
+  } | null
+  stakeholder?: {
+    [k: string]: unknown
+  } | null
+  relation?: {
+    [k: string]: unknown
+  } | null
+  signal?: {
+    [k: string]: unknown
+  } | null
+  reordered?: number[] | null
+  deleted?: boolean | null
+  public_id?: string | null
+  target?: MatterDto | null
+  item_ids?: number[]
+  removed_dependency_count?: number
+  restored_dependency_count?: number
+  [k: string]: unknown
+}
 export interface SuccessEnvelopeMatterListData {
   status?: 'success'
   schema_version?: number
@@ -5859,6 +5946,7 @@ export interface SuccessEnvelopeMatterListData {
 export interface MatterListData {
   items: MatterDto[]
   next_cursor?: string | null
+  inbox?: MatterInboxDto | null
   minItems?: 0
   [k: string]: unknown
 }
@@ -7828,7 +7916,7 @@ export interface SuggestionMutationData {
 }
 export interface SuggestionDto {
   id: number
-  kind: 'task' | 'matter'
+  kind: 'task' | 'matter' | 'organize'
   state: 'pending' | 'later' | 'started' | 'declined' | 'expired'
   found_by: 'triage' | 'quick_add'
   matter_public_id: string | null
@@ -7838,7 +7926,7 @@ export interface SuggestionDto {
   new_matter_title: string | null
   urgency: 'now' | 'today' | 'later'
   proposed_owner: 'me' | 'agent'
-  source_kind: 'email' | 'teams' | 'quick_add'
+  source_kind: 'email' | 'teams' | 'quick_add' | 'calendar'
   later_until_ms: number | null
   started_owner: ('me' | 'agent') | null
   started_item_id: number | null

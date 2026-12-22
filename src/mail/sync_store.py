@@ -124,7 +124,7 @@ class SyncStore:
     v3..v82 历史版本迁移位于 ``src.mail.sync_store_migrations``。
     """
 
-    DB_VERSION = 84
+    DB_VERSION = 85
     def __init__(self, db_path: str = "data/sync_store.db"):
         """初始化同步存储
 

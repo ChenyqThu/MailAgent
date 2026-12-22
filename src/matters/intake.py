@@ -3,7 +3,8 @@
 新邮件、新 Teams 消息各写一行信号，记下写入时就能算好的规则事实（`facts_json`），之后
 由 `ProactiveWorker` 按规则预筛（本模块的 `screen_pending_intakes`）、批量分诊
 （`src/matters/triage.py`）。每天回看一次还没回的旧消息，不过规则、直接排队
-（`queue_backlog_intakes`）。
+（`queue_backlog_intakes`）。日程信号由 `calendar_signals.py` 定时扫描写入，这里只管它的
+身份、规则和资料键。
 
 🔴 两个写入函数都不抛：同步主流程调用它们，异常外泄会把已同步的邮件改成失败。撞上
 `dedupe_key` 什么都不做，其余异常只记一条 warning。
@@ -38,6 +39,7 @@ from .resource_identity import (
     EMAIL_PROVIDER,
     TEAMS_PROVIDER,
     email_resource_key,
+    event_resource_key,
     thread_resource_key,
 )
 
@@ -47,8 +49,12 @@ INTAKE_MAX_AGE_MS = 48 * 60 * 60 * 1000
 FACT_MATTER_IDS_LIMIT = 5
 FACTS_VERSION = 1
 
-#: 「进行中事项」（契约 3.2，同 `worker.py` 的判据）。
-OPEN_MATTER_SQL = "m.deleted_at IS NULL AND m.archived_at IS NULL AND m.status NOT IN ('done','canceled')"
+#: 「进行中事项」（契约 3.2，同 `worker.py` 的判据）。收集箱不算事项：它的资料和干系人来自
+#: 互不相干的任务，拿来判一条信号跟谁有关会判错。
+OPEN_MATTER_SQL = (
+    "m.deleted_at IS NULL AND m.archived_at IS NULL AND m.status NOT IN ('done','canceled') "
+    "AND m.builtin IS NULL"
+)
 
 
 def record_email_intake(
@@ -102,13 +108,50 @@ def record_teams_intake(
         return False
 
 
+class CalendarRef(NamedTuple):
+    """日程信号说的是哪一场（时间冲突是两场）会议、为什么提出来。"""
+
+    kind: str
+    #: ``(ical_uid, 开始时刻的 epoch 秒)``；还没回的重复会议记的是整个系列的开始时刻。
+    meetings: tuple[tuple[str, int], ...]
+
+    @property
+    def source_ref(self) -> str:
+        """`ical_uid` 里什么字符都可能有，所以存 JSON 而不是用分隔符拼。"""
+        return json.dumps(
+            [self.kind, *(list(m) for m in self.meetings)], ensure_ascii=False, separators=(",", ":")
+        )
+
+    @property
+    def thread_key(self) -> str:
+        """带种类：同一场会议的会前准备没做完，不该挡住它的会后跟进（契约 6.9）。"""
+        return f"cal:{'+'.join(f'{uid}:{start}' for uid, start in self.meetings)}:{self.kind}"
+
+    @classmethod
+    def parse(cls, source_ref: str) -> CalendarRef:
+        kind, *meetings = json.loads(source_ref)
+        return cls(str(kind), tuple((str(uid), int(start)) for uid, start in meetings))
+
+
+def calendar_enabled() -> bool:
+    from src.config import config
+
+    return bool(config.calendar_caldav_sync_enabled)
+
+
 def intake_resource(source_kind: str, source_ref: str) -> dict[str, str]:
     """信号对应的资料身份 ``{provider, kind, external_key}``（契约 2.2 的 `source_resource_json`
     与 3.7 的「归入」共用这一份）。
 
     Teams 单条消息的锚点是 ``msg:{cid}/{mid}``，按 `normalize_resource_key` 它只能挂在
-    ``kind='doc'`` 上。
+    ``kind='doc'`` 上。会议的资料身份是整个系列；时间冲突取先开始的那一场。
     """
+    if source_kind == MatterIntakeSourceKind.CALENDAR.value:
+        return {
+            "provider": EMAIL_PROVIDER,
+            "kind": "event",
+            "external_key": event_resource_key(CalendarRef.parse(source_ref).meetings[0][0]),
+        }
     if source_kind == MatterIntakeSourceKind.EMAIL.value:
         return {
             "provider": EMAIL_PROVIDER,
@@ -404,6 +447,7 @@ def queue_backlog_intakes(
     ]
     candidates.sort(key=lambda candidate: candidate[0], reverse=True)
     counts = {"inserted": 0, "requeued": 0}
+    calendar = calendar_enabled()
     conn = MatterRepository(db_path).connect()
     try:
         for occurred_at, rule_code, source in candidates:
@@ -411,11 +455,13 @@ def queue_backlog_intakes(
                 break
             if rule_code == BACKLOG_EMAIL_RULE_CODE:
                 row = conn.execute(
-                    "SELECT sender, to_addr, cc_addr, thread_id, is_important "
-                    "FROM email_metadata WHERE internal_id=?",
+                    "SELECT sender, to_addr, cc_addr, thread_id, is_important, EXISTS "
+                    "(SELECT 1 FROM email_meeting em WHERE em.internal_id=m.internal_id) AS is_meeting "
+                    "FROM email_metadata m WHERE internal_id=?",
                     (source,),
                 ).fetchone()
-                if row is None:
+                # 会议邮件归日程那边看（规则 E8）。
+                if row is None or (calendar and row["is_meeting"]):
                     continue
                 signal = _email_signal(
                     conn,
@@ -484,6 +530,18 @@ _ACTION_NO_TODO = frozenset({"仅供参考", "已完结"})
 _TEAMS_QUEUE_REASONS = frozenset({"watched_conversation", "mention", "direct_message"})
 _TEAMS_FAST_REASONS = frozenset({"mention", "direct_message"})
 
+CALENDAR_PREP = "prep"
+CALENDAR_FOLLOW_UP = "follow_up"
+CALENDAR_INVITE = "invite"
+CALENDAR_CONFLICT = "conflict"
+#: 日程信号在扫描时已经按条件挑过，规则只标明种类。
+CALENDAR_RULE_CODES = {
+    CALENDAR_PREP: "C1",
+    CALENDAR_FOLLOW_UP: "C2",
+    CALENDAR_INVITE: "C3",
+    CALENDAR_CONFLICT: "C4",
+}
+
 
 class RuleOutcome(NamedTuple):
     """一条信号过规则的结果。``state`` 是 `pending`（E0，下个 tick 再看）、`done` 或 `queued`。"""
@@ -502,14 +560,18 @@ def evaluate_intake_rules(
     created_at: int,
     now_ms: int,
     labels: Mapping[str, Any] | None,
+    on_calendar: bool = False,
 ) -> RuleOutcome:
     """按契约 3.3 的规则表顺序判一条信号，第一条命中的生效。纯函数。
 
     ``labels`` 是邮件预处理的标签（`llm_processing.status='success'` 时的 `labels_json`），
-    没有就传 None；Teams 不看它。规则只决定要不要问模型、能不能走快速通道，不产出建议。
+    没有就传 None；Teams 和日程不看它。``on_calendar``：这封邮件是会议邀请、改期或答复，日程
+    那边会看同一场会议。规则只决定要不要问模型、能不能走快速通道，不产出建议。
     """
     done, queued = MatterIntakeState.DONE.value, MatterIntakeState.QUEUED.value
     ignore = MatterIntakeVerdict.IGNORE.value
+    if source_kind == MatterIntakeSourceKind.CALENDAR.value:
+        return RuleOutcome(queued, CALENDAR_RULE_CODES[facts["calendar_kind"]])
     if source_kind == MatterIntakeSourceKind.TEAMS.value:
         reason = facts.get("teams_trigger_reason")
         if facts.get("linked_matter_ids"):
@@ -531,6 +593,8 @@ def evaluate_intake_rules(
     sender_kind = facts.get("sender_kind")
     if sender_kind == "self":
         return RuleOutcome(done, "E2", ignore)
+    if on_calendar:
+        return RuleOutcome(done, "E8", ignore)
     action_required = bool(labels and labels.get("action_required") is True)
     if sender_kind in ("robot", "list") and not (
         action_required and labels.get("priority") in URGENT_PRIORITY_LABELS
@@ -569,13 +633,17 @@ def screen_pending_intakes(db_path: Any, *, now_ms: int) -> dict[str, int]:
     邮件标签只认 `llm_processing.status='success'` 的行；解析不了的当没有标签。
     """
     counts = {"done": 0, "queued": 0, "fast_lane": 0, "waiting": 0}
+    calendar = calendar_enabled()
     conn = MatterRepository(db_path).connect()
     try:
         rows = conn.execute(
             "SELECT i.id, i.source_kind, i.facts_json, i.created_at, "
-            "CASE WHEN lp.status='success' THEN lp.labels_json END AS labels_json "
+            "CASE WHEN lp.status='success' THEN lp.labels_json END AS labels_json, "
+            "em.internal_id IS NOT NULL AS is_meeting "
             "FROM matter_intake i LEFT JOIN llm_processing lp "
             "ON i.source_kind='email' AND lp.internal_id = CAST(i.source_ref AS INTEGER) "
+            "LEFT JOIN email_meeting em "
+            "ON i.source_kind='email' AND em.internal_id = CAST(i.source_ref AS INTEGER) "
             "WHERE i.state='pending' ORDER BY i.id"
         ).fetchall()
         for row in rows:
@@ -585,6 +653,7 @@ def screen_pending_intakes(db_path: Any, *, now_ms: int) -> dict[str, int]:
                 created_at=int(row["created_at"]),
                 now_ms=now_ms,
                 labels=parse_json_object(row["labels_json"]),
+                on_calendar=calendar and bool(row["is_meeting"]),
             )
             if outcome.state == MatterIntakeState.PENDING.value:
                 counts["waiting"] += 1

@@ -56,6 +56,21 @@ describe('GroupPresenceRow — 写者半边', () => {
     expect(screen.getByText('正在回复…')).toBeTruthy()
   })
 
+  test('每个阶段都写明是谁：头像在连接时变成三个点，认不出成员', () => {
+    const view = render(
+      <GroupPresenceRow writer={writer({ stage: 'connecting' })} queuedNames={[]} />
+    )
+    expect(screen.getByText('调研员')).toBeTruthy()
+    for (const over of [
+      { stage: 'writing' },
+      { stage: 'stalled', stallLevel: 1 },
+      { stage: 'error' }
+    ] as const) {
+      view.rerender(<GroupPresenceRow writer={writer(over)} queuedNames={[]} />)
+      expect(screen.getByText('调研员')).toBeTruthy()
+    }
+  })
+
   test('R2a connecting → checking + 「正在连接…」', () => {
     render(<GroupPresenceRow writer={writer({ stage: 'connecting' })} queuedNames={[]} />)
     expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')

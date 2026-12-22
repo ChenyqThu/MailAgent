@@ -180,6 +180,33 @@ def test_rolled_back_proposal_publishes_nothing(env) -> None:
     assert _counts(matter_repo) == counts
 
 
+def test_inbox_linked_to_the_conversation_gets_no_proposal(env) -> None:
+    """任务的来源资料会关联进收集箱，但收集箱不是一个事项，没有「近况」可更新。"""
+    repo, matter_repo, svc, matter, sync_path = env
+    inbox = svc.open_inbox(source="desktop_ui")["matter"]
+    svc.add_resource(
+        inbox["public_id"],
+        {"provider": "msteams", "kind": "thread", "external_key": f"conv:{CONV_ID}"},
+        expected_version=inbox["version"],
+        idempotency_key="link-inbox",
+        source="desktop_ui",
+    )
+    assert len(_propose_digest(env)) == 1
+    assert len(_ingest_transcript(env)["matter_proposals"]) == 1
+    with matter_repo.connect() as conn:
+        assert {row[0] for row in conn.execute("SELECT matter_id FROM matter_update")} == {matter["id"]}
+
+    # 只有收集箱关联着这个会话时，会话也不算「关联了事项」。
+    svc.trash(
+        matter["public_id"],
+        expected_version=svc.get_matter(matter["public_id"])["matter"]["version"],
+        idempotency_key="trash",
+        source="desktop_ui",
+    )
+    engine = TeamsDigestEngine(repo, matter_repository=matter_repo, sync_store_db_path=sync_path)
+    assert engine.list_linked_conversation_ids() == []
+
+
 def test_one_matter_failing_does_not_block_the_others(env) -> None:
     _, matter_repo, svc, first, _ = env
     second = _link_matter(svc, "Phoenix QA", "b")

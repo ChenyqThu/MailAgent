@@ -13,6 +13,10 @@ export const MATTER_STATUSES = [
 ] as const
 export type MatterStatus = (typeof MATTER_STATUSES)[number]
 
+/** 系统自带的事项。canonical 在 Python（`src/matters/models.MatterBuiltin`）。 */
+export const MATTER_BUILTINS = ['inbox'] as const
+export type MatterBuiltin = (typeof MATTER_BUILTINS)[number]
+
 export const MATTER_HEALTH_VALUES = ['unknown', 'on_track', 'at_risk', 'off_track'] as const
 export type MatterHealth = (typeof MATTER_HEALTH_VALUES)[number]
 
@@ -387,6 +391,8 @@ export interface Matter {
   id: number
   public_id: string
   title: string
+  /** `inbox` = 收集箱：标题按它显示本地化的名字，事项一级的改动服务端一律拒绝。 */
+  builtin?: MatterBuiltin | null
   /** v61：背景（这件事怎么来的）与目标（做完时什么成立）是**两个独立字段**。
    *  合存单字段 + `## 背景` / `## 目标` 小标题分段的老形状已下线，别再写解析器。 */
   background: string
@@ -853,6 +859,7 @@ export interface MatterItemDispatch {
   updated_at: number
   matter_public_id?: string
   matter_title?: string
+  matter_builtin?: MatterBuiltin | null
   item_title?: string
   item_kind?: MatterItemKind
 }
@@ -1045,8 +1052,17 @@ export interface MatterUpdateAcceptInput {
   edited_summary?: string | null
 }
 
+/** 收集箱和它未完成的任务数。 */
+export interface MatterInbox {
+  matter: Matter
+  open_item_count: number
+}
+
 export interface MatterListResponse {
+  /** 不含收集箱：它不是一个事项，单独在 `inbox` 里。 */
   items: Matter[]
+  /** 收集箱第一次用到时才建，之前是 null。 */
+  inbox?: MatterInbox | null
   next_cursor: string | null
   /** 服务端当前 where 子句下的总行数（wire 上在 envelope 的 `meta.total`，不在 data 块 ——
    *  由 `api/matters.ts::list` 抬进返回值）。V3-07 列表头「范围总数」的唯一可信来源：

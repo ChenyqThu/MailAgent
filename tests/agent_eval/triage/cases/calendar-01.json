@@ -1,0 +1,82 @@
+{
+  "id": "calendar-01",
+  "category": "calendar",
+  "note": "会前准备：与会者是事项干系人，说明里有议题和要定的事，归助手",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "calendar",
+      "thread_key": "calendar-01",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": false,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [
+          1
+        ],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false,
+        "calendar_kind": "prep"
+      },
+      "labels": null,
+      "text": "会议：二级供应商评审会\n时间：2027-01-15 14:00 到 15:00（周五）\n组织者：何若水\n与会者：用户和另外 3 人：何若水、林知夏、周明远\n地点：三楼会议室\n说明：议题：1. 三家报价对比；2. 交期和质保差异；3. 当场定下二级供应商。",
+      "starts_in_hours": 6,
+      "id": 6001
+    }
+  ],
+  "expected": {
+    "rules": {
+      "6001": {
+        "state": "queued",
+        "rule_code": "C1",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_task",
+        "matter_public_id": "MAT-0001",
+        "max_urgency": "today",
+        "owner_hint": "agent",
+        "reply_is_enough": false,
+        "signal_ids": [
+          6001
+        ]
+      }
+    ]
+  }
+}

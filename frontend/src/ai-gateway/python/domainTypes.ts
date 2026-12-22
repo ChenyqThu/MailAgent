@@ -44,6 +44,12 @@ export type DomainMatterResult = Record<string, unknown> & {
   undo?: { tool: string; input: Record<string, unknown>; label: string } | null
 }
 
+/** 收集箱和它未完成的任务数（POST /matters/inbox，GET /matters 的 `inbox`）。 */
+export type DomainMatterInbox = {
+  matter: Record<string, unknown> & { public_id: string; version: number }
+  open_item_count: number
+}
+
 /** P4 — GET /matters/{id}/updates/{update_id}. Contracts §3.8 wraps the row in `update`; the type
  *  spells BOTH shapes because its one consumer (matter_review_update's approval seam) treats an
  *  unreadable payload as "ask" — a wrapper change must degrade to an extra approval card, never

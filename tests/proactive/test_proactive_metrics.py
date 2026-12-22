@@ -99,6 +99,31 @@ def test_adoption_rate_counts_only_triage_and_leaves_expired_out(db):
     assert (data["window"]["started"], data["window"]["declined"]) == (3, 1)
 
 
+def test_adoption_rate_leaves_out_automatic_starts_and_organize_proposals(db):
+    _suggestion(db, "started", created_at=at("09:00"), resolved_at=at("10:00"), key="by-user")
+    _suggestion(db, "started", created_at=at("09:00"), resolved_at=at("10:00"), key="by-assistant")
+    for state in ("started", "declined"):
+        _suggestion(db, state, created_at=at("09:00"), resolved_at=at("10:00"), key=f"organize:{state}")
+    with sqlite3.connect(db) as conn:
+        matter_id = conn.execute(
+            "INSERT INTO matter (public_id, title, created_at, updated_at) VALUES ('MAT-9', '虚构', 1, 1)"
+        ).lastrowid
+        conn.execute(
+            "UPDATE matter_suggestion SET kind='organize', matter_id=? WHERE dedupe_key LIKE 'organize:%'",
+            (matter_id,),
+        )
+        item_id = conn.execute(
+            "INSERT INTO matter_item (matter_id, kind, title, created_by_kind, created_at, updated_at) "
+            "VALUES (?, 'action', '虚构', 'system', 1, 1)", (matter_id,),
+        ).lastrowid
+        conn.execute(
+            "UPDATE matter_suggestion SET started_item_id=? WHERE dedupe_key='by-assistant'", (item_id,)
+        )
+    data = build_metrics(db, UTC, now_ms=at("12:00"), days=1)
+    assert data["days"][0]["suggestions_created"] == 2
+    assert (data["window"]["started"], data["window"]["declined"]) == (1, 0)
+
+
 def test_notifications_per_day_and_costs(db):
     _notify(db, at("09:00"), "a")
     _notify(db, at("09:30"), "b", source="proactive.brief")

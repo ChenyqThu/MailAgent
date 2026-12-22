@@ -1,11 +1,12 @@
 """主动作业的 60 秒循环 `ProactiveWorker`（契约 6.1）。
 
-一个 tick 依次做：读设置 → 暂停则只做每日清理 → 规则预筛 → 当天第一次时回看还没回的
-旧消息 → 快速通道和到了条件的一批普通信号分诊、事件直达 → 晨间简报 → 日间查看 →
-每日清理。各段各自兜异常，一段失败不影响其余段。
+一个 tick 依次做：读设置 → 暂停则只做每日清理 → 看日程（最多五分钟扫一遍） → 规则预筛 → 当天第一次时回看还没回的
+旧消息 → 快速通道和到了条件的一批普通信号分诊、把有把握的建议直接放进清单、事件直达 →
+晨间简报 → 日间查看 → 了结已经办完的任务、提议整理收集箱 → 每日清理。各段各自兜异常，一段失败不影响其余段。
 
 🔴 主动层的模型调用只有 `run_triage` 这一处；回看、简报、日间查看、事件直达都不调模型。
 免打扰时段内不调模型；工作时段外（不在免打扰时）照样分诊（契约 3.4）。
+有把握的建议任何时段都会开始（只在主动档），通知遵守免打扰。
 🔴 暂停时零模型调用、零主动通知，规则预筛也停；信号照常由入口写入（契约 7.5）。
 🔴 主动通知只经 `deliver` 发。只有这一个循环会调它，所以当天计数和发送之间没有并发。
 🔴 日志只写编号、计数和代码，不写标题和正文。
@@ -24,11 +25,20 @@ from typing import Any, Callable, Mapping, Optional, Sequence, Union
 from loguru import logger
 
 from src.events.publisher import safe_publish
-from src.matters.intake import BACKLOG_RULE_CODES, parse_json_object, screen_pending_intakes
+from src.matters.calendar_signals import scan_calendar, withdraw_stale
+from src.matters.intake import (
+    BACKLOG_RULE_CODES,
+    calendar_enabled,
+    parse_json_object,
+    screen_pending_intakes,
+)
+from src.matters.organize import refresh_organize_suggestions
 from src.matters.repository import MatterRepository
 from src.matters.suggestions import MatterSuggestionService
 from src.matters.triage import AppliedResult, TriageReport, run_triage
 from src.proactive import runs
+from src.proactive.auto_done import finish_handled_items
+from src.proactive.auto_start import auto_start_since, start_confident_suggestions
 from src.proactive.brief import brief_due_day, brief_slot_key, build_brief_output
 from src.proactive.clock import current_check_in_slot, local_day, settings_zone, zone_state
 from src.proactive.deliver import NOTIFICATION_TITLE_MAX_CHARS, deliver
@@ -49,6 +59,10 @@ DUE_SOON_MS = 2 * 60 * 60 * 1000
 BATCH_MAX_WAIT_MS = 3 * 60 * 1000
 BATCH_MIN_SIGNALS = 10
 BATCH_RETRY_AFTER_MS = 15 * 60 * 1000
+#: 日程最多隔这么久扫一遍。
+CALENDAR_SCAN_EVERY_MS = 5 * 60 * 1000
+#: 一条建议自动开始失败之后隔这么久才再试。
+AUTO_START_RETRY_AFTER_MS = 15 * 60 * 1000
 #: 四种触发各自的分诊批数（契约 3.4）。
 FAST_LANE_MAX_BATCHES = 1
 QUEUE_MAX_BATCHES = 1
@@ -65,6 +79,15 @@ def _quoted(template: str, text: Any) -> str:
     """把 ``text`` 截短后填进带「」的固定句子，整句不超过通知标题的上限，收尾的引号不被截掉。"""
     room = NOTIFICATION_TITLE_MAX_CHARS - len(template.format(""))
     return template.format(str(text or "")[: max(room, 0)])
+
+
+def _suggestion_notice(suggestion: Mapping[str, Any]) -> Optional[str]:
+    """通知里怎么说这条建议。助手已经自己开始做的不说，等结果出来再通知。"""
+    if suggestion["state"] != "started":
+        return _quoted("助手建议：{}", suggestion["title"])
+    if suggestion["started_owner"] == "me":
+        return _quoted("已加进清单：{}", suggestion["title"])
+    return None
 
 
 def _delivery_output(delivery: str) -> dict[str, Any]:
@@ -86,6 +109,9 @@ class ProactiveWorker:
         self._last_paused: Optional[bool] = None
         #: 上次被预算拦下时的（本地日、每日预算、分诊模型）；任何一项变了就值得再试。
         self._blocked_at: Optional[tuple[str, Any, Any]] = None
+        #: 自动开始失败的建议各自什么时候可以再试。重启后重新计。
+        self._auto_start_after: dict[int, int] = {}
+        self._calendar_scanned_at: Optional[int] = None
 
     async def run(self, shutdown_event: asyncio.Event) -> None:
         while not shutdown_event.is_set():
@@ -106,11 +132,14 @@ class ProactiveWorker:
 
         if not paused:
             for name, step in (
+                ("calendar", self._calendar),
                 ("screen", self._screen),
                 ("lookback", self._lookback),
                 ("triage", self._triage_and_direct),
                 ("brief", self._brief),
                 ("check_in", self._check_in),
+                ("auto_done", self._auto_done),
+                ("organize", self._organize),
             ):
                 try:
                     await step(settings, now)
@@ -183,6 +212,24 @@ class ProactiveWorker:
     def _suggestions(self, now: int) -> MatterSuggestionService:
         return MatterSuggestionService(MatterRepository(self.db_path), clock_ms=lambda: now)
 
+    # ── 看日程（契约 3.1）────────────────────────────────────────────────────
+
+    async def _calendar(self, settings: Mapping[str, Any], now: int) -> None:
+        await asyncio.to_thread(self._look_at_calendar, now)
+
+    def _look_at_calendar(self, now: int) -> None:
+        if not calendar_enabled():
+            return
+        # 每个 tick 都收：会议一开始，还排着队的会前准备就不该再送去分诊。
+        withdrawn = withdraw_stale(self._suggestions(now), now)
+        written = 0
+        last = self._calendar_scanned_at
+        if last is None or now - last >= CALENDAR_SCAN_EVERY_MS:
+            self._calendar_scanned_at = now
+            written = scan_calendar(self.db_path, now)
+        if written or any(withdrawn.values()):
+            logger.info(f"[proactive] calendar signals={written} withdrawn={json.dumps(withdrawn)}")
+
     # ── 规则预筛（契约 3.3）──────────────────────────────────────────────────
 
     async def _screen(self, settings: Mapping[str, Any], now: int) -> None:
@@ -224,7 +271,30 @@ class ProactiveWorker:
             oldest is not None and oldest <= now - BATCH_MAX_WAIT_MS
         )
 
+    async def _auto_start(self, settings: Mapping[str, Any], now: int) -> None:
+        """每次分诊之后都要做，在挑通知和出简报之前：已经进清单的不再当建议说。"""
+        self._auto_start_after = {
+            sid: after for sid, after in self._auto_start_after.items() if after > now
+        }
+        failed = await asyncio.to_thread(
+            start_confident_suggestions,
+            self._suggestions(now),
+            settings,
+            now,
+            skip=set(self._auto_start_after),
+        )
+        for suggestion_id in failed:
+            self._auto_start_after[suggestion_id] = now + AUTO_START_RETRY_AFTER_MS
+
+    async def _auto_done(self, settings: Mapping[str, Any], now: int) -> None:
+        await asyncio.to_thread(finish_handled_items, self._suggestions(now), now)
+
+    async def _organize(self, settings: Mapping[str, Any], now: int) -> None:
+        await asyncio.to_thread(refresh_organize_suggestions, self._suggestions(now))
+
     async def _triage_and_direct(self, settings: Mapping[str, Any], now: int) -> None:
+        # 先记下起点再分诊：主动档的第一拍里新分诊出来的也算新产生的。
+        await asyncio.to_thread(auto_start_since, self.db_path, now)
         results: list[AppliedResult] = []
         if zone_state(now, settings) != "quiet":
             report = await self._triage(
@@ -236,6 +306,7 @@ class ProactiveWorker:
                     settings, now, fast_lane_only=False, max_batches=QUEUE_MAX_BATCHES
                 )
                 results.extend(report.results)
+        await self._auto_start(settings, now)
         candidates = await asyncio.to_thread(
             self._direct_candidates, results, now, self._day(settings, now)
         )
@@ -318,10 +389,12 @@ class ProactiveWorker:
         suggestion = None
         if result.suggestion_id is not None:
             suggestion = conn.execute(
-                "SELECT s.title, s.notified_at, m.public_id FROM matter_suggestion s "
-                "LEFT JOIN matter m ON m.id = s.matter_id WHERE s.id=?",
+                "SELECT s.title, s.notified_at, s.state, s.started_owner, m.public_id "
+                "FROM matter_suggestion s "
+                "LEFT JOIN matter m ON m.id = s.matter_id AND m.builtin IS NULL WHERE s.id=?",
                 (result.suggestion_id,),
             ).fetchone()
+        announce = _suggestion_notice(suggestion) if suggestion is not None else None
         matter_link = {"type": "matter", "publicId": matter["public_id"]} if matter else None
         options: list[dict[str, Any]] = []
         # 回看来的是几天前的消息，不按「来了新消息」通知；「等不了」的建议照发。
@@ -353,10 +426,8 @@ class ProactiveWorker:
         if core is not None and result.verdict != "ignore":
             if matter is not None:
                 title = _quoted("「{}」来了新消息", matter["title"])
-            elif suggestion is not None:
-                title = _quoted("助手建议：{}", suggestion["title"])
             else:
-                title = None
+                title = announce
             if title is not None:
                 options.append(
                     {
@@ -366,12 +437,12 @@ class ProactiveWorker:
                         "link": matter_link or _ROUTE_TODAY,
                     }
                 )
-        if suggestion is not None and result.urgency == "now" and suggestion["notified_at"] is None:
+        if announce is not None and result.urgency == "now" and suggestion["notified_at"] is None:
             options.append(
                 {
                     "rule": "urgent_suggestion",
                     "dedupe_key": f"proactive:direct:suggestion:{result.suggestion_id}",
-                    "title": _quoted("助手建议：{}", suggestion["title"]),
+                    "title": announce,
                     "link": (
                         {"type": "matter", "publicId": suggestion["public_id"]}
                         if suggestion["public_id"]
@@ -379,7 +450,8 @@ class ProactiveWorker:
                     ),
                 }
             )
-        return options
+        added = suggestion is not None and suggestion["state"] == "started"
+        return [{**option, "added": added} for option in options]
 
     async def _deliver_direct(
         self, settings: Mapping[str, Any], now: int, candidate: Mapping[str, Any]
@@ -401,7 +473,10 @@ class ProactiveWorker:
                 urgency="now",
             )
             await asyncio.to_thread(self._record_direct, day, now, option, delivery)
-            if candidate["suggestion_id"] is not None:
+            # 已经进清单的不在牌堆里，也不进简报的建议；推迟了就留给下一次日间查看说。
+            if candidate["suggestion_id"] is not None and not (
+                delivery.startswith("deferred") and option.get("added")
+            ):
                 await asyncio.to_thread(
                     self._suggestions(now).mark_suggestions_notified, [candidate["suggestion_id"]]
                 )
@@ -446,6 +521,7 @@ class ProactiveWorker:
             return
         # 分诊或聚合抛出时不写行，下个 tick 重来。
         await self._triage(settings, now, fast_lane_only=False, max_batches=BRIEF_MAX_BATCHES)
+        await self._auto_start(settings, now)
         deferred = await asyncio.to_thread(runs.deferred_since_last_brief, self.db_path)
         output = await asyncio.to_thread(
             build_brief_output, self.db_path, settings, now_ms=now, day=day, deferred=deferred
@@ -522,14 +598,18 @@ class ProactiveWorker:
             conn.close()
 
     def _findings(self, now: int) -> list[dict[str, Any]]:
-        """等不了的发现：读模型此刻列着的、`urgency='now'`、还没主动通知过的建议，先旧后新。"""
+        """等不了的发现：`urgency='now'`、还没主动通知过的，先旧后新。包括读模型此刻列着的建议，
+        和助手直接加进清单、归用户、还没做完的任务。"""
         conn = MatterRepository(self.db_path).connect()
         try:
             return [
                 dict(r)
                 for r in conn.execute(
                     "SELECT s.id, s.title FROM matter_suggestion s LEFT JOIN matter m ON m.id = s.matter_id "
-                    "WHERE (s.state='pending' OR (s.state='later' AND s.later_until <= ?)) "
+                    "LEFT JOIN matter_item i ON i.id = s.started_item_id "
+                    "WHERE (s.state='pending' OR (s.state='later' AND s.later_until <= ?) "
+                    "OR (s.state='started' AND s.started_owner='me' AND i.created_by_kind='system' "
+                    "AND i.deleted_at IS NULL AND COALESCE(i.status,'open') NOT IN ('done','canceled'))) "
                     f"AND (s.kind='matter' OR (m.id IS NOT NULL AND {_OPEN_MATTER})) "
                     "AND s.urgency='now' AND s.notified_at IS NULL ORDER BY s.created_at, s.id",
                     (now,),
@@ -564,6 +644,7 @@ class ProactiveWorker:
         report = await self._triage(
             settings, now, fast_lane_only=False, max_batches=CHECK_IN_MAX_BATCHES
         )
+        await self._auto_start(settings, now)
         findings = await asyncio.to_thread(self._findings, now)
         delivery = "none"
         if findings:

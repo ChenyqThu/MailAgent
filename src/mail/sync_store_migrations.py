@@ -33,6 +33,8 @@ from src.mail.sync_store_schema import (
     KOS_INGEST_LOG_RETRY_COLUMNS,
     LLM_PROCESSING_INDEX_DDLS,
     LLM_PROCESSING_TABLE_DDL,
+    MATTER_BUILTIN_COLUMN,
+    MATTER_BUILTIN_INDEX_DDL,
     MATTER_INDEX_DDLS,
     MATTER_ITEM_DISPATCH_INDEX_DDLS,
     MATTER_ITEM_DISPATCH_TABLE_DDLS,
@@ -688,6 +690,75 @@ from src.mail.sync_store_schema import (
 #                email_body_fts_cjk2_meta_delete, 再 DROP 两张表其余的触发器让旧代码重建;
 #                多出的行无害。
 #                另加 idx_email_search_header, 让搜索不读整张邮件表, 留着无害。
+# v85 (2026-12-21, 收集箱): matter 加 builtin 列和唯一部分索引 uq_matter_builtin, 全库最多
+#                一行收集箱; 收集箱那一行由服务层在第一次用到时建, 迁移不建。
+#                matter_suggestion.kind 加 organize, matter_suggestion / matter_intake 的
+#                source_kind 加 calendar: SQLite 改不了 CHECK, 两张表一起重建 (v45 写法),
+#                自增号照搬 —— 建议的编号会进幂等键, 不能重复发号。
+#                回退 v84: 旧代码不认识 builtin, 会把收集箱当成一个普通事项显示, 功能不受影响;
+#                表里没有 organize / calendar 行时两张表的 CHECK 放宽无害。要清干净再
+#                `DROP INDEX uq_matter_builtin; ALTER TABLE matter DROP COLUMN builtin;`。
+
+
+def _migrate_v85_inbox(conn: sqlite3.Connection, cursor: sqlite3.Cursor) -> None:
+    # sqlite3 模块只在写数据前自动开事务, 建表删表不会。重建要整段一起成败, 所以显式开。
+    if not conn.in_transaction:
+        cursor.execute("BEGIN IMMEDIATE")
+    matter_cols = {row[1] for row in cursor.execute("PRAGMA table_info(matter)").fetchall()}
+    # 空集 = 只建了邮件表的最小库, 没有列可加, 同 v80。
+    if matter_cols:
+        if "builtin" not in matter_cols:
+            cursor.execute(f"ALTER TABLE matter ADD COLUMN builtin {MATTER_BUILTIN_COLUMN}")
+        cursor.execute(MATTER_BUILTIN_INDEX_DDL)
+
+    tables = ("matter_suggestion", "matter_intake")
+    current_sql = {
+        row[0]: row[1]
+        for row in cursor.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='table' AND name IN (?, ?)", tables
+        ).fetchall()
+    }
+    if len(current_sql) < 2 or all("'calendar'" in sql for sql in current_sql.values()):
+        return
+
+    cursor.execute("PRAGMA defer_foreign_keys = ON")
+    before = {}
+    for table, ddl in zip(tables, PROACTIVE_TABLE_DDLS):
+        count = cursor.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        seq = cursor.execute("SELECT seq FROM sqlite_sequence WHERE name=?", (table,)).fetchone()
+        before[table] = (count, seq[0] if seq else None)
+        cursor.execute(f"DROP TABLE IF EXISTS {table}_v85")
+        cursor.execute(
+            ddl.replace(
+                f"CREATE TABLE IF NOT EXISTS {table}", f"CREATE TABLE {table}_v85", 1
+            ).replace("REFERENCES matter_suggestion(id)", "REFERENCES matter_suggestion_v85(id)")
+        )
+        columns = ", ".join(
+            row[1] for row in cursor.execute(f"PRAGMA table_info({table})").fetchall()
+        )
+        cursor.execute(f"INSERT INTO {table}_v85 ({columns}) SELECT {columns} FROM {table}")
+    # 先删引用别人的那张: 删 matter_suggestion 会把还指着它的行置空。
+    for table in reversed(tables):
+        cursor.execute(f"DROP TABLE {table}")
+    for table in tables:
+        cursor.execute(f"ALTER TABLE {table}_v85 RENAME TO {table}")
+    for ddl in PROACTIVE_INDEX_DDLS:
+        cursor.execute(ddl)
+    for table in tables:
+        count, seq = before[table]
+        after = cursor.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        if after != count:
+            raise SyncStoreMigrationError(
+                f"v85 migration: {table} row count changed {count} -> {after}"
+            )
+        if seq is not None:
+            cursor.execute("DELETE FROM sqlite_sequence WHERE name=?", (table,))
+            cursor.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", (table, seq))
+        violations = cursor.execute(f"PRAGMA foreign_key_check({table})").fetchall()
+        if violations:
+            raise SyncStoreMigrationError(
+                f"v85 migration: {table} foreign_key_check failed: {violations}"
+            )
 
 
 def _create_body_fts_triggers(cursor: sqlite3.Cursor, table: str, *, replace: bool) -> None:
@@ -3853,4 +3924,11 @@ def run_migrations(
             )
         except sqlite3.Error as exc:
             raise SyncStoreMigrationError(f"v84 migration (header index): {exc}") from exc
+    # === v85: 收集箱 + 建议和信号的新取值 ===
+    # 语义 / 回滚见 DB_VERSION 注记。
+    if current_version < 85:
+        try:
+            _migrate_v85_inbox(conn, cursor)
+        except sqlite3.Error as exc:
+            raise SyncStoreMigrationError(f"v85 migration (inbox): {exc}") from exc
     return True

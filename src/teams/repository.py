@@ -206,6 +206,23 @@ def _clean_avatar_source_url(val: Any) -> Optional[str]:
     return s if s.lower().startswith("https://") else None
 
 
+def _answered_sql(marks: str) -> str:
+    """「我已经回过」的判据，`m`、`c` 是外层的消息和会话；``marks`` 是 `NON_FTS_KINDS` 的占位符。
+
+    之后我在同一会话里说过话就算回过；频道按线程算，在一条帖子下回复不代表回了别的帖子。
+    """
+    return f"""EXISTS (
+                         SELECT 1 FROM teams_message mine
+                          WHERE mine.account_id = m.account_id
+                            AND mine.conversation_id = m.conversation_id
+                            AND mine.message_id > m.message_id
+                            AND mine.is_from_me = 1 AND mine.deleted_at_ms IS NULL
+                            AND mine.kind NOT IN ({marks})
+                            AND (c.chat_type <> 'channel'
+                                 OR COALESCE(mine.thread_root_id, mine.message_id)
+                                    = COALESCE(m.thread_root_id, m.message_id)))"""
+
+
 class TeamsRepository:
     """Data-access facade over ``teams_store.db``."""
 
@@ -2536,16 +2553,7 @@ class TeamsRepository:
                    AND m.is_from_me = 0 AND m.deleted_at_ms IS NULL AND m.kind NOT IN ({marks})
                    AND (m.mentions_me = 1 OR c.chat_type = 'oneOnOne')
                    AND c.ai_policy = 'enabled' AND c.sync_policy_effective <> 'ignored'
-                   AND NOT EXISTS (
-                         SELECT 1 FROM teams_message mine
-                          WHERE mine.account_id = m.account_id
-                            AND mine.conversation_id = m.conversation_id
-                            AND mine.message_id > m.message_id
-                            AND mine.is_from_me = 1 AND mine.deleted_at_ms IS NULL
-                            AND mine.kind NOT IN ({marks})
-                            AND (c.chat_type <> 'channel'
-                                 OR COALESCE(mine.thread_root_id, mine.message_id)
-                                    = COALESCE(m.thread_root_id, m.message_id)))
+                   AND NOT {_answered_sql(marks)}
                    AND NOT EXISTS (
                          SELECT 1 FROM teams_attention a
                           WHERE a.account_id = m.account_id
@@ -2570,6 +2578,25 @@ class TeamsRepository:
                 continue
             out.append(self._matter_intake_fields(conv, msg))
         return out
+
+    def is_answered(self, conversation_id: str, message_id: int) -> bool:
+        """这条消息之后我在同一会话（频道按线程）里说过话没有，判据同 `list_unanswered_intakes`。"""
+        account = self.get_active_primary_account()
+        if account is None:
+            return False
+        kinds = tuple(sorted(NON_FTS_KINDS))
+        conn = self.db.connect()
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM teams_message m JOIN teams_conversation c "
+                "ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id "
+                "WHERE m.account_id = ? AND m.conversation_id = ? AND m.message_id = ? "
+                f"AND {_answered_sql(','.join('?' for _ in kinds))}",
+                (str(account["account_id"]), conversation_id, int(message_id), *kinds),
+            ).fetchone()
+        finally:
+            conn.close()
+        return row is not None
 
     def build_name_lookup(
         self,

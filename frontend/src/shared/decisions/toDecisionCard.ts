@@ -14,6 +14,7 @@ import type { TFunction } from 'i18next'
 
 import { toolTitle } from '@shared/components/chat/tool_steps'
 import { attentionReasonText } from '@shared/components/matters/attentionReason'
+import { matterTitle } from '@shared/lib/matterTitle'
 
 import type {
   DecisionCardModel,
@@ -52,13 +53,18 @@ function option(
   return verb ? { id, label, tone, role, verb } : { id, label, tone, role }
 }
 
+function matterName(dto: DecisionItemDto, t: TFunction): string {
+  return dto.matter ? matterTitle(dto.matter.title, dto.matter.builtin, t) : ''
+}
+
 function nonEmpty(lines: readonly string[]): string[] {
   return lines.filter((line) => line.length > 0)
 }
 
 /**
  * 去来源的选项。事项页上：提醒卡、确认关闭卡不出（去的就是当前页面）；提案卡打开的是审阅弹窗，
- * 文案不提事项页。建议卡只在「今天」页、且建议落在已有事项上时出（新事项还不存在）。
+ * 文案不提事项页。建议卡只在「今天」页、且建议落在已有事项上时出（新事项还不存在，收集箱里
+ * 也没有和这条建议有关的内容可看）。
  * 确认关闭卡有多条时叫「逐个看」：去事项页逐条标完成
  */
 function openOptions(
@@ -68,7 +74,12 @@ function openOptions(
 ): DecisionOptionModel[] {
   const onMatter = surface === 'matter'
   if (onMatter && (dto.kind === 'reminder' || dto.kind === 'close')) return []
-  if (dto.kind === 'start' && (onMatter || dto.start?.suggestion_kind !== 'task')) return []
+  if (
+    dto.kind === 'start' &&
+    (onMatter || dto.start?.suggestion_kind !== 'task' || dto.matter?.builtin === 'inbox')
+  ) {
+    return []
+  }
   const key =
     dto.kind === 'approve'
       ? 'decisions.option.openApproval'
@@ -97,7 +108,7 @@ function reviewFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface
   }
   return {
     title: review?.summary || t('decisions.review.fallbackTitle'),
-    context: nonEmpty([dto.matter?.title ?? '', parts.join(' · ')]),
+    context: nonEmpty([matterName(dto, t), parts.join(' · ')]),
     options: [
       option('accept', t('decisions.option.accept'), 'commit', 'default', 'accept'),
       option('reject', t('decisions.option.reject'), 'commit', 'quiet', 'reject'),
@@ -114,7 +125,7 @@ function reminderFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurfa
       t(`matters.attention.kind.${reminder.attention_kind}`)
     : ''
   return {
-    title: dto.matter?.title || t('decisions.reminder.fallbackTitle'),
+    title: matterName(dto, t) || t('decisions.reminder.fallbackTitle'),
     context: nonEmpty([reason]),
     options: [
       option('resolve', t('decisions.option.resolve'), 'commit', 'default', 'resolve'),
@@ -129,7 +140,7 @@ function reminderFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurfa
 function answerFace(dto: DecisionItemDto, t: TFunction): Face {
   const answer = dto.answer
   return {
-    title: answer?.item_title || dto.matter?.title || '',
+    title: answer?.item_title || matterName(dto, t),
     context: [answer?.question || t('decisions.answer.fallbackQuestion')],
     options: (answer?.options ?? []).map((label, index) => ({
       ...option(`reply-${index}`, label, 'commit', 'default', 'reply'),
@@ -165,12 +176,41 @@ function approveFace(dto: DecisionItemDto, t: TFunction, opts: ToDecisionCardOpt
   }
 }
 
+/** 背景行最多列几条行动项标题，其余合成「还有 {m} 件」 */
+const CONTEXT_TITLES = 3
+
+function itemTitleLines(items: readonly { item_title: string }[], t: TFunction): string[] {
+  const rest = items.length - CONTEXT_TITLES
+  return [
+    ...items.slice(0, CONTEXT_TITLES).map((item) => item.item_title),
+    ...(rest > 0 ? [t('decisions.close.more', { count: rest })] : [])
+  ]
+}
+
+/** 整理收集箱的提议：把同一主题的任务归成一个新事项，背景行列出会移过去的任务 */
+function organizeFace(start: NonNullable<DecisionItemDto['start']>, t: TFunction): Face {
+  return {
+    title: t('decisions.start.organizeTitle', {
+      title: start.new_matter_title ?? '',
+      count: start.organize_items.length
+    }),
+    context: itemTitleLines(start.organize_items, t),
+    options: [
+      option('organize', t('decisions.option.organize'), 'commit', 'default', 'accept'),
+      option('decline', t('decisions.option.decline'), 'commit', 'quiet', 'decline'),
+      option('later', t('decisions.option.later'), 'later', 'default')
+    ],
+    recommendedId: 'organize'
+  }
+}
+
 /**
  * 建议卡（阶段 2 契约 4.4）。两个「开始」里 proposed_owner 那一项排第一，并作为推荐项；
  * 没有自由输入，也没有对外选项
  */
 function startFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
   const start = dto.start
+  if (start?.suggestion_kind === 'organize') return organizeFace(start, t)
   const me = option('start-me', t('decisions.option.startMe'), 'commit', 'default', 'start')
   const agent = option(
     'start-agent',
@@ -202,9 +242,6 @@ function startFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface)
   }
 }
 
-/** 背景行最多列几条行动项标题，其余合成「还有 {m} 件」 */
-const CLOSE_CONTEXT_TITLES = 3
-
 /**
  * 确认关闭卡（阶段 6 契约 3.4）。「关闭」发 accept、「不用了」发 decline；没有自由输入，
  * 「放一边」走牌堆现有的本地移走
@@ -212,17 +249,11 @@ const CLOSE_CONTEXT_TITLES = 3
 function closeFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
   const items = dto.close?.items ?? []
   const one = items.length === 1
-  const rest = items.length - CLOSE_CONTEXT_TITLES
   return {
     title: one
       ? t('decisions.close.titleOne', { title: items[0]!.item_title })
       : t('decisions.close.titleMany', { count: items.length }),
-    context: one
-      ? [t('decisions.close.seen')]
-      : [
-          ...items.slice(0, CLOSE_CONTEXT_TITLES).map((item) => item.item_title),
-          ...(rest > 0 ? [t('decisions.close.more', { count: rest })] : [])
-        ],
+    context: one ? [t('decisions.close.seen')] : itemTitleLines(items, t),
     options: [
       option(
         'close',
@@ -238,16 +269,18 @@ function closeFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface)
   }
 }
 
-/** 建议卡的来源行按信号来源分三种 */
+/** 建议卡的来源行按信号来源分四种 */
 const START_VIA_KEY: Readonly<
   Record<NonNullable<DecisionItemDto['start']>['source_kind'], string>
 > = {
   email: 'decisions.via.startEmail',
   teams: 'decisions.via.startTeams',
-  quick_add: 'decisions.via.startQuickAdd'
+  quick_add: 'decisions.via.startQuickAdd',
+  calendar: 'decisions.via.startCalendar'
 }
 
 function viaOf(dto: DecisionItemDto, t: TFunction): string {
+  if (dto.start?.suggestion_kind === 'organize') return t('decisions.via.startOrganize')
   if (dto.kind === 'start') return dto.start ? t(START_VIA_KEY[dto.start.source_kind]) : ''
   if (dto.kind !== 'approve') return t(`decisions.via.${dto.kind}`)
   return dto.approve?.approval_source === 'chat_session'
@@ -283,7 +316,7 @@ export function toDecisionCard(
     answerable: dto.answerable,
     answerableReason: reason,
     source: {
-      matterTitle: dto.matter?.title ?? '',
+      matterTitle: matterName(dto, t),
       via: viaOf(dto, t),
       sinceMs: dto.waiting_since_ms
     },

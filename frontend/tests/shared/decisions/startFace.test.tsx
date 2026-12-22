@@ -14,7 +14,7 @@ import type { DecisionItemDto } from '../../../src/shared/decisions/types'
 import { __resetShortcutBus } from '../../../src/shared/hooks/useShortcut'
 import i18n from '../../../src/shared/i18n'
 import { makeActions, makeDeck } from './deckHarness'
-import { startMatterDto, startTaskDto } from './fixtures'
+import { organizeDto, startMatterDto, startTaskDto } from './fixtures'
 
 let t: TFunction
 
@@ -53,6 +53,15 @@ describe('选项和推荐项', () => {
     expect(card.options.some((o) => o.role === 'outbound')).toBe(false)
   })
 
+  test('落在收集箱：来源行用本地化的名字，不出「去事项页」', () => {
+    const dto: DecisionItemDto = {
+      ...startTaskDto,
+      matter: { ...startTaskDto.matter!, title: 'Inbox', builtin: 'inbox' }
+    }
+    expect(toDecisionCard(dto, t).source.matterTitle).toBe('收集箱')
+    expect(options(dto).map(([id]) => id)).not.toContain('open')
+  })
+
   test('推荐交给助手时，交给助手排第一并作为推荐项', () => {
     const dto: DecisionItemDto = {
       ...startTaskDto,
@@ -82,6 +91,21 @@ describe('选项和推荐项', () => {
       'decline',
       'later'
     ])
+  })
+})
+
+describe('整理收集箱的提议', () => {
+  test('三个选项，推荐归成一个事项；标题写主题和条数，背景行列出会移过去的任务', () => {
+    const card = toDecisionCard(organizeDto, t)
+    expect(options(organizeDto)).toEqual([
+      ['organize', 'commit', 'accept', '归成一个事项'],
+      ['decline', 'commit', 'decline', '不需要'],
+      ['later', 'later', '', '稍后']
+    ])
+    expect(card.recommendedId).toBe('organize')
+    expect(card.title).toBe('把「客户培训」的 4 件任务归成一个事项')
+    expect(card.context).toEqual(['预订场地', '确认讲师', '发培训通知', '还有 1 件'])
+    expect(card.source).toMatchObject({ matterTitle: '收集箱', via: '助手建议 · 整理收集箱' })
   })
 })
 
@@ -118,6 +142,11 @@ describe('标题、背景行、来源行', () => {
     const card = toDecisionCard(dto, t)
     expect(card.source.via).toBe('快速添加')
     expect(card.context).toEqual(['新事项：年会筹备'])
+  })
+
+  test('来自会议的建议，来源行写会议', () => {
+    const start = { ...startMatterDto.start!, source_kind: 'calendar' as const }
+    expect(toDecisionCard({ ...startMatterDto, start }, t).source.via).toBe('助手建议 · 来自会议')
   })
 })
 

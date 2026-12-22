@@ -756,6 +756,7 @@ class AgentRunWorker:
                 "dispatch_id": dispatch_id,
                 "end_class": end_class,
                 "error_code": code,
+                **({"delivery": "center_only"} if svc.hold_dispatch_banner(dispatch) else {}),
             }
             if label == "受阻" and code == "E_BUDGET_DAILY":
                 self._notify_daily_budget_once(body, payload)

@@ -170,6 +170,7 @@
 | `public_id` | `str` | 否 | `matter.public_id`，格式 `MAT-0001`（`src/matters/models.py:381-384`，`sync_store_schema.py:137`） |
 | `title` | `str` | 否 | `matter.title`（`NOT NULL`，`sync_store_schema.py:138`） |
 | `priority` | `'p0' \| 'p1' \| 'p2' \| 'p3'` | 否 | `matter.priority`（`NOT NULL DEFAULT 'p1'`，`sync_store_schema.py:146`） |
+| `builtin` | `'inbox' \| null` | 是 | `matter.builtin`；`inbox` 是收集箱，界面按它显示本地化的名字，不用 `title` |
 
 没有所属事项时，`matter` 整个为 `null`，不造空对象。
 
@@ -718,10 +719,10 @@
 | `bucket`、`answerable` | 建议卡恒为 `waiting`、`yes` |
 | `urgency` | 建议的 `now` 对应 `warn`；`today`、`later` 对应 `info` |
 | `waiting_since_ms` | 到期的 `later` 取 `later_until`，其余取 `created_at` |
-| `matter` | `kind='task'` 为所属事项；`kind='matter'` 为 `null`，所以 `?matter=` 过滤只留下这件事项的 `kind='task'` 建议 |
+| `matter` | `kind='task'` 为所属事项，`kind='organize'` 为收集箱；`kind='matter'` 为 `null`，所以 `?matter=` 过滤只留下这件事项的 `kind='task'` 建议 |
 | `basis` | `matter_version` 取所属事项当前版本（没有所属事项为 `null`）；`source_updated_at_ms` 取建议的 `updated_at`；其余 `null` |
 
-`DecisionStartDto` 的字段和内容分类见 `stage-2-contract.md` 9.3 的表。`source_resource` 只投影 `provider`、`kind`、`external_key` 三个键。
+`DecisionStartDto` 的字段和内容分类见 `stage-2-contract.md` 9.3 的表。`source_resource` 只投影 `provider`、`kind`、`external_key` 三个键。`organize_items` 在读的时候按主题名现取，只有 `suggestion_kind='organize'` 非空。
 
 ### 17.2 进入条件
 
@@ -737,7 +738,7 @@
 ### 17.4 只读和安全
 
 - 读取同其余事项来源：普通连接加 `PRAGMA query_only = ON`，只有一条 `SELECT`（带 `LEFT JOIN matter`）。不调服务层，不写库，不发事件。
-- 返回体里没有能直接完成动作的值：开始、稍后、不需要要另调 `/api/assistant/suggestions/{id}/start|later|decline`，服务端再校验一次状态。
+- 返回体里没有能直接完成动作的值：开始、稍后、不需要要另调 `/api/assistant/suggestions/{id}/start|organize|later|decline`，服务端再校验一次状态。
 - `title`、`why`、`next_step`、`new_matter_title` 是模型输出或用户粘贴的原文，前端只按纯文本渲染（`stage-2-contract.md` S7），返回字段内容分类登记为 `llm_output`。
 - 建议来源读取失败时只把 `sources` 里 `suggestion` 一项标为 `failed`，其余来源照常返回（第 10 节）。
 

@@ -71,7 +71,8 @@
         "max_urgency": "today",
         "signal_ids": [
           2101
-        ]
+        ],
+        "reply_is_enough": true
       }
     ]
   }

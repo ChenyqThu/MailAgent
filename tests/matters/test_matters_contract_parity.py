@@ -32,6 +32,7 @@ from src.matters import (
 
 
 ENUMS = (
+    models.MatterBuiltin,
     models.MatterStatus,
     models.MatterHealth,
     models.MatterPriority,
@@ -72,6 +73,7 @@ GATEWAY_MATTER_TOOLS_TS = ROOT / "frontend/src/ai-gateway/tools/matters.ts"
 GATEWAY_OPS_SCHEMAS_TS = ROOT / "frontend/src/ai-gateway/tools/schema_parts/ops.ts"
 
 TS_ARRAYS = {
+    "MATTER_BUILTINS": models.MATTER_BUILTINS,
     "MATTER_STATUSES": models.MATTER_STATUSES,
     "MATTER_HEALTH_VALUES": models.MATTER_HEALTH_VALUES,
     "MATTER_PRIORITIES": models.MATTER_PRIORITIES,
