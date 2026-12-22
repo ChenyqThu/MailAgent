@@ -1691,6 +1691,7 @@
       "done": "Moved “{title}” to “{target}”",
       "doneMany": "Moved {count} tasks to “{target}”",
       "failed": "Could not move",
+      "someFailed": "Some tasks weren’t moved",
       "depsRemoved": "Removed {count} dependencies on tasks that stayed behind.",
       "waitingCleared": "The person being waited on is not a stakeholder there, so that was cleared.",
       "blocked": {

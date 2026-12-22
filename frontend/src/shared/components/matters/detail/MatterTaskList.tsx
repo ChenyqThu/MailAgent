@@ -1,7 +1,7 @@
 // 事项页的主体：任务分组排在一个列表里，同时只展开一条，末尾一个输入框直接加。收集箱用同一个
 // 列表，输入框在最上面。任务从这里移到别的事项：行菜单、多选后的操作条、拖到左侧清单上。
 
-import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useMemo, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { ReportAgentConfig } from '@shared/api/types'
@@ -14,10 +14,8 @@ import type {
 } from '@shared/api/types/matter'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useCursorMenu } from '@shared/components/library/cursorMenu'
-import { Button } from '@shared/components/ui/button'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
-import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 
@@ -45,17 +43,18 @@ import {
   groupMatterTasks,
   isTaskEnded,
   isTaskKind,
+  justDoneByAssistant,
   type MatterTaskGroup,
   type MatterTaskGroupId,
   type MatterTaskKind
 } from './matterTasks'
+import { taskMenuItems } from './taskMenuItems'
+import { TaskSelectionBar } from './TaskSelectionBar'
 import { TASK_ROW_ATTR, focusTask, moveTaskFocus, taskAfter } from './taskFocus'
+import { useSettlingTasks } from './useSettlingTasks'
+import { useTaskSelection } from './useTaskSelection'
 import { useUndoAssistantTask } from './useUndoAssistantTask'
 
-/** 勾选后留在原位多久，让人看清勾上的是哪一条。 */
-const SETTLE_MS = 900
-/** 助手刚做完的留在外面多久，过后收进「已完成」。 */
-const ASSISTANT_DONE_SHOWN_MS = 86_400_000
 const EMPTY_DISPATCHES: readonly MatterItemDispatch[] = []
 
 export interface MatterTaskListProps {
@@ -180,26 +179,10 @@ export function MatterTaskList({
     [decidingKey, deps, dispatchesByItem, items, now]
   )
 
-  // 刚勾选的先留在原来那一组里，过一会儿再归到「已完成」：当场跳走会看不清勾的是哪一条。
-  const [settling, setSettling] = useState<ReadonlyMap<number, MatterTaskGroupId>>(new Map())
-  const timers = useRef(new Set<number>())
-  useEffect(() => {
-    const pending = timers.current
-    return () => pending.forEach((timer) => window.clearTimeout(timer))
-  }, [])
+  const { settling, settle } = useSettlingTasks()
   const toggle = (item: MatterItem, group: MatterTaskGroupId): void => {
     onToggle(item)
-    if (group === 'done') return
-    setSettling((current) => new Map(current).set(item.id, group))
-    const timer = window.setTimeout(() => {
-      timers.current.delete(timer)
-      setSettling((current) => {
-        const next = new Map(current)
-        next.delete(item.id)
-        return next
-      })
-    }, SETTLE_MS)
-    timers.current.add(timer)
+    settle(item.id, group)
   }
   const shown = settling.size === 0 ? groups : keepInPlace(groups, settling, items)
 
@@ -221,11 +204,8 @@ export function MatterTaskList({
   const active = shown.filter((group) => group.id !== 'done' && group.id !== 'mine')
   const done = shown.find((group) => group.id === 'done')
   const justDone =
-    done?.items.filter(
-      (item) =>
-        item.completed_at !== null &&
-        now - item.completed_at < ASSISTANT_DONE_SHOWN_MS &&
-        dispatchesByItem.get(item.id)?.[0]?.state === 'done'
+    done?.items.filter((item) =>
+      justDoneByAssistant(item, dispatchesByItem.get(item.id)?.[0], now)
     ) ?? []
   const doneOpened = doneOpen || (done?.items.some((item) => item.id === openItemId) ?? false)
   const doneShown = doneOpened ? (done?.items ?? []) : justDone
@@ -239,44 +219,27 @@ export function MatterTaskList({
     ...active.flatMap((group) => group.items),
     ...doneShown
   ]
-  const movable = shownItems.filter((item) => reasonOf(item) === null)
+  const movable = canAdd ? shownItems.filter((item) => reasonOf(item) === null) : []
 
-  // 选中的、要移的都只记编号，任务在别处被删掉时自动落空。
-  const [selection, setSelection] = useState<ReadonlySet<number> | null>(null)
-  const lastSelected = useRef<number | null>(null)
-  const selected = selection ? movable.filter((item) => selection.has(item.id)) : []
-  const startSelecting = (ids: readonly number[]): void => {
-    lastSelected.current = ids.at(-1) ?? null
-    setSelection(new Set(ids))
+  const {
+    ids: selection,
+    selected,
+    start: startSelecting,
+    select,
+    clear: clearSelection
+  } = useTaskSelection(movable, () => {
     if (openItemId !== null || decisions.openCardId !== null) decisions.close()
-  }
-  const select = (item: MatterItem, range: boolean): void => {
-    if (!canAdd || reasonOf(item) !== null) return
-    const from = movable.findIndex((row) => row.id === lastSelected.current)
-    const to = movable.findIndex((row) => row.id === item.id)
-    if (selection === null) {
-      startSelecting([item.id])
-      return
-    }
-    const next = new Set(selection)
-    if (range && from >= 0) {
-      for (const row of movable.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(row.id)
-    } else if (!next.delete(item.id)) {
-      next.add(item.id)
-    }
-    lastSelected.current = item.id
-    setSelection(next)
-  }
+  })
 
   const [picking, setPicking] = useState<{ ids: readonly number[]; title: string } | null>(null)
   const pickAnchor = useRef<HTMLElement | null>(null)
-  const { move, pending: moving } = useMoveTasks(matterId, (ids) => {
+  const { move, pending: moving } = useMoveTasks((ids) => {
     const next = taskAfter(ids)
     const focused = document.activeElement
     const left =
       focused === null || focused === document.body || focused.closest('[data-task-list]') !== null
     if (next !== null && left) focusTask(next)
-    setSelection(null)
+    clearSelection()
   })
   const openPicker = (items: readonly MatterItem[], anchor: Element | null): void => {
     if (items.length === 0) return
@@ -286,73 +249,26 @@ export function MatterTaskList({
   const rowTitle = (item: MatterItem): Element | null =>
     document.querySelector(`[data-task-list] [${TASK_ROW_ATTR}="${item.id}"]`)
 
-  // 多选时 Esc 先退出多选。浮层、菜单和输入框开着时让它们先收。
-  const selecting = selection !== null
-  useEffect(() => {
-    if (!selecting) return
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.isComposing || isEditableTarget(event.target)) return
-      if (document.querySelector('[data-popmenu-panel]')) return
-      event.preventDefault()
-      event.stopPropagation()
-      setSelection(null)
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [selecting])
-
   const [rename, setRename] = useState({ id: 0, count: 0 })
   const rowMenu = useCursorMenu<{ title: string; items: PopmenuItem[] }>()
   const menuItems = (item: MatterItem, group: MatterTaskGroupId): PopmenuItem[] => {
     const blocked = reasonOf(item)
-    return [
-      ...(canAdd
-        ? ([
-            {
-              kind: 'action',
-              id: 'move',
-              label: t('matters.move.action'),
-              disabled: blocked !== null || moving,
-              description: blocked ?? undefined,
-              onSelect: () => openPicker([item], rowTitle(item))
-            },
-            {
-              kind: 'action',
-              id: 'select',
-              label: t('matters.move.selectMany'),
-              disabled: movable.length === 0,
-              onSelect: () => startSelecting(blocked === null ? [item.id] : [])
-            },
-            { kind: 'separator', id: 'move-end' }
-          ] as const)
-        : []),
-      ...(item.kind === 'action'
-        ? ([
-            {
-              kind: 'action',
-              id: 'toggle',
-              label: t(item.status === 'done' ? 'matters.tasks.reopen' : 'matters.page.markDone'),
-              disabled: busyItemIds.has(item.id),
-              onSelect: () => toggle(item, group)
-            }
-          ] as const)
-        : []),
-      {
-        kind: 'action',
-        id: 'rename',
-        label: t('matters.item.editTitle'),
-        disabled: busyItemIds.has(item.id),
-        onSelect: () => setRename(({ count }) => ({ id: item.id, count: count + 1 }))
-      },
-      {
-        kind: 'action',
-        id: 'delete',
-        label: t('matters.item.deleteItem'),
-        tone: 'danger',
-        disabled: busyItemIds.has(item.id),
-        onSelect: () => onDelete(item)
-      }
-    ]
+    return taskMenuItems(t, {
+      item,
+      busy: busyItemIds.has(item.id),
+      move: canAdd
+        ? {
+            blocked,
+            pending: moving,
+            canSelect: movable.length > 0,
+            onMove: () => openPicker([item], rowTitle(item)),
+            onSelect: () => startSelecting(blocked === null ? [item.id] : [])
+          }
+        : null,
+      onToggle: () => toggle(item, group),
+      onRename: () => setRename(({ count }) => ({ id: item.id, count: count + 1 })),
+      onDelete: () => onDelete(item)
+    })
   }
   const draggingIds = useTaskDrag((state) => state.ids)
   const hold = (item: MatterItem, event: React.PointerEvent): void => {
@@ -367,7 +283,7 @@ export function MatterTaskList({
       from: inbox ? TASK_DROP_INBOX : matterId,
       onDrop: (target) =>
         move({
-          ids,
+          from: [{ matterId, ids }],
           title: item.title,
           to: target === TASK_DROP_INBOX ? { kind: 'inbox' } : { kind: 'matter', publicId: target }
         })
@@ -594,30 +510,12 @@ export function MatterTaskList({
       ) : null}
       {selection !== null ? (
         <div className="pointer-events-none sticky bottom-[18px] z-20 mt-3 flex justify-center">
-          <div
-            role="toolbar"
-            aria-label={t('matters.move.toolbar')}
-            className="pointer-events-auto flex items-center gap-0.5 rounded-[var(--r-card)] bg-ink-2 p-1.5 [box-shadow:var(--pop-shadow)]"
-          >
-            <span
-              role="status"
-              className="min-w-[78px] whitespace-nowrap px-2 text-aux tabular-nums text-ink-fg-1"
-            >
-              {t('matters.move.selected', { count: selected.length })}
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              disabled={selected.length === 0}
-              pending={moving}
-              onClick={(event) => openPicker(selected, event.currentTarget)}
-            >
-              {t('matters.move.action')}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setSelection(null)}>
-              {t('matters.actions.cancel')}
-            </Button>
-          </div>
+          <TaskSelectionBar
+            count={selected.length}
+            moving={moving}
+            onMove={(anchor) => openPicker(selected, anchor)}
+            onCancel={clearSelection}
+          />
         </div>
       ) : null}
       <MatterMovePicker
@@ -627,7 +525,7 @@ export function MatterTaskList({
         fromInbox={inbox}
         suggestedTitle={picking?.title ?? ''}
         onPick={(to) => {
-          if (picking) move({ ...picking, to })
+          if (picking) move({ from: [{ matterId, ids: picking.ids }], title: picking.title, to })
           setPicking(null)
           pickAnchor.current?.focus({ preventScroll: true })
         }}

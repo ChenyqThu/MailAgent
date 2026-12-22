@@ -1,9 +1,9 @@
-// 事项页的「需要我」：把这件事项的决策卡分到任务行上，管哪一件展开、答完以后去哪一件。
+// 事项页和任务页的「需要我」：把决策卡分到任务行上，管哪一件展开、答完以后去哪一件。
 //
 // 作答、撤销、放一边、失败和冲突都在牌堆的状态机里（DecisionDeckStore），这里只决定显示在哪。
 // 状态机的动作都作用在前牌上，所以展开哪一张就把哪一张提到最前。
 //
-// 实例跟着任务列表走（列表按事项编号重建）：换事项时撤销窗口里还没交出的作答由 dispose 立即交给
+// 事项页的实例跟着任务列表走（列表按事项编号重建）：换事项时撤销窗口里还没交出的作答由 dispose 立即交给
 // 出口，不会被对齐当成「在别处处理」取消。
 
 import {
@@ -136,9 +136,11 @@ export function useMatterDecisions({
   openItemId,
   onOpenItem,
   onOpenReview,
+  pane,
   ref
 }: {
-  matterId: string
+  /** null 是所有事项 */
+  matterId: string | null
   /** 任务列表里画得出来的条目 */
   items: readonly MatterItem[]
   dispatches: readonly MatterItemDispatch[]
@@ -147,27 +149,30 @@ export function useMatterDecisions({
   openItemId: number | null
   onOpenItem(item: MatterItem | null): void
   /** 「逐项看」：打开这份提案的审阅弹窗 */
-  onOpenReview(updateId: number): void
+  onOpenReview(updateId: number, card: DecisionCardModel): void
+  /** 任务页：列表旁边一直开着一条，没有「收起」。单独成行的卡选没选中由页面管。 */
+  pane?: { cardId: string | null; onOpenCard(cardId: string): void }
   ref?: Ref<MatterDecisionsHandle>
 }): MatterDecisions {
   const navigate = useNavigate()
   const ctx = useTextCtx()
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
   const { store, queue, onOpen, onRetry } = useProductDeck(
-    { matter: matterId },
+    matterId === null ? {} : { matter: matterId },
     (card) =>
       openDecisionTarget(card, {
         kind: 'matter',
         navigate: (to) => void navigate({ to }),
-        openReview: onOpenReview,
+        openReview: (updateId) => onOpenReview(updateId, card),
         revealItem: (itemId) => onOpenItem(itemsById.get(itemId) ?? null)
       }),
     'matter'
   )
   const state = useSyncExternalStore(store?.subscribe ?? NO_SUBSCRIBE, store?.getState ?? NO_STATE)
-  const [cardOpen, setCardOpen] = useState<string | null>(null)
+  const [ownCard, setOwnCard] = useState<string | null>(null)
+  const cardOpen = pane ? pane.cardId : ownCard
   // 展开了任务，单独成行的那张就收起
-  if (openItemId !== null && cardOpen !== null) setCardOpen(null)
+  if (openItemId !== null && ownCard !== null) setOwnCard(null)
   const openKey: DecisionRowKey | null = openItemId ?? cardOpen
 
   // 回信一交出去，读模型里就没有这张卡了，撤回后也要等重取才有；这期间仍画在原来那一行。
@@ -211,14 +216,16 @@ export function useMatterDecisions({
     const key = rowOf(card)
     if (focus) focusRequest.current = card.id
     if (typeof key === 'number') onOpenItem(itemsById.get(key) ?? null)
+    else if (pane) pane.onOpenCard(key)
     else {
       if (openItemId !== null) onOpenItem(null)
-      setCardOpen(key)
+      setOwnCard(key)
     }
   }
   const closeOpen = (): void => {
+    if (pane) return
     if (openItemId !== null) onOpenItem(null)
-    setCardOpen(null)
+    setOwnCard(null)
   }
 
   // 答完以后停在原处，过了撤销时间再去下一件。这期间用户展开了别的，或自己收起了，就不动。
@@ -351,8 +358,8 @@ export function useMatterDecisions({
       else requested.current = { cardId, focus }
     },
     closeCard() {
-      if (cardOpen === null) return false
-      setCardOpen(null)
+      if (ownCard === null) return false
+      setOwnCard(null)
       return true
     }
   }))
@@ -365,7 +372,7 @@ export function useMatterDecisions({
     retry: queue.refetch,
     openCardId: cardOpen,
     toggleCard: (card) => {
-      if (cardOpen === card.id) setCardOpen(null)
+      if (cardOpen === card.id) closeOpen()
       else openCard(card, false)
     },
     close() {

@@ -1691,6 +1691,7 @@
       "done": "「{title}」已移到「{target}」",
       "doneMany": "{count} 件任务已移到「{target}」",
       "failed": "没能移过去",
+      "someFailed": "有几个任务没移过去",
       "depsRemoved": "和留在原处的任务之间有 {count} 条前后关系，已去掉。",
       "waitingCleared": "等着的人不是那件事项的干系人，已清掉。",
       "blocked": {

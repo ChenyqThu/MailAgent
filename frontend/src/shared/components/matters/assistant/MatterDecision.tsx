@@ -27,6 +27,7 @@ export function MatterDecision({
   state,
   decision,
   titled,
+  className,
   onClose
 }: {
   store: DecisionDeckStore
@@ -34,6 +35,8 @@ export function MatterDecision({
   decision: RowDecision
   /** 单独成行的卡，行标题已经是主句 */
   titled: boolean
+  /** 缺省和任务行的标题对齐 */
+  className?: string
   onClose(): void
 }): React.ReactElement {
   const { card, entry, answered } = decision
@@ -62,7 +65,10 @@ export function MatterDecision({
         if (event.target instanceof HTMLInputElement) focusDecision(card.id)
         else onClose()
       }}
-      className="space-y-2.5 rounded-[var(--r-ctl)] pb-3.5 pl-[38px] pr-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/40"
+      className={cn(
+        'space-y-2.5 rounded-[var(--r-ctl)] pb-3.5 pl-[38px] pr-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/40',
+        className
+      )}
     >
       {entry ? (
         <>
