@@ -138,27 +138,6 @@ function DecisionActions({
   return (
     <>
       {card.stale ? <p className="text-aux text-warn">{card.stale.reason}</p> : null}
-      {card.freeText ? (
-        <Input
-          ref={inputRef}
-          value={note}
-          disabled={busy}
-          onChange={(event) => setNote(event.target.value)}
-          onFocus={() => {
-            if (writing) return
-            store.promote(card.id)
-            store.setEditing('note')
-          }}
-          onBlur={() => store.setEditing(null)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-            event.preventDefault()
-            store.submitNote(note)
-          }}
-          placeholder={t('decisions.deck.card.placeholderNote')}
-          aria-label={t('decisions.deck.card.freeInput')}
-        />
-      ) : null}
       <div className="-ml-0.5 flex flex-wrap items-center gap-1.5">
         {options.map((option, index) => {
           const main = option === primary
@@ -206,6 +185,27 @@ function DecisionActions({
           </HoverTip>
         )}
       </div>
+      {card.freeText ? (
+        <Input
+          ref={inputRef}
+          value={note}
+          disabled={busy}
+          onChange={(event) => setNote(event.target.value)}
+          onFocus={() => {
+            if (writing) return
+            store.promote(card.id)
+            store.setEditing('note')
+          }}
+          onBlur={() => store.setEditing(null)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            store.submitNote(note)
+          }}
+          placeholder={t('decisions.deck.card.placeholderNote')}
+          aria-label={t('decisions.deck.card.freeInput')}
+        />
+      ) : null}
     </>
   )
 }
