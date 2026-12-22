@@ -22,7 +22,13 @@ import { OutputCard } from './OutputCard'
 import { StepIcon } from './StepIcon'
 import { SwapLine, type SwapTone } from './SwapLine'
 import { ToolCallList, ToolToggle } from './ToolCalls'
-import type { ActivityRun, ActivityStep, ActivityStepListProps, ActivityToolCall } from './types'
+import type {
+  ActivityRun,
+  ActivityStep,
+  ActivityStepListProps,
+  ActivityToolCall,
+  StepIconState
+} from './types'
 
 /**
  * 焦点步骤：当前焦点结束或停下时立即换，否则至少停留 focusDwell 才跟到另一步的最新动静。
@@ -368,10 +374,12 @@ function StepListUl({
 
 function SummaryRow({
   text,
+  icon,
   open,
   onToggle
 }: {
   text: string
+  icon: StepIconState
   open: boolean
   onToggle: () => void
 }): React.JSX.Element {
@@ -390,7 +398,7 @@ function SummaryRow({
       animate={{ opacity: 1, y: 0 }}
       transition={m.reduced ? m.fade : m.spring('swap')}
     >
-      <StepIcon state="done" />
+      <StepIcon state={icon} />
       <span className={cn('min-w-0 flex-1 truncate text-ink-fg', metaCls)}>{text}</span>
       <span className={cn('flex shrink-0 items-center gap-1 text-ink-fg-3', microCls)}>
         {open ? t('agentActivity.collapseSteps') : t('agentActivity.expandSteps')}
@@ -454,6 +462,7 @@ export function ActivityStepList({
       {done && collapsing && collapsed ? (
         <SummaryRow
           text={run.summary ?? ''}
+          icon={run.summaryIcon ?? 'done'}
           open={expandedByUser}
           onToggle={() => setExpandedByUser((v) => !v)}
         />

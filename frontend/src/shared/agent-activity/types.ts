@@ -111,6 +111,8 @@ export interface ActivityRun {
   outputs: ActivityOutput[]
   /** 完成后的一句总结，纯文本 */
   summary?: string
+  /** 收成一行时的图标，缺省是完成勾 */
+  summaryIcon?: StepIconState
   /** 开始和结束时刻（毫秒时间戳）；聊天适配层不填，计时只在 TurnPresence */
   startedAt?: number
   endedAt?: number
