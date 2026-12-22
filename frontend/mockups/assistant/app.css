@@ -1,0 +1,742 @@
+/* 主界面自己的样式，类名一律 a- 开头。颜色、字号、圆角用 shell.css 的变量 */
+.a-win .where {
+  margin-left: 0;
+}
+.a-tools {
+  flex: none;
+  gap: 4px;
+  padding-right: 10px;
+}
+.a-tools [aria-disabled],
+.rail [aria-disabled] {
+  opacity: 0.45;
+}
+.a-tools [aria-disabled]:hover,
+.rail [aria-disabled]:hover {
+  background: none;
+}
+.a-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.a-ask:hover {
+  background: var(--hover);
+}
+.canvas:focus {
+  outline: 0;
+}
+.a-bell {
+  position: relative;
+}
+.a-log {
+  position: absolute;
+  right: 0;
+  top: 34px;
+  width: 280px;
+}
+.a-log-empty {
+  padding: 6px 9px;
+}
+
+#root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#root ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.a-line {
+  display: block;
+}
+.a-chev {
+  transition: transform 0.2s var(--ease);
+}
+[aria-expanded='true'] > .a-chev {
+  transform: rotate(180deg);
+}
+.a-turn {
+  transition: transform 0.2s var(--ease);
+}
+[aria-expanded='true'] > .a-turn {
+  transform: rotate(90deg);
+}
+.a-reveal {
+  overflow: hidden;
+}
+.a-spin {
+  animation: a-spin 1s linear infinite;
+}
+@keyframes a-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .a-spin {
+    animation: none;
+  }
+}
+
+/* 窗口矮时 shell.css 会藏掉导航里的文字，数字要留着 */
+.a-win .rail button .num {
+  display: block;
+}
+
+/* 今日 */
+.a-today {
+  padding-top: 32px;
+}
+.a-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.a-head > .grow {
+  padding-top: 2px;
+}
+.a-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 10px;
+  color: var(--fg3);
+  vertical-align: top;
+}
+.a-seen {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  padding-top: 10px;
+}
+.a-seen dt {
+  color: var(--fg3);
+}
+.a-seen dd {
+  margin: 0;
+  color: var(--fg2);
+}
+/* 第一条撤回占用页面原有的上边距，出现和消失都不推动下面的内容 */
+.a-undos {
+  --undo-line: 32px;
+  flex: none;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+.a-undo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--undo-line);
+}
+.a-undo .lnk {
+  flex: none;
+  color: var(--fg);
+}
+.a-undos:not(:empty) + .main > .a-today {
+  padding-top: 0;
+}
+.a-detail .a-undos {
+  max-width: none;
+}
+.a-undos:not(:empty) + .a-detail-scroll {
+  padding-top: 0;
+}
+.a-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.a-col > .main {
+  min-height: 0;
+  overflow-anchor: none;
+}
+
+.a-sech {
+  min-height: 24px;
+  margin-bottom: 8px;
+}
+.a-pager {
+  margin-left: auto;
+  gap: 0;
+}
+.a-deck {
+  position: relative;
+  z-index: 0;
+  margin-bottom: 40px;
+}
+.a-deck::before,
+.a-deck::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  height: 40px;
+  border-radius: 12px;
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    bottom 0.3s var(--ease);
+  bottom: 0;
+}
+.a-deck::before {
+  left: 20px;
+  right: 20px;
+  background: color-mix(in srgb, var(--fg) 6%, var(--canvas));
+}
+.a-deck::after {
+  left: 10px;
+  right: 10px;
+  background: color-mix(in srgb, var(--fg) 10%, var(--canvas));
+}
+.a-deck[data-behind='1']::after,
+.a-deck[data-behind='2']::after {
+  opacity: 1;
+  bottom: -7px;
+}
+.a-deck[data-behind='2']::before {
+  opacity: 1;
+  bottom: -13px;
+}
+
+/* 成品卡 */
+.a-card {
+  position: relative;
+  padding: 18px 20px 16px;
+  background: var(--card);
+  border-radius: 12px;
+}
+.a-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.a-title svg {
+  color: var(--fg3);
+}
+.a-title + p {
+  margin-top: 2px;
+}
+.a-draft {
+  display: block;
+  width: calc(100% + 20px);
+  margin: 8px -10px 4px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  resize: none;
+  background: none;
+  field-sizing: content;
+  cursor: text;
+  transition:
+    background 0.15s,
+    opacity 0.2s;
+}
+.a-draft:hover {
+  background: var(--hover);
+}
+.a-draft:focus {
+  outline: 0;
+  background: var(--canvas);
+  box-shadow: 0 0 0 1.5px light-dark(#c9ccd3, #4a4d55);
+}
+.a-draft[data-busy='true'] {
+  opacity: 0.35;
+}
+.a-sent {
+  margin: 14px 0 10px;
+  white-space: pre-wrap;
+}
+.a-looked {
+  margin-top: 4px;
+}
+.a-looked > button {
+  max-width: 100%;
+  gap: 4px;
+}
+.a-evidence {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px !important;
+}
+.a-evidence li {
+  display: grid;
+  grid-template-columns: 14px 132px 1fr;
+  gap: 8px;
+}
+.a-evidence svg {
+  margin-top: 3px;
+  color: var(--fg3);
+}
+.a-acts {
+  margin-top: 14px;
+  gap: 6px;
+}
+.a-acts .btn:disabled {
+  opacity: 0.5;
+}
+#root .a-points {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+}
+.a-points li {
+  padding-left: 14px;
+  position: relative;
+}
+.a-points li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 9px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--fg3);
+}
+.a-q {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  margin-bottom: 8px;
+}
+.a-full {
+  display: grid;
+  gap: 14px;
+  padding: 8px 0 14px;
+}
+.a-full h4 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+.a-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  margin: 14px 0 10px;
+}
+.a-options .b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.a-lean {
+  font-weight: 400;
+}
+#root .a-todos {
+  margin: 10px 0 8px;
+}
+.a-todos li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.a-owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+.a-owner:hover {
+  background: var(--hover);
+}
+.a-owner > svg {
+  color: var(--fg3);
+}
+.a-owner:disabled > svg {
+  display: none;
+}
+.a-me {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--sel);
+  color: var(--fg2);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+/* 正在做、已替你做的、接下来 */
+.a-doing {
+  display: block;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 7px 10px;
+  text-align: left;
+}
+.a-doing:hover {
+  background: var(--hover);
+}
+.a-doing-in {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.a-doing-in > :first-child {
+  margin-top: 1px;
+}
+.a-trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.a-trail > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.a-disc {
+  min-height: 28px;
+  gap: 4px;
+  width: auto;
+}
+.a-handled li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+}
+.a-handled .lnk {
+  opacity: 0;
+}
+.a-handled li:hover .lnk,
+.a-handled .lnk:focus-visible {
+  opacity: 1;
+}
+.a-next li {
+  display: grid;
+  grid-template-columns: 44px auto 1fr;
+  gap: 12px;
+  min-height: 28px;
+  align-items: center;
+}
+
+/* 通知 */
+.a-notices {
+  position: absolute;
+  z-index: 50;
+  top: 52px;
+  right: 12px;
+  width: 340px;
+  display: grid;
+  gap: 8px;
+}
+.a-notice {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--pop);
+  box-shadow: var(--shadow);
+}
+.a-two {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.a-notice-acts {
+  margin-top: 8px;
+  gap: 4px;
+}
+
+/* 任务 */
+.a-list {
+  flex: none;
+  width: 400px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+}
+.a-list-head {
+  flex: none;
+  display: grid;
+  gap: 10px;
+  padding: 14px 14px 6px;
+}
+.a-rows {
+  padding: 0 8px 12px;
+}
+.a-gh {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px 4px;
+  font-weight: 400;
+  color: var(--fg3);
+  font-size: 12px;
+  line-height: 18px;
+}
+.a-row {
+  position: relative;
+  border-radius: 8px;
+}
+.a-row:hover {
+  background: var(--hover);
+}
+.a-row[data-current='true'] {
+  background: var(--sel);
+}
+.a-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+.a-row-main > :first-child {
+  margin-top: 1px;
+}
+.a-time {
+  flex: none;
+}
+.a-swap {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--canvas);
+  box-shadow: 0 0 0 1px var(--line);
+  opacity: 0;
+  pointer-events: none;
+}
+.a-swap:hover {
+  background: var(--card);
+}
+.a-row:hover .a-swap,
+.a-swap:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.a-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+}
+.a-select:hover {
+  background: var(--hover);
+}
+.a-select select {
+  appearance: none;
+  height: 28px;
+  padding: 0 26px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.a-select option {
+  background: var(--pop);
+  color: var(--fg);
+}
+.a-select svg {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}
+
+.a-detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.a-detail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 32px 32px 24px;
+}
+.a-detail-scroll > * {
+  max-width: 680px;
+}
+.a-from {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.a-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+}
+/* 任务页上面已经有标题和来源，卡片里不再重复 */
+.a-detail .a-card:not([data-kind='ask']) .a-title {
+  display: none;
+}
+.a-detail .a-card {
+  margin-top: 20px;
+}
+.a-wait {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 20px;
+}
+.a-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.a-steps svg {
+  color: var(--fg3);
+}
+.a-steps li > span {
+  flex: none;
+}
+.a-steps li > .cut {
+  flex: 0 1 auto;
+}
+.a-chat {
+  display: grid;
+  gap: 10px;
+}
+.a-chat p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.a-chat p > :first-child:not(:only-child) {
+  margin-top: 2px;
+}
+.a-mine {
+  justify-self: end;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: var(--sel);
+}
+.a-say {
+  flex: none;
+  padding: 8px 32px 20px;
+}
+.a-say .field {
+  max-width: 680px;
+  height: 40px;
+  padding-right: 8px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+/* 设置 */
+.a-levels {
+  display: grid;
+  gap: 2px;
+  margin: 18px -10px 0;
+}
+.a-level {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: 8px;
+}
+.a-level:hover {
+  background: var(--hover);
+}
+.a-level input {
+  flex: none;
+  margin: 4px 0 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--fg);
+}
+.a-level > span {
+  display: grid;
+}
+.a-rules li {
+  display: grid;
+  grid-template-columns: 1fr 210px;
+  gap: 16px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.a-rules li:last-child {
+  border-bottom: 0;
+}
+.a-rules li > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.a-rules svg {
+  color: var(--fg3);
+}
+.a-always li {
+  padding: 4px 0;
+}
+.a-each li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+/* 模拟条，不属于产品 */
+.a-sim {
+  gap: 4px;
+  color: var(--fg2);
+  font-size: 12px;
+}
+.a-sim .b {
+  margin-right: 6px;
+}
+.a-sim .seg {
+  margin-left: 8px;
+}
+.a-sim .seg button {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+}
+.a-sim-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--fg);
+}
+.a-sim-btn:hover {
+  background: var(--sel);
+}
+.a-sim-btn:disabled {
+  opacity: 0.45;
+  background: none;
+}
+.a-sim > .grow {
+  flex: 1;
+}
+
+.a-detail .a-title + .a-options,
+#root .a-detail .a-title + .a-points {
+  margin-top: 0;
+}

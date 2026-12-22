@@ -1,0 +1,107 @@
+.agents {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+/* 外壳在没有列表列的页面上会藏掉 .list，这一页自带列表 */
+.agents > .list.ag-list {
+  display: flex;
+  width: 300px;
+}
+.ag-list .scroll {
+  padding-top: 8px;
+}
+.agents .ag-row {
+  align-items: center;
+}
+/* 选中只用底色，强调色留给主按钮和待处理的数 */
+.agents .ag-row[aria-current]::before {
+  display: none;
+}
+.ag-name {
+  display: block;
+}
+.ag-hero {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 8px 0 0 4px;
+}
+.ag-head {
+  min-height: 32px;
+  margin-bottom: 4px;
+}
+.ag-editor {
+  --bot-paper: var(--card);
+  padding: 12px;
+}
+.ag-presets .btn {
+  gap: 4px;
+}
+.ag-custom {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+  padding: 16px 4px 4px;
+}
+.ag-custom > span {
+  align-self: start;
+  line-height: 40px;
+}
+.ag-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.ag-shapes {
+  display: grid;
+  grid-template-columns: repeat(7, 40px);
+}
+.ag-opt {
+  --bot-paper: var(--card);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+}
+.ag-opt:hover {
+  background: var(--hover);
+}
+.ag-opt[aria-pressed='true'] {
+  background: var(--sel);
+}
+.ag-editor .ag-colors {
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 40px;
+  padding-left: 6px;
+  gap: 12px;
+}
+.ag-colors button {
+  box-shadow: inset 0 0 0 1px light-dark(rgb(0 0 0 / 0.12), transparent);
+}
+.ag-editor .ag-colors button[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--fg2);
+}
+.ag-states {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 4px;
+  margin-top: 4px;
+}
+.ag-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 0 8px;
+  border-radius: 8px;
+}
+.ag-state:hover {
+  background: var(--hover);
+}
