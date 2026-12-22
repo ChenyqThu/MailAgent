@@ -255,7 +255,8 @@ export const useMatterWorkspace = create<MatterWorkspaceState>((set) => ({
       else set({ selectedId: prevSelected, revealedId: prevRevealed })
     }
   },
-  revealMatter: (matter, context) => {
+  // 返回类型要写明：靠推断会绕回 useMatterWorkspace 自己，整个 store 会静默变成 any。
+  revealMatter: (matter, context): MatterListView | null => {
     const {
       query,
       search,
