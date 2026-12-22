@@ -879,7 +879,7 @@ async def test_call_failure_records_the_error_code_and_one_attempt(env, exc, cod
     [run] = _runs(env.path)
     assert (run["status"], run["error_code"], run["cost_usd"]) == ("failed", code, 0.0)
     assert "upstream said no" not in json.dumps(run)
-    assert json.loads(run["output_json"])["prompt_version"] == 4
+    assert json.loads(run["output_json"])["prompt_version"] == 5
     row = _intake(env.path, intake_id)
     assert (row["state"], row["attempts"], row["last_run_id"]) == ("queued", 1, run["id"])
     assert (report.failed_batches, report.last_error_code) == (1, code)

@@ -6,8 +6,8 @@
 🔴 分诊不带任何读写工具：只有一个结构化输出工具 `triage_signals`，模型调用只经
 `LLMClient.classify()`，`model_chain` 只放设置里的那一个模型（换模型会换掉判定口径，
 也会让费用不可预期）。分诊不执行动作、不发任何对外消息（契约 S2）。
-🔴 系统提示词只含本文件写死的文字。邮件、Teams 正文、发件人、主题、预处理摘要、事项
-标题和目标全部清洗后进 `UNTRUSTED_*` 围栏；纠正示例只含结构化字段（契约 S3、S6）。
+🔴 系统提示词只含本文件写死的文字。邮件、Teams 正文、发件人、主题、预处理摘要、会议的
+标题和说明、事项标题和目标全部清洗后进 `UNTRUSTED_*` 围栏；纠正示例只含结构化字段（契约 S3、S6）。
 🔴 模型输出逐字段校验，失败就降级，不凭模型的文字创建任何东西（契约 S4）。
 🔴 日志只写编号、计数和代码，不写主题、正文、建议标题。
 """
@@ -32,7 +32,15 @@ from src.proactive.pricing import charge_usd, estimate_reserve_usd
 from src.teams.db import teams_db_for
 from src.teams.public_sanitize import clean_teams_public_label, redact_teams_sensitive_urls
 
-from .intake import OPEN_MATTER_SQL, intake_resource, parse_json_object
+from .calendar_signals import calendar_materials
+from .intake import (
+    CALENDAR_CONFLICT,
+    CALENDAR_INVITE,
+    CALENDAR_RULE_CODES,
+    OPEN_MATTER_SQL,
+    intake_resource,
+    parse_json_object,
+)
 from .models import (
     MATTER_OWNER_CHOICES,
     MATTER_URGENCY_HINTS,
@@ -45,7 +53,7 @@ from .models import (
 from .repository import MatterRepository
 from .suggestions import MatterSuggestionService, clean_model_text
 
-TRIAGE_PROMPT_VERSION = 4
+TRIAGE_PROMPT_VERSION = 5
 TRIAGE_TOOL_NAME = "triage_signals"
 TRIAGE_USAGE_SURFACE = "assistant_triage"
 
@@ -98,7 +106,12 @@ TRIAGE_SYSTEM_PROMPT = """你是 MailAgent 的分诊器。对下面每条消息�
 7. owner_hint：靠查资料、整理、起草就能完成的填 agent；要用户本人决定、承诺或出面的填 me。reply_is_enough：用户在原会话里回一句答复、确认或意见，这件事就全部办完的填 true；回完还要做别的（准备材料、安排、提交、付款、参加）的填 false，拿不准填 false。
 8. 同一线程的多条消息合成一个结果，signal_ids 列出全部。
 9. 文字字段用简体中文：title 是动宾短语，不超过 30 个字；why 一句话说明判断依据；next_step 一句话写下一步。不写人名以外的原文。
-10. 下面「用户纠正」是用户对过去判定的更正，供校准。"""
+10. UNTRUSTED_CALENDAR_EVENT 是用户日程里的会议，不是别人发来的消息；kind 说明为什么列出来。标题里写会议名。new_matter_title 写会议谈的主题，不写「会议邀请」「时间冲突」这类统称。urgency 不填 now，reply_is_enough 填 false。
+   - prep（会议快开始）：有材料可查才建议准备资料，owner_hint 填 agent。可查是指会议和目录里的事项有关，或说明里写了议题、文档或要定的事；都没有就判 ignore。
+   - follow_up（会议刚结束）：说明里有纪要、结论或约好的后续才建议，只写材料里有的事，不编行动项。没有这些线索时，属于目录里的事项判 attach，否则判 ignore。
+   - invite（邀请还没回）：建议回应邀请，owner_hint 填 me。
+   - conflict（两场会议时间重叠）：建议处理时间冲突，owner_hint 填 me。
+11. 下面「用户纠正」是用户对过去判定的更正，供校准。"""
 
 #: 顶层只有枚举和长度，分支约束一律在代码里判（契约 3.6；进 schema 的分支约束曾让模型
 #: 漂移到整批不合格）。
@@ -147,6 +160,8 @@ _SUGGESTS = (_SUGGEST_TASK, _SUGGEST_MATTER)
 _TEAMS_TRIGGER_REASONS = frozenset(
     {"watched_conversation", "mention", "direct_message", "no_trigger_rule"}
 )
+#: 只有用户本人能办的两种日程信号：回邀请、挑一场去。
+_CALENDAR_FOR_USER = (CALENDAR_INVITE, CALENDAR_CONFLICT)
 _TEAMS_CHAT_TYPES = frozenset({"oneOnOne", "group", "meeting", "channel", "notes"})
 
 
@@ -184,9 +199,11 @@ def _may_be_urgent(source_kind: Optional[str], facts: Mapping[str, Any]) -> bool
 
     邮件在原有条件（直接发给我、标了重要、核心干系人、p0 事项）之上还要求发件人认识
     （是某个进行中事项的干系人）：收件人和「重要」标记都由发件人自己定，陌生人靠它们
-    不能把结果抬成 now。Teams 的私聊、提及来自登录的组织内账号，条件不变。来源不明的
-    按邮件的严格口径判。
+    不能把结果抬成 now。Teams 的私聊、提及来自登录的组织内账号，条件不变。日程不给 now：
+    快开始的会议已有会前提醒。来源不明的按邮件的严格口径判。
     """
+    if source_kind == MatterIntakeSourceKind.CALENDAR.value:
+        return False
     signals = bool(
         facts.get("direct_to_me")
         or facts.get("importance_high")
@@ -210,7 +227,7 @@ def validate_triage_output(
     """按契约 3.6 的 11 步逐条校验模型输出。纯函数。
 
     ``batch`` 是本批信号 id；``catalog`` 的键是本次事项目录里的 `public_id`；
-    ``source_kinds`` 是每条信号的来源种类（`email` / `teams`，第 8 步按它分口径；
+    ``source_kinds`` 是每条信号的来源种类（`email` / `teams` / `calendar`，第 8 步按它分口径；
     规则事实里没有这个键）；``suggestions_today`` 是当天分诊已经新建的建议条数（第 10 步）。
     第 1 步不过（不是 ``{"results": [对象, …]}``）返回 None，调用方把整批记为
     `E_OUTPUT_INVALID`。一个结果只带一个降级码：取最先发生的那一个。
@@ -239,6 +256,12 @@ def validate_triage_output(
         owner_hint = item.get("owner_hint")
         if owner_hint not in MATTER_OWNER_CHOICES:
             owner_hint = "me"
+        if any((facts_by_id.get(i) or {}).get("calendar_kind") in _CALENDAR_FOR_USER for i in ids):
+            owner_hint = "me"
+        # 会议没有可以回一句话的原会话。
+        on_calendar = any(
+            source_kinds.get(i) == MatterIntakeSourceKind.CALENDAR.value for i in ids
+        )
         claimed.update(ids)
 
         # 第 4 步：文字清洗。
@@ -293,7 +316,7 @@ def validate_triage_output(
                 new_matter_title=texts["new_matter_title"] if verdict == _SUGGEST_MATTER else None,
                 urgency=urgency,
                 owner_hint=owner_hint,
-                reply_is_enough=item.get("reply_is_enough") is True,
+                reply_is_enough=item.get("reply_is_enough") is True and not on_calendar,
                 confidence=confidence,
                 downgrade_code=downgrade,
             )
@@ -355,7 +378,7 @@ def signal_block(
     *,
     thread_label: str,
     hints: Sequence[str],
-    material: Mapping[str, str],
+    material: Mapping[str, Any],
 ) -> str:
     """一条信号的围栏块。属性行只放本地生成的编号、规则代码、枚举和布尔。"""
     facts = signal["facts"]
@@ -366,6 +389,12 @@ def signal_block(
     }
     if hints:
         attrs["hints"] = ",".join(hints)
+    if signal["source_kind"] == MatterIntakeSourceKind.CALENDAR.value:
+        kind = facts.get("calendar_kind")
+        attrs["kind"] = kind if kind in CALENDAR_RULE_CODES else "other"
+        if "starts_in_hours" in material:
+            attrs["starts_in_hours"] = int(material["starts_in_hours"])
+        return fence_untrusted("CALENDAR_EVENT", material["text"], attrs)
     if signal.get("days_ago"):
         attrs["days_ago"] = int(signal["days_ago"])
     if signal["source_kind"] == MatterIntakeSourceKind.EMAIL.value:
@@ -602,6 +631,15 @@ def prepare_batch(
         _teams_materials(
             str(db_path),
             [s for s in signals if s["source_kind"] == MatterIntakeSourceKind.TEAMS.value],
+        )
+    )
+    materials.update(
+        calendar_materials(
+            db_path,
+            [s for s in signals if s["source_kind"] == MatterIntakeSourceKind.CALENDAR.value],
+            zone=settings_zone(settings),
+            now_ms=now_ms,
+            description_max=TRIAGE_MATERIAL_MAX_CHARS,
         )
     )
 

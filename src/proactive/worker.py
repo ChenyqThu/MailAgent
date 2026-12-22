@@ -1,8 +1,8 @@
 """主动作业的 60 秒循环 `ProactiveWorker`（契约 6.1）。
 
-一个 tick 依次做：读设置 → 暂停则只做每日清理 → 规则预筛 → 当天第一次时回看还没回的
+一个 tick 依次做：读设置 → 暂停则只做每日清理 → 看日程（最多五分钟扫一遍） → 规则预筛 → 当天第一次时回看还没回的
 旧消息 → 快速通道和到了条件的一批普通信号分诊、把有把握的建议直接放进清单、事件直达 →
-晨间简报 → 日间查看 → 了结已经回过的任务、提议整理收集箱 → 每日清理。各段各自兜异常，一段失败不影响其余段。
+晨间简报 → 日间查看 → 了结已经办完的任务、提议整理收集箱 → 每日清理。各段各自兜异常，一段失败不影响其余段。
 
 🔴 主动层的模型调用只有 `run_triage` 这一处；回看、简报、日间查看、事件直达都不调模型。
 免打扰时段内不调模型；工作时段外（不在免打扰时）照样分诊（契约 3.4）。
@@ -25,13 +25,19 @@ from typing import Any, Callable, Mapping, Optional, Sequence, Union
 from loguru import logger
 
 from src.events.publisher import safe_publish
-from src.matters.intake import BACKLOG_RULE_CODES, parse_json_object, screen_pending_intakes
+from src.matters.calendar_signals import scan_calendar, withdraw_stale
+from src.matters.intake import (
+    BACKLOG_RULE_CODES,
+    calendar_enabled,
+    parse_json_object,
+    screen_pending_intakes,
+)
 from src.matters.organize import refresh_organize_suggestions
 from src.matters.repository import MatterRepository
 from src.matters.suggestions import MatterSuggestionService
 from src.matters.triage import AppliedResult, TriageReport, run_triage
 from src.proactive import runs
-from src.proactive.auto_done import finish_replied_items
+from src.proactive.auto_done import finish_handled_items
 from src.proactive.auto_start import auto_start_since, start_confident_suggestions
 from src.proactive.brief import brief_due_day, brief_slot_key, build_brief_output
 from src.proactive.clock import current_check_in_slot, local_day, settings_zone, zone_state
@@ -53,6 +59,8 @@ DUE_SOON_MS = 2 * 60 * 60 * 1000
 BATCH_MAX_WAIT_MS = 3 * 60 * 1000
 BATCH_MIN_SIGNALS = 10
 BATCH_RETRY_AFTER_MS = 15 * 60 * 1000
+#: 日程最多隔这么久扫一遍。
+CALENDAR_SCAN_EVERY_MS = 5 * 60 * 1000
 #: 一条建议自动开始失败之后隔这么久才再试。
 AUTO_START_RETRY_AFTER_MS = 15 * 60 * 1000
 #: 四种触发各自的分诊批数（契约 3.4）。
@@ -103,6 +111,7 @@ class ProactiveWorker:
         self._blocked_at: Optional[tuple[str, Any, Any]] = None
         #: 自动开始失败的建议各自什么时候可以再试。重启后重新计。
         self._auto_start_after: dict[int, int] = {}
+        self._calendar_scanned_at: Optional[int] = None
 
     async def run(self, shutdown_event: asyncio.Event) -> None:
         while not shutdown_event.is_set():
@@ -123,6 +132,7 @@ class ProactiveWorker:
 
         if not paused:
             for name, step in (
+                ("calendar", self._calendar),
                 ("screen", self._screen),
                 ("lookback", self._lookback),
                 ("triage", self._triage_and_direct),
@@ -202,6 +212,24 @@ class ProactiveWorker:
     def _suggestions(self, now: int) -> MatterSuggestionService:
         return MatterSuggestionService(MatterRepository(self.db_path), clock_ms=lambda: now)
 
+    # ── 看日程（契约 3.1）────────────────────────────────────────────────────
+
+    async def _calendar(self, settings: Mapping[str, Any], now: int) -> None:
+        await asyncio.to_thread(self._look_at_calendar, now)
+
+    def _look_at_calendar(self, now: int) -> None:
+        if not calendar_enabled():
+            return
+        # 每个 tick 都收：会议一开始，还排着队的会前准备就不该再送去分诊。
+        withdrawn = withdraw_stale(self._suggestions(now), now)
+        written = 0
+        last = self._calendar_scanned_at
+        if last is None or now - last >= CALENDAR_SCAN_EVERY_MS:
+            self._calendar_scanned_at = now
+            written = scan_calendar(self.db_path, now)
+        if written or any(withdrawn.values()):
+            logger.info(f"[proactive] calendar signals={written} withdrawn={json.dumps(withdrawn)}")
+
     # ── 规则预筛（契约 3.3）──────────────────────────────────────────────────
 
     async def _screen(self, settings: Mapping[str, Any], now: int) -> None:
@@ -259,7 +287,7 @@ class ProactiveWorker:
             self._auto_start_after[suggestion_id] = now + AUTO_START_RETRY_AFTER_MS
 
     async def _auto_done(self, settings: Mapping[str, Any], now: int) -> None:
-        await asyncio.to_thread(finish_replied_items, self._suggestions(now), now)
+        await asyncio.to_thread(finish_handled_items, self._suggestions(now), now)
 
     async def _organize(self, settings: Mapping[str, Any], now: int) -> None:
         await asyncio.to_thread(refresh_organize_suggestions, self._suggestions(now))
