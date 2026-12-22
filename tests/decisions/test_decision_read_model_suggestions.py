@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 
 from src.api.schemas.decisions import DecisionListData
@@ -89,6 +91,7 @@ def test_pending_task_suggestion_card_shape(world):
                 "intake_count": 1,
                 "later_until_ms": None,
                 "created_at_ms": NOW_MS - HOUR_MS,
+                "organize_items": [],
             },
             "close": None,
         }
@@ -121,6 +124,36 @@ def test_matter_suggestion_has_no_matter(world):
     assert item["start"]["suggestion_kind"] == "matter"
     assert item["start"]["new_matter_title"] == "年度审计准备"
     assert item["start"]["source_resource"] is None
+
+
+def test_organize_card_lists_the_open_inbox_tasks_of_its_topic(world):
+    inbox, pid = world.matter("收集箱")
+    ids = [world.item(inbox, f"任务 {n}") for n in range(4)]
+    for item_id in ids:
+        world.suggestion(inbox, state="started", new_matter_title="客户培训", resolved_at=NOW_MS)
+    with sqlite3.connect(world.sync_db) as conn:
+        conn.execute("UPDATE matter SET builtin='inbox' WHERE id=?", (inbox,))
+        rows = conn.execute("SELECT id FROM matter_suggestion ORDER BY id").fetchall()
+        for (suggestion_id,), item_id in zip(rows, ids):
+            conn.execute(
+                "UPDATE matter_suggestion SET started_item_id=? WHERE id=?", (item_id, suggestion_id)
+            )
+        conn.execute("UPDATE matter_item SET status='done' WHERE id=?", (ids[0],))
+    sid = world.suggestion(
+        inbox, kind="organize", title="把「客户培训」的任务归成一个事项",
+        new_matter_title="客户培训", why=None, next_step=None,
+    )
+
+    data = run(world)
+    item = find(data["items"], f"suggestion:{sid}")
+
+    assert item["kind"] == "start" and item["matter"]["builtin"] == "inbox"
+    assert item["answer_via"]["matter_public_id"] == pid
+    assert item["start"]["suggestion_kind"] == "organize"
+    assert item["start"]["organize_items"] == [
+        {"item_id": i, "item_title": f"任务 {n}"} for n, i in enumerate(ids) if n > 0
+    ]
+    DecisionListData.model_validate(data)
 
 
 @pytest.mark.parametrize(("urgency", "expected"), [("now", "warn"), ("today", "info"), ("later", "info")])

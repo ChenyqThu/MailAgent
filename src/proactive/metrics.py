@@ -95,7 +95,11 @@ def build_status(db_path: DbPath, settings: Mapping[str, Any], *, now_ms: int) -
 def _intake_and_suggestion_counts(
     db_path: DbPath, bounds: Mapping[str, tuple[int, int]]
 ) -> dict[str, dict[str, int]]:
-    """按本地日数信号（按写入时刻）和分诊建议（新建按 `created_at`，三种终态按 `resolved_at`）。"""
+    """按本地日数信号（按写入时刻）和分诊建议（新建按 `created_at`，三种终态按 `resolved_at`）。
+
+    整理收集箱的提议不是分诊建出来的，不算。助手自己放进清单的不算「开始」：采纳率量的是用户
+    点了什么。
+    """
     conn = sqlite3.connect(str(db_path), timeout=30.0)
     try:
         out: dict[str, dict[str, int]] = {}
@@ -109,14 +113,17 @@ def _intake_and_suggestion_counts(
             ).fetchone()
             created = conn.execute(
                 "SELECT COUNT(*) FROM matter_suggestion WHERE found_by='triage' "
-                "AND created_at >= ? AND created_at < ?",
+                "AND kind<>'organize' AND created_at >= ? AND created_at < ?",
                 (start, end),
             ).fetchone()[0]
             resolved = dict(
                 conn.execute(
-                    "SELECT state, COUNT(*) FROM matter_suggestion WHERE found_by='triage' "
-                    "AND state IN ('started','declined','expired') "
-                    "AND resolved_at >= ? AND resolved_at < ? GROUP BY state",
+                    "SELECT s.state, COUNT(*) FROM matter_suggestion s "
+                    "LEFT JOIN matter_item i ON i.id = s.started_item_id "
+                    "WHERE s.found_by='triage' AND s.kind<>'organize' "
+                    "AND s.state IN ('started','declined','expired') "
+                    "AND COALESCE(i.created_by_kind, 'user') <> 'system' "
+                    "AND s.resolved_at >= ? AND s.resolved_at < ? GROUP BY s.state",
                     (start, end),
                 ).fetchall()
             )

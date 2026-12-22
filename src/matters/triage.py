@@ -45,7 +45,7 @@ from .models import (
 from .repository import MatterRepository
 from .suggestions import MatterSuggestionService, clean_model_text
 
-TRIAGE_PROMPT_VERSION = 3
+TRIAGE_PROMPT_VERSION = 4
 TRIAGE_TOOL_NAME = "triage_signals"
 TRIAGE_USAGE_SURFACE = "assistant_triage"
 
@@ -95,7 +95,7 @@ TRIAGE_SYSTEM_PROMPT = """你是 MailAgent 的分诊器。对下面每条消息�
 4. suggest_matter 的 new_matter_title 写主题名，用名词短语，后续同主题的消息也能放进来；title 写眼前这一件具体动作。两者不能相同。先看「收集箱已有主题」：有同一主题的，new_matter_title 原样照抄那个名字，不改写、不加字；没有同一主题的才起新名字，不硬套。同一批里同主题的消息共用一个 new_matter_title。
 5. 直接发给用户、在等用户回复、确认、决定或交付的消息不判 ignore。群发、通知、营销、自动回执一律 ignore；只是道谢或知会、又不属于目录里事项的也判 ignore。
 6. urgency：now 只用于今天不处理就会造成实际损失、并且消息是直接发给用户的；today 用于今天内应处理；其余 later。带 days_ago 的消息是那么多天以前发的，原文里的「今天」「明天」按发送那天算。
-7. owner_hint：靠查资料、整理、起草就能完成的填 agent；要用户本人决定、承诺或出面的填 me。
+7. owner_hint：靠查资料、整理、起草就能完成的填 agent；要用户本人决定、承诺或出面的填 me。reply_is_enough：用户在原会话里回一句答复、确认或意见，这件事就全部办完的填 true；回完还要做别的（准备材料、安排、提交、付款、参加）的填 false，拿不准填 false。
 8. 同一线程的多条消息合成一个结果，signal_ids 列出全部。
 9. 文字字段用简体中文：title 是动宾短语，不超过 30 个字；why 一句话说明判断依据；next_step 一句话写下一步。不写人名以外的原文。
 10. 下面「用户纠正」是用户对过去判定的更正，供校准。"""
@@ -130,6 +130,7 @@ TRIAGE_TOOL_SCHEMA: dict[str, Any] = {
                         "new_matter_title": {"type": "string"},
                         "urgency": {"type": "string", "enum": list(MATTER_URGENCY_HINTS)},
                         "owner_hint": {"type": "string", "enum": list(MATTER_OWNER_CHOICES)},
+                        "reply_is_enough": {"type": "boolean"},
                         "confidence": {"type": "number"},
                     },
                 },
@@ -165,6 +166,8 @@ class TriageVerdict:
     new_matter_title: Optional[str]
     urgency: str
     owner_hint: str
+    #: 用户在原会话里回过就算办完；自动了结靠它（`src/proactive/auto_done.py`）。
+    reply_is_enough: bool
     confidence: float
     downgrade_code: Optional[str] = None
 
@@ -290,6 +293,7 @@ def validate_triage_output(
                 new_matter_title=texts["new_matter_title"] if verdict == _SUGGEST_MATTER else None,
                 urgency=urgency,
                 owner_hint=owner_hint,
+                reply_is_enough=item.get("reply_is_enough") is True,
                 confidence=confidence,
                 downgrade_code=downgrade,
             )
@@ -587,7 +591,7 @@ def prepare_batch(
         start_ms, end_ms = _day_bounds_ms(local_day(now_ms, settings_zone(settings)), settings)
         suggestions_today = int(
             conn.execute(
-                "SELECT COUNT(*) FROM matter_suggestion WHERE found_by=? "
+                "SELECT COUNT(*) FROM matter_suggestion WHERE found_by=? AND kind<>'organize' "
                 "AND created_at >= ? AND created_at < ?",
                 (MatterSuggestionFoundBy.TRIAGE.value, start_ms, end_ms),
             ).fetchone()[0]
@@ -711,6 +715,7 @@ def _apply_one(
             urgency=result.urgency,
             proposed_owner=result.owner_hint,
             confidence=result.confidence,
+            closes_on_reply=result.reply_is_enough,
             source_resource=intake_resource(
                 str(group[-1]["source_kind"]), str(group[-1]["source_ref"])
             ),

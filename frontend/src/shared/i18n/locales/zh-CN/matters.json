@@ -627,6 +627,8 @@
       "item_updated": "{kind}{title}：{changes}",
       "item_updated_untitled": "条目{changes}",
       "item_updated_plain": "更新了{kind}{title}",
+      "replied_email": "已经在原邮件会话里回过",
+      "replied_teams": "已经在原 Teams 会话里回过",
       "item_deleted": "删除了{kind}{title}",
       "item_deleted_plain": "删除了一个条目",
       "item_restored": "恢复了{kind}{title}",
@@ -1564,6 +1566,7 @@
       "teams_digest": "Teams 会话摘要",
       "teams_transcript": "Teams 会议纪要",
       "assistant_suggestion": "助手建议",
+      "assistant_auto": "助手自动处理",
       "assistant_triage": "助手分诊"
     },
     "errors": {

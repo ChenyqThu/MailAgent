@@ -11,12 +11,18 @@ import i18n from '@shared/i18n'
 import { qk } from '@shared/lib/queryKeys'
 import { useToastStore } from '@shared/state/toast'
 
-import { listData, startMatterDto, startTaskDto } from '../../../shared/decisions/fixtures'
+import {
+  listData,
+  organizeDto,
+  startMatterDto,
+  startTaskDto
+} from '../../../shared/decisions/fixtures'
 
 const assistant = vi.hoisted(() => ({
   startSuggestion: vi.fn(),
   laterSuggestion: vi.fn(),
-  declineSuggestion: vi.fn()
+  declineSuggestion: vi.fn(),
+  organizeSuggestion: vi.fn()
 }))
 vi.mock('@shared/api/assistant', () => assistant)
 
@@ -73,6 +79,7 @@ beforeEach(() => {
   assistant.startSuggestion.mockResolvedValue(mutationData('MAT-0012'))
   assistant.laterSuggestion.mockResolvedValue(mutationData())
   assistant.declineSuggestion.mockResolvedValue(mutationData())
+  assistant.organizeSuggestion.mockResolvedValue(mutationData('MAT-0077'))
 })
 afterEach(() => vi.clearAllMocks())
 
@@ -114,6 +121,28 @@ describe('分派', () => {
     expect(assistant.laterSuggestion).toHaveBeenCalledExactlyOnceWith(22)
   })
 
+  test('整理提议：归成一个事项、不需要、稍后各调各的，不调开始', async () => {
+    const { actions } = setup()
+    const organize = card(organizeDto)
+    expect(await actions.answer(organize, { optionId: 'organize', verb: 'accept' })).toEqual({
+      status: 'ok'
+    })
+    await actions.answer(organize, { optionId: 'decline', verb: 'decline' })
+    await actions.setAside!(organize)
+    expect(assistant.organizeSuggestion).toHaveBeenCalledExactlyOnceWith(23)
+    expect(assistant.declineSuggestion).toHaveBeenCalledExactlyOnceWith(23)
+    expect(assistant.laterSuggestion).toHaveBeenCalledExactlyOnceWith(23)
+    expect(assistant.startSuggestion).not.toHaveBeenCalled()
+  })
+
+  test('整理提议有任务移不走：卡片回到牌堆，说明原因', async () => {
+    const { actions } = setup()
+    assistant.organizeSuggestion.mockRejectedValue(apiError('E_ITEM_MOVE_BLOCKED', 409))
+    expect(
+      await actions.answer(card(organizeDto), { optionId: 'organize', verb: 'accept' })
+    ).toEqual({ status: 'failed', message: i18n.t('matters.errors.itemMoveBlocked') })
+  })
+
   test('认不出的选项：failed，不发请求', async () => {
     const { actions } = setup()
     expect(await actions.answer(card(startTaskDto), { optionId: 'other', verb: 'start' })).toEqual({
@@ -146,6 +175,16 @@ describe('刷新', () => {
     await vi.waitFor(() => {
       expect(invalidated(client, qk.matters.detail('MAT-0077'))).toBe(true)
       expect(invalidated(client, qk.assistant.status())).toBe(true)
+    })
+  })
+
+  test('整理收集箱后刷新收集箱和新事项', async () => {
+    const { client, actions } = setup()
+    const keys = [qk.matters.detail('MAT-0001'), qk.matters.detail('MAT-0077')]
+    seed(client, keys)
+    await actions.answer(card(organizeDto), { optionId: 'organize', verb: 'accept' })
+    await vi.waitFor(() => {
+      for (const key of keys) expect(invalidated(client, key), JSON.stringify(key)).toBe(true)
     })
   })
 

@@ -82,7 +82,7 @@ def move_items(
         if target["deleted_at"] is not None or target["archived_at"] is not None:
             raise MatterError("E_INVALID_STATE", "the target matter is archived or deleted")
         items = [_require_action_item(service, conn, matter_id, item_id) for item_id in ids]
-        _require_movable(conn, matter_id, ids)
+        require_movable(conn, matter_id, ids)
         undone = _undone_move(service, conn, reverses_event_id, target_id, ids)
 
         service._cas_update_rebase(
@@ -243,7 +243,8 @@ def _require_action_item(
     return item
 
 
-def _require_movable(conn: sqlite3.Connection, matter_id: int, ids: Sequence[int]) -> None:
+def require_movable(conn: sqlite3.Connection, matter_id: int, ids: Sequence[int]) -> None:
+    """有一条现在不能移就抛 `E_ITEM_MOVE_BLOCKED`，`data.items` 列出每条的原因。"""
     blocked: dict[int, str] = {}
     marks = ",".join("?" for _ in ids)
     # 没审的提案可能来自这条任务自己的派发，也可能是事项跟进顺带改到了它。

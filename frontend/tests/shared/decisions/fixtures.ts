@@ -258,7 +258,8 @@ export const startTaskDto: DecisionItemDto = {
     source_resource: { provider: 'mailagent', kind: 'email', external_key: 'email:901' },
     intake_count: 1,
     later_until_ms: null,
-    created_at_ms: T0 - 1_800_000
+    created_at_ms: T0 - 1_800_000,
+    organize_items: []
   },
   close: null
 }
@@ -281,6 +282,34 @@ export const startMatterDto: DecisionItemDto = {
     proposed_owner: 'agent',
     source_kind: 'teams',
     source_resource: null
+  }
+}
+
+/** 把收集箱里同一主题的任务归成一个事项的提议 */
+export const organizeDto: DecisionItemDto = {
+  ...startTaskDto,
+  id: 'suggestion:23',
+  matter: { ...MATTER, public_id: 'MAT-0001', title: 'Inbox', builtin: 'inbox' },
+  answer_via: {
+    ...viaNone('matter_suggestion'),
+    matter_public_id: 'MAT-0001',
+    suggestion_id: 23
+  },
+  source_ref: { table: 'matter_suggestion', row_id: 23 },
+  start: {
+    ...startTaskDto.start!,
+    suggestion_id: 23,
+    suggestion_kind: 'organize',
+    title: '把「客户培训」的任务归成一个事项',
+    why: null,
+    next_step: null,
+    new_matter_title: '客户培训',
+    source_resource: null,
+    intake_count: 0,
+    organize_items: ['预订场地', '确认讲师', '发培训通知', '准备签到表'].map((item_title, i) => ({
+      item_id: 31 + i,
+      item_title
+    }))
   }
 }
 

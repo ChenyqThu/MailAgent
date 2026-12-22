@@ -12,7 +12,7 @@
 
 1. **执行行动项的账本仍是派发表 `matter_item_dispatch`，不在 `matter_run` 上加方案 7.2 的四列。** 新字段按「谁用它」分放：计划步骤是一张新表 `matter_plan_step`，按派发存、跨轮保留（检查点和界面都读它）；工具调用仍是 `matter_step`，加三列挂到计划步骤下；每任务的费用上限冻结在派发行 `budget_usd`；行动项运行的费用记在新账本 `agent_job_cost`，一个任务号一行（预算按天求和要它）；通道不落库，由调度器按任务类型和参数现算；子运行在 Gateway 进程里，不建任务行，不需要 `parent_run_id`（第 3 节）。
 2. **两条通道加一个已有的主动循环。** `AgentRunWorker` 改成一个调度器，带「交互」（并发 2）和「后台」（并发 1）两条通道。方案说的主动通道（简报、查看、分诊）就是阶段 2 已有的 `ProactiveWorker`（`src/service.py:871-877`），它本来就是独立的单循环，不并进来（第 4 节）。
-3. **每个事项同一时刻最多一个锚定运行**（定时跟进或行动项运行）。调度器在内存里记「占用键」，领取时跳过占用中的事项；开始 CAS 的事务里再查一遍同事项，撞上就把任务退回排队，不判失败。同一事项的第二个任务排队等，界面说明在等什么（4.3）。
+3. **每个事项同一时刻最多一个锚定运行**（定时跟进或行动项运行）。调度器在内存里记「占用键」，领取时跳过占用中的事项；开始 CAS 的事务里再查一遍同事项，撞上就把任务退回排队，不判失败。同一事项的第二个任务排队等，界面说明在等什么（4.3）。收集箱例外：里面的任务互不相干，按任务占用，不互相排队。
 4. **Gateway 能同时跑多个无界面运行。** 逐个查过的进程级状态都按会话、工具调用或任务号分键（4.4）。唯一要独占的是电脑操作：浮层只有一份活动状态（`electron/main/computer_use_overlay.ts:86-88`），阶段 3 加 Gateway 内的互斥和调度器的独占键（4.5）。
 5. **计划复用 `plan_update`，不改它的入参。** Gateway 的步骤上报器在 `plan_update` 执行成功后把整份计划报给后端新接口；后端按步骤键合并、存表、发一条 `plan` 事件。之后的工具调用按上报时刻「进行中的计划步骤」归到该步下。模型不出计划时退回 1B 的「一次调用一步」（第 5 节）。
 6. **回答之后仍开新一轮**（1B 的取舍不变），新一轮的提示词多一段「进度检查点」：已完成的步骤和每步结论、停在哪一步、用户的回答，要求从那一步继续、不重做已完成的。检查点就是计划步骤表里的状态和结论加派发行上已有的问答史，存在同步库里，Gateway 或应用重启都照样有效。不续用上一轮的聊天历史（第 6 节）。
@@ -38,7 +38,7 @@
 - **S3 恢复和继续不放宽权限。** 回答、继续、重启之后的每一轮都是新任务号：Gateway 重新拉规格、重新推导语境模式（`agentRun.ts:184-206`）、重新过矩阵和腰带；派发行的执行档位保持派发时冻结的值（`src/matters/service_dispatch.py:131-136`）；不读、不带任何审批暂存。
 - **S4 检查点不含可用来免审批的东西。** 检查点只有模型写的计划目标、步骤标题、步骤结论和派发行已有的问答史；不存工具入参、工具返回、审批参数、领取令牌（6.4）。
 - **S5 外部内容来的任务，首派档位跟自主档位走。** 阶段 3 不新增派发入口：`dispatch_item` 的调用方仍只有 REST、归属接口和建议「开始」三处（`src/api/routers/matters.py:952`、`src/matters/item_owner.py:67`、`src/matters/suggestions.py` 的 `start_suggestion`）。谨慎档下，分诊建议「开始」固定传 `propose_only`；主动档不传，和别的派发一样定档（阶段 2 契约 S5）。自主档位在派发时写进派发事件，`resume_dispatch` 沿用派发行冻结的档位和这份自主档位，之后改设置不影响已经派出去的任务；依赖解除不自动派发。
-- **S6 每事项单写入。** 同一事项同一时刻最多一个锚定运行，调度器和开始 CAS 两道保证（4.3）。
+- **S6 每事项单写入。** 同一事项同一时刻最多一个锚定运行，调度器和开始 CAS 两道保证（4.3）。收集箱里是每个任务最多一个。
 - **S7 预算不能被绕过。** 子循环和电脑操作子循环的用量计入父运行的计量器；后端开始前查、Gateway 运行中查；账本按任务号唯一（第 8 节）。预算只管行动项运行（Q16）。
 - **S8 模型文字按不可信纯文本。** 计划目标、步骤标题、步骤结论、子运行结果都来自模型。后端存库前去掉 C0、C1 控制字符和 U+202A 至 U+202E、U+2066 至 U+2069，截长，再过 `sanitize_untrusted`（`src/agents/fence.py:36`）；界面一律是 React 文本节点，不渲染链接、图片、Markdown；进下一轮提示词放进 `UNTRUSTED_CHECKPOINT` 围栏；子运行结果回到父运行时放进 `UNTRUSTED_SUBTASK_RESULT` 围栏。
 - **S9 日志里不写正文。** 计划文字、问答、工具参数、子运行指令和结果都不进日志；出错只记错误码、派发编号和任务号。
@@ -286,12 +286,12 @@
 
 | 通道 | 并发 | 装哪些任务 |
 |---|---|---|
-| 交互 `interactive` | 2 | `matter_item_run` 全部；`matter_followup` 且 `params.trigger_kind == 'manual'`；`agent_run` 且 `params.trigger_kind == 'manual'`（「立即运行」和聊天里的委派，`src/api/routers/agent_runs.py:936`、`src/agents/run_queue.py:128-145`） |
-| 后台 `background` | 1 | 其余：`matter_followup` 的 `schedule`、`event`、`condition`；`agent_run` 的 `cron`、`email_filter`、`calendar_*`；`contact_governance` 全部 |
+| 交互 `interactive` | 2 | `matter_item_run`，助手自己开始的第一轮除外；`matter_followup` 且 `params.trigger_kind == 'manual'`；`agent_run` 且 `params.trigger_kind == 'manual'`（「立即运行」和聊天里的委派，`src/api/routers/agent_runs.py:936`、`src/agents/run_queue.py:128-145`） |
+| 后台 `background` | 1 | 其余：`matter_item_run` 且 `params.trigger_kind == 'auto'`；`matter_followup` 的 `schedule`、`event`、`condition`；`agent_run` 的 `cron`、`email_filter`、`calendar_*`；`contact_governance` 全部 |
 | 主动（已有） | 1 | 分诊、简报、日间查看，在 `ProactiveWorker` 里（`src/service.py:869-877`），不经本调度器 |
 
 - 纯函数 `lane_of(job_type: str, params: Mapping) -> Literal['interactive','background']` 放在新文件 `src/agents/lanes.py`，认不出的一律 `background`。
-- **谁算交互**：用户刚点过的。`matter_item_run` 全部算交互，因为派发只由用户动作产生（派发、回答、继续；调用方见 S5）。
+- **谁算交互**：用户刚点过的，也就是用户的派发、回答和继续（调用方见 S5）。主动档下助手自己开始的派发（阶段 2 契约 6.9）没有人在等，第一轮入队时写 `trigger_kind='auto'`，走后台；用户回答或点继续之后的下一轮走交互。
 - 两条通道不互相借位：后台满了不占交互的位，反过来也一样。理由：可预测，验收门 2 要的就是「交互的事不被后台挡住」。
 - 交互并发 2、后台 1 是默认值（Q5）。
 
@@ -322,7 +322,7 @@
 
 | 任务 | 占用键 |
 |---|---|
-| `matter_followup`、`matter_item_run` | `matter:{params.matter_id}` |
+| `matter_followup`、`matter_item_run` | `matter:{params.matter_id}`；收集箱里的行动项运行是 `item:{item_id}`，入队时写进 `params.occupancy_key` |
 | `agent_run` | `agent:{target_key}`（`run_queue.py:70-72` 写的是助手编号）——兑现 `run_worker.py:3-4` 头注要求的「按助手串行」 |
 | `contact_governance` | `contact_directory` |
 | 任何 `params` 里带 `computer_use_draft` 的 | 另加 `computer`（4.5） |

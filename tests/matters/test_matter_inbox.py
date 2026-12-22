@@ -284,12 +284,12 @@ def test_report_data_skips_the_inbox(flow):
     assert [b.title for b in briefs] == ["年会筹备"]
 
 
-def test_inbox_tasks_get_no_close_proposal(flow):
+def test_inbox_tasks_get_close_proposals_like_any_other(flow):
     inbox, matter = _inbox(flow), flow.matter("年会筹备")
     items = {pid: flow.item(pid, "预订场地") for pid in (inbox, matter)}
     for pid, item in items.items():
         flow.settle(pid, item)
-    assert flow.candidate_items() == [items[matter]]
+    assert sorted(flow.candidate_items()) == sorted(items.values())
 
 
 def test_followup_schedule_never_fires_for_the_inbox(flow):

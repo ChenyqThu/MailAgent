@@ -21,7 +21,7 @@ class SuggestionStartRequest(StrictModel):
 
 class SuggestionDto(BaseModel):
     id: int
-    kind: Literal["task", "matter"]
+    kind: Literal["task", "matter", "organize"]
     state: Literal["pending", "later", "started", "declined", "expired"]
     found_by: Literal["triage", "quick_add"]
     matter_public_id: Optional[str]

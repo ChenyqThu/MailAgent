@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import time
 from types import SimpleNamespace
 
@@ -25,6 +26,7 @@ from src.api.routers.matters import get_matter_service
 from src.mail.sync_store import SyncStore
 from src.matters.repository import MatterRepository
 from src.matters.service import MatterService
+from src.matters.organize import refresh_organize_suggestions
 from src.matters.suggestions import MatterSuggestionService
 from src.proactive.clock import next_brief_at
 from src.proactive.settings import DEFAULT_PROACTIVE_SETTINGS, load_proactive_settings
@@ -83,6 +85,8 @@ def _post(env, path: str, body: dict | None = None):
         ("POST", "/api/assistant/suggestions/{suggestion_id}/start"),
         ("POST", "/api/assistant/suggestions/{suggestion_id}/later"),
         ("POST", "/api/assistant/suggestions/{suggestion_id}/decline"),
+        ("POST", "/api/assistant/suggestions/{suggestion_id}/organize"),
+        ("POST", "/api/assistant/suggestions/{suggestion_id}/undo"),
         ("GET", "/api/assistant/settings"),
         ("PUT", "/api/assistant/settings"),
         ("POST", "/api/matters/{matter_id}/items/{item_id}/owner"),
@@ -110,6 +114,8 @@ def test_routes_reject_unauthenticated_requests(env, monkeypatch):
         ("POST", "/api/assistant/suggestions/1/start", {"owner": "me", "mutation": _mutation()}),
         ("POST", "/api/assistant/suggestions/1/later", {"mutation": _mutation()}),
         ("POST", "/api/assistant/suggestions/1/decline", {"mutation": _mutation()}),
+        ("POST", "/api/assistant/suggestions/1/organize", {"mutation": _mutation()}),
+        ("POST", "/api/assistant/suggestions/1/undo", {"mutation": _mutation()}),
         (
             "POST",
             f"/api/matters/{env.pid}/items/{item_id}/owner",
@@ -121,6 +127,51 @@ def test_routes_reject_unauthenticated_requests(env, monkeypatch):
         assert response.json()["error"]["code"] == "E_AUTH_FAILED"
     assert load_proactive_settings(env.path)["paused"] is False
     assert _dispatches(env, item_id) == []
+
+
+# ── 整理收集箱、撤销 ──────────────────────────────────────────────────────────
+
+
+def _organize(env) -> int:
+    for n in range(3):
+        sid = _suggest(
+            env, dedupe_key=f"topic:{n}", title=f"任务 {n}", matter_public_id=None,
+            new_matter_title="客户培训",
+        )
+        assert _post(env, f"/api/assistant/suggestions/{sid}/start", {
+            "owner": "me", "mutation": _mutation(),
+        }).status_code == 200
+    refresh_organize_suggestions(env.service)
+    with sqlite3.connect(env.path) as conn:
+        return int(conn.execute("SELECT id FROM matter_suggestion WHERE kind='organize'").fetchone()[0])
+
+
+def test_organize_moves_the_tasks_into_a_new_matter_and_undo_moves_them_back(env):
+    sid = _organize(env)
+    data = _post(env, f"/api/assistant/suggestions/{sid}/organize").json()["data"]
+    assert (data["suggestion"]["kind"], data["suggestion"]["state"]) == ("organize", "started")
+    assert data["matter"]["title"] == "客户培训"
+    assert data["suggestion"]["started_matter_public_id"] == data["matter"]["public_id"]
+    assert len(env.service.list_items(data["matter"]["public_id"])) == 3
+
+    assert _post(env, f"/api/assistant/suggestions/{sid}/undo").status_code == 200
+    assert env.service.list_items(data["matter"]["public_id"]) == []
+
+
+def test_organize_reports_tasks_that_cannot_move(env):
+    sid = _organize(env)
+    busy = _suggest(env, title="在做的", matter_public_id=None, new_matter_title="客户培训")
+    _post(env, f"/api/assistant/suggestions/{busy}/start", {"owner": "agent", "mutation": _mutation()})
+    response = _post(env, f"/api/assistant/suggestions/{sid}/organize")
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "E_ITEM_MOVE_BLOCKED"
+
+
+def test_undo_needs_a_started_suggestion(env):
+    response = _post(env, f"/api/assistant/suggestions/{_suggest(env)}/undo")
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "E_INVALID_STATE"
+    assert _post(env, "/api/assistant/suggestions/999/undo").status_code == 404
 
 
 # ── 开始 ──────────────────────────────────────────────────────────────────────

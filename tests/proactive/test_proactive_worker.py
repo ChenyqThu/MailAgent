@@ -60,7 +60,10 @@ def _result(tool_input) -> LLMResult:
 
 
 class StubClient:
-    """按批里出现的信号 id 逐条给出判定；``verdicts`` 是 ``{intake_id: 结果字段}``，没写的判忽略。"""
+    """按批里出现的信号 id 逐条给出判定；``verdicts`` 是 ``{intake_id: 结果字段}``，没写的判忽略。
+
+    缺省的把握低于直接进清单的门槛，建议都留在牌堆里；直接进清单的见 `test_auto_start.py`。
+    """
 
     def __init__(self, verdicts=None):
         self.verdicts = verdicts if verdicts is not None else {}
@@ -77,7 +80,7 @@ class StubClient:
         results = []
         for intake_id in ids:
             extra = self.verdicts.get(intake_id, {"verdict": "ignore"})
-            results.append({"signal_ids": [intake_id], "urgency": "later", "confidence": 0.9, **extra})
+            results.append({"signal_ids": [intake_id], "urgency": "later", "confidence": 0.6, **extra})
         return _result({"results": results})
 
     async def close(self):
@@ -681,7 +684,7 @@ async def test_urgent_suggestion_without_a_matter_links_to_today(env):
     urgent = _intake(env, fast_lane=1, facts=_facts(direct_to_me=True, stakeholder_matter_ids=[env.p1["id"]]))
     env.client.verdicts[urgent] = {
         "verdict": "suggest_matter", "title": "今天内确认场地", "new_matter_title": "客户培训",
-        "urgency": "now", "confidence": 0.9,
+        "urgency": "now", "confidence": 0.6,
     }
     await _tick(env, "10:00")
     [suggestion] = _rows(env, "SELECT kind, matter_id FROM matter_suggestion")

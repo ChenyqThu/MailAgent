@@ -176,12 +176,41 @@ function approveFace(dto: DecisionItemDto, t: TFunction, opts: ToDecisionCardOpt
   }
 }
 
+/** 背景行最多列几条行动项标题，其余合成「还有 {m} 件」 */
+const CONTEXT_TITLES = 3
+
+function itemTitleLines(items: readonly { item_title: string }[], t: TFunction): string[] {
+  const rest = items.length - CONTEXT_TITLES
+  return [
+    ...items.slice(0, CONTEXT_TITLES).map((item) => item.item_title),
+    ...(rest > 0 ? [t('decisions.close.more', { count: rest })] : [])
+  ]
+}
+
+/** 整理收集箱的提议：把同一主题的任务归成一个新事项，背景行列出会移过去的任务 */
+function organizeFace(start: NonNullable<DecisionItemDto['start']>, t: TFunction): Face {
+  return {
+    title: t('decisions.start.organizeTitle', {
+      title: start.new_matter_title ?? '',
+      count: start.organize_items.length
+    }),
+    context: itemTitleLines(start.organize_items, t),
+    options: [
+      option('organize', t('decisions.option.organize'), 'commit', 'default', 'accept'),
+      option('decline', t('decisions.option.decline'), 'commit', 'quiet', 'decline'),
+      option('later', t('decisions.option.later'), 'later', 'default')
+    ],
+    recommendedId: 'organize'
+  }
+}
+
 /**
  * 建议卡（阶段 2 契约 4.4）。两个「开始」里 proposed_owner 那一项排第一，并作为推荐项；
  * 没有自由输入，也没有对外选项
  */
 function startFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
   const start = dto.start
+  if (start?.suggestion_kind === 'organize') return organizeFace(start, t)
   const me = option('start-me', t('decisions.option.startMe'), 'commit', 'default', 'start')
   const agent = option(
     'start-agent',
@@ -213,9 +242,6 @@ function startFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface)
   }
 }
 
-/** 背景行最多列几条行动项标题，其余合成「还有 {m} 件」 */
-const CLOSE_CONTEXT_TITLES = 3
-
 /**
  * 确认关闭卡（阶段 6 契约 3.4）。「关闭」发 accept、「不用了」发 decline；没有自由输入，
  * 「放一边」走牌堆现有的本地移走
@@ -223,17 +249,11 @@ const CLOSE_CONTEXT_TITLES = 3
 function closeFace(dto: DecisionItemDto, t: TFunction, surface: DecisionSurface): Face {
   const items = dto.close?.items ?? []
   const one = items.length === 1
-  const rest = items.length - CLOSE_CONTEXT_TITLES
   return {
     title: one
       ? t('decisions.close.titleOne', { title: items[0]!.item_title })
       : t('decisions.close.titleMany', { count: items.length }),
-    context: one
-      ? [t('decisions.close.seen')]
-      : [
-          ...items.slice(0, CLOSE_CONTEXT_TITLES).map((item) => item.item_title),
-          ...(rest > 0 ? [t('decisions.close.more', { count: rest })] : [])
-        ],
+    context: one ? [t('decisions.close.seen')] : itemTitleLines(items, t),
     options: [
       option(
         'close',
@@ -259,6 +279,7 @@ const START_VIA_KEY: Readonly<
 }
 
 function viaOf(dto: DecisionItemDto, t: TFunction): string {
+  if (dto.start?.suggestion_kind === 'organize') return t('decisions.via.startOrganize')
   if (dto.kind === 'start') return dto.start ? t(START_VIA_KEY[dto.start.source_kind]) : ''
   if (dto.kind !== 'approve') return t(`decisions.via.${dto.kind}`)
   return dto.approve?.approval_source === 'chat_session'

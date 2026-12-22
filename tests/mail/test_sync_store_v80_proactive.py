@@ -25,7 +25,8 @@ NEW_TABLES = ("matter_intake", "matter_suggestion", "proactive_run")
 EXPECTED_COLUMNS = {
     "matter_suggestion": {
         "id", "kind", "state", "found_by", "matter_id", "title", "why", "next_step",
-        "new_matter_title", "urgency", "proposed_owner", "confidence", "source_kind",
+        "new_matter_title", "urgency", "proposed_owner", "confidence", "closes_on_reply",
+        "source_kind",
         "source_resource_json", "dedupe_key", "intake_count", "later_until", "notified_at",
         "started_owner", "started_item_id", "started_matter_id", "started_dispatch_id",
         "resolved_at", "created_at", "updated_at",
