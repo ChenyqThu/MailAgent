@@ -62,7 +62,8 @@ const ZERO_TOLERANCE: Record<string, readonly string[] | 'all'> = {
   'no-cjk-literal-in-jsx': 'all',
   'refetch-says-reload': 'all',
   'no-adhoc-scrim': 'all',
-  'no-title-on-interactive': ['shortcutInTitle']
+  'no-title-on-interactive': ['shortcutInTitle'],
+  'radius-from-scale': ['tooLarge']
 }
 
 describe('eslint baselines', () => {

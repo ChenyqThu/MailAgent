@@ -39,16 +39,9 @@ import {
   Heading2,
   Heading3,
   Languages,
-  List,
-  ListOrdered,
-  Minus,
-  Paperclip,
   PenLine,
   Scissors,
   Sparkles,
-  SquareCode,
-  Table2,
-  TextQuote,
   Wand2,
   type LucideIcon
 } from 'lucide-react'
@@ -56,6 +49,15 @@ import {
 import i18n from '@shared/i18n'
 import { makeMailApi } from '@shared/api/factory'
 import type { ContactSuggestion } from '@shared/api/types'
+import {
+  List,
+  ListOrdered,
+  Minus,
+  Paperclip,
+  SquareCode,
+  Table2,
+  TextQuote
+} from '@shared/components/icons'
 import {
   COMPOSE_HIGHLIGHT_ATTR,
   normalizeEditableEmailHtml

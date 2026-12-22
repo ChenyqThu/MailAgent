@@ -14,7 +14,6 @@ import {
 } from '@tiptap/react'
 import {
   FileDown,
-  Paperclip,
   PenLine,
   Save,
   Send,
@@ -24,7 +23,7 @@ import {
   Wand2
 } from 'lucide-react'
 
-import { PaperclipIcon } from '@shared/components/icons'
+import { Paperclip, PaperclipIcon } from '@shared/components/icons'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { cn } from '@shared/lib/cn'
 import { matchesKeymap, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'

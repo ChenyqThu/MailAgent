@@ -11,6 +11,9 @@
 // 一条规则按 messageId 分两份基线时，各建一个 createBaseline，exit 都要调，并导出
 //   module.exports.baselineFiles = { 'a-baseline.json': ['messageIdA'], 'b-baseline.json': ['messageIdB'] }
 //
+// 用 `eslint-disable-next-line` / `eslint-disable-line` 豁免的那一处不占名额：否则它会把同文件里
+// 靠后的一处存量挤出基线，报错落在没人动过的行上。
+//
 // 环境变量 MAILAGENT_BASELINE_COUNT_ALL=1 时把基线当作空的（每一处命中都报），
 // 只给 eslint-rules/sync-baselines.cjs 按实际值重写基线用。
 
@@ -46,6 +49,18 @@ function relPathOf(context) {
   return path.isAbsolute(raw) ? path.relative(FRONTEND_ROOT, raw).split('\\').join('/') : raw
 }
 
+/** 被单行豁免注释盖住本规则的行号。 */
+function disabledLines(context) {
+  const lines = new Set()
+  for (const { type, node, value } of context.sourceCode.getDisableDirectives().directives) {
+    if (type !== 'disable-next-line' && type !== 'disable-line') continue
+    const ids = value.split(',').map((id) => id.trim())
+    if (value.trim() !== '' && !ids.includes(context.id)) continue
+    lines.add(node.loc.end.line + (type === 'disable-next-line' ? 1 : 0))
+  }
+  return lines
+}
+
 /** baselineFile 是 eslint-rules/ 下的文件名，或绝对路径（测试用）。 */
 function createBaseline(context, baselineFile) {
   const baselinePath = path.isAbsolute(baselineFile)
@@ -55,9 +70,15 @@ function createBaseline(context, baselineFile) {
   const entry =
     process.env.MAILAGENT_BASELINE_COUNT_ALL === '1' ? undefined : loadBaseline(baselinePath)[file]
   const allowed = typeof entry === 'number' ? entry : 0
+  const disabled = disabledLines(context)
   let seen = 0
   return {
     hit(descriptor) {
+      if (disabled.has((descriptor.loc?.start ?? descriptor.loc ?? descriptor.node.loc.start).line)) {
+        // 照常上报，由 ESLint 按注释压掉；不上报的话注释会被判为没用上。
+        context.report(descriptor)
+        return
+      }
       seen += 1
       if (seen > allowed) context.report(descriptor)
     },

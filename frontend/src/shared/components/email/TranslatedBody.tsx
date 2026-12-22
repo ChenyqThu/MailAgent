@@ -29,7 +29,6 @@ import {
   type ReactNode
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Globe } from 'lucide-react'
 import { Streamdown, type Components, type StreamdownTranslations, type UrlTransform } from 'streamdown'
 // Streamdown 的 caret + 控件样式需要它的 keyframes/样式。一次性全局引入 (Vite 去重)。
 import 'streamdown/styles.css'
@@ -40,6 +39,7 @@ import {
   splitStreamingMarkdownBlocks
 } from '@shared/assistant/components/alluviumStream'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { Globe } from '@shared/components/icons'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
 interface Props {

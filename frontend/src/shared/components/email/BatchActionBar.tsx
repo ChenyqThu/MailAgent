@@ -14,12 +14,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
   CheckCircle2,
-  Flag,
   FolderInput,
   LogOut,
   Mail,
   MailOpen,
-  Pin,
   PinOff
 } from 'lucide-react'
 
@@ -27,10 +25,12 @@ import type { JobEnqueueResult } from '@shared/api/types'
 import {
   ArchiveIcon,
   CircleCheckIcon,
+  Flag,
   FlagIcon,
   FolderInputIcon,
   MailIcon,
   MailOpenIcon,
+  Pin,
   PinIcon,
   PinOffIcon,
   X
