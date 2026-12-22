@@ -20,6 +20,7 @@ from src.repository.email_repository import EmailRepository
 from src.repository.search_units import (
     TextIndex,
     compile_alternatives,
+    raise_if_interrupted,
     short_column_ids,
 )
 from src.search.intent import SearchIntent
@@ -47,6 +48,9 @@ LIBRARY_INDEX = TextIndex(
     unicode="library_fts",
     columns=("filename", "text_content"),
     unicode_columns=("filename", "text_content"),
+    bigram="library_fts_cjk2",
+    bigram_columns={"filename": "filename_bg", "text_content": "text_bg"},
+    rank_pairs=False,
 )
 
 _REPLY_PREFIX_RE = re.compile(
@@ -326,6 +330,7 @@ def _match_units(
     *,
     narrow: tuple[str, str],
     names_table: Optional[str] = None,
+    bigram_ready: bool = True,
 ) -> Optional[dict[int, tuple[str, float]]]:
     """编号 → (命中位置, 分值)；没有搜索词时返回 ``None``，表示不限。
 
@@ -338,10 +343,10 @@ def _match_units(
     inside: Optional[set[int]] = None
     scores: Optional[dict[int, float]] = None
     for unit in intent.units:
-        here = set(index.match(conn, unit, columns=(column,)))
+        here = set(index.match(conn, unit, columns=(column,), bigram_ready=bigram_ready))
         if names_table:
             here |= short_column_ids(conn, unit, table=names_table, key="id", column=column)
-        everywhere = index.match(conn, unit, ranked=True)
+        everywhere = index.match(conn, unit, ranked=True, bigram_ready=bigram_ready)
         for rowid in here:
             everywhere.setdefault(rowid, 0.0)
         inside = here if inside is None else inside & here
@@ -355,11 +360,13 @@ def _match_units(
     }
 
 
-def _excluded_ids(conn: sqlite3.Connection, intent: SearchIntent, index: TextIndex) -> set[int]:
+def _excluded_ids(
+    conn: sqlite3.Connection, intent: SearchIntent, index: TextIndex, *, bigram_ready: bool = True
+) -> set[int]:
     excluded: set[int] = set()
     for term in intent.parsed.neg_fts_terms:
         unit = compile_alternatives([term], latin_trigram=False)
-        excluded.update(index.match(conn, unit))
+        excluded.update(index.match(conn, unit, bigram_ready=bigram_ready))
     return excluded
 
 
@@ -553,13 +560,22 @@ def matter_items(
     return items
 
 
+def _library_bigrams_ready(conn: sqlite3.Connection) -> bool:
+    try:
+        return conn.execute("SELECT 1 FROM library_cjk2_pending LIMIT 1").fetchone() is None
+    except sqlite3.OperationalError as e:
+        raise_if_interrupted(e)
+        return False  # 资料库还没有被当前版本打开过。
+
+
 def search_files(
     conn: sqlite3.Connection, intent: SearchIntent, now: Optional[float]
 ) -> list[Row]:
     if intent.mail_only or intent.senders:
         return []
     matches = _match_units(
-        conn, intent, LIBRARY_INDEX, narrow=("title", "filename"), names_table="library_file"
+        conn, intent, LIBRARY_INDEX, narrow=("title", "filename"), names_table="library_file",
+        bigram_ready=_library_bigrams_ready(conn),
     )
     if matches is not None and not matches:
         return []
@@ -582,7 +598,9 @@ def search_files(
 
 def allowed_files(conn: sqlite3.Connection, intent: SearchIntent) -> dict[int, float]:
     """满足日期条件和排除词的文件及其修改时间。"""
-    excluded = _excluded_ids(conn, intent, LIBRARY_INDEX)
+    excluded = _excluded_ids(
+        conn, intent, LIBRARY_INDEX, bigram_ready=_library_bigrams_ready(conn)
+    )
     return {
         file_id: timestamp
         for file_id, filename, timestamp in conn.execute(

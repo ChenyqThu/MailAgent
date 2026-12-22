@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 import pytest
 
+from src.library.db import LibraryDb
 from src.mail import sync_store
 from src.repository import EmailRepository
 from src.search import sources
@@ -75,6 +76,15 @@ def test_teams_messages_are_read_from_the_index(tmp_path, query):
             "teams_message ",
         )
     assert plans and all("COVERING INDEX idx_teams_msg_search" in p for p in plans)
+
+
+def test_two_character_words_do_not_read_library_text(tmp_path):
+    path = str(tmp_path / "library.db")
+    LibraryDb(path)
+    with sqlite3.connect(path) as conn:
+        run = lambda c: sources.search_files(c, interpret("报价 -预算", now=NOW), None)  # noqa: E731
+        assert _plans(conn, run, "library_fts_trigram") == []
+        assert _plans(conn, run, "library_fts_cjk2")
 
 
 def test_mail_deleted_during_the_search_has_no_participants(email_db):

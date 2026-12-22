@@ -212,13 +212,12 @@ def _collect(
                     failed.append(kind)
 
     if intent.is_searchable and active:
-        # 资料库的两字中文要扫全文，时间花在 SQLite 里，适合并行。其余来源逐行取结果，
-        # 各开一个线程会争抢解释器锁，比依次执行还慢。
+        # 邮件一路，其余一路：两路耗时接近。再细分时各线程逐行取结果会争抢解释器锁，反而更慢。
         lanes = [
             lane
             for lane in (
-                [pair for pair in active if pair[0] != "file"],
-                [pair for pair in active if pair[0] == "file"],
+                [pair for pair in active if pair[0] == "mail"],
+                [pair for pair in active if pair[0] != "mail"],
             )
             if lane
         ]

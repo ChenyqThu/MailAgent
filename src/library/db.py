@@ -7,6 +7,10 @@
 唯一键 ``(mount_id, rel_key)``。两张**外部内容** FTS5（porter / trigram）挂在 ``library_text`` 上，
 三个 trigger 维护 —— 外部内容表删旧行必须走 ``'delete'`` 特殊命令并给出旧值，否则旧 token 残留。
 
+``library_fts_cjk2``（v4）是两字中文的倒排索引，词元由 ``extract_cjk_bigrams`` 在 Python 里算，SQL 触发器算不了。
+触发器只在 ``library_text`` 变化时把文件记进 ``library_cjk2_pending``，写入方在同一事务里算完并清掉；
+表不为空就说明索引不完整，检索退回 LIKE。存量文件，以及旧版本应用写入的文件，都靠它在启动后补上。
+
 ``library_chunk``（v2）是语义 lane 的向量表：一行一块，``vec`` 是 int8 量化的 1024 维（1 KB），
 ``source_hash`` 记的是嵌入当时 ``library_text.source_hash`` —— 「这个文件按当前正文嵌过了没有」就靠它，
 ``model`` 进主键，换模型 = 旧向量被 ``WHERE model=?`` 自然排除，不需要迁移。
@@ -23,7 +27,7 @@ from typing import Iterator, Optional
 
 from src.library.constants import FILE_STATUS, KINDS, MOUNT_MODES, MOUNT_STATUS, SOURCES, TEXT_STATUS
 
-LIBRARY_SCHEMA_VERSION = 3
+LIBRARY_SCHEMA_VERSION = 4
 LIBRARY_DB_FILENAME = "library.db"
 LIBRARY_DIRNAME = "library"
 
@@ -138,6 +142,27 @@ CREATE TRIGGER IF NOT EXISTS library_fts_delete AFTER DELETE ON library_text BEG
 END;
 """
 
+_CJK2_DDL = (
+    """CREATE VIRTUAL TABLE library_fts_cjk2 USING fts5(
+        filename_bg, text_bg, tokenize='unicode61'
+    )""",
+    "CREATE TABLE library_cjk2_pending (file_id INTEGER PRIMARY KEY)",
+    # 先删后插：外层语句的冲突策略会盖掉触发器里写的 OR IGNORE。
+    """CREATE TRIGGER library_cjk2_insert AFTER INSERT ON library_text BEGIN
+        DELETE FROM library_cjk2_pending WHERE file_id = NEW.file_id;
+        INSERT INTO library_cjk2_pending(file_id) VALUES (NEW.file_id);
+    END""",
+    """CREATE TRIGGER library_cjk2_update AFTER UPDATE OF filename, text_content ON library_text BEGIN
+        DELETE FROM library_cjk2_pending WHERE file_id = NEW.file_id;
+        INSERT INTO library_cjk2_pending(file_id) VALUES (NEW.file_id);
+    END""",
+    """CREATE TRIGGER library_cjk2_delete AFTER DELETE ON library_text BEGIN
+        DELETE FROM library_fts_cjk2 WHERE rowid = OLD.file_id;
+        DELETE FROM library_cjk2_pending WHERE file_id = OLD.file_id;
+    END""",
+    "INSERT INTO library_cjk2_pending(file_id) SELECT file_id FROM library_text",
+)
+
 
 def library_db_for(sync_store_db_path: str) -> str:
     """从 sync_store.db 路径推 library.db（同目录并列，与 agent_config.db 同款）。"""
@@ -200,11 +225,28 @@ class LibraryDb:
         finally:
             conn.close()
 
+    @staticmethod
+    def _ensure_cjk2(conn: sqlite3.Connection) -> None:
+        """建表、触发器和待补名单必须一起生效：只建了表就中断，存量文件会一直搜不到。"""
+        exists = "SELECT 1 FROM sqlite_master WHERE name = 'library_fts_cjk2'"
+        if conn.execute(exists).fetchone():
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if not conn.execute(exists).fetchone():
+                for statement in _CJK2_DDL:
+                    conn.execute(statement)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
     def _ensure_schema(self) -> None:
         conn = self.connect()
         try:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.executescript(_DDL)
+            self._ensure_cjk2(conn)
             cols = {
                 str(r["name"]) for r in conn.execute("PRAGMA table_info(library_chunk)").fetchall()
             }

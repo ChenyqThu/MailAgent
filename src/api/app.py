@@ -342,11 +342,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         from src.api.deps import get_repository
         from src.config import config as _cfg
+        from src.library import cjk2_backfill as library_cjk2_backfill
         from src.mail.cjk2_backfill_worker import start_background_thread
         from src.semantic.service import get_semantic_service
 
         if Path(_cfg.sync_store_db_path).is_file():
             start_background_thread(_cfg.sync_store_db_path, stop_event=cjk2_stop)
+            library_cjk2_backfill.start_background_thread(_cfg.sync_store_db_path, stop=cjk2_stop)
             get_semantic_service(_cfg.sync_store_db_path).start_background_worker(
                 semantic_stop
             )

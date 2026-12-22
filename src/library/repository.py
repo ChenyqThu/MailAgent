@@ -27,6 +27,7 @@ from src.library.constants import (
     SEARCH_RRF_K,
 )
 from src.library.db import LibraryDb
+from src.repository.cjk_bigram import extract_cjk_bigrams
 from src.repository.email_repository import _is_cjk_char
 
 _FILE_COLUMNS = (
@@ -353,13 +354,42 @@ class LibraryRepository:
             " extracted_at=excluded.extracted_at",
             (int(file_id), filename, text, extractor, source_hash, 1 if truncated else 0, extracted_at or time.time()),
         )
+        self._sync_cjk2(conn, file_id)
 
     def rename_text(self, conn: sqlite3.Connection, file_id: int, filename: str) -> None:
         """改名后同步检索用的文件名（触发器随 UPDATE 更新两张 FTS 表）。"""
         conn.execute("UPDATE library_text SET filename=? WHERE file_id=?", (filename, int(file_id)))
+        self._sync_cjk2(conn, file_id)
 
     def delete_text(self, conn: sqlite3.Connection, file_id: int) -> None:
         conn.execute("DELETE FROM library_text WHERE file_id=?", (int(file_id),))
+
+    # ── 两字中文索引 ──────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _sync_cjk2(conn: sqlite3.Connection, file_id: int) -> None:
+        """按 ``library_text`` 的当前内容重建一个文件的双字索引，并从待补名单里去掉。"""
+        fid = int(file_id)
+        row = conn.execute("SELECT filename, text_content FROM library_text WHERE file_id=?", (fid,)).fetchone()
+        if row is None:
+            return
+        conn.execute("DELETE FROM library_fts_cjk2 WHERE rowid=?", (fid,))
+        # LIKE 读到 NUL 字符就停。索引也只收它前面的字，回填前后结果才一致。
+        text = row["text_content"].partition("\x00")[0]
+        filename_bg, text_bg = extract_cjk_bigrams(row["filename"]), extract_cjk_bigrams(text)
+        if filename_bg or text_bg:
+            conn.execute(
+                "INSERT INTO library_fts_cjk2 (rowid, filename_bg, text_bg) VALUES (?, ?, ?)", (fid, filename_bg, text_bg)
+            )
+        conn.execute("DELETE FROM library_cjk2_pending WHERE file_id=?", (fid,))
+
+    def index_pending_cjk2(self, *, limit: int) -> int:
+        """给待补名单里的一批文件建双字索引，返回处理的文件数。"""
+        with self.db.transaction() as conn:
+            ids = [r[0] for r in conn.execute("SELECT file_id FROM library_cjk2_pending ORDER BY file_id LIMIT ?", (int(limit),))]
+            for file_id in ids:
+                self._sync_cjk2(conn, file_id)
+        return len(ids)
 
     # ── search ────────────────────────────────────────────────────────────────
 

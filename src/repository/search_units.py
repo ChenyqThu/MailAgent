@@ -191,6 +191,8 @@ class TextIndex:
     bigram: str = ""
     #: 列名 → 双字索引里的列名。
     bigram_columns: dict[str, str] = field(default_factory=dict)
+    #: 两字词是否带全文分值；LIKE 没有分值，两条路径要排出同样的顺序时设为 False。
+    rank_pairs: bool = True
 
     def match(
         self,
@@ -223,7 +225,7 @@ class TextIndex:
             if self.bigram and bigram_ready and is_pure_cjk_bigram(value):
                 self._collect(
                     conn, found, self.bigram, _quote_fts_token(value),
-                    [self.bigram_columns[c] for c in scoped], ranked,
+                    [self.bigram_columns[c] for c in scoped], ranked and self.rank_pairs,
                 )
             else:
                 where = " OR ".join(f"{c} LIKE ? ESCAPE '\\'" for c in scoped)
