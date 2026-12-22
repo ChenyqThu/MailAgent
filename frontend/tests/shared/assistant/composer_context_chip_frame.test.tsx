@@ -244,7 +244,7 @@ describe('contextChip 只有一个渲染出口（composer 框内）', () => {
 
   test('AgentThread 只把 contextChip 透传给 AgentComposer，不自己渲染', () => {
     const src = read('shared/components/agents/AgentThread.tsx')
-    expect(src).toMatch(/<AgentComposer\s+contextChip=\{contextChip\}\s*\/>/)
+    expect(src).toMatch(/<AgentComposer\s+contextChip=\{contextChip\}/)
     // 改动前是 `{!readOnly && contextChip}` 直接铺在 ViewportFooter 里 —— 那是「框外」的成因。
     expect(src).not.toMatch(/\{\s*!readOnly\s*&&\s*contextChip\s*\}/)
   })

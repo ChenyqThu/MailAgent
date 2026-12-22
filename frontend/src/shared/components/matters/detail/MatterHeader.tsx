@@ -1,7 +1,7 @@
-// 事项页的开头：标题、在等什么、目标和完成标志、截止日期、当前状态，和打开右侧面板的入口。
+// 事项页的开头：标题、当前状态，一行小字段（目标、完成标志、截止、在等谁），和打开右侧面板的入口。
 // 调用方按事项给 key：这里每个控件都有自己的编辑态，留着就会写进下一条事项。
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type {
@@ -14,17 +14,19 @@ import type {
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
-import { formatMatterDate } from '@shared/lib/matterDerive'
+import { formatMatterDay } from '@shared/lib/matterDerive'
 
+import { MatterDatePicker } from '../MatterDatePicker'
 import type { MatterPanel } from '../matterWorkspaceStore'
 import { MATTER_TONE_TEXT_CLASS, matterDueTone } from '../matterVocab'
-import { MatterWaitingBar } from './MatterDetailControls'
+import {
+  MATTER_FACT_CLASS,
+  MATTER_FACT_LABEL_CLASS,
+  MatterWaitingBar
+} from './MatterDetailControls'
 import { MatterGoalChecks } from './MatterGoalChecks'
 import { MatterStateLine } from './MatterStateLine'
 import { MatterTitleEditor } from './MatterTitleEditor'
-
-const QUIET_BUTTON =
-  'inline-flex items-center gap-1 rounded-[var(--r-ctl)] transition-colors duration-fast ease-standard hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
 
 export interface MatterPanelEntry {
   id: MatterPanel
@@ -44,6 +46,7 @@ export function MatterHeader({
   waitingEditing,
   onWaitingEditingChange,
   onSave,
+  onDue,
   onWaitingSave,
   onGoalChecksAdd,
   onGoalChecksToggle,
@@ -63,6 +66,7 @@ export function MatterHeader({
   waitingEditing: boolean
   onWaitingEditingChange(editing: boolean): void
   onSave(input: MatterPatchInput, onSaved?: (result: MatterMutationResult) => void): void
+  onDue(due: number | null): void
   onWaitingSave(context: Record<string, unknown> | null, onSaved?: () => void): void
   onGoalChecksAdd(goalChecks: MatterGoalCheck[], onSaved: () => void): void
   onGoalChecksToggle(goalChecks: MatterGoalCheck[]): void
@@ -77,14 +81,16 @@ export function MatterHeader({
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const [checksOpen, setChecksOpen] = useState(false)
+  const [dueOpen, setDueOpen] = useState(false)
+  const dueRef = useRef<HTMLButtonElement>(null)
   const goal = matter.goal.trim()
   const checks = matter.goal_checks ?? []
   const checksDone = checks.filter((check) => check.done).length
   const dueTone = matterDueTone(matter.due_at, now)
 
   return (
-    <header className="space-y-2.5">
-      <div className="group/title flex min-h-8 items-start gap-1.5">
+    <header>
+      <div className="group/title flex min-h-7 items-center gap-1.5">
         <MatterTitleEditor
           matterId={matter.public_id}
           title={matter.title}
@@ -92,85 +98,110 @@ export function MatterHeader({
           onSave={(title, onSaved) => onSave({ title }, onSaved)}
         />
       </div>
-      <MatterWaitingBar
-        waitingContext={matter.waiting_context}
-        stakeholders={stakeholders}
-        saving={isSaving('waiting_context')}
-        editing={waitingEditing}
-        onEditingChange={onWaitingEditingChange}
-        onSave={onWaitingSave}
-      />
-      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-body">
-        <div className="flex min-w-0 max-w-full items-baseline gap-2">
-          <span className="shrink-0 text-aux text-ink-fg-2">{t('matters.state.goalLabel')}</span>
+      <div className="mt-0.5">
+        <MatterStateLine
+          matter={matter}
+          saving={isSaving('current_summary')}
+          now={now}
+          onSummarySave={(current_summary, onSaved) => onSave({ current_summary }, onSaved)}
+          onRegenerate={onRegenerate}
+          regenerating={regenerating}
+        />
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-5 gap-y-0.5">
+        <button
+          type="button"
+          onClick={() => (goal ? onPanel('brief') : onWriteGoal())}
+          className={MATTER_FACT_CLASS}
+        >
           {goal ? (
-            <button
-              type="button"
-              onClick={() => onPanel('brief')}
-              className="min-w-0 rounded-[var(--r-ctl)] text-left text-ink-fg underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-            >
-              <span className="line-clamp-2">{goal}</span>
-            </button>
+            <>
+              <span className={MATTER_FACT_LABEL_CLASS}>{t('matters.state.goalLabel')}</span>
+              <span className="line-clamp-2 min-w-0">{goal}</span>
+            </>
           ) : (
-            <button
-              type="button"
-              onClick={onWriteGoal}
-              className={cn(QUIET_BUTTON, 'text-ink-fg-3')}
-            >
-              {t('matters.page.goalAdd')}
-            </button>
+            <span className="text-ink-fg-3">{t('matters.page.goalAdd')}</span>
           )}
-        </div>
+        </button>
         <button
           type="button"
           aria-expanded={checksOpen}
           onClick={() => setChecksOpen(!checksOpen)}
-          className={cn(
-            QUIET_BUTTON,
-            'text-aux tabular-nums',
-            checks.length === 0
-              ? 'text-ink-fg-3'
-              : checksDone === checks.length
-                ? 'text-ok'
-                : 'text-ink-fg-2'
-          )}
+          className={cn(MATTER_FACT_CLASS, 'tabular-nums')}
         >
-          {checks.length === 0
-            ? t('matters.page.checksAdd')
-            : t('matters.page.checks', { done: checksDone, total: checks.length })}
-          {checks.length > 0 ? <CollapseChevron expanded={checksOpen} size={11} /> : null}
+          {checks.length === 0 ? (
+            <span className="text-ink-fg-3">{t('matters.page.checksAdd')}</span>
+          ) : (
+            <>
+              <span className={MATTER_FACT_LABEL_CLASS}>{t('matters.state.goalChecks')}</span>
+              <span className={cn(checksDone === checks.length && 'text-ok')}>
+                {checksDone}/{checks.length}
+              </span>
+              <CollapseChevron expanded={checksOpen} size={11} className="self-center" />
+            </>
+          )}
         </button>
         {matter.due_at !== null ? (
-          <span
-            className={cn(
-              'text-aux tabular-nums',
-              dueTone === null || dueTone === 'neutral'
-                ? 'text-ink-fg-2'
-                : MATTER_TONE_TEXT_CLASS[dueTone]
-            )}
-          >
-            {t('matters.page.due', { date: formatMatterDate(matter.due_at, i18n.language) })}
+          <span className="relative inline-flex">
+            <button
+              ref={dueRef}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={dueOpen}
+              disabled={isSaving('due_at')}
+              onClick={() => setDueOpen(!dueOpen)}
+              className={cn(MATTER_FACT_CLASS, 'whitespace-nowrap tabular-nums')}
+            >
+              <span className={MATTER_FACT_LABEL_CLASS}>{t('matters.page.dueLabel')}</span>
+              <span
+                className={
+                  dueTone === null || dueTone === 'neutral'
+                    ? undefined
+                    : MATTER_TONE_TEXT_CLASS[dueTone]
+                }
+              >
+                {formatMatterDay(matter.due_at, now, i18n.language)}
+              </span>
+            </button>
+            <MatterDatePicker
+              open={dueOpen}
+              onClose={() => setDueOpen(false)}
+              value={matter.due_at}
+              now={now}
+              triggerRef={dueRef}
+              ariaLabel={t('matters.datePicker.label')}
+              portal
+              onSelect={(next) => {
+                if (next !== matter.due_at) onDue(next)
+                setDueOpen(false)
+              }}
+            />
           </span>
         ) : null}
+        <MatterWaitingBar
+          waitingContext={matter.waiting_context}
+          stakeholders={stakeholders}
+          saving={isSaving('waiting_context')}
+          editing={waitingEditing}
+          onEditingChange={onWaitingEditingChange}
+          onSave={onWaitingSave}
+        />
       </div>
       {checksOpen ? (
-        <MatterGoalChecks
-          goalChecks={checks}
-          saving={goalCheckAdding}
-          onAdd={onGoalChecksAdd}
-          onToggle={onGoalChecksToggle}
-          onRemove={onGoalCheckRemove}
-        />
+        <div className="mt-2">
+          <MatterGoalChecks
+            goalChecks={checks}
+            saving={goalCheckAdding}
+            onAdd={onGoalChecksAdd}
+            onToggle={onGoalChecksToggle}
+            onRemove={onGoalCheckRemove}
+          />
+        </div>
       ) : null}
-      <MatterStateLine
-        matter={matter}
-        saving={isSaving('current_summary')}
-        now={now}
-        onSummarySave={(current_summary, onSaved) => onSave({ current_summary }, onSaved)}
-        onRegenerate={onRegenerate}
-        regenerating={regenerating}
-      />
-      <nav aria-label={t('matters.page.panels.label')} className="-mx-2 flex flex-wrap gap-0.5">
+      <nav
+        aria-label={t('matters.page.panels.label')}
+        className="-mx-2 mt-3 flex flex-wrap gap-0.5"
+      >
         {panels.map(({ id, count, suggested, failed }) => {
           const active = id === activePanel
           const note = failed

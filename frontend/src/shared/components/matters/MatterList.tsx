@@ -2,30 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { List, useDynamicRowHeight } from 'react-window'
 import type { ListImperativeAPI, RowComponentProps } from 'react-window'
 import { useTranslation } from 'react-i18next'
-import {
-  Archive,
-  ArrowDownUp,
-  ChevronDown,
-  ChevronRight,
-  Flag,
-  Layers,
-  Minus,
-  Search,
-  SlidersHorizontal,
-  Sparkles,
-  Tag,
-  Trash2,
-  X
-} from 'lucide-react'
+import { ArrowDownUp, Flag, Layers, ListFilter, Search, SlidersHorizontal, Tag } from 'lucide-react'
 
 import type { TFunction } from 'i18next'
 
+import { AssistantMark } from '@shared/agent-activity'
 import { MATTER_TAG_DEFAULT_COLOR, MATTER_TAG_DEFAULT_SHAPE } from '@shared/api/types/matter'
 import type { Matter, MatterTagDefinition } from '@shared/api/types/matter'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useCursorMenu, type CursorMenu } from '@shared/components/library/cursorMenu'
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { LeavingRow } from '@shared/components/ui/LeavingRow'
@@ -33,7 +22,6 @@ import { ListRow, type ListRowMenuEvent } from '@shared/components/ui/ListRow'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import {
-  formatMatterDate,
   formatMatterDueRelative,
   isMatterDueSoon,
   nextAction,
@@ -45,51 +33,40 @@ import { openAttentionFor } from '@shared/lib/matterDerive'
 import type { MatterAttentionIndex, MatterUpdateIndex } from '@shared/lib/matterDerive'
 import { cn } from '@shared/lib/cn'
 
-import { ATTENTION_META, attentionTone } from './attentionMeta'
-import { MatterPip } from './MatterPip'
 import {
   activeMatterFilterCount,
   groupMatters,
-  MATTER_DUE_BUCKET_ICONS,
-  MATTER_DUE_BUCKET_TONES,
   MATTER_GROUP_MODES,
   MATTER_QUICK_FILTER_ICONS,
-  MATTER_QUICK_FILTER_TONES,
   MATTER_QUICK_FILTERS,
   MATTER_SCOPE_ICONS,
   MATTER_SCOPES,
   MATTER_SORTS,
-  MATTER_STATUS_GROUP_ICONS,
-  MATTER_STATUS_GROUP_TONES,
   MATTER_STATUS_GROUPS
 } from './matterListQuery'
 import type {
   MatterGroup,
   MatterGroupMode,
-  MatterGroupTone,
   MatterListQuery,
   MatterQuickFilter,
   MatterSortDir,
   MatterSortKey,
   MatterStatusGroup
 } from './matterListQuery'
-import { MatterInboxRow, type MatterInboxEntry } from './MatterInboxRow'
+import { MATTER_ROW_CLASS, MatterInboxRow, type MatterInboxEntry } from './MatterInboxRow'
 import { MatterListSkeleton, MATTER_ROW_HEIGHT_ESTIMATE } from './MatterSkeleton'
 import { MatterTagMarker } from './MatterTagMarker'
 import type { MatterFailedFilter, MatterListPartial } from './useMatterListRows'
 import { focusWhenVisible } from './focusWhenVisible'
 import { useMatterWorkspace } from './matterWorkspaceStore'
-import { useTaskDrag } from './move/taskDrag'
+import { TASK_DROP_OVER_CLASS, useTaskDrag } from './move/taskDrag'
+import type { MatterMark, MatterMarks } from './useMatterMarks'
 import {
   MATTER_PRIORITY_TONES,
-  MATTER_STATUS_ICONS,
-  MATTER_STATUS_TONES,
-  MATTER_TONE_CHIP_CLASS,
   MATTER_TONE_DOT_CLASS,
   MATTER_TONE_TEXT_CLASS,
   matterDueTone
 } from './matterVocab'
-import type { MatterTone } from './matterVocab'
 
 /** 收件箱同款高度：快捷筛选和各子菜单入口一屏列完。Popmenu 仍按视口可用空间二次夹取，窗口矮
  *  时退化成面板内滚动。 */
@@ -97,13 +74,6 @@ const FILTER_MENU_MAX_HEIGHT = 640
 /** 虚拟列表量到真实可视高度之前的回落视口（px）。取一个接近常见窗口高度的数：0（库默认）
  *  会让首帧只渲染 overscan 那几行、量到之后再补齐，肉眼可见地「先出三行再长出来」。 */
 const DEFAULT_LIST_VIEWPORT_HEIGHT = 720
-
-/** V3-05 组头的语气色 —— `MatterTone` 五档 + 组头专属的第六档 accent（设计 H3§2 里
- *  「需要你推进」那一行）。neutral 走 `--ink-fg-2`，与设计 `GroupHead` 的 `c` 同口径。 */
-const MATTER_GROUP_TONE_TEXT_CLASS: Record<MatterGroupTone, string> = {
-  ...MATTER_TONE_TEXT_CLASS,
-  accent: 'text-coral'
-}
 
 interface MatterListProps {
   /** 已经过 `applyMatterListQuery` 的最终可见有序集 —— 由工作台单点计算（与详情上下条
@@ -126,6 +96,8 @@ interface MatterListProps {
   attention?: MatterAttentionIndex
   /** 待审阅徽标的口径 —— 复用工作台既有的 pendingUpdates 查询，清单不自己发请求。 */
   updates?: MatterUpdateIndex
+  /** 每件事项上助手在不在做、有几件等着用户。不传时按提案和关注信号数。 */
+  marks?: MatterMarks
   search: string
   /** 首屏还在拉数据，或服务端检索还没回来。🔴 只有它 + 「一行都没有」才出骨架：本地已经有
    *  命中时换成骨架等于把能看的内容藏起来。**加载中永远不许出「暂无事项」空态** —— 那是误导。 */
@@ -166,9 +138,7 @@ type MatterListRowItem =
 type MatterDisplayRow = MatterListRowItem & { leaving: boolean }
 
 function findRow(root: HTMLElement | null, publicId: string): HTMLElement | null {
-  return (
-    root?.querySelector<HTMLElement>(`[data-matter-row="${publicId}"] [data-row-main]`) ?? null
-  )
+  return root?.querySelector<HTMLElement>(`[data-matter-row="${publicId}"] [data-row-main]`) ?? null
 }
 
 export function MatterList({
@@ -181,6 +151,7 @@ export function MatterList({
   selectedId,
   attention,
   updates,
+  marks,
   search,
   loading = false,
   onRetry,
@@ -381,6 +352,8 @@ export function MatterList({
       selectedId,
       attention,
       updates,
+      marks,
+      statusShown: query.group === 'status',
       now,
       locale,
       onSelect,
@@ -395,6 +368,8 @@ export function MatterList({
       onSelect,
       displayRows,
       landedId,
+      marks,
+      query.group,
       selectedId,
       tags,
       toggleGroup,
@@ -648,13 +623,13 @@ export function MatterList({
       // E19（dogfood 轮 2 #19）—— 不在这里再画一条分界线：MattersWorkspace 的可拖拽
       // 分隔条（`role="separator"`）已经在列表/详情之间画了唯一一条竖线；这里再加
       // `border-r` 会与分隔条的线并排出现，变成肉眼可见的双线。
-      className="flex h-full min-w-0 flex-col bg-ink-1/55"
+      className="flex h-full min-w-0 flex-col"
     >
       {/* Popmenu 定位锚：面板 absolute 于本容器（收件箱 EmailListHeader 同款挂法）。 */}
-      <div className="relative border-b border-ink-border p-3">
-        <div className="flex items-center gap-2">
-          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-2">
-            <Search size={14} className="text-ink-fg-2" />
+      <div className="relative shrink-0 pb-2 pl-3 pr-2 pt-px">
+        <div className="flex items-center gap-1">
+          <label className="flex h-[30px] min-w-0 flex-1 items-center gap-2 rounded-[var(--r-ctl)] bg-[var(--surface-card)] px-2.5 focus-within:ring-2 focus-within:ring-coral/70">
+            <Search size={14} className="shrink-0 text-ink-fg-2" />
             <input
               ref={searchInputRef}
               value={search}
@@ -668,58 +643,42 @@ export function MatterList({
             {search || !searchInputRef ? null : (
               <Kbd
                 shortcut="mattersSearch"
-                className="shrink-0 rounded border border-ink-border-soft bg-ink-1 px-1.5 py-0.5 font-mono text-meta leading-none text-ink-fg-3"
+                className="shrink-0 border-0 bg-transparent p-0 text-meta leading-none text-ink-fg-3 shadow-none"
               />
             )}
           </label>
-          {/* V3-07（缩减版）—— 命中数 / 范围总数。范围总数不可知（open/done 超一页）时只显
-              示命中数：错的数字比没有数字更糟（owner 拍板）。 */}
-          {scopeTotal !== null ? (
-            <HoverTip text={countHint} side="bottom" portal className="shrink-0">
-              <span aria-hidden className="font-mono text-meta tabular-nums text-ink-fg-3">
-                {countText}
-              </span>
-              <span className="sr-only">{countHint}</span>
-            </HoverTip>
-          ) : (
-            <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3">
-              {countText}
-            </span>
-          )}
-          <button
-            ref={filterTriggerRef}
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={filterOpen}
-            aria-controls="matter-filter-pop"
-            onClick={toggleMenu}
-            className="flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 py-1.5 text-meta text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-          >
-            <SlidersHorizontal size={12} />
-            {t('matters.filter.trigger')}
-            {activeN > 0 ? (
-              <span className="rounded-full bg-coral/100 px-1.5 font-mono text-[10px] font-semibold leading-4 text-accent-fg">
-                {activeN}
-              </span>
-            ) : null}
-          </button>
+          <HoverTip asChild text={t('matters.filter.title')} side="bottom">
+            <button
+              ref={filterTriggerRef}
+              type="button"
+              aria-label={
+                activeN > 0
+                  ? t('matters.filter.triggerActive', { count: activeN })
+                  : t('matters.filter.trigger')
+              }
+              aria-haspopup="menu"
+              aria-expanded={filterOpen}
+              aria-controls="matter-filter-pop"
+              onClick={toggleMenu}
+              className={cn(
+                'inline-flex h-[30px] min-w-[30px] shrink-0 items-center justify-center gap-1 rounded-[var(--r-ctl)] px-1.5 text-aux tabular-nums transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                activeN > 0 ? 'text-coral' : 'text-ink-fg-2 hover:text-ink-fg'
+              )}
+            >
+              <ListFilter size={16} />
+              {activeN > 0 ? <span aria-hidden>{activeN}</span> : null}
+            </button>
+          </HoverTip>
         </div>
         {showChips ? (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {query.scope !== 'all' ? (
-              <FilterChip
-                label={scopeLabel}
-                tone="warn"
-                title={t('matters.filter.removeChip')}
-                onRemove={() => patch({ scope: 'all' })}
-              />
+              <FilterChip label={scopeLabel} onRemove={() => patch({ scope: 'all' })} />
             ) : null}
             {query.quick.map((key) => (
               <FilterChip
                 key={`quick-${key}`}
                 label={t(`matters.quick.${key}`)}
-                tone={MATTER_QUICK_FILTER_TONES[key]}
-                title={t('matters.filter.removeChip')}
                 onRemove={() => toggleQuick(key)}
               />
             ))}
@@ -727,7 +686,6 @@ export function MatterList({
               <FilterChip
                 key={`status-${group}`}
                 label={t(`matters.statusGroup.${group}`)}
-                title={t('matters.filter.removeChip')}
                 onRemove={() => toggleStatusGroup(group)}
               />
             ))}
@@ -735,19 +693,18 @@ export function MatterList({
               <FilterChip
                 key={`priority-${priority}`}
                 label={priority.toUpperCase()}
-                title={t('matters.filter.removeChip')}
                 onRemove={() => togglePriority(priority)}
               />
             ))}
             {query.tags.map((name) => (
-              <FilterChip
-                key={`tag-${name}`}
-                label={`#${name}`}
-                title={t('matters.filter.removeChip')}
-                onRemove={() => toggleTag(name)}
-              />
+              <FilterChip key={`tag-${name}`} label={`#${name}`} onRemove={() => toggleTag(name)} />
             ))}
             <span className="flex-1" />
+            {/* 总数不可知（进行中、已完成超过一页）时只写命中数。 */}
+            <span className="shrink-0 text-aux tabular-nums text-ink-fg-3">
+              <span aria-hidden>{countText}</span>
+              <span className="sr-only">{countHint}</span>
+            </span>
             <HoverTip asChild text={t('matters.filter.title')}>
               <button
                 type="button"
@@ -755,7 +712,7 @@ export function MatterList({
                 aria-expanded={filterOpen}
                 aria-controls="matter-filter-pop"
                 onClick={toggleMenu}
-                className="shrink-0 whitespace-nowrap rounded-[var(--r-ctl)] px-1 font-mono text-[10.5px] text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+                className="shrink-0 whitespace-nowrap rounded-[var(--r-ctl)] px-1 text-aux text-ink-fg-3 transition-colors duration-fast ease-standard hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
                 {summary}
               </button>
@@ -764,9 +721,8 @@ export function MatterList({
               <button
                 type="button"
                 onClick={clearFilters}
-                className="inline-flex shrink-0 items-center gap-0.5 text-meta text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg"
+                className="shrink-0 rounded-[var(--r-ctl)] px-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
-                <X size={11} />
                 {t('matters.filter.clear')}
               </button>
             ) : null}
@@ -786,7 +742,6 @@ export function MatterList({
       </div>
       {onShowSelected ? (
         <ListFootnote
-          className="border-b"
           text={t('matters.list.selectedHidden')}
           actionLabel={t('matters.list.revealSelected')}
           onAction={onShowSelected}
@@ -882,24 +837,18 @@ export function MatterList({
               canClear || canCreate ? (
                 <div className="flex flex-wrap justify-center gap-2">
                   {canClear ? (
-                    <button
-                      type="button"
-                      onClick={clearFilters}
-                      className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg-1 hover:bg-ink-3"
-                    >
+                    <Button type="button" variant="ghost" onClick={clearFilters}>
                       {t('matters.empty.clearFilters')}
-                    </button>
+                    </Button>
                   ) : null}
                   {canCreate ? (
-                    <button
-                      type="button"
-                      onClick={onCreate}
-                      className="max-w-full truncate rounded-[var(--r-ctl)] bg-coral/100 px-3 py-2 text-body font-medium text-accent-fg"
-                    >
-                      {searchActive
-                        ? t('matters.empty.createFromSearch', { query: search.trim() })
-                        : t('matters.create.submit')}
-                    </button>
+                    <Button type="button" onClick={onCreate} className="max-w-full">
+                      <span className="min-w-0 truncate">
+                        {searchActive
+                          ? t('matters.empty.createFromSearch', { query: search.trim() })
+                          : t('matters.create.submit')}
+                      </span>
+                    </Button>
                   ) : null}
                 </div>
               ) : null
@@ -951,23 +900,21 @@ export function MatterList({
 
 /** 清单的覆盖范围说明。放在滚动区外面：筛选后一行不剩时它也要看得见。 */
 function ListFootnote({
-  className = 'border-t',
   text,
   actionLabel,
   onAction,
   busy = false
 }: {
-  className?: string
   text: string
   actionLabel: string
   onAction?: () => void
   busy?: boolean
 }): React.ReactElement {
   return (
-    <div className={cn('flex shrink-0 items-center gap-3 border-ink-border px-3 py-2', className)}>
-      <p className="min-w-0 flex-1 text-meta text-ink-fg-2">{text}</p>
+    <div className="flex shrink-0 items-center gap-2 py-2 pl-4 pr-2">
+      <p className="min-w-0 flex-1 text-aux text-ink-fg-2">{text}</p>
       {onAction ? (
-        <Button variant="secondary" size="sm" pending={busy} onClick={onAction}>
+        <Button variant="ghost" size="sm" pending={busy} onClick={onAction}>
           {actionLabel}
         </Button>
       ) : null}
@@ -984,6 +931,8 @@ interface MatterVirtualRowProps {
   selectedId: string | null
   attention?: MatterAttentionIndex
   updates?: MatterUpdateIndex
+  marks?: MatterMarks
+  statusShown: boolean
   now: number
   locale: string
   onSelect(matter: Matter): void
@@ -1006,6 +955,8 @@ function MatterVirtualRow({
   selectedId,
   attention,
   updates,
+  marks,
+  statusShown,
   now,
   locale,
   onSelect,
@@ -1040,6 +991,7 @@ function MatterVirtualRow({
             selected={false}
             signals={openAttentionFor(matter, attention)}
             pendingCount={0}
+            statusShown={statusShown}
             now={now}
             locale={locale}
             onSelect={() => {}}
@@ -1064,6 +1016,8 @@ function MatterVirtualRow({
           updates?.get(matter.public_id)?.filter((update) => update.review_status === 'pending')
             .length ?? 0
         }
+        mark={marks?.get(matter.public_id)}
+        statusShown={statusShown}
         now={now}
         locale={locale}
         onSelect={() => onSelect(matter)}
@@ -1073,51 +1027,16 @@ function MatterVirtualRow({
   )
 }
 
-/** V3-09 可删条件 chip（设计 `list.jsx::chip`：tone 色 11% 底 + 30% 边，无 tone 走 accent）。 */
-function FilterChip({
-  label,
-  tone,
-  title,
-  onRemove
-}: {
-  label: string
-  tone?: MatterTone
-  title: string
-  onRemove(): void
-}): React.ReactElement {
+function FilterChip({ label, onRemove }: { label: string; onRemove(): void }): React.ReactElement {
+  const { t } = useTranslation()
   return (
-    <HoverTip asChild text={title}>
-      <button
-        type="button"
-        onClick={onRemove}
-        className={cn(
-          'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border py-0.5 pl-2 pr-1.5 text-micro',
-          tone ? MATTER_TONE_CHIP_CLASS[tone] : 'border-coral/30 bg-coral/10 text-coral'
-        )}
-      >
-        {label}
-        <X size={10} />
-      </button>
-    </HoverTip>
+    <Chip onRemove={onRemove} removeLabel={t('matters.filter.removeChip', { name: label })}>
+      {label}
+    </Chip>
   )
 }
 
-/**
- * V3-05 行内分组头（设计 `list.jsx::GroupHead`）：29px 粘性条 —— chevron + 维度符号 +
- * 组名 + 计数，点击整条折叠。
- *
- * 密度：清单默认 336px 宽，故组头**只有一层**内边距、
- * 不叠 padding，且不吃行的水平内边距（`px-3` vs 行的 `px-4`，chevron 恰好挂在标题左侧）。
- *
- * 遮挡：原本是粘性条（`sticky top-0`），要挡住从下面滚过去的行，所以**不叠一层不透明底**
- * （清单面本身是 `bg-ink-1/55` 的玻璃，压一块实心 ink-1 会变成突兀的色块 —— EmailDetail 的
- * sticky 标题栏踩过并记了这一条），改成「比面板密一档的同色 + backdrop 磨砂」：设计
- * `GroupHead` 的 `backdropFilter: saturate` 同一路子。
- *
- * 🔴 task 08-20 起清单虚拟化，行是绝对定位的兄弟节点 ⇒ `sticky` 在这里不可能生效（粘的
- * 参照系变成了它自己那一行的盒子），故把 `sticky top-0 z-10` 摘掉，不留一个骗人的类名。
- * 磨砂底保留：它现在的作用是把组头与行区分开，不再是遮挡。
- */
+/** 分组头：组名和数量，点一下收起。 */
 function MatterGroupHead({
   group,
   tag,
@@ -1130,66 +1049,34 @@ function MatterGroupHead({
   onToggle(): void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const Chevron = collapsed ? ChevronRight : ChevronDown
   return (
     <HoverTip asChild text={t('matters.groupHead.toggle')}>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={!collapsed}
-        className="flex h-[29px] w-full items-center gap-1.5 border-b border-ink-border bg-ink-1/80 px-3 text-left backdrop-blur-xl backdrop-saturate-150 transition-colors duration-fast hover:bg-ink-3/70"
+        className="group/head flex h-8 w-full items-end gap-1.5 px-4 pb-1.5 text-left text-aux leading-none text-ink-fg-3 transition-colors duration-fast ease-standard hover:text-ink-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70"
       >
-        <Chevron size={11} className="shrink-0 text-ink-fg-3" />
         {group.kind === 'tag' ? (
           <MatterTagMarker
             color={tag?.color ?? MATTER_TAG_DEFAULT_COLOR}
             shape={tag?.shape ?? MATTER_TAG_DEFAULT_SHAPE}
             size="sm"
           />
-        ) : (
-          <MatterGroupIcon group={group} />
-        )}
-        <span className="truncate text-[11.5px] font-semibold tracking-[0.01em] text-ink-fg-1">
-          {matterGroupLabel(group, t)}
-        </span>
-        <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-          {group.matters.length}
-        </span>
-        <span className="flex-1" />
-        {collapsed ? (
-          <span className="shrink-0 text-micro text-ink-fg-3">
-            {t('matters.groupHead.collapsed')}
-          </span>
         ) : null}
+        <span className="truncate">{matterGroupLabel(group, t)}</span>
+        <span className="shrink-0 tabular-nums">{group.matters.length}</span>
+        <CollapseChevron
+          expanded={!collapsed}
+          size={11}
+          className={cn(
+            !collapsed &&
+              'opacity-0 transition-opacity duration-fast group-hover/head:opacity-100 group-focus-visible/head:opacity-100'
+          )}
+        />
       </button>
     </HoverTip>
   )
-}
-
-/** 组头的维度符号（标签维度用 `MatterTagMarker`，不走这里）。 */
-function MatterGroupIcon({ group }: { group: MatterGroup }): React.ReactElement | null {
-  if (group.kind === 'status') {
-    const Icon = MATTER_STATUS_GROUP_ICONS[group.statusGroup]
-    const tone = MATTER_STATUS_GROUP_TONES[group.statusGroup]
-    return <Icon size={11.5} className={cn('shrink-0', MATTER_GROUP_TONE_TEXT_CLASS[tone])} />
-  }
-  if (group.kind === 'due') {
-    const Icon = MATTER_DUE_BUCKET_ICONS[group.bucket]
-    const tone = MATTER_DUE_BUCKET_TONES[group.bucket]
-    return <Icon size={11.5} className={cn('shrink-0', MATTER_GROUP_TONE_TEXT_CLASS[tone])} />
-  }
-  if (group.kind === 'priority') {
-    return (
-      <Flag
-        size={11.5}
-        className={cn('shrink-0', MATTER_TONE_TEXT_CLASS[MATTER_PRIORITY_TONES[group.priority]])}
-      />
-    )
-  }
-  if (group.kind === 'untagged') {
-    return <Minus size={11.5} className="shrink-0 text-ink-fg-3" />
-  }
-  return null
 }
 
 /** 组名（i18n；优先级组直接用 P0–P3 这个既有的短标签，不另起一套文案）。 */
@@ -1215,6 +1102,9 @@ interface MatterRowProps {
   selected: boolean
   signals: ReturnType<typeof openAttentionFor>
   pendingCount: number
+  mark?: MatterMark
+  /** 清单正按状态分组时，状态已经写在组头上 */
+  statusShown: boolean
   now: number
   locale: string
   onSelect(): void
@@ -1222,14 +1112,16 @@ interface MatterRowProps {
 }
 
 /**
- * 清单行：标题、下一步，有待审提案或关注信号时多一行。编号、类型、干系人、更新时间和健康度不在
- * 这里显示，搜索和筛选照样能用。优先级只标 P0，到期只在 7 天内或已逾期时写。
+ * 清单行：名称，和一句现在的状态；右边是助手在不在做、有几件等着用户。编号、类型、干系人、更新
+ * 时间和健康度不在这里显示，搜索和筛选照样能用。优先级只标 P0，到期只在 7 天内或已逾期时写。
  */
 function MatterRow({
   matter,
   selected,
   signals,
   pendingCount,
+  mark,
+  statusShown,
   now,
   locale,
   onSelect,
@@ -1237,101 +1129,84 @@ function MatterRow({
 }: MatterRowProps): React.ReactElement {
   const { t } = useTranslation()
   const over = useTaskDrag((state) => state.over === matter.public_id)
-  const trashDays = trashDaysRemaining(matter, now)
-  const critical = signals.some((signal) => signal.severity === 'critical')
-  const action = nextAction(matter)
-  const StatusIcon = MATTER_STATUS_ICONS[matter.status]
-  const statusLabel = t(`matters.status.${matter.status}`)
   const dueTone = matterDueTone(matter.due_at, now)
+  const critical = signals.find((signal) => signal.severity === 'critical')
   // 已归档、在废纸篓里、已完结的事项不收任务。
   const droppable =
     matter.archived_at === null &&
     matter.deleted_at === null &&
     matter.status !== 'done' &&
     matter.status !== 'canceled'
+  const needs = mark?.needs ?? pendingCount + signals.length
 
-  const urgent = matter.priority === 'p0'
-  const due =
-    matter.due_at !== null && dueTone !== null && isMatterDueSoon(matter, now) ? (
-      <span
-        title={formatMatterDate(matter.due_at, locale)}
-        className={cn(dueTone !== 'neutral' && MATTER_TONE_TEXT_CLASS[dueTone])}
-      >
-        {t('matters.list.dueRelative', {
+  const action = nextAction(matter)
+  const state: { text: string; className?: string }[] = []
+  if (matter.deleted_at !== null) {
+    state.push({
+      text: t('matters.list.trashDays', { count: trashDaysRemaining(matter, now) ?? 0 })
+    })
+  } else {
+    if (matter.archived_at !== null) state.push({ text: t('matters.list.archived') })
+    if (!statusShown && matter.status !== 'active') {
+      state.push({ text: t(`matters.status.${matter.status}`) })
+    }
+    if (critical) {
+      state.push({ text: t(`matters.attention.kind.${critical.kind}`), className: 'text-fail' })
+    }
+    if (matter.due_at !== null && dueTone !== null && isMatterDueSoon(matter, now)) {
+      state.push({
+        text: t('matters.list.dueRelative', {
           value: formatMatterDueRelative(matter.due_at, now, locale)
-        })}
-      </span>
-    ) : null
-  const archived = matter.archived_at !== null && matter.deleted_at === null
-  const trashed = matter.deleted_at !== null
-  const marked = signals.length > 0 || pendingCount > 0 || archived || trashed
+        }),
+        className: dueTone === 'neutral' ? undefined : MATTER_TONE_TEXT_CLASS[dueTone]
+      })
+    }
+  }
+  state.push({
+    text:
+      matter.current_summary?.trim() ||
+      t(`matters.nextAction.${action.kind}`, { title: action.title ?? '' })
+  })
 
   return (
     <ListRow
       data-matter-row={matter.public_id}
-      data-critical={critical || undefined}
+      data-critical={critical ? true : undefined}
       data-task-drop={droppable ? matter.public_id : undefined}
       data-drop-over={over || undefined}
       title={matter.title}
-      leading={
-        <HoverTip text={statusLabel} portal className="inline-flex">
-          <span role="img" aria-label={statusLabel} className="inline-flex">
-            <StatusIcon size={14} className={MATTER_TONE_TEXT_CLASS[MATTER_STATUS_TONES[matter.status]]} />
-          </span>
-        </HoverTip>
-      }
       meta={
-        urgent || due !== null ? (
+        matter.priority === 'p0' || mark?.working || needs > 0 ? (
           <>
-            {urgent ? <span className="font-medium text-crit">P0</span> : null}
-            {due}
+            {matter.priority === 'p0' ? <span className="text-crit">P0</span> : null}
+            {mark?.working ? (
+              <span
+                role="img"
+                aria-label={t('matters.tasks.who.agentBusy')}
+                className="inline-flex"
+              >
+                <AssistantMark state="running" size={16} autoRest />
+              </span>
+            ) : null}
+            {needs > 0 ? (
+              <span className="font-semibold text-coral">
+                <span aria-hidden>{needs}</span>
+                <span className="sr-only">{t('matters.list.needsYou', { count: needs })}</span>
+              </span>
+            ) : null}
           </>
         ) : undefined
       }
-      description={
-        <span
-          className={cn(action.tone !== 'neutral' && MATTER_TONE_TEXT_CLASS[action.tone])}
-        >
-          {action.title !== null
-            ? t(`matters.nextAction.${action.kind}`, { title: action.title })
-            : t(`matters.nextAction.${action.kind}`)}
+      description={state.map(({ text, className }, index) => (
+        <span key={index}>
+          {index > 0 ? ' · ' : null}
+          <span className={className}>{text}</span>
         </span>
-      }
+      ))}
       selected={selected}
       onOpen={onSelect}
       onMenu={onMenu}
-      className={cn(
-        critical && 'bg-[rgb(var(--c-fail)/0.05)] hover:bg-[rgb(var(--c-fail)/0.1)]',
-        over && 'bg-coral/10 ring-2 ring-inset ring-coral/70'
-      )}
-    >
-      {marked ? (
-        <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
-          {trashed ? (
-            <MatterPip tone="critical" icon={Trash2}>
-              {t('matters.list.trashDays', { count: trashDays ?? 0 })}
-            </MatterPip>
-          ) : null}
-          {archived ? (
-            <MatterPip tone="neutral" icon={Archive}>
-              {t('matters.list.archived')}
-            </MatterPip>
-          ) : null}
-          {pendingCount > 0 ? (
-            <MatterPip tone="info" icon={Sparkles}>
-              {t('matters.views.review')}
-            </MatterPip>
-          ) : null}
-          {signals.map((signal) => {
-            const SignalIcon = ATTENTION_META[signal.kind].icon
-            return (
-              <MatterPip key={signal.id} tone={attentionTone(signal)} icon={SignalIcon}>
-                {t(`matters.attention.kind.${signal.kind}`)}
-              </MatterPip>
-            )
-          })}
-        </span>
-      ) : null}
-    </ListRow>
+      className={cn(MATTER_ROW_CLASS, over && TASK_DROP_OVER_CLASS)}
+    />
   )
 }

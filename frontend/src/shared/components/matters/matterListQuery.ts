@@ -1,17 +1,12 @@
 import {
   Archive,
-  Ban,
   Briefcase,
-  Calendar,
   CheckCircle2,
   CircleHelp,
   Clock3,
-  Eye,
   Flag,
   Hourglass,
   List,
-  Minus,
-  Play,
   Sparkles,
   Trash2,
   TriangleAlert,
@@ -32,8 +27,6 @@ import {
   openAttentionFor
 } from '@shared/lib/matterDerive'
 import type { MatterAttentionIndex, MatterUpdateIndex } from '@shared/lib/matterDerive'
-
-import type { MatterTone } from './matterVocab'
 
 /**
  * 事项清单的查询模型（设计 v3 `list.jsx` 的 `MATTER_SCOPES` / `QUICK` / `GROUP_MODES` /
@@ -150,58 +143,6 @@ export const MATTER_QUICK_FILTER_ICONS: Record<MatterQuickFilter, LucideIcon> = 
   p01: Flag, // flag
   proposal: Sparkles, // sparkles
   nonext: CircleHelp // helpcircle
-}
-
-/** 设计 `list.jsx::QUICK[*].tone`（chips 行与菜单行共用）。 */
-export const MATTER_QUICK_FILTER_TONES: Record<MatterQuickFilter, MatterTone> = {
-  attn: 'critical',
-  waiting: 'warn',
-  due: 'warn',
-  p01: 'critical',
-  proposal: 'info',
-  nonext: 'warn'
-}
-
-/** 设计 `list.jsx::STATUS_GROUPS[*].icon`（组头图标，与 8 档原始状态的 `MATTER_STATUS_ICONS`
- *  是两张表：这里是六个**语义组**）。 */
-export const MATTER_STATUS_GROUP_ICONS: Record<MatterStatusGroup, LucideIcon> = {
-  needyou: Play, // play
-  waiting: Hourglass, // hourglass
-  blocked: Ban, // ban
-  monitoring: Eye, // eye
-  planned: Calendar, // calendar
-  closed: CheckCircle2 // checkcircle
-}
-
-/** 组头的语气色。`accent` 是 `MatterTone` 之外的第六档（设计 H3§2 表里「需要你推进」那一行
- *  写的就是 accent），只在组头用得到，故不去污染共用的 `MatterTone` 值域。 */
-export type MatterGroupTone = MatterTone | 'accent'
-
-/** 设计 `list.jsx::STATUS_GROUPS[*].tone` / H3§2 的「语气色」列。 */
-export const MATTER_STATUS_GROUP_TONES: Record<MatterStatusGroup, MatterGroupTone> = {
-  needyou: 'accent',
-  waiting: 'warn',
-  blocked: 'critical',
-  monitoring: 'info',
-  planned: 'info',
-  closed: 'neutral'
-}
-
-/** 设计 `list.jsx::groupsFor` 到期档的 icon（alert / clock / calendar / calendar / minus）。 */
-export const MATTER_DUE_BUCKET_ICONS: Record<MatterDueBucket, LucideIcon> = {
-  overdue: TriangleAlert, // alert
-  soon: Clock3, // clock
-  week: Calendar, // calendar
-  later: Calendar, // calendar
-  none: Minus // minus
-}
-
-export const MATTER_DUE_BUCKET_TONES: Record<MatterDueBucket, MatterGroupTone> = {
-  overdue: 'critical',
-  soon: 'warn',
-  week: 'info',
-  later: 'neutral',
-  none: 'neutral'
 }
 
 // ── scope：服务端参数映射 + 客户端谓词 ──────────────────────────────────────

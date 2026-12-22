@@ -147,16 +147,18 @@ describe('交给助手', () => {
   test('只有行动项有；阻塞没有', async () => {
     renderDetail({ items: [item({ id: 7 }), item({ id: 8, kind: 'blocker', title: '等排期' })] })
     await openTask()
-    expect(actionIds()).toEqual(['hand-off', 'rename', 'describe', 'add-dep', 'delete'])
+    expect(actionIds()).toEqual(['hand-off', 'rename', 'describe', 'add-dep', 'move', 'delete'])
     fireEvent.click(screen.getByRole('button', { name: /等排期/ }))
-    await waitFor(() => expect(actionIds()).toEqual(['rename', 'describe', 'delete']))
+    await waitFor(() => expect(actionIds()).toEqual(['rename', 'describe', 'move', 'delete']))
+    // 阻塞说的是这件事项本身，不能单独移走。
+    expect(action('move')!.getAttribute('aria-disabled')).toBe('true')
   })
 
   test('事项助手关着且没交过：没有这些入口', async () => {
     flags.matterAgentEnabled = false
     renderDetail({ items: [item({ id: 7 })] })
     await openTask()
-    expect(actionIds()).toEqual(['rename', 'describe', 'delete'])
+    expect(actionIds()).toEqual(['rename', 'describe', 'move', 'delete'])
   })
 
   test('点开不用选就能交；成功后收起', async () => {
@@ -236,7 +238,7 @@ describe('交给助手', () => {
     renderDetail({ items: [item({ id: 7, status: 'done', owner_kind: 'agent' })] })
     fireEvent.click(await screen.findByRole('button', { name: /^已完成/ }))
     await openTask()
-    expect(actionIds()).toEqual(['rename', 'describe', 'add-dep', 'delete'])
+    expect(actionIds()).toEqual(['rename', 'describe', 'add-dep', 'move', 'delete'])
   })
 
   test('只给两种做法：edit_with_approval 不给选', async () => {

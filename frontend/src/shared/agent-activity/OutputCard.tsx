@@ -72,7 +72,7 @@ export function OutputCard({
     </>
   )
   const cls = cn(
-    'flex items-center gap-2.5 rounded-[var(--r-ctl)] border border-ink-border/50 bg-ink-1/60 px-2.5 dark:bg-ink-0/40',
+    'flex items-center gap-2.5 rounded-[var(--r-ctl)] bg-[var(--surface-card)] px-2.5',
     dense ? 'py-1.5' : 'py-2',
     onOpen && 'transition-colors hover:bg-ink-fg/5',
     className

@@ -153,11 +153,12 @@ describe('任务行和展开后的编辑', () => {
 })
 
 describe('G-08 — 等待条', () => {
-  test('waiting_context 与等待中干系人合成一行 warn 文案', async () => {
+  test('waiting_context 与等待中干系人合成一处', async () => {
     mattersApi.listStakeholders.mockResolvedValue([stakeholder()])
     renderDetail({ matterOverrides: { waiting_context: { note: '等法务意见' } } })
 
-    expect(await screen.findByText(/等待 谭工 · 等法务意见/)).toBeTruthy()
+    const waiting = (await screen.findByText(/谭工 · 等法务意见/)).closest('button')!
+    expect(waiting.textContent).toMatch(/^在等/)
   })
 
   test('就地编辑保存为 {note} dict；清除写 null（DIRECT_PATCH_FIELDS 通道）', async () => {

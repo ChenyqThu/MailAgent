@@ -488,7 +488,7 @@ export function MatterCreateDialog({
         /* 🔴 高度必须钳在视口内并让**内容区**滚动，不能让整个对话框长高：调研回填会灌进
            摘要 + 干系人 + 资料列表，内容一长，对话框会把 footer 顶出
            视口 —— 按钮既看不见也点不到（0812 dogfood 实测）。范式同 MatterGlobalAgentModal。 */
-        className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-md"
+        className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
         <header className="flex shrink-0 items-center justify-between border-b border-ink-border px-5 py-4">
           {/* 设计 create.jsx:47 `ModalHead icon="briefcase"` —— 实现此前弹窗头无 icon。 */}

@@ -23,10 +23,9 @@ import { cn } from '@shared/lib/cn'
  *   2. `MatterList` 虚拟列表的 `useDynamicRowHeight({ defaultRowHeight })` —— 行真实高度由
  *      ResizeObserver 量出来后覆盖，这个值只影响「还没量到的行」的滚动条长度与首帧窗口大小。
  *
- * 数值来源（`MatterRow` 的实际几何）：上下留白 20 + 标题 20 + 下一步 18 ≈ 58。多数行没有第三行
- * （待审、关注信号），按两行估。
+ * 数值来源（`MatterRow` 的实际几何）：上下留白 20 + 标题 20 + 状态一句话 20 = 60。
  */
-export const MATTER_ROW_HEIGHT_ESTIMATE = 58
+export const MATTER_ROW_HEIGHT_ESTIMATE = 60
 
 /** 量不到可视高度时的回落行数。 */
 const FALLBACK_ROW_COUNT = 8
@@ -63,7 +62,7 @@ function Bar({
   )
 }
 
-/** 清单体骨架：行几何（px-4 / py-2.5 / 左侧状态图标 + 两行）与 `MatterRow` 同。 */
+/** 清单体骨架：行几何（左边 16、上下 8、两行）与 `MatterRow` 同。 */
 export function MatterListSkeleton(): React.ReactElement {
   const hostRef = useRef<HTMLDivElement>(null)
   const [rowCount, setRowCount] = useState(FALLBACK_ROW_COUNT)
@@ -96,11 +95,10 @@ export function MatterListSkeleton(): React.ReactElement {
         return (
           <div
             key={`matter-skel-row-${index}`}
-            className="flex gap-2.5 px-4 py-2.5"
+            className="px-4 py-2.5"
             style={{ height: MATTER_ROW_HEIGHT_ESTIMATE }}
           >
-            <Bar w={14} h={14} className="ml-[3px] mt-[3px] rounded-full opacity-70" />
-            <span className="ml-[3px] flex flex-col gap-2 pt-1">
+            <span className="flex flex-col gap-2 pt-1">
               <Bar w={bars.title} h={12} />
               <Bar w={bars.next} h={10} className="opacity-70" />
             </span>
@@ -152,12 +150,14 @@ export function MattersWorkspaceSkeleton(): React.ReactElement {
   return (
     <div aria-hidden className="flex h-full min-h-0 flex-col" data-testid="matters-skeleton">
       <div className="grid min-h-0 flex-1 grid-cols-[336px_minmax(420px,1fr)] max-[880px]:grid-cols-1">
-        <div className="flex min-h-0 flex-col border-r border-ink-border bg-ink-1/55">
-          {/* 列表头占位：单行 42px = py-1.5(6) + 行 30 + py-1.5(6)，条位照 MatterViewNav 的
-              标题 + 右端「新建」。 */}
-          <div className="flex h-[42px] shrink-0 items-center gap-3 border-b border-ink-border px-3.5">
-            <Bar w={36} h={14} />
-            <Bar w={52} h={14} className="ml-auto opacity-70" />
+        <div className="flex min-h-0 flex-col border-r border-[var(--hairline)]">
+          {/* 表头占位：和 MatterViewNav 加上搜索框那一行同高。 */}
+          <div className="flex h-11 shrink-0 items-center pl-4 pr-[15px]">
+            <Bar w={32} h={13} />
+            <Bar w={14} h={14} className="ml-auto opacity-70" />
+          </div>
+          <div className="shrink-0 pb-2 pl-3 pr-[38px]">
+            <Bar w="100%" h={30} className="rounded-[var(--r-ctl)] opacity-70" />
           </div>
           <div className="min-h-0 flex-1">
             <MatterListSkeleton />

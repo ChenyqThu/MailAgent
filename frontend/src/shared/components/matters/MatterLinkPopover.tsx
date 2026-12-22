@@ -294,7 +294,7 @@ export function MatterLinkPopover({
                 aria-label={t('matters.capture.title')}
                 onKeyDown={(event) => void handleTab(event)}
                 style={{ top: position.top, left: position.left, width: PANEL_WIDTH }}
-                className="fixed z-[100] overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-md"
+                className="fixed z-[100] overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
               >
                 <header className="flex items-center justify-between border-b border-ink-border px-3 py-2.5">
                   <span className="text-aux font-semibold text-ink-fg">

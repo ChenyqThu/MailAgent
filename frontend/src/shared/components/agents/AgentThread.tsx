@@ -70,6 +70,8 @@ interface AgentThreadProps {
    *  P4b — `icon`（团队对话：Agent Logo）；09-01 起嵌进句中，`titlePre` 是头像前的句首
    *  片段（「和」），`title` 是头像后的剩余句子；省略 icon → 无图，现状。 */
   welcomeOverride?: { title: string; hint: string; icon?: React.ReactNode; titlePre?: string }
+  /** 固定停在页面右侧的对话栏：没有消息时只有一句提示，输入框始终在底部。 */
+  quietEmpty?: string
   /** task 08-27 P4a — 消息流**最前**的插槽（viewport 内、随流滚动）。执行记录视图用它挂
    *  前端合成的「⚡自动触发」气泡（真实首条 user 消息是 4-7KB 任务契约 prompt，已被摘掉，
    *  见 team/runTranscript.ts）。省略 = 字节级现状。 */
@@ -91,6 +93,7 @@ export function AgentThread({
   contextChip,
   runStatusSlot,
   welcomeOverride,
+  quietEmpty,
   headerSlot,
   scrollKeeper,
   maxWidth = '44rem'
@@ -125,11 +128,15 @@ export function AgentThread({
             !isEmpty && 'chat-viewport-fade',
             // 空态：welcome + composer 整组垂直居中（"new chat"）。Strands 现是 AgentWelcome 文案上方的
             // 独立装饰块（跟随 greetings，无需适配各容器尺寸），composer 在原居中位置不下移。
-            isEmpty && 'justify-center'
+            isEmpty && quietEmpty === undefined && 'justify-center'
           )}
         >
           <AuiIf condition={isNewChatView}>
-            <AgentWelcome override={welcomeOverride} />
+            {quietEmpty === undefined ? (
+              <AgentWelcome override={welcomeOverride} />
+            ) : (
+              <p className="px-0.5 text-body text-ink-fg-2">{quietEmpty}</p>
+            )}
           </AuiIf>
 
           {/* 执行记录的合成触发气泡等「消息流最前」内容；空态一并隐藏（同下方消息列纪律）。 */}
@@ -151,10 +158,15 @@ export function AgentThread({
               // = ink-2）已遮挡其正后方滚动的消息；composer 在 footer 最底、pb-3 之上，其下无消息
               // 渲染，故无穿透。（0804 dogfood 1d 起 footer 里已无 suggestion chips —— 追问 chips
               // 搬进了最后一条助手消息的尾部，随消息流一起滚动。）
-              !isEmpty && 'sticky bottom-0 mt-auto'
+              (!isEmpty || quietEmpty !== undefined) && 'sticky bottom-0 mt-auto'
             )}
           >
-            <AgentScrollToBottom />
+            {isEmpty && quietEmpty !== undefined ? null : <AgentScrollToBottom />}
+            {quietEmpty !== undefined ? (
+              <AuiIf condition={(s) => isNewChatView(s) && s.composer.isEmpty}>
+                {quickActions}
+              </AuiIf>
+            ) : null}
             {/* composer 上方的常驻带（事项控件等），各自门控。 */}
             {runStatusSlot}
             {/* assistant-modal P5 — removable context chips（当前邮件 / 当前事项）。
@@ -162,12 +174,16 @@ export function AgentThread({
               chip 同处对话框内，故整块下沉给 AgentComposer → ComposerFrame 的 chip 行。这里只
               负责把宿主给的节点传下去；`readOnly` 时 composer 整个不渲染，chip 也随之消失，
               与下沉前同义。 */}
-            {!readOnly && <AgentComposer contextChip={contextChip} />}
-            <AuiIf condition={isNewChatView}>
-              <AuiIf condition={(s) => s.composer.isEmpty}>
-                <div className="min-h-[4.5rem]">{quickActions}</div>
+            {!readOnly && (
+              <AgentComposer contextChip={contextChip} quiet={quietEmpty !== undefined} />
+            )}
+            {quietEmpty === undefined ? (
+              <AuiIf condition={isNewChatView}>
+                <AuiIf condition={(s) => s.composer.isEmpty}>
+                  <div className="min-h-[4.5rem]">{quickActions}</div>
+                </AuiIf>
               </AuiIf>
-            </AuiIf>
+            ) : null}
           </ThreadPrimitive.ViewportFooter>
         </ThreadPrimitive.Viewport>
       </ThreadPrimitive.Root>

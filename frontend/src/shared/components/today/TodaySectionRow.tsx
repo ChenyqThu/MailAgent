@@ -62,7 +62,7 @@ export function TodaySectionRow({
         'mb-1.5 rounded-[var(--r-ctl)] border transition-colors duration-fast',
         item.actionable
           ? 'border-[rgb(var(--c-accent))]/34 bg-[rgb(var(--c-accent))]/[0.07] hover:bg-[rgb(var(--c-accent))]/[0.11]'
-          : 'border-ink-border bg-ink-fg/[0.035] hover:bg-ink-3'
+          : 'border-transparent bg-[var(--surface-card)] hover:bg-ink-fg/[0.06]'
       )}
     >
       <div className="flex items-start gap-2.5 px-3 py-2.5">

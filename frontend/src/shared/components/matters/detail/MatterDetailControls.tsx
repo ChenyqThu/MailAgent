@@ -1,22 +1,8 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  Archive,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Hourglass,
-  RotateCcw,
-  Save,
-  Trash2,
-  X
-} from 'lucide-react'
+import { Archive, ChevronDown, ChevronUp, Clock, RotateCcw, Save, Trash2, X } from 'lucide-react'
 
-import {
-  MATTER_HEALTH_VALUES,
-  MATTER_PRIORITIES,
-  MATTER_STATUSES
-} from '@shared/api/types/matter'
+import { MATTER_HEALTH_VALUES, MATTER_PRIORITIES, MATTER_STATUSES } from '@shared/api/types/matter'
 import type {
   Matter,
   MatterHealth,
@@ -29,11 +15,7 @@ import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import type { ShortcutId } from '@shared/keymap'
 import { cn } from '@shared/lib/cn'
-import {
-  formatMatterAgo,
-  formatMatterDate,
-  trashDaysRemaining
-} from '@shared/lib/matterDerive'
+import { formatMatterAgo, formatMatterDate, trashDaysRemaining } from '@shared/lib/matterDerive'
 
 import { MatterDatePicker } from '../MatterDatePicker'
 import { isEnterKey, isEscapeKey } from '../matterKeys'
@@ -50,6 +32,11 @@ import {
   matterDueTone
 } from '../matterVocab'
 import { waitingContextText, withWaitingText } from './waitingContext'
+
+/** 标题区一行小字段：标签加值，点一下原地改。值的左边和正文对齐，底色只在悬停时出现。 */
+export const MATTER_FACT_CLASS =
+  '-mx-1.5 inline-flex min-w-0 max-w-full items-baseline gap-1.5 rounded-[var(--r-tag)] px-1.5 py-px text-left text-body text-ink-fg transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50'
+export const MATTER_FACT_LABEL_CLASS = 'shrink-0 text-ink-fg-2'
 
 export interface MatterPrevNextProps {
   current: number
@@ -73,7 +60,7 @@ export function MatterPrevNext({
   onNext
 }: MatterPrevNextProps): React.ReactElement {
   return (
-    <div className="inline-flex shrink-0 items-center overflow-hidden rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 text-ink-fg-1">
+    <div className="inline-flex shrink-0 items-center overflow-hidden rounded-[var(--r-ctl)] text-ink-fg-2">
       {/* E10④（dogfood 轮 2）—— 高度改 `h-8`（32px）对齐相邻的「在对话中跟进」按钮
           （它 `py-1.5` + `text-aux` 20px 行高 = 32px）：这两颗按钮共处 header 的
           `items-start` 一行，原来的 `size-7`（28px）比邻居矮 4px，顶边对齐、底边错位。 */}
@@ -456,10 +443,8 @@ export function MatterLifecycleBanner({
 }
 
 /**
- * G-08 等待条（设计 detail.jsx:205-209 的 `m.waiting` 行，按真实数据微调）：真实数据是
- * 无 schema 的 `waiting_context` dict + `stakeholder.is_waiting_on`，不是设计的结构化
- * `{who,what,since}` —— 显示投影文本 + 等待中干系人名；「等了多久」没有起始时间戳可依据，
- * 不渲染。点击就地编辑（保存为 `{note: 文本}`）/ 清除（DIRECT_PATCH_FIELDS 既有通道）。
+ * 标题区的「在等」：等着的干系人和写下的原因。只有这两样，没有从什么时候开始等，所以不写等了
+ * 多久。点一下原地改。
  */
 export function MatterWaitingBar({
   waitingContext,
@@ -492,12 +477,7 @@ export function MatterWaitingBar({
   }
   if (!editing && contextText === null && waitingNames.length === 0) return null
 
-  const label =
-    contextText !== null && waitingNames.length > 0
-      ? t('matters.detail.waitingBoth', { names: waitingNames.join('、'), context: contextText })
-      : contextText !== null
-        ? t('matters.detail.waitingContext', { context: contextText })
-        : t('matters.detail.waitingNames', { names: waitingNames.join('、') })
+  const label = [waitingNames.join('、'), contextText].filter(Boolean).join(' · ')
 
   const save = (): void => {
     if (saving) return
@@ -512,7 +492,6 @@ export function MatterWaitingBar({
   if (editing) {
     return (
       <span className="inline-flex items-center gap-1">
-        <Hourglass size={11} className="shrink-0 text-warn" />
         <Input
           autoFocus
           value={draft}
@@ -523,7 +502,7 @@ export function MatterWaitingBar({
           }}
           placeholder={t('matters.detail.waitingPlaceholder')}
           aria-label={t('matters.detail.waitingEdit')}
-          className="h-7 w-52 px-2 text-meta"
+          className="h-7 w-52 px-2 text-body"
         />
         <HoverTip asChild text={t('matters.actions.save')}>
           <button
@@ -549,15 +528,15 @@ export function MatterWaitingBar({
   }
 
   return (
-    <span className="inline-flex items-center gap-0.5">
+    <span className="group/waiting inline-flex items-center">
       <HoverTip asChild text={t('matters.detail.waitingEdit')}>
         <button
           type="button"
           disabled={saving}
           onClick={() => setEditing(true)}
-          className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1 py-0.5 text-meta text-warn transition-colors duration-fast ease-standard hover:bg-warn/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+          className={MATTER_FACT_CLASS}
         >
-          <Hourglass size={11} className="shrink-0" />
+          <span className={MATTER_FACT_LABEL_CLASS}>{t('matters.page.waiting')}</span>
           <span className="max-w-72 truncate">{label}</span>
         </button>
       </HoverTip>
@@ -567,7 +546,7 @@ export function MatterWaitingBar({
           disabled={saving}
           onClick={() => onSave(null)}
           aria-label={t('matters.detail.waitingClear')}
-          className="rounded-[var(--r-ctl)] p-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-fail focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+          className="ml-1.5 rounded-[var(--r-ctl)] p-1 text-ink-fg-3 opacity-0 transition-[color,opacity] duration-fast ease-standard hover:text-fail focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50 group-hover/waiting:opacity-100"
         >
           <X size={11} />
         </button>

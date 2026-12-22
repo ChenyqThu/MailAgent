@@ -224,7 +224,7 @@ export function MatterUpdateReview({
         role="dialog"
         aria-modal="true"
         aria-label={t('matters.review.title')}
-        className="flex max-h-[88vh] w-full max-w-[720px] flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-md"
+        className="flex max-h-[88vh] w-full max-w-[720px] flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
         <header className="flex items-start gap-3 border-b border-ink-border px-5 py-4">
           <span className="grid size-8 place-items-center rounded-lg bg-ai/12 text-ai">

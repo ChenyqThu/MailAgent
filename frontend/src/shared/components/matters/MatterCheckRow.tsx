@@ -17,7 +17,7 @@ function CheckMark({ done }: { done: boolean }): React.ReactElement {
         'grid size-[18px] shrink-0 place-items-center rounded-full border-[1.5px] transition-colors duration-fast ease-standard',
         done
           ? 'border-ok bg-ok text-ink-0'
-          : 'border-ink-fg-3 group-hover/check:border-ok group-hover/check:text-ok'
+          : 'border-ink-fg-3/60 group-hover/check:border-ok group-hover/check:text-ok'
       )}
     >
       <Check

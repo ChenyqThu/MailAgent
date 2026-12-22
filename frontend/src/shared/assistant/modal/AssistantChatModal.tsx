@@ -56,6 +56,7 @@ import { ChatSurfaceVisibleContext } from '@shared/assistant/chatSurfaceVisible'
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
 import { InspectorTogglePill } from '@shared/assistant/inspector/InspectorTogglePill'
 import { SessionInspectorPane } from '@shared/assistant/inspector/SessionInspectorPane'
+import { AssistantMark } from '@shared/agent-activity'
 import { ChatModalHistoryDropdown } from './ChatModalHistoryDropdown'
 import { bindDockSession, getDockAnchor, teamsAnchorId, useDockAnchor } from './dockAnchor'
 import { openDockForTab } from './dockForTab'
@@ -509,10 +510,9 @@ function AssistantChatModalInner({ pinned }: { pinned?: 'column' | 'overlay' }):
     ? 'hidden'
     : cn(
         pinned === 'overlay'
-          ? 'absolute inset-y-0 right-0 z-30 flex max-w-full flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-1 shadow-[var(--pop-shadow)]'
+          ? 'absolute inset-y-0 right-0 z-30 flex max-w-full flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]'
           : sidebar
-            ? // 侧边态：侧面板玻璃 glass-panel
-              'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]'
+            ? 'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]'
             : cn(
                 // dogfood：bottom-8 对齐 FAB（bottom-8 right-5）—— 浮窗右下角锚点跟 FAB 一致，展开/收起视觉连续。
                 // dogfood 轮 2 #1：28rem 在模型名较长时挤不下 AgentComposer 工具条右组（环/effort/
@@ -557,11 +557,21 @@ function AssistantChatModalInner({ pinned }: { pinned?: 'column' | 'overlay' }):
             />
           )}
           {/* header: 左 标题（P4 下拉切 history session）· 右 三键（新开会话 / switch-mode 菜单 / 最小化或 >>）。 */}
-          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] px-3">
+          <div
+            className={cn(
+              'flex h-11 shrink-0 items-center justify-between gap-2 px-3',
+              pinned === undefined && 'border-b border-[var(--hairline)]'
+            )}
+          >
             {/* P4 标题状态机：新会话→"新对话"；有 activeItem→titleOf（首条输入概览 first_user_message →
             AI 摘要 title，优先级同 AgentThreadList）。点击展开 history 下拉切会话（去 archived）。 */}
             {/* 0812 —— 事项对话不再有自己的 header 分支（那是"第二套 UI"的最后一块）：事项身份
             由 composer 上方的 context chip 承载，标题/历史下拉一视同仁。 */}
+            {pinned === undefined ? null : (
+              <span aria-hidden className="grid size-6 shrink-0 place-items-center">
+                <AssistantMark state="resting" size={24} still />
+              </span>
+            )}
             <div className="relative min-w-0 flex-1">
               <ChatModalHistoryDropdown
                 title={activeItem ? titleOf(activeItem, t) : t('chat.modal.newChat')}
@@ -652,6 +662,7 @@ function AssistantChatModalInner({ pinned }: { pinned?: 'column' | 'overlay' }):
                 activeItem={activeItem}
                 itemLookup={lookup}
                 welcomeAlign="left"
+                quietEmpty={pinned === undefined ? undefined : t('agentView.matterWelcome.quiet')}
                 initialMentionEmailId={activeEmailId ?? undefined}
                 initialMatterTarget={matterTarget ?? undefined}
                 initialTeamsTarget={effectiveTeamsTarget ?? undefined}

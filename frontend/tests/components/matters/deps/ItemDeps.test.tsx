@@ -117,6 +117,15 @@ function OpenTask({
       busy={false}
       canceling={false}
       settling={false}
+      source={undefined}
+      since={null}
+      dragging={false}
+      selection={null}
+      menuItems={() => []}
+      renameRequest={0}
+      onMenu={vi.fn()}
+      onHold={vi.fn()}
+      onSelect={vi.fn()}
       onToggleOpen={vi.fn()}
       onToggleDone={vi.fn()}
       onRename={vi.fn()}
@@ -135,6 +144,8 @@ function OpenTask({
           onDescribe={vi.fn()}
           onDelete={vi.fn()}
           onOpenResource={vi.fn()}
+          onMove={undefined}
+          moveBlocked={null}
           execution={{ dispatches, agents: [], deps, onProfileChange: vi.fn() }}
         />
       )}

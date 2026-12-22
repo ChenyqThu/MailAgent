@@ -84,7 +84,7 @@ export function MatterGlobalAgentModal({ onClose }: { onClose(): void }): React.
         aria-modal="true"
         aria-labelledby={titleId}
         data-anim-card
-        className="flex max-h-full w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-raised"
+        className="flex max-h-full w-full max-w-[620px] flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
         <header className="flex items-start justify-between gap-3 border-b border-ink-border px-5 py-4">
           <div className="min-w-0">

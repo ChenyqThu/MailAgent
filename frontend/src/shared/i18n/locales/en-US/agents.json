@@ -96,7 +96,8 @@
     },
     "matterWelcome": {
       "title": "What can I help with on \"{title}\"?",
-      "hint": "Ask about this matter's progress, or use @ to bring in related emails and files"
+      "hint": "Ask about this matter's progress, or use @ to bring in related emails and files",
+      "quiet": "Add tasks, hand them over, or ask how it is going. Just say it."
     },
     "matterQuickActions": {
       "progress": { "label": "Summarize progress", "prompt": "Summarize where this matter stands." },

@@ -43,6 +43,7 @@ import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { formatMatterDateTime } from '@shared/lib/matterDerive'
+import { matterTitle } from '@shared/lib/matterTitle'
 import { qk } from '@shared/lib/queryKeys'
 import { useActiveEmail } from '@shared/state/active-email'
 import {
@@ -315,12 +316,18 @@ export function MatterDetail({
   // public_id === matterId 收窄后再碰标签面。
   const loadedMatter =
     detail.data?.matter && detail.data.matter.public_id === matterId ? detail.data.matter : null
+  // 收集箱只有任务：没有目标、状态、干系人和进展，也不能归档。
+  const inbox = loadedMatter?.builtin === 'inbox'
+  const loadedTitle = loadedMatter ? matterTitle(loadedMatter.title, loadedMatter.builtin, t) : ''
+  useEffect(() => {
+    if (inbox) setPanel(null)
+  }, [inbox, setPanel])
   // 身份注册（数值 id ↔ public_id）+ 标签标题回填（bridge 同值不写）。
   useEffect(() => {
     if (!loadedMatter) return
     registerMatterIdentity(loadedMatter.id, loadedMatter.public_id)
-    if (loadedMatter.title) setObjectTabTitle('matter', loadedMatter.id, loadedMatter.title)
-  }, [loadedMatter])
+    if (loadedTitle) setObjectTabTitle('matter', loadedMatter.id, loadedTitle)
+  }, [loadedMatter, loadedTitle])
   const reduceMotion = useReducedMotion()
   // 每标签滚动位置：切走时存进标签，切回在详情数据就绪后恢复。
   const bodyScrollRef = useRef<HTMLDivElement | null>(null)
@@ -567,6 +574,7 @@ export function MatterDetail({
     enabled: loadedMatter !== null,
     live: matterIsLive,
     hasProposal: updates.length > 0,
+    tasksOnly: inbox,
     onStatus: () => setStatusOpen(true),
     onProgress: openProgressComposer,
     onAddItem: openAddItem,
@@ -585,6 +593,7 @@ export function MatterDetail({
         keywords: ['change status', '改状态 更改事项状态'],
         icon: Tag,
         shortcut: 'mattersStatus',
+        enabled: !inbox,
         run: () => setStatusOpen(true)
       },
       {
@@ -611,7 +620,7 @@ export function MatterDetail({
         keywords: ['note progress log', '记一笔 记进展'],
         icon: Pencil,
         shortcut: 'mattersProgress',
-        enabled: matterIsLive,
+        enabled: !inbox && matterIsLive,
         run: openProgressComposer
       },
       {
@@ -619,7 +628,7 @@ export function MatterDetail({
         label: t('palette.commands.noteWaiting'),
         keywords: ['waiting on reason', '在等什么 等待原因'],
         icon: Hourglass,
-        enabled: matterIsLive,
+        enabled: !inbox && matterIsLive,
         run: () => setWaitingEditing(true)
       },
       {
@@ -627,7 +636,7 @@ export function MatterDetail({
         label: t('palette.commands.runFollowUp'),
         keywords: ['run follow-up agent', '运行跟进'],
         icon: RotateCcw,
-        enabled: matterAgentEnabled && matterIsLive && !activeRun && !startRun.isPending,
+        enabled: !inbox && matterAgentEnabled && matterIsLive && !activeRun && !startRun.isPending,
         run: () => startFollowUpRun()
       },
       {
@@ -635,7 +644,7 @@ export function MatterDetail({
         label: t('palette.commands.followUpRules'),
         keywords: ['follow-up rules schedule trigger', '跟进规则 触发'],
         icon: SlidersHorizontal,
-        enabled: matterAgentEnabled,
+        enabled: !inbox && matterAgentEnabled,
         run: openAgentConfig
       },
       {
@@ -644,7 +653,7 @@ export function MatterDetail({
         keywords: ['archive', '归档'],
         icon: Archive,
         shortcut: 'mattersArchive',
-        enabled: matterIsLive,
+        enabled: !inbox && matterIsLive,
         run: () => transition.mutate('archive')
       },
       {
@@ -661,7 +670,7 @@ export function MatterDetail({
         keywords: ['trash delete', '删除 废纸篓'],
         icon: Trash2,
         shortcut: 'mattersTrash',
-        enabled: loadedMatter?.deleted_at === null,
+        enabled: !inbox && loadedMatter?.deleted_at === null,
         run: () => transition.mutate('trash')
       },
       {
@@ -682,13 +691,13 @@ export function MatterDetail({
           openMatterChat({
             id: loadedMatter.id,
             publicId: loadedMatter.public_id,
-            title: loadedMatter.title
+            title: loadedTitle
           })
         }
       }
     ],
     {
-      title: t('palette.context.matter', { title: loadedMatter?.title ?? '' }),
+      title: t('palette.context.matter', { title: loadedTitle }),
       enabled: loadedMatter !== null
     }
   )
@@ -778,7 +787,12 @@ export function MatterDetail({
       setWaitingEditing(true)
     }
   }
+  const setDue = (due_at: number | null): void =>
+    setFields({ due_at }, (result) => {
+      if (due_at === null) pushUndoToast(t('matters.detail.dueCleared'), result, matterId)
+    })
   const goalChecks = matter.goal_checks ?? []
+  const isInbox = matter.builtin === 'inbox'
   const goalReached = goalChecks.length > 0 && goalChecks.every((check) => check.done)
   const pinnedCount = resourceItems.filter((item) => item.link.pinned).length
   const openItemCount = items.filter(
@@ -816,15 +830,15 @@ export function MatterDetail({
     failed
       ? { error: query.error, retrying: query.isFetching, retry: () => void query.refetch() }
       : null
-  // 事项助手关掉时没有运行记录：面板停在那一块也不显示。
-  const shownPanel = panel === 'runs' && !matterAgentEnabled ? null : panel
+  // 收集箱没有右侧面板。事项助手关掉时没有运行记录：面板停在那一块也不显示。
+  const shownPanel = isInbox || (panel === 'runs' && !matterAgentEnabled) ? null : panel
   const locale = i18n.language || 'zh-CN'
 
   return (
     // relative：窄窗口里右侧面板浮在这一块上面。
     <div
       className={cn(
-        'relative flex h-full min-w-0 bg-ink-0/35 transition-opacity duration-fast',
+        'relative flex h-full min-w-0 transition-opacity duration-fast',
         // 占位期（显示的还是上一条事项）：压暗一档表示「在换了」，并**冻结交互** ——
         // 此刻 `matterId` 已是新的、`matter.version` 还是旧的，任何一次写都会带着这对
         // 不匹配的组合发出去。等新数据到达自然解冻（一般一两百毫秒）。
@@ -861,7 +875,7 @@ export function MatterDetail({
             />
           ) : null}
           <span aria-hidden className="flex-1" />
-          {matter.status === 'done' ? (
+          {isInbox ? null : matter.status === 'done' ? (
             <span className="px-2 text-meta text-ok">{t('matters.page.done')}</span>
           ) : matterIsLive ? (
             // 完成标志都做到了，这一步才是主按钮。
@@ -892,69 +906,67 @@ export function MatterDetail({
               </button>
             </HoverTip>
           ) : null}
-          <MatterMoreMenu
-            key={matter.public_id}
-            matter={matter}
-            now={now}
-            statusOpen={statusOpen}
-            onStatusOpenChange={setStatusOpen}
-            onStatus={setStatus}
-            onPriority={(priority) => setFields({ priority })}
-            onType={(matter_type) => savePatch({ matter_type })}
-            onDue={(due_at) =>
-              setFields({ due_at }, (result) => {
-                if (due_at === null) pushUndoToast(t('matters.detail.dueCleared'), result, matterId)
-              })
-            }
-            renderTags={(close) => (
-              <MatterTagPickerPanel
-                selectedTags={matter.tags}
-                tagDefinitions={tagItems}
-                onDone={close}
-                onChange={(tags) => setFields({ tags })}
-                // 名字进 matter.tags；选了非默认样式才写定义行（`upsert_tag_style` 服务端就是
-                // upsert，行不存在会建）。样式写失败不拦标签本身，仍可去管理器里补。
-                onCreate={(name, color, shape) => {
-                  setFields({ tags: [...matter.tags, name] })
-                  if (color !== MATTER_TAG_DEFAULT_COLOR || shape !== MATTER_TAG_DEFAULT_SHAPE) {
-                    api
-                      .setTagStyle(
-                        name,
-                        { color, shape },
-                        { reason: 'user_updated_matter_tag_style' }
-                      )
-                      .then(() =>
-                        queryClient.invalidateQueries({ queryKey: MATTER_TAGS_QUERY_KEY })
-                      )
-                      .catch((error: unknown) =>
-                        toastMatterFailure(t('matters.toast.saveFailed'), error, t)
-                      )
-                  }
-                }}
-                onManage={() => setTagManagerOpen(true)}
-              />
-            )}
-            onWaiting={() => setWaitingEditing(true)}
-            assistant={
-              matterAgentEnabled
-                ? {
-                    rulesLabel: followUpLabel,
-                    running: Boolean(activeRun) || startRun.isPending,
-                    onFollowUpChat: startFollowUpChat,
-                    onRun: () => startFollowUpRun(),
-                    onRules: openAgentConfig
-                  }
-                : null
-            }
-            onLifecycle={(operation) => transition.mutate(operation)}
-            onPermanentDelete={() => setDeleteOpen(true)}
-            onCopyId={() => {
-              navigator.clipboard.writeText(matter.public_id).then(
-                () => toastSuccess(t('matters.more.idCopied', { id: matter.public_id })),
-                (error: unknown) => toastMatterFailure(t('matters.more.copyFailed'), error, t)
-              )
-            }}
-          />
+          {isInbox ? null : (
+            <MatterMoreMenu
+              key={matter.public_id}
+              matter={matter}
+              now={now}
+              statusOpen={statusOpen}
+              onStatusOpenChange={setStatusOpen}
+              onStatus={setStatus}
+              onPriority={(priority) => setFields({ priority })}
+              onType={(matter_type) => savePatch({ matter_type })}
+              onDue={setDue}
+              renderTags={(close) => (
+                <MatterTagPickerPanel
+                  selectedTags={matter.tags}
+                  tagDefinitions={tagItems}
+                  onDone={close}
+                  onChange={(tags) => setFields({ tags })}
+                  // 名字进 matter.tags；选了非默认样式才写定义行（`upsert_tag_style` 服务端就是
+                  // upsert，行不存在会建）。样式写失败不拦标签本身，仍可去管理器里补。
+                  onCreate={(name, color, shape) => {
+                    setFields({ tags: [...matter.tags, name] })
+                    if (color !== MATTER_TAG_DEFAULT_COLOR || shape !== MATTER_TAG_DEFAULT_SHAPE) {
+                      api
+                        .setTagStyle(
+                          name,
+                          { color, shape },
+                          { reason: 'user_updated_matter_tag_style' }
+                        )
+                        .then(() =>
+                          queryClient.invalidateQueries({ queryKey: MATTER_TAGS_QUERY_KEY })
+                        )
+                        .catch((error: unknown) =>
+                          toastMatterFailure(t('matters.toast.saveFailed'), error, t)
+                        )
+                    }
+                  }}
+                  onManage={() => setTagManagerOpen(true)}
+                />
+              )}
+              onWaiting={() => setWaitingEditing(true)}
+              assistant={
+                matterAgentEnabled
+                  ? {
+                      rulesLabel: followUpLabel,
+                      running: Boolean(activeRun) || startRun.isPending,
+                      onFollowUpChat: startFollowUpChat,
+                      onRun: () => startFollowUpRun(),
+                      onRules: openAgentConfig
+                    }
+                  : null
+              }
+              onLifecycle={(operation) => transition.mutate(operation)}
+              onPermanentDelete={() => setDeleteOpen(true)}
+              onCopyId={() => {
+                navigator.clipboard.writeText(matter.public_id).then(
+                  () => toastSuccess(t('matters.more.idCopied', { id: matter.public_id })),
+                  (error: unknown) => toastMatterFailure(t('matters.more.copyFailed'), error, t)
+                )
+              }}
+            />
+          )}
         </div>
 
         <div
@@ -962,50 +974,61 @@ export function MatterDetail({
           className="min-h-0 flex-1 overflow-y-auto scrollbar-thin"
           onScroll={(e) => onBodyScroll(e.currentTarget.scrollTop)}
         >
-          <div className="mx-auto w-full max-w-[776px] px-10 pb-[72px] pt-1 max-[1180px]:px-7">
-            {/* 归档和废纸篓里的事项在正文里说清楚，并给出恢复。 */}
-            <MatterLifecycleBanner
-              matter={matter}
-              busy={transition.isPending}
-              now={now}
-              locale={locale}
-              onRestore={() => transition.mutate(matter.deleted_at !== null ? 'restore' : 'reopen')}
-            />
-            <MatterHeader
-              key={`${matter.public_id}:header`}
-              matter={matter}
-              now={now}
-              stakeholders={stakeholderItems}
-              isSaving={saving}
-              goalCheckAdding={goalCheckAdds > 0}
-              waitingEditing={waitingEditing}
-              onWaitingEditingChange={setWaitingEditing}
-              onSave={savePatch}
-              onWaitingSave={(waiting_context, onSaved) =>
-                savePatch({ waiting_context }, (result) => {
-                  onSaved?.()
-                  if (waiting_context === null) {
-                    pushUndoToast(t('matters.detail.waitingCleared'), result, matterId)
+          <div className="mx-auto w-full max-w-[776px] px-10 pb-[72px] pt-2 max-[1180px]:px-7">
+            {isInbox ? (
+              <h1 className="mb-3.5 text-subj font-semibold text-ink-fg">
+                {matterTitle(matter.title, matter.builtin, t)}
+              </h1>
+            ) : (
+              <>
+                {/* 归档和废纸篓里的事项在正文里说清楚，并给出恢复。 */}
+                <MatterLifecycleBanner
+                  matter={matter}
+                  busy={transition.isPending}
+                  now={now}
+                  locale={locale}
+                  onRestore={() =>
+                    transition.mutate(matter.deleted_at !== null ? 'restore' : 'reopen')
                   }
-                })
-              }
-              onGoalChecksAdd={addGoalCheck}
-              onGoalChecksToggle={(goal_checks) => setFields({ goal_checks })}
-              onGoalCheckRemove={(goal_checks) =>
-                setFields({ goal_checks }, (result) =>
-                  pushUndoToast(t('matters.state.goalCheckDeleted'), result, matterId)
-                )
-              }
-              onRegenerate={matterAgentEnabled ? () => startFollowUpRun() : undefined}
-              regenerating={Boolean(activeRun) || startRun.isPending}
-              panels={panelEntries}
-              activePanel={shownPanel}
-              onPanel={(next) => openPanel(next === panel ? null : next)}
-              onWriteGoal={() => {
-                openPanel('brief')
-                setBriefEdit((count) => count + 1)
-              }}
-            />
+                />
+                <MatterHeader
+                  key={`${matter.public_id}:header`}
+                  matter={matter}
+                  now={now}
+                  stakeholders={stakeholderItems}
+                  isSaving={saving}
+                  goalCheckAdding={goalCheckAdds > 0}
+                  waitingEditing={waitingEditing}
+                  onWaitingEditingChange={setWaitingEditing}
+                  onSave={savePatch}
+                  onDue={setDue}
+                  onWaitingSave={(waiting_context, onSaved) =>
+                    savePatch({ waiting_context }, (result) => {
+                      onSaved?.()
+                      if (waiting_context === null) {
+                        pushUndoToast(t('matters.detail.waitingCleared'), result, matterId)
+                      }
+                    })
+                  }
+                  onGoalChecksAdd={addGoalCheck}
+                  onGoalChecksToggle={(goal_checks) => setFields({ goal_checks })}
+                  onGoalCheckRemove={(goal_checks) =>
+                    setFields({ goal_checks }, (result) =>
+                      pushUndoToast(t('matters.state.goalCheckDeleted'), result, matterId)
+                    )
+                  }
+                  onRegenerate={matterAgentEnabled ? () => startFollowUpRun() : undefined}
+                  regenerating={Boolean(activeRun) || startRun.isPending}
+                  panels={panelEntries}
+                  activePanel={shownPanel}
+                  onPanel={(next) => openPanel(next === panel ? null : next)}
+                  onWriteGoal={() => {
+                    openPanel('brief')
+                    setBriefEdit((count) => count + 1)
+                  }}
+                />
+              </>
+            )}
             {updatesFailed ? (
               <QueryErrorState
                 className="mt-5"
@@ -1029,6 +1052,7 @@ export function MatterDetail({
             <div key={`${matter.public_id}:tasks`} className="-mx-2.5 mt-1">
               <MatterTaskList
                 matterId={matter.public_id}
+                inbox={isInbox}
                 items={items}
                 stakeholders={stakeholderItems}
                 resources={resourceItems}
@@ -1054,14 +1078,16 @@ export function MatterDetail({
                 onOpenReview={setReviewId}
                 decisionsRef={decisionsRef}
               />
-              <MatterRecentProgress
-                progress={progress}
-                items={items}
-                now={now}
-                locale={locale}
-                onAdd={matterIsLive ? openProgressComposer : undefined}
-                onOpenAll={() => openPanel('progress')}
-              />
+              {isInbox ? null : (
+                <MatterRecentProgress
+                  progress={progress}
+                  items={items}
+                  now={now}
+                  locale={locale}
+                  onAdd={matterIsLive ? openProgressComposer : undefined}
+                  onOpenAll={() => openPanel('progress')}
+                />
+              )}
             </div>
           </div>
         </div>

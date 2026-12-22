@@ -6,7 +6,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 
-import { hideChatModal, toggleChatModal, useAIChatPanel } from '@shared/state/ai-chat-panel'
+import {
+  hideChatModal,
+  openChatModal,
+  toggleChatModal,
+  useAIChatPanel
+} from '@shared/state/ai-chat-panel'
 import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
 
 vi.mock('@shared/components/layout/TitleBar', () => ({ TitleBar: () => <div /> }))
@@ -116,6 +121,26 @@ describe('事项页的对话栏', () => {
     expect(pinned()).toBe('column')
   })
 
+  test('通用入口打开的是固定停靠的这一栏，带上正在看的事项和它绑定的会话', async () => {
+    width = 1100
+    registerMatterIdentity(42, 'MAT-0042')
+    useTabWorkspace.getState().openTab('matter', 42, 'Vendor launch')
+    useTabWorkspace.getState().updateTab('matter:42', { chatSessionId: 7 })
+    render(<MattersLayout />)
+    expect(visible()).toBe(false)
+
+    await act(async () => openChatModal())
+    expect(visible()).toBe(true)
+    expect(pinned()).toBe('overlay')
+    expect(useAIChatPanel.getState()).toMatchObject({
+      matterTarget: { id: 42, publicId: 'MAT-0042', title: 'Vendor launch' },
+      pendingTabSession: { sessionId: 7 }
+    })
+
+    await act(async () => hideChatModal())
+    expect(visible()).toBe(false)
+  })
+
   test('窗口拉窄时收起，拉宽再回来', () => {
     openMatterPage()
     resize(1100)
@@ -144,7 +169,7 @@ describe('事项页的对话栏', () => {
     expect(visible()).toBe(false)
   })
 
-  test('看板上没有正在看的事项：不替用户打开', () => {
+  test('没有正在看的事项：不替用户打开', () => {
     render(<MattersLayout />)
     expect(visible()).toBe(false)
     expect(pinned()).toBe('none')

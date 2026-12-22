@@ -72,6 +72,7 @@ import { useRegisterPaletteCommands } from '@shared/components/command/paletteCo
 import { BorderGlow } from '@shared/components/effects/BorderGlow'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import type { SearchHit, SearchResult } from '@shared/api/types'
+import { cn } from '@shared/lib/cn'
 import { LiveBox } from '@shared/hooks/liveBox'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -639,12 +640,15 @@ function AgentComposerInput(): React.JSX.Element {
 }
 
 export function AgentComposer({
-  contextChip
+  contextChip,
+  quiet = false
 }: {
   /** 0813 轮4批AE —— 会话上下文 chips（当前邮件 / 当前事项）。此前由 AgentThread 渲染在
    *  composer **之外**（ViewportFooter 里与 form 平级），owner 参照 Notion 要求进框；故改由
    *  本组件透传进 ComposerFrame 的 chip 行，与附件 chips 同区同换行。省略 → 与引入前逐字一致。 */
   contextChip?: React.ReactNode
+  /** 停在内容旁边时外圈只留一根细线，不抢正文 */
+  quiet?: boolean
 } = {}): React.JSX.Element {
   const { t } = useTranslation()
   const aui = useAui()
@@ -918,7 +922,10 @@ export function AgentComposer({
           fillOpacity={0.18}
           glowIntensity={0.45}
           edgeSensitivity={42}
-          className="w-full [&>.rb-border-glow-inner]:min-w-0"
+          className={cn(
+            'w-full [&>.rb-border-glow-inner]:min-w-0',
+            quiet && '!border-transparent !shadow-[0_0_0_1px_var(--hairline-strong)]'
+          )}
         >
           {/* issue #61 Lane 3 (A2) — one wrapper carries BOTH file entry points: the Dropzone
               primitive owns drag&drop (handlers + data-dragging highlight), onPaste rides its

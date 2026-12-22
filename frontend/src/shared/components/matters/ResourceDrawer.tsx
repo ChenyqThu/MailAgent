@@ -401,7 +401,7 @@ export function ResourceDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="matter-resource-drawer-title"
-        className="absolute inset-y-0 right-0 flex max-w-[92vw] flex-col border-l border-ink-border bg-ink-1 shadow-md"
+        className="absolute inset-y-0 right-0 flex max-w-[92vw] flex-col border-l border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
         style={{ width: WIDTH }}
       >
         {/* 头部照设计 §5.2：来源方块 + 标题/副行 + 右上跳转 + 关闭。

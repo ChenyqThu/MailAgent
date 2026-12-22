@@ -8,11 +8,15 @@ import { useTranslation } from 'react-i18next'
 import { AssistantMark } from '@shared/agent-activity'
 import type { MatterItem, MatterItemDispatch, MatterStakeholder } from '@shared/api/types/matter'
 import { Avatar } from '@shared/components/ui/Avatar'
+import { Checkbox } from '@shared/components/ui/checkbox'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { cn } from '@shared/lib/cn'
+import { agoText, useTextCtx } from '@shared/decisions/deckText'
 import { formatMatterDueRelative } from '@shared/lib/matterDerive'
 import { runErrorText } from '@shared/lib/runErrorText'
 
@@ -42,8 +46,24 @@ export interface MatterTaskRowProps {
   canceling: boolean
   /** 勾选后先留在原位的那一小会儿：样子已经是做完了 */
   settling: boolean
+  /** 任务从哪来的（邮件、Teams……），没有来源资料时不传 */
+  source: string | undefined
+  /** 等着你处理有多久了。只有「需要我」那一组给。 */
+  since: number | null
+  /** 正被拖着 */
+  dragging: boolean
+  /** 多选时传：选没选中，或不能选的原因 */
+  selection: { checked: boolean; blocked: string | null } | null
+  /** 「更多」和右键共用的菜单 */
+  menuItems(): readonly PopmenuItem[]
+  onMenu(event: { clientX: number; clientY: number; preventDefault(): void }): void
+  onHold(event: React.PointerEvent): void
+  /** 多选时点一行，或按着 ⌘、⇧ 点 */
+  onSelect(range: boolean): void
   onToggleOpen(): void
   onToggleDone(): void
+  /** 变大一次就进编辑标题；菜单里的「编辑标题」用 */
+  renameRequest: number
   /** 写入失败时 reject，编辑框据此留着。失败提示由调用方给。 */
   onRename(title: string): Promise<unknown>
   /** 提案不在决策队列里时（已过期，或事项归档了）直接打开审阅 */
@@ -173,9 +193,8 @@ function TaskWho({
   latest,
   entry,
   waitingOn
-}: Pick<MatterTaskRowProps, 'item' | 'latest' | 'entry' | 'waitingOn'>): React.ReactElement | null {
+}: Pick<MatterTaskRowProps, 'item' | 'latest' | 'entry' | 'waitingOn'>): React.ReactElement {
   const { t } = useTranslation()
-  if (item.kind !== 'action') return null
   const working = latest?.state === 'queued' || latest?.state === 'running'
   if (item.owner_kind === 'agent' || working) {
     const label = t(working ? 'matters.tasks.who.agentBusy' : 'matters.tasks.who.agent')
@@ -221,10 +240,13 @@ function TaskWho({
 
 export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
   const { item, latest, entry, now, locale, open, busy, settling, decision } = props
-  const { onToggleOpen, onToggleDone, onRename, children } = props
+  const { source, since, dragging, selection, menuItems, renameRequest } = props
+  const { onToggleOpen, onToggleDone, onRename, onMenu, onHold, onSelect, children } = props
   const { t } = useTranslation()
+  const ctx = useTextCtx()
   const bodyId = useId()
   const [titleDraft, setTitleDraft] = useState<string | null>(null)
+  const menu = menuItems()
   const done = item.status === 'done'
   const note = rowNote(props, t)
   const dueTone = matterDueTone(item.due_at, now)
@@ -234,6 +256,11 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
       : null
   const live = latest?.state === 'queued' || latest?.state === 'running'
   const steps = entry && (live || entry.endClass !== null || open) ? entry : null
+  const [prevRename, setPrevRename] = useState(renameRequest)
+  if (prevRename !== renameRequest) {
+    setPrevRename(renameRequest)
+    if (renameRequest > prevRename) setTitleDraft(item.title)
+  }
 
   const saveTitle = (): void => {
     const next = titleDraft?.trim()
@@ -247,38 +274,73 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
       () => undefined
     )
   }
+  const activate = (event: React.MouseEvent): void => {
+    if (selection !== null || event.metaKey || event.ctrlKey || event.shiftKey) {
+      onSelect(event.shiftKey)
+    } else {
+      onToggleOpen()
+    }
+  }
+  const secondLine = selection?.blocked ?? null
 
   return (
     <li
       data-item={item.id}
       data-open={open || undefined}
       className={cn(
-        'rounded-[var(--r-card)] transition-[background-color,margin] duration-fast ease-standard',
-        open && 'my-1 bg-ink-fg/[0.035]'
+        'rounded-[var(--r-card)] transition-[background-color,margin,opacity] duration-fast ease-standard',
+        // 助手在做的展开后仍是一串步骤，不铺底。
+        open && 'my-1',
+        open && !live && 'bg-[var(--surface-card)]',
+        dragging && 'opacity-40'
       )}
     >
       <div
         // 整行都能点；键盘和读屏走标题那颗按钮。
         onClick={(event) => {
           if ((event.target as Element).closest('button, input, a')) return
-          onToggleOpen()
+          activate(event)
+        }}
+        onMouseDown={(event) => {
+          // ⇧ 单击延伸选择时，浏览器默认会选中一片文字。
+          if (event.shiftKey) event.preventDefault()
+        }}
+        onContextMenu={(event) => {
+          if (!(event.target as Element).closest('input')) onMenu(event)
+        }}
+        onPointerDown={(event) => {
+          if (!(event.target as Element).closest(`input, a, button:not([${TASK_ROW_ATTR}])`)) {
+            onHold(event)
+          }
         }}
         className={cn(
-          'flex cursor-default items-start gap-1.5 rounded-[var(--r-card)] pl-1.5 pr-2.5',
+          'group/row flex cursor-default items-center gap-[5px] rounded-[var(--r-card)] pl-[5px] pr-2.5',
           'transition-colors duration-fast ease-standard',
-          !open && 'hover:bg-ink-fg/[0.04]'
+          !open && 'hover:bg-ink-fg/[0.04]',
+          selection?.checked && '[background-image:var(--sel-wash)]'
         )}
       >
-        {item.kind === 'action' ? (
+        {selection !== null ? (
+          // 只是画出来的：点它就是点这一行，读屏由标题按钮的 aria-pressed 报。
+          <span
+            aria-hidden
+            className={cn(
+              'pointer-events-none grid size-7 shrink-0 place-items-center',
+              selection.blocked !== null && 'opacity-40'
+            )}
+          >
+            <Checkbox checked={selection.checked} onCheckedChange={() => {}} tabIndex={-1} />
+          </span>
+        ) : item.kind === 'action' ? (
           <MatterCheckToggle
             done={done}
             label={t('matters.tasks.check', { title: item.title })}
-            className="my-1 size-7"
+            className="size-7"
             onToggle={onToggleDone}
           />
         ) : (
-          // 阻塞和待解问题没有「做完」这个状态，不画勾选框。
-          <span className="my-1 grid size-7 shrink-0 place-items-center">
+          // 阻塞和待解问题没有「做完」这个状态，不画勾选框。颜色只留在圆点上。
+          <span className="grid size-7 shrink-0 place-items-center">
             <span
               aria-hidden
               className={cn(
@@ -288,7 +350,7 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
             />
           </span>
         )}
-        <div className="min-w-0 flex-1 py-2">
+        <div className={cn('min-w-0 flex-1 py-[7px]', selection?.blocked && 'opacity-50')}>
           {titleDraft !== null ? (
             <Input
               autoFocus
@@ -309,9 +371,17 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
             <button
               type="button"
               {...{ [TASK_ROW_ATTR]: item.id }}
-              aria-expanded={open}
-              aria-controls={bodyId}
-              onClick={onToggleOpen}
+              aria-expanded={selection === null ? open : undefined}
+              aria-controls={selection === null ? bodyId : undefined}
+              aria-pressed={selection?.checked}
+              aria-disabled={selection?.blocked ? true : undefined}
+              onClick={activate}
+              onKeyDown={(event) => {
+                if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+                event.preventDefault()
+                const rect = event.currentTarget.getBoundingClientRect()
+                onMenu({ clientX: rect.left, clientY: rect.bottom, preventDefault: () => {} })
+              }}
               className="block w-full rounded-[var(--r-ctl)] text-left text-body leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
             >
               <span
@@ -323,7 +393,7 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
                 )}
               >
                 {item.kind !== 'action' ? (
-                  <span className={cn('mr-1.5', MATTER_ITEM_KIND_TEXT_CLASS[item.kind])}>
+                  <span className="mr-1.5 text-ink-fg-2">
                     {t(`matters.item.kinds.${item.kind}`)}
                   </span>
                 ) : null}
@@ -331,15 +401,19 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
               </span>
             </button>
           )}
-          {note ? (
-            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-aux">
-              <NoteText note={note} />
-              {note.action ? (
+          {secondLine !== null ? (
+            <p className="text-aux text-ink-fg-2">{secondLine}</p>
+          ) : note || (source && !isTaskEnded(item)) ? (
+            <p className="flex min-w-0 items-center text-aux text-ink-fg-3">
+              {source ? <span className="shrink-0">{source}</span> : null}
+              {source && note ? <span className="whitespace-pre"> · </span> : null}
+              {note ? <NoteText note={note} /> : null}
+              {note?.action ? (
                 <button
                   type="button"
                   aria-label={note.action.name}
                   onClick={note.action.run}
-                  className="shrink-0 rounded-[var(--r-ctl)] font-medium text-coral underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+                  className="ml-2 shrink-0 rounded-[var(--r-ctl)] font-medium text-coral underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                 >
                   {note.action.label}
                 </button>
@@ -347,12 +421,18 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
             </p>
           ) : null}
         </div>
-        <span className="flex h-9 shrink-0 items-center gap-2">
+        <span className="flex shrink-0 items-center gap-2.5">
+          {selection === null && menu.length > 0 ? (
+            // 平时让位给时间，指到或聚焦这一行才出来；菜单开着时也留着。
+            <span className="hidden group-focus-within/row:inline-flex group-hover/row:inline-flex has-[[aria-expanded=true]]:inline-flex">
+              <OverflowMenu items={menu} width={240} />
+            </span>
+          ) : null}
           {due !== null ? (
             <span
               title={t('matters.item.dueRelative', { time: due })}
               className={cn(
-                'text-aux tabular-nums',
+                'text-meta tabular-nums',
                 dueTone === null || dueTone === 'neutral'
                   ? 'text-ink-fg-3'
                   : MATTER_TONE_TEXT_CLASS[dueTone]
@@ -360,6 +440,8 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
             >
               {due}
             </span>
+          ) : since !== null ? (
+            <time className="text-meta tabular-nums text-ink-fg-3">{agoText(ctx, since, now)}</time>
           ) : null}
           <TaskWho item={item} latest={latest} entry={entry} waitingOn={props.waitingOn} />
         </span>
@@ -368,11 +450,16 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
         {decision?.node}
       </CollapsibleRegion>
       {steps ? (
-        <div className="pb-2 pl-10 pr-4">
+        <div className="pb-2 pl-[38px] pr-4">
           <MatterTaskSteps entry={steps} />
         </div>
       ) : null}
-      <CollapsibleRegion expanded={open} id={bodyId} unmountOnExit bodyClassName="pb-3 pl-10 pr-4">
+      <CollapsibleRegion
+        expanded={open}
+        id={bodyId}
+        unmountOnExit
+        bodyClassName={cn('pl-[38px] pr-4', live ? 'pb-1' : 'pb-3.5')}
+      >
         {children(() => setTitleDraft(item.title))}
       </CollapsibleRegion>
     </li>

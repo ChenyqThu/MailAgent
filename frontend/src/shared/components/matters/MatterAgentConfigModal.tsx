@@ -372,7 +372,7 @@ export function MatterAgentConfigModal({
         inert={globalAgentOpen || undefined}
         /* 高度钳在视口内、内容区滚动 —— 触发编辑器展开后内容会长，外层 place-items-center
            会把 footer 顶出视口（同 MatterCreateDialog 的实测坑）。 */
-        className="flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-1 shadow-raised"
+        className="flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-ink-border px-5 py-4">
           <div className="min-w-0">

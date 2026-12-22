@@ -68,6 +68,7 @@ import {
   type MatterLifecycleReturnCause
 } from './useMatterLifecycle'
 import { useMatterListRows } from './useMatterListRows'
+import { useMatterMarks } from './useMatterMarks'
 import { useMatterUndoToast } from './useMatterUndoToast'
 import { MATTER_STATUS_ICONS } from './matterVocab'
 import { adjacentMatterId, useMatterShortcuts } from './useMatterShortcuts'
@@ -166,6 +167,7 @@ export function MattersWorkspace(): React.ReactElement | null {
     updateIndex,
     tags: tagDefinitions
   } = useMatterListRows({ enabled, agentEnabled: matterAgentEnabled })
+  const marks = useMatterMarks(enabled && matterAgentEnabled)
   // V3-05 —— 详情页上/下条导航按**分组后的视觉顺序**走：分组会重排行的先后（标签维度还会让
   // 同一行出现在多个组里），仍按扁平序导航的话「下一条」会跳到屏幕上别处。两处都过
   // `groupMatters` 这一个函数，序不可能劈叉；`orderedMatterIds` 顺带把标签维度的重复 id 去掉
@@ -755,10 +757,8 @@ export function MattersWorkspace(): React.ReactElement | null {
       >
         <div
           className={cn(
-            // 🔴 列容器不铺底色：菜单与清单各自铺 `bg-ink-1/55`（MatterList 的 section 自带
-            // 一层），这里再铺一层同色会在清单区叠成两层、与菜单区分出一道色差。
             // 外壳 .nav-second-col：宽读变量、overflow 裁切、折叠态 visibility 延翻；窄窗单列占满。
-            'nav-second-col flex-col border-r border-ink-border',
+            'nav-second-col flex-col border-r border-[var(--hairline)]',
             contentPaneVisible && 'max-[880px]:hidden'
           )}
           data-nav-second
@@ -786,6 +786,7 @@ export function MattersWorkspace(): React.ReactElement | null {
                 selectedId={selectedId}
                 attention={attentionIndex}
                 updates={updateIndex}
+                marks={marks}
                 search={search}
                 loading={loading}
                 onRetry={onRetry}
@@ -802,6 +803,7 @@ export function MattersWorkspace(): React.ReactElement | null {
                 inbox={{
                   publicId: inbox?.matter.public_id ?? null,
                   openCount: liveLoaded ? (inbox?.open_item_count ?? 0) : null,
+                  working: inbox !== null && marks?.get(inbox.matter.public_id)?.working === true,
                   onOpen: openInbox
                 }}
                 // 说明和按钮在详情区，清单里只留一句，免得同一屏出现两个「新建事项」。

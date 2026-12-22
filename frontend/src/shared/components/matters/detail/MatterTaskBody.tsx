@@ -57,6 +57,8 @@ export function MatterTaskBody({
   onDescribe,
   onDelete,
   onOpenResource,
+  onMove,
+  moveBlocked,
   execution
 }: {
   matterId: string
@@ -70,6 +72,10 @@ export function MatterTaskBody({
   onDescribe(description: string | null): Promise<unknown>
   onDelete(): void
   onOpenResource(item: MatterResourceListItem): void
+  /** 归档和废纸篓里的事项不给 */
+  onMove: (() => void) | undefined
+  /** 不能移到别的事项的原因 */
+  moveBlocked: string | null
   /** 没有「交给助手」这回事时为 null */
   execution: TaskExecution | null
 }): React.ReactElement {
@@ -179,6 +185,9 @@ export function MatterTaskBody({
           expanded: panel === 'deps'
         }
       : null,
+    onMove
+      ? { id: 'move', label: t('matters.move.action'), run: onMove, blocked: moveBlocked }
+      : null,
     {
       id: 'delete',
       label: t('matters.item.deleteItem'),
@@ -208,7 +217,7 @@ export function MatterTaskBody({
               }
             }}
             aria-label={t('matters.item.description')}
-            className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 py-1.5 text-body text-ink-fg outline-none focus-visible:border-coral/60"
+            className="w-full resize-y rounded-[var(--r-ctl)] bg-ink-1 px-2.5 py-1.5 text-body text-ink-fg outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
           />
           <div className="mt-1 flex justify-end gap-1.5">
             <Button type="button" size="sm" variant="ghost" onClick={close} className="text-aux">

@@ -81,7 +81,8 @@ function ActionRow({ actions }: { actions: readonly TaskAction[] }): React.React
           kind: 'action',
           id: action.id,
           label: action.label,
-          disabled: action.disabled,
+          disabled: action.disabled || Boolean(action.blocked),
+          description: action.blocked ?? undefined,
           tone: action.danger ? 'danger' : undefined,
           onSelect: action.run
         }))}

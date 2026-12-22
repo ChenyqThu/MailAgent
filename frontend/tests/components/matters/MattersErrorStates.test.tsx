@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 请求失败不许伪装成空态：清单说「没有事项」、看板说「没有待关注信号」、总闸失败整页白屏，
+// 请求失败不许伪装成空态：清单说「没有事项」、按「需关注」筛出一片空白、总闸失败整页白屏，
 // 三处都会被读成「你没有数据 / 一切正常」。失败时必须说没加载出来，并给「重新加载」。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -11,7 +11,8 @@ import i18n from '@shared/i18n'
 
 await i18n.changeLanguage('zh-CN')
 
-const { state } = vi.hoisted(() => ({
+const { state, refetchAttention } = vi.hoisted(() => ({
+  refetchAttention: vi.fn(),
   state: {
     flags: {
       mattersEnabled: true,
@@ -21,7 +22,8 @@ const { state } = vi.hoisted(() => ({
       refetchFlags: (): void => {}
     },
     listFails: false,
-    archivedFails: false
+    archivedFails: false,
+    attentionFails: false
   }
 }))
 
@@ -31,6 +33,7 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
     matterLiveListOptions: actual.matterLiveListOptions,
     matterScopeListOptions: actual.matterScopeListOptions,
     useMatterChatApi: actual.useMatterChatApi,
+    useRunningItemDispatches: () => ({ data: undefined }),
     useMattersApi: () => ({
       list: async (options: { view?: string } = {}) => {
         if (state.listFails) throw new Error('backend down')
@@ -40,12 +43,12 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
     }),
     useMatterFlags: () => state.flags,
     usePendingMatterUpdates: () => ({ data: undefined, isError: false }),
-    useGlobalAttention: () => ({ data: { items: [] }, isError: false })
+    useGlobalAttention: () =>
+      state.attentionFails
+        ? { data: undefined, isError: true, isLoading: false, refetch: refetchAttention }
+        : { data: { items: [] }, isError: false }
   }
 })
-vi.mock('@shared/components/matters/MatterList', () => ({
-  MatterList: () => <div data-testid="matter-list" />
-}))
 vi.mock('@shared/components/matters/MatterCreateDialog', () => ({
   MatterCreateDialog: () => null
 }))
@@ -54,8 +57,8 @@ vi.mock('@shared/components/matters/MatterTagManagerModal', () => ({
 }))
 
 const { MattersWorkspace } = await import('@shared/components/matters/MattersWorkspace')
-const { MatterFocus } = await import('@shared/components/matters/MatterFocus')
-const { resetMatterWorkspace } = await import('@shared/components/matters/matterWorkspaceStore')
+const { resetMatterWorkspace, useMatterWorkspace } =
+  await import('@shared/components/matters/matterWorkspaceStore')
 
 function renderWorkspace(): ReturnType<typeof render> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -77,6 +80,8 @@ beforeEach(() => {
   }
   state.listFails = false
   state.archivedFails = false
+  state.attentionFails = false
+  refetchAttention.mockClear()
 })
 afterEach(cleanup)
 
@@ -97,49 +102,37 @@ describe('事项页请求失败', () => {
     expect(container.textContent).toBe('')
   })
 
-  test('看板：列表请求失败 → 说没加载出来，不出全 0 的看板', async () => {
+  test('列表请求失败 → 清单和详情区都说没加载出来，不当成一件都没有', async () => {
     state.listFails = true
     renderWorkspace()
 
-    expect(await screen.findByText('事项列表没有加载出来')).toBeTruthy()
-    expect(screen.queryByText('没有需关注信号')).toBeNull()
+    expect((await screen.findAllByText('事项列表没有加载出来')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('还没有事项')).toBeNull()
   })
 })
 
-test('看板：没有进行中的事项、查已归档又失败 → 不说「还没有事项」，给重新加载和查看已归档', async () => {
+test('没有进行中的事项、查已归档又失败 → 不说「还没有事项」，给重新加载和查看已归档', async () => {
   state.archivedFails = true
   renderWorkspace()
 
-  expect(await screen.findByText('没有进行中的事项')).toBeTruthy()
+  // 清单里一句，详情区是说明和按钮。
+  expect(await screen.findAllByText('没有进行中的事项')).toHaveLength(2)
   expect(screen.getByText(/没能确认是否有已归档的事项/)).toBeTruthy()
   expect(screen.queryByText('还没有事项')).toBeNull()
   expect(screen.getByRole('button', { name: '查看已归档' })).toBeTruthy()
 
   state.archivedFails = false
   fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
-  expect(await screen.findByText('还没有事项')).toBeTruthy()
+  expect(await screen.findAllByText('还没有事项')).toHaveLength(2)
 })
 
-describe('MatterFocus 需关注信号失败', () => {
-  test('计数显示「—」，关注区出重新加载，不说「没有待关注信号」', () => {
-    const onRetryAttention = vi.fn()
-    render(
-      <MatterFocus
-        matters={[]}
-        signals={[]}
-        updates={new Map()}
-        now={Date.now()}
-        onSelect={vi.fn()}
-        onJump={vi.fn()}
-        onRetryAttention={onRetryAttention}
-      />
-    )
+test('按「需关注」筛选而信号没读出来：说没加载出来并可重试，不说没有匹配', async () => {
+  state.attentionFails = true
+  useMatterWorkspace.getState().applyQuickFilter('attn')
+  renderWorkspace()
 
-    expect(screen.getByText('需关注信号没有加载出来')).toBeTruthy()
-    expect(screen.queryByText('没有需关注信号')).toBeNull()
-    const tile = screen.getByRole('button', { name: /需关注/ })
-    expect(tile.textContent).toContain('—')
-    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
-    expect(onRetryAttention).toHaveBeenCalledTimes(1)
-  })
+  expect(await screen.findByText('需关注信号没有加载出来')).toBeTruthy()
+  expect(screen.queryByText(/没有匹配/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+  expect(refetchAttention).toHaveBeenCalledTimes(1)
 })

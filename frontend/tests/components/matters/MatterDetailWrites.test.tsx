@@ -1191,12 +1191,11 @@ describe('关闭跟进规则之后点「重新打开」', () => {
     expect(await screen.findByText('有未保存的修改')).toBeTruthy()
   })
 
-  test('已经离开事项页或去了看板：回到这条事项并重新打开；之后再进来不会自己弹出', async () => {
+  test('已经离开事项页：回到这条事项并重新打开；之后再进来不会自己弹出', async () => {
     const view = await closeWithDraft()
     view.unmount()
-    useMatterWorkspace.setState({ tab: 'board' })
     reopen()
-    expect(useMatterWorkspace.getState()).toMatchObject({ tab: 'list', selectedId: 'MAT-0042' })
+    expect(useMatterWorkspace.getState()).toMatchObject({ selectedId: 'MAT-0042' })
     const reopened = renderDetail()
     expect(await screen.findByText('有未保存的修改')).toBeTruthy()
     reopened.unmount()

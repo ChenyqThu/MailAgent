@@ -63,7 +63,7 @@ export function MatterDecision({
         if (event.target instanceof HTMLInputElement) focusDecision(card.id)
         else onClose()
       }}
-      className="space-y-2.5 rounded-[var(--r-ctl)] pb-3 pl-10 pr-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/40"
+      className="space-y-2.5 rounded-[var(--r-ctl)] pb-3.5 pl-[38px] pr-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/40"
     >
       {entry ? (
         <>
@@ -138,7 +138,13 @@ function DecisionActions({
   return (
     <>
       {card.stale ? <p className="text-aux text-warn">{card.stale.reason}</p> : null}
-      <div className="-ml-0.5 flex flex-wrap items-center gap-1.5">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-0.5',
+          // 没有实色按钮打头时，让第一个文字按钮的字和正文左边对齐。
+          primary === null && '-ml-2.5'
+        )}
+      >
         {options.map((option, index) => {
           const main = option === primary
           return (
@@ -151,17 +157,11 @@ function DecisionActions({
               <Button
                 type="button"
                 size="sm"
-                variant={
-                  main
-                    ? 'default'
-                    : option.tone === 'default' && option.role !== 'later'
-                      ? 'secondary'
-                      : 'ghost'
-                }
+                variant={main ? 'default' : 'ghost'}
                 data-option={option.id}
                 disabled={busy}
                 onClick={() => choose(option.id)}
-                className={cn('h-8 px-3 text-aux', option.tone === 'danger' && 'text-fail')}
+                className={cn('h-8 px-2.5 text-aux', option.tone === 'danger' && 'text-fail')}
               >
                 {optionLabel(ctx, option.label, option.id)}
               </Button>
@@ -178,7 +178,7 @@ function DecisionActions({
               data-option={DECK_EXIT_IDS.later}
               disabled={busy}
               onClick={() => choose(DECK_EXIT_IDS.later)}
-              className="h-8 px-3 text-aux"
+              className="h-8 px-2.5 text-aux"
             >
               {t('decisions.deck.exit.later')}
             </Button>
@@ -204,6 +204,7 @@ function DecisionActions({
           }}
           placeholder={t('decisions.deck.card.placeholderNote')}
           aria-label={t('decisions.deck.card.freeInput')}
+          className="border-transparent bg-ink-1"
         />
       ) : null}
     </>

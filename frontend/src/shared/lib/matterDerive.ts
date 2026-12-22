@@ -176,6 +176,14 @@ export function formatMatterDate(value: number | string, locale: string): string
   return new Date(value).toLocaleDateString(locale)
 }
 
+/** 只说哪一天：今年的不写年份。 */
+export function formatMatterDay(value: number, now: number, locale: string): string {
+  const date = new Date(value)
+  return date.getFullYear() === new Date(now).getFullYear()
+    ? date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+    : date.toLocaleDateString(locale)
+}
+
 export function formatMatterTime(value: number | string, locale: string): string {
   return new Date(value).toLocaleTimeString(locale)
 }

@@ -76,6 +76,8 @@ interface MatterDetailShortcutOpts {
   /** 没归档也没进回收站。 */
   live: boolean
   hasProposal: boolean
+  /** 收集箱：只有加任务和审阅，没有状态、进展、归档 */
+  tasksOnly?: boolean
   /** 还没进废纸篓（已归档的也能移进去）。 */
   trashable: boolean
   onStatus(): void
@@ -91,6 +93,7 @@ export function useMatterDetailShortcuts({
   enabled,
   live,
   hasProposal,
+  tasksOnly = false,
   onStatus,
   onProgress,
   onAddItem,
@@ -100,8 +103,11 @@ export function useMatterDetailShortcuts({
   onTrash
 }: MatterDetailShortcutOpts): void {
   const write = { enabled: enabled && live }
-  useKeymapShortcut('mattersStatus', (event) => run(event, onStatus), { enabled })
-  useKeymapShortcut('mattersProgress', (event) => run(event, onProgress), write)
+  const matterWrite = { enabled: enabled && live && !tasksOnly }
+  useKeymapShortcut('mattersStatus', (event) => run(event, onStatus), {
+    enabled: enabled && !tasksOnly
+  })
+  useKeymapShortcut('mattersProgress', (event) => run(event, onProgress), matterWrite)
   useKeymapShortcut('mattersAddItem', (event) => run(event, onAddItem), write)
   useKeymapShortcut('mattersReview', (event) => run(event, onReview), {
     enabled: enabled && hasProposal
@@ -110,8 +116,8 @@ export function useMatterDetailShortcuts({
   // 连发不算：做完选中会换到下一条，连发会一路处理下去。
   const leave = (event: KeyboardEvent, action: () => void): boolean =>
     !event.repeat && !isEditableTarget(event.target) && run(event, action)
-  useKeymapShortcut('mattersArchive', (event) => leave(event, onArchive), write)
+  useKeymapShortcut('mattersArchive', (event) => leave(event, onArchive), matterWrite)
   useKeymapShortcut('mattersTrash', (event) => leave(event, onTrash), {
-    enabled: enabled && trashable
+    enabled: enabled && trashable && !tasksOnly
   })
 }

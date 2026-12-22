@@ -1,4 +1,5 @@
-// 事项页的主体：任务分组排在一个列表里，同时只展开一条，末尾一个输入框直接加。
+// 事项页的主体：任务分组排在一个列表里，同时只展开一条，末尾一个输入框直接加。收集箱用同一个
+// 列表，输入框在最上面。任务从这里移到别的事项：行菜单、多选后的操作条、拖到左侧清单上。
 
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,7 +13,11 @@ import type {
   MatterStakeholder
 } from '@shared/api/types/matter'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { useCursorMenu } from '@shared/components/library/cursorMenu'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 
@@ -24,6 +29,11 @@ import {
 } from '../assistant/useMatterDecisions'
 import { NO_DEPS, blockersOf } from '../deps/itemDepsModel'
 import { useItemDeps } from '../deps/useItemDeps'
+import { MatterMovePicker } from '../move/MatterMovePicker'
+import { moveBlockReason } from '../move/moveBlocked'
+import { TASK_DROP_INBOX, holdTask, useTaskDrag } from '../move/taskDrag'
+import { TaskDragGhost } from '../move/TaskDragGhost'
+import { useMoveTasks } from '../move/useMoveTasks'
 import type { MatterRunStepsEntry } from '../steps/runSteps'
 import { DISPATCH_CANCEL_SCOPE } from '../useCancelDispatch'
 import { MatterDecisionRow } from './MatterDecisionRow'
@@ -38,7 +48,7 @@ import {
   type MatterTaskGroupId,
   type MatterTaskKind
 } from './matterTasks'
-import { moveTaskFocus } from './taskFocus'
+import { TASK_ROW_ATTR, focusTask, moveTaskFocus, taskAfter } from './taskFocus'
 
 /** 勾选后留在原位多久，让人看清勾上的是哪一条。 */
 const SETTLE_MS = 900
@@ -48,6 +58,8 @@ const EMPTY_DISPATCHES: readonly MatterItemDispatch[] = []
 
 export interface MatterTaskListProps {
   matterId: string
+  /** 收集箱：输入框在最上面，只加行动项 */
+  inbox?: boolean
   items: readonly MatterItem[]
   stakeholders: readonly MatterStakeholder[]
   resources: readonly MatterResourceListItem[]
@@ -64,7 +76,7 @@ export interface MatterTaskListProps {
   busyItemIds: ReadonlySet<number>
   openItemId: number | null
   onOpenItem(item: MatterItem | null): void
-  /** 归档和在废纸篓里的事项不能加 */
+  /** 归档和在废纸篓里的事项不能加，也不能把任务移走 */
   canAdd: boolean
   addInputRef: Ref<HTMLInputElement>
   onAdd(input: { kind: MatterTaskKind; title: string }): Promise<unknown>
@@ -83,6 +95,7 @@ export interface MatterTaskListProps {
 
 export function MatterTaskList({
   matterId,
+  inbox = false,
   items,
   stakeholders,
   resources,
@@ -190,10 +203,16 @@ export function MatterTaskList({
   // 等着决定的排在前面，最急的在最上；其余按事项里的先后。
   const mineItems = shown.find((group) => group.id === 'mine')?.items ?? []
   const mineById = new Map(mineItems.map((item) => [item.id, item]))
+  const isOrganize = ({ decision }: (typeof decisions.rows)[number]): boolean =>
+    decision.card.dto?.start?.suggestion_kind === 'organize'
   const mineRows: (MatterItem | RowDecision)[] = [
-    ...decisions.rows.flatMap(({ key, decision }) =>
-      typeof key === 'number' ? (mineById.get(key) ?? []) : decision
-    ),
+    // 收集箱里「把这几件归到一起」的提议放在最上面。
+    ...decisions.rows.filter(isOrganize).map(({ decision }) => decision),
+    ...decisions.rows
+      .filter((row) => !isOrganize(row))
+      .flatMap(({ key, decision }) =>
+        typeof key === 'number' ? (mineById.get(key) ?? []) : decision
+      ),
     ...mineItems.filter((item) => !decisionByItem.has(item.id))
   ]
   const active = shown.filter((group) => group.id !== 'done' && group.id !== 'mine')
@@ -208,11 +227,158 @@ export function MatterTaskList({
   const doneOpened = doneOpen || (done?.items.some((item) => item.id === openItemId) ?? false)
   const doneShown = doneOpened ? (done?.items ?? []) : justDone
 
+  const reasonOf = (item: MatterItem): string | null => {
+    const reason = moveBlockReason(item, dispatchesByItem.get(item.id)?.[0])
+    return reason === null ? null : t(`matters.move.blocked.${reason}`)
+  }
+  const shownItems = [
+    ...mineRows.filter((entry): entry is MatterItem => !('card' in entry)),
+    ...active.flatMap((group) => group.items),
+    ...doneShown
+  ]
+  const movable = shownItems.filter((item) => reasonOf(item) === null)
+
+  // 选中的、要移的都只记编号，任务在别处被删掉时自动落空。
+  const [selection, setSelection] = useState<ReadonlySet<number> | null>(null)
+  const lastSelected = useRef<number | null>(null)
+  const selected = selection ? movable.filter((item) => selection.has(item.id)) : []
+  const startSelecting = (ids: readonly number[]): void => {
+    lastSelected.current = ids.at(-1) ?? null
+    setSelection(new Set(ids))
+    if (openItemId !== null || decisions.openCardId !== null) decisions.close()
+  }
+  const select = (item: MatterItem, range: boolean): void => {
+    if (!canAdd || reasonOf(item) !== null) return
+    const from = movable.findIndex((row) => row.id === lastSelected.current)
+    const to = movable.findIndex((row) => row.id === item.id)
+    if (selection === null) {
+      startSelecting([item.id])
+      return
+    }
+    const next = new Set(selection)
+    if (range && from >= 0) {
+      for (const row of movable.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(row.id)
+    } else if (!next.delete(item.id)) {
+      next.add(item.id)
+    }
+    lastSelected.current = item.id
+    setSelection(next)
+  }
+
+  const [picking, setPicking] = useState<{ ids: readonly number[]; title: string } | null>(null)
+  const pickAnchor = useRef<HTMLElement | null>(null)
+  const { move, pending: moving } = useMoveTasks(matterId, (ids) => {
+    const next = taskAfter(ids)
+    const focused = document.activeElement
+    const left =
+      focused === null || focused === document.body || focused.closest('[data-task-list]') !== null
+    if (next !== null && left) focusTask(next)
+    setSelection(null)
+  })
+  const openPicker = (items: readonly MatterItem[], anchor: Element | null): void => {
+    if (items.length === 0) return
+    pickAnchor.current = anchor as HTMLElement | null
+    setPicking({ ids: items.map((item) => item.id), title: items[0]!.title })
+  }
+  const rowTitle = (item: MatterItem): Element | null =>
+    document.querySelector(`[data-task-list] [${TASK_ROW_ATTR}="${item.id}"]`)
+
+  // 多选时 Esc 先退出多选。浮层、菜单和输入框开着时让它们先收。
+  const selecting = selection !== null
+  useEffect(() => {
+    if (!selecting) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.isComposing || isEditableTarget(event.target)) return
+      if (document.querySelector('[data-popmenu-panel]')) return
+      event.preventDefault()
+      event.stopPropagation()
+      setSelection(null)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [selecting])
+
+  const [rename, setRename] = useState({ id: 0, count: 0 })
+  const rowMenu = useCursorMenu<{ title: string; items: PopmenuItem[] }>()
+  const menuItems = (item: MatterItem, group: MatterTaskGroupId): PopmenuItem[] => {
+    const blocked = reasonOf(item)
+    return [
+      ...(canAdd
+        ? ([
+            {
+              kind: 'action',
+              id: 'move',
+              label: t('matters.move.action'),
+              disabled: blocked !== null || moving,
+              description: blocked ?? undefined,
+              onSelect: () => openPicker([item], rowTitle(item))
+            },
+            {
+              kind: 'action',
+              id: 'select',
+              label: t('matters.move.selectMany'),
+              disabled: movable.length === 0,
+              onSelect: () => startSelecting(blocked === null ? [item.id] : [])
+            },
+            { kind: 'separator', id: 'move-end' }
+          ] as const)
+        : []),
+      ...(item.kind === 'action'
+        ? ([
+            {
+              kind: 'action',
+              id: 'toggle',
+              label: t(item.status === 'done' ? 'matters.tasks.reopen' : 'matters.page.markDone'),
+              disabled: busyItemIds.has(item.id),
+              onSelect: () => toggle(item, group)
+            }
+          ] as const)
+        : []),
+      {
+        kind: 'action',
+        id: 'rename',
+        label: t('matters.item.editTitle'),
+        disabled: busyItemIds.has(item.id),
+        onSelect: () => setRename(({ count }) => ({ id: item.id, count: count + 1 }))
+      },
+      {
+        kind: 'action',
+        id: 'delete',
+        label: t('matters.item.deleteItem'),
+        tone: 'danger',
+        disabled: busyItemIds.has(item.id),
+        onSelect: () => onDelete(item)
+      }
+    ]
+  }
+  const draggingIds = useTaskDrag((state) => state.ids)
+  const hold = (item: MatterItem, event: React.PointerEvent): void => {
+    if (!canAdd) return
+    // 按住的是选中的一条，就把选中的都带上。
+    const group = selected.some((row) => row.id === item.id) ? selected : [item]
+    const ids = group.map((row) => row.id)
+    holdTask(event, {
+      ids,
+      title: item.title,
+      blocked: reasonOf(item),
+      from: inbox ? TASK_DROP_INBOX : matterId,
+      onDrop: (target) =>
+        move({
+          ids,
+          title: item.title,
+          to: target === TASK_DROP_INBOX ? { kind: 'inbox' } : { kind: 'matter', publicId: target }
+        })
+    })
+  }
+
   const row = (item: MatterItem, group: MatterTaskGroupId): React.ReactElement => {
     const history = dispatchesByItem.get(item.id) ?? EMPTY_DISPATCHES
     const latest = history[0]
     const open = item.id === openItemId
     const decision = decisionByItem.get(item.id)
+    const blocked = reasonOf(item)
+    const resource =
+      item.source_resource_id === null ? undefined : resourcesById.get(item.source_resource_id)
     return (
       <MatterTaskRow
         key={item.id}
@@ -231,6 +397,32 @@ export function MatterTaskList({
         busy={busyItemIds.has(item.id)}
         canceling={latest !== undefined && cancelingIds.has(String(latest.id))}
         settling={settling.has(item.id)}
+        source={
+          resource &&
+          (resource.resource.provider === 'msteams'
+            ? t('matters.tasks.source.teams')
+            : t(`matters.context.kind.${resource.resource.kind}`))
+        }
+        since={
+          group !== 'mine'
+            ? null
+            : (decision?.card.source.sinceMs ??
+              (latest?.state === 'failed' ? latest.ended_at : null) ??
+              item.created_at)
+        }
+        dragging={draggingIds?.includes(item.id) ?? false}
+        selection={
+          selection === null
+            ? null
+            : { checked: selection.has(item.id) && blocked === null, blocked }
+        }
+        menuItems={() => menuItems(item, group)}
+        renameRequest={rename.id === item.id ? rename.count : 0}
+        onMenu={(event) =>
+          rowMenu.openAt(event, { title: item.title, items: menuItems(item, group) })
+        }
+        onHold={(event) => hold(item, event)}
+        onSelect={(range) => select(item, range)}
         onToggleOpen={() => onOpenItem(open ? null : item)}
         onToggleDone={() => toggle(item, group)}
         onRename={(title) => onEdit(item, { title })}
@@ -256,11 +448,7 @@ export function MatterTaskList({
           <MatterTaskBody
             matterId={matterId}
             item={item}
-            source={
-              item.source_resource_id === null
-                ? undefined
-                : resourcesById.get(item.source_resource_id)
-            }
+            source={resource}
             now={now}
             locale={locale}
             busy={busyItemIds.has(item.id)}
@@ -268,6 +456,8 @@ export function MatterTaskList({
             onDescribe={(description) => onEdit(item, { description })}
             onDelete={() => onDelete(item)}
             onOpenResource={onOpenResource}
+            onMove={canAdd ? () => openPicker([item], rowTitle(item)) : undefined}
+            moveBlocked={blocked}
             execution={
               // 只有行动项能交给助手，其余两种在服务端没有执行这回事。
               item.kind === 'action' && (dispatchEnabled || history.length > 0)
@@ -284,6 +474,17 @@ export function MatterTaskList({
       </MatterTaskRow>
     )
   }
+
+  const selectMany =
+    canAdd && selection === null && movable.length > 1 ? (
+      <button
+        type="button"
+        onClick={() => startSelecting([])}
+        className="ml-auto rounded-[var(--r-ctl)] px-1 text-ink-fg-3 transition-colors duration-fast ease-standard hover:text-ink-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+      >
+        {t('matters.move.select')}
+      </button>
+    ) : null
 
   return (
     <section
@@ -303,6 +504,9 @@ export function MatterTaskList({
         }
       }}
     >
+      {canAdd && inbox ? (
+        <MatterTaskAdd matterId={matterId} inputRef={addInputRef} inbox onAdd={onAdd} />
+      ) : null}
       {decisions.failed ? (
         <QueryErrorState
           className="mt-5"
@@ -312,7 +516,9 @@ export function MatterTaskList({
       ) : null}
       {mineRows.length > 0 ? (
         <div data-task-group="mine">
-          <GroupHeading label={t('matters.tasks.groups.mine')} count={mineRows.length} strong />
+          <GroupHeading label={t('matters.tasks.groups.mine')} count={mineRows.length} strong>
+            {selectMany}
+          </GroupHeading>
           <ul>
             {mineRows.map((entry) =>
               'card' in entry
@@ -334,16 +540,24 @@ export function MatterTaskList({
           </ul>
         </div>
       ) : null}
-      {active.map((group) => (
+      {active.map((group, index) => (
         <div key={group.id} data-task-group={group.id}>
-          <GroupHeading label={t(`matters.tasks.groups.${group.id}`)} count={group.items.length} />
+          <GroupHeading label={t(`matters.tasks.groups.${group.id}`)} count={group.items.length}>
+            {mineRows.length === 0 && index === 0 ? selectMany : null}
+          </GroupHeading>
           <ul>{group.items.map((item) => row(item, group.id))}</ul>
         </div>
       ))}
       {mineRows.length === 0 && active.length === 0 && done === undefined ? (
-        <p className="px-2.5 pb-1 pt-4 text-body text-ink-fg-2">{t('matters.tasks.empty')}</p>
+        inbox ? (
+          <p className="px-2.5 pb-10 pt-[88px] text-center text-body text-ink-fg-2">
+            {t('matters.inbox.empty')}
+          </p>
+        ) : (
+          <p className="px-2.5 pb-1 pt-4 text-body text-ink-fg-2">{t('matters.tasks.empty')}</p>
+        )
       ) : null}
-      {canAdd ? (
+      {canAdd && !inbox ? (
         <div className="mt-1">
           <MatterTaskAdd matterId={matterId} inputRef={addInputRef} onAdd={onAdd} />
         </div>
@@ -368,6 +582,61 @@ export function MatterTaskList({
           {doneShown.length > 0 ? <ul>{doneShown.map((item) => row(item, 'done'))}</ul> : null}
         </div>
       ) : null}
+      {selection !== null ? (
+        <div className="pointer-events-none sticky bottom-[18px] z-20 mt-3 flex justify-center">
+          <div
+            role="toolbar"
+            aria-label={t('matters.move.toolbar')}
+            className="pointer-events-auto flex items-center gap-0.5 rounded-[var(--r-card)] bg-ink-2 p-1.5 [box-shadow:var(--pop-shadow)]"
+          >
+            <span
+              role="status"
+              className="min-w-[78px] whitespace-nowrap px-2 text-aux tabular-nums text-ink-fg-1"
+            >
+              {t('matters.move.selected', { count: selected.length })}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              disabled={selected.length === 0}
+              pending={moving}
+              onClick={(event) => openPicker(selected, event.currentTarget)}
+            >
+              {t('matters.move.action')}
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setSelection(null)}>
+              {t('matters.actions.cancel')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      <MatterMovePicker
+        open={picking !== null}
+        anchorRef={pickAnchor}
+        fromMatterId={matterId}
+        fromInbox={inbox}
+        suggestedTitle={picking?.title ?? ''}
+        onPick={(to) => {
+          if (picking) move({ ...picking, to })
+          setPicking(null)
+          pickAnchor.current?.focus({ preventScroll: true })
+        }}
+        onClose={() => setPicking(null)}
+      />
+      <span {...rowMenu.anchorProps} />
+      {rowMenu.payload ? (
+        <Popmenu
+          open
+          onClose={rowMenu.close}
+          ariaLabel={rowMenu.payload.title}
+          portal
+          align="start"
+          width={240}
+          triggerRef={rowMenu.anchorRef}
+          items={rowMenu.payload.items}
+        />
+      ) : null}
+      <TaskDragGhost />
     </section>
   )
 }
@@ -375,17 +644,23 @@ export function MatterTaskList({
 function GroupHeading({
   label,
   count,
-  strong = false
+  strong = false,
+  children
 }: {
   label: string
   count: number
   strong?: boolean
+  /** 标题行右端的操作 */
+  children?: React.ReactNode
 }): React.ReactElement {
   return (
-    <h2 className={cn('flex items-center gap-1.5 px-2.5 pb-1 pt-4 text-aux text-ink-fg-3')}>
-      {label}
-      <span className={cn('tabular-nums', strong && 'text-coral')}>{count}</span>
-    </h2>
+    <div className="flex items-center px-2.5 pb-1 pt-4 text-aux text-ink-fg-3">
+      <h2 className="flex items-center gap-1.5">
+        {label}
+        <span className={cn('tabular-nums', strong && 'text-coral')}>{count}</span>
+      </h2>
+      {children}
+    </div>
   )
 }
 

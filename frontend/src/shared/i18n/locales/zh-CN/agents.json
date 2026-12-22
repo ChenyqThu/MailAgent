@@ -96,7 +96,8 @@
     },
     "matterWelcome": {
       "title": "关于「{title}」，我能帮你做什么？",
-      "hint": "问这个事项的进展，或用 @ 带上相关邮件、资料"
+      "hint": "问这个事项的进展，或用 @ 带上相关邮件、资料",
+      "quiet": "要加任务、换人做、问进度，直接说。"
     },
     "matterQuickActions": {
       "progress": { "label": "总结事项进展", "prompt": "总结这个事项目前的进展。" },

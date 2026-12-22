@@ -8,7 +8,9 @@
     },
     "inbox": {
       "openCount": "{count} open",
-      "openFailed": "Couldn't open the inbox"
+      "openFailed": "Couldn't open the inbox",
+      "add": "Write it down, press Return",
+      "empty": "Everything has a home"
     },
     "views": {
       "focus": "Focus",
@@ -63,7 +65,6 @@
         "none": "No due date"
       },
       "untagged": "Untagged",
-      "collapsed": "Collapsed",
       "toggle": "Collapse or expand this group"
     },
     "sort": {
@@ -92,6 +93,7 @@
     },
     "filter": {
       "trigger": "Filter",
+      "triggerActive": "Filter, {count} active",
       "title": "Filter & sort",
       "filterBy": "Filter by",
       "status": "Status",
@@ -110,7 +112,7 @@
       "direction": "Direction",
       "clearAll": "Clear all filters",
       "clear": "Clear",
-      "removeChip": "Remove this filter",
+      "removeChip": "Remove filter: {name}",
       "summaryGroup": "Group {group}",
       "summarySort": "Sort {sort}"
     },
@@ -132,7 +134,8 @@
       "countHint": "Showing {shown} of {total} in “{scope}”",
       "archived": "Archived",
       "trashDays": "Trash · purges in {count} days",
-      "dueRelative": "Due {value}"
+      "dueRelative": "Due {value}",
+      "needsYou": "{count} need you"
     },
     "nextAction": {
       "action": "{title}",
@@ -288,9 +291,6 @@
       "health": "Matter health",
       "trashedBanner": "Moved to trash · purged permanently in {count} days; linked email and external documents are untouched",
       "archivedBanner": "Archived {time} · archiving doesn't change the status, and the history is kept",
-      "waitingBoth": "Waiting on {names} · {context}",
-      "waitingNames": "Waiting on {names}",
-      "waitingContext": "Waiting · {context}",
       "waitingEdit": "Edit waiting reason",
       "waitingAdd": "Note what you're waiting on",
       "waitingClear": "Clear waiting reason",
@@ -1597,7 +1597,6 @@
       "openChat": "Open chat",
       "goalAdd": "Write the goal",
       "due": "Due {date}",
-      "checks": "Done criteria {done}/{total}",
       "stateAdd": "Write a line on where this stands",
       "panels": {
         "label": "Matter details",
@@ -1609,7 +1608,9 @@
       },
       "panelClose": "Close {name}",
       "suggested": "Suggested resources to confirm",
-      "checksAdd": "Add done criteria"
+      "checksAdd": "Add done criteria",
+      "waiting": "Waiting on",
+      "dueLabel": "Due"
     },
     "tasks": {
       "label": "Tasks",
@@ -1638,7 +1639,14 @@
       "descriptionAdd": "Add a note",
       "descriptionEdit": "Edit note",
       "notFound": "That task is no longer in this matter",
-      "check": "Done: {title}"
+      "check": "Done: {title}",
+      "source": {
+        "email": "Email",
+        "teams": "Teams",
+        "calendar": "Meeting"
+      },
+      "suggested": "Assistant suggestion",
+      "reopen": "Reopen"
     },
     "recent": {
       "title": "Recent progress",
@@ -1662,6 +1670,28 @@
     },
     "decision": {
       "pressKey": "Press {key}"
+    },
+    "move": {
+      "action": "Move to matter…",
+      "select": "Select",
+      "selectMany": "Select multiple tasks",
+      "selected": "{count} selected",
+      "toolbar": "Selected tasks",
+      "pick": "Move to which matter",
+      "search": "Which matter?",
+      "newName": "Name of the new matter",
+      "createNamed": "New “{title}”",
+      "done": "Moved “{title}” to “{target}”",
+      "doneMany": "Moved {count} tasks to “{target}”",
+      "failed": "Could not move",
+      "depsRemoved": "Removed {count} dependencies on tasks that stayed behind.",
+      "waitingCleared": "The person being waited on is not a stakeholder there, so that was cleared.",
+      "blocked": {
+        "running": "The assistant is working on it. Move it after it finishes or is stopped.",
+        "awaiting_input": "The assistant is waiting for your answer. Answer it first.",
+        "pending_review": "There are changes waiting for your review. Review them first.",
+        "kind": "Blockers and questions belong to this matter and cannot be moved on their own."
+      }
     }
   }
 }

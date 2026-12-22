@@ -123,9 +123,7 @@ afterEach(() => {
 })
 
 describe('清单没有加载全部', () => {
-  // 看板和有筛选的清单会自动取完剩下的页；这里看的是没有筛选的清单。
-  beforeEach(() => useMatterWorkspace.getState().setTab('list'))
-
+  // 有筛选的清单会自动取完剩下的页；这里看的是没有筛选的清单。
   test('说明只加载了多少，「加载更多事项」取下一页，取完说明消失', async () => {
     renderWorkspace()
     expect(await screen.findByText(/已加载最近更新的 1 个事项/)).toBeTruthy()
@@ -135,7 +133,6 @@ describe('清单没有加载全部', () => {
     await waitFor(() => expect(rowTitle('第二页事项')).toBeTruthy())
     expect(rowTitle('第一页事项')).toBeTruthy()
     expect(screen.queryByText(/已加载最近更新的/)).toBeNull()
-    expect(screen.getByText('「全部」共 2 个，当前显示 2 个')).toBeTruthy()
   })
 
   test('加载更多失败：就地说明计数只覆盖已加载的，给「重新加载」，已有的行不消失', async () => {
@@ -156,10 +153,52 @@ describe('清单没有加载全部', () => {
   })
 })
 
+describe('清单最上面的收集箱', () => {
+  const INBOX = matter(9, 'Inbox', { builtin: 'inbox' })
+  const inboxRow = (): HTMLElement | null => document.querySelector('[data-matter-inbox]')
+  const withInbox = async (options: MatterListOptions = {}): Promise<unknown> => ({
+    ...((await twoPages(options)) as object),
+    inbox: { matter: INBOX, open_item_count: 4 }
+  })
+
+  test('筛选、分组、搜索都不影响它；它也不算进事项的数量', async () => {
+    api.list.mockImplementation(withInbox)
+    renderWorkspace()
+    await waitFor(() => expect(rowTitle('第一页事项')).toBeTruthy())
+    expect(inboxRow()?.textContent).toContain('4')
+    expect(screen.getByText(/已加载最近更新的 1 个事项/)).toBeTruthy()
+
+    const store = useMatterWorkspace.getState()
+    act(() => store.setQuery({ ...store.query, priorities: ['p3'], group: 'tag' }))
+    await waitFor(() => expect(rowTitle('第一页事项')).toBeNull())
+    expect(inboxRow()).toBeTruthy()
+
+    act(() => store.setQuery({ ...store.query, scope: 'archived' }))
+    fireEvent.change(screen.getByPlaceholderText(/里搜索…$/), { target: { value: '不存在' } })
+    expect(inboxRow()?.textContent).toContain('收集箱')
+    expect(document.querySelectorAll('[data-matter-inbox]')).toHaveLength(1)
+  })
+
+  test('点开它：详情是收集箱，换筛选不会把它收走，也不说它被挡住', async () => {
+    api.list.mockImplementation(withInbox)
+    renderWorkspace()
+    await waitFor(() => expect(rowTitle('第一页事项')).toBeTruthy())
+    fireEvent.click(inboxRow()!.querySelector('button')!)
+    const shown = (): string | null =>
+      screen.getByTestId('matter-detail').getAttribute('data-matter-id')
+    expect(shown()).toBe(INBOX.public_id)
+
+    const store = useMatterWorkspace.getState()
+    act(() => store.setQuery({ ...store.query, scope: 'archived', priorities: ['p0'] }))
+    await waitFor(() => expect(rowTitle('第一页事项')).toBeNull())
+    expect(shown()).toBe(INBOX.public_id)
+    expect(screen.queryByText('正在查看的事项不在当前筛选结果里')).toBeNull()
+  })
+})
+
 describe('筛选覆盖没加载的事项', () => {
   test('有筛选时自动取完剩下的页，第二页里符合的也筛得出来', async () => {
     const store = useMatterWorkspace.getState()
-    store.setTab('list')
     store.setQuery({ ...store.query, priorities: ['p1'] })
     renderWorkspace()
     await waitFor(() => expect(rowTitle('第二页事项')).toBeTruthy())
@@ -267,48 +306,13 @@ describe('进入事项页之前留下的状态', () => {
   })
 })
 
-describe('看板', () => {
-  test('角标只数看板列得出来的信号', async () => {
-    const signal = (id: number, publicId: string): unknown => ({
-      id,
-      kind: 'run_failed',
-      state: 'open',
-      severity: 'critical',
-      why: `信号 ${id}`,
-      first_opened_at: 1,
-      last_observed_at: 1,
-      matter: { public_id: publicId }
-    })
-    state.signals = [signal(1, FIRST.public_id), signal(2, ARCHIVED.public_id)]
-    renderWorkspace()
-    expect(await screen.findByText('信号 1')).toBeTruthy()
-    expect(screen.queryByText('信号 2')).toBeNull()
-    expect(screen.getByText('1 个事项需关注 · 0 个事项有待审阅的提案')).toBeTruthy()
-  })
-
-  test('角标与 tile 同一单位：同一个事项的两条信号只算一个事项', async () => {
-    const signal = (id: number): unknown => ({
-      id,
-      kind: 'run_failed',
-      state: 'open',
-      severity: 'critical',
-      why: `信号 ${id}`,
-      first_opened_at: 1,
-      last_observed_at: 1,
-      matter: { public_id: FIRST.public_id }
-    })
-    state.signals = [signal(1), signal(2)]
-    renderWorkspace()
-    expect(await screen.findByText('信号 2')).toBeTruthy()
-    expect(screen.getByText('1 个事项需关注 · 0 个事项有待审阅的提案')).toBeTruthy()
-  })
-
-  test('一个事项都没有：说明事项是什么并给「新建事项」，不出四个 0', async () => {
+describe('一件活跃的事项都没有', () => {
+  test('一个事项都没有：说明事项是什么并给新建的入口', async () => {
     api.list.mockResolvedValue({ items: [], next_cursor: null, total: 0 })
     renderWorkspace()
-    const title = await screen.findByText('还没有事项')
-    expect(screen.queryByText('缺少下一步')).toBeNull()
-    fireEvent.click(title.parentElement?.querySelector('button') as HTMLElement)
+    // 清单里一句，详情区是说明和按钮。
+    expect(await screen.findAllByText('还没有事项')).toHaveLength(2)
+    fireEvent.click(screen.getAllByRole('button', { name: '新建事项' }).at(-1)!)
     expect(screen.getByTestId('matter-create-dialog')).toBeTruthy()
   })
 
@@ -318,7 +322,7 @@ describe('看板', () => {
       return { items, next_cursor: null, total: items.length }
     })
     renderWorkspace()
-    expect(await screen.findByText('没有进行中的事项')).toBeTruthy()
+    expect(await screen.findAllByText('没有进行中的事项')).toHaveLength(2)
     expect(screen.queryByText('还没有事项')).toBeNull()
     // 搜索框里留着的词不能把归档清单也筛空。
     typeSearch('不存在')
@@ -326,28 +330,21 @@ describe('看板', () => {
     await waitFor(() => expect(rowTitle(ARCHIVED.title)).toBeTruthy())
     expect(useMatterWorkspace.getState().query.scope).toBe('archived')
   })
+})
 
-  test('活跃事项没加载完：看板自动取完剩下的页，计数覆盖全部', async () => {
-    api.list.mockImplementation(twoPages)
-    renderWorkspace()
-    await waitFor(() =>
-      expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ cursor: 'c1' }))
-    )
-    await waitFor(() => expect(screen.queryByText(/看板只统计了已加载的/)).toBeNull())
-  })
-
+describe('有筛选时自动取剩下的页', () => {
   test('自动加载失败：停下来，说明是出错了、计数只覆盖已加载的，给「重新加载」', async () => {
     api.list.mockImplementation(async (options: MatterListOptions = {}) => {
       if (options.cursor === 'c1') throw new Error('down')
       return twoPages(options)
     })
+    const store = useMatterWorkspace.getState()
+    store.setQuery({ ...store.query, priorities: ['p1'] })
     renderWorkspace()
-    // 看板头部和清单列底部各说一次。
     expect(
-      await screen.findAllByText(/没能加载剩余的事项，计数和筛选只覆盖已加载的 1 个/)
-    ).toHaveLength(2)
+      await screen.findByText(/没能加载剩余的事项，计数和筛选只覆盖已加载的 1 个/)
+    ).toBeTruthy()
     expect(api.list.mock.calls.filter(([options]) => options?.cursor === 'c1')).toHaveLength(1)
-    expect(screen.queryByText(/看板只统计了已加载的/)).toBeNull()
     expect(screen.getAllByRole('button', { name: '重新加载' }).length).toBeGreaterThan(0)
   })
 })

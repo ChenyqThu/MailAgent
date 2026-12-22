@@ -54,7 +54,6 @@ describe('MatterList 行内分组', () => {
     expect(screen.queryByText('Beta')).toBeNull()
     expect(screen.getByText('Alpha')).toBeTruthy()
     expect(head('受阻', false)).toBeTruthy()
-    expect(screen.getByText('已折叠')).toBeTruthy()
   })
 
   test('选中项落进折叠组时该组自动展开（导航到看不见的行 = 语义破损）', () => {
