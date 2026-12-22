@@ -18,6 +18,10 @@
 
 A 和 B 并行。B 完成后做 C，C 完成后做 D。
 
+搜索分支合入后，`SyncStore.DB_VERSION` 和 `frontend/src/electron/main/backend_lifecycle.ts` 的 `EXPECTED_DB_VERSION` 都是 84。E 从 85 开始，两处要一起改。
+
+搜索和这里先做的四个包一起打包安装。打包前重跑 `frontend/scripts/build-python-venv.sh`。安装前先征得用户同意。
+
 ## 2. 共同要求
 
 - 不碰搜索分支正在改的文件。特别是 `src/mail/sync_store_migrations.py`、`src/mail/sync_store.py`、`src/api/app.py`、`frontend/src/shared/types/openapi.gen.ts`、`frontend/src/ai-gateway/tools/email.ts`、侧栏、路由、`core.json`、`email.json`。
@@ -76,13 +80,13 @@ A 和 B 并行。B 完成后做 C，C 完成后做 D。
 - 邮件：今日页「待回邮件」列出的每个会话，取最新一封，直接进入排队。
 - Teams：最近 7 天提到我、单聊我、并且我还没回的会话，取最新一条，直接进入排队。
 - 之前被规则判为忽略、但现在在待回列表里的，重新排队一次。已经由模型判过的不再排。
-- 新的在前，一天最多 60 条。
+- 新的在前，一天最多 20 条，剩下的第二天接着排。
 
 ### 4.3 放宽判定
 
 - 直接发给用户、在等用户回复或交付的消息，不再判忽略。拿不准归属就建议新事项。
 - 能靠查资料、整理、起草完成的，交给助手；要用户本人决定或出面的，交给用户。
-- 置信度门槛从 0.6 降到 0.5，每天新建议上限从 10 条提到 20 条。
+- 置信度门槛从 0.6 降到 0.5，每天新建议上限从 10 条提到 30 条，其中至少 10 条留给当天的新消息。
 
 ## 5. 包 C：权限默认值
 

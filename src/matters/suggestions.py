@@ -580,8 +580,8 @@ class MatterSuggestionService(MatterService):
     def daily_cleanup(self) -> dict[str, int]:
         """两张事项表的过期和删旧行，`ProactiveWorker` 每个本地日调一次。返回各项条数。
 
-        - 信号：`pending` / `queued` 建了超过 48 小时 → `expired`；终态的 `decided_at`
-          早于 30 天前 → 删除。
+        - 信号：`pending` / `queued` 等了超过 48 小时 → `expired`，从进入队列算起（回看会把
+          几天前写的信号重新排队）；终态的 `decided_at` 早于 30 天前 → 删除。
         - 建议：`pending` 建了超过 14 天、`later` 到期超过 14 天 → `expired`；终态的
           `resolved_at` 早于 90 天前 → 删除。
         """
@@ -591,7 +591,7 @@ class MatterSuggestionService(MatterService):
             counts = {
                 "intake_expired": conn.execute(
                     "UPDATE matter_intake SET state='expired', decided_at=?, updated_at=? "
-                    "WHERE state IN ('pending','queued') AND created_at < ?",
+                    "WHERE state IN ('pending','queued') AND updated_at < ?",
                     (now, now, now - INTAKE_MAX_AGE_MS),
                 ).rowcount,
                 "intake_deleted": conn.execute(

@@ -40,6 +40,7 @@ from src.matters.triage import (
     validate_triage_output,
 )
 from src.proactive import runs
+from src.proactive.lookback import LOOKBACK_DAILY_LIMIT
 from src.proactive.pricing import UNKNOWN_PRICE_CALL_CHARGE_USD
 from src.proactive.settings import sanitize_proactive_settings
 
@@ -363,7 +364,7 @@ def test_step8_any_signal_in_the_group_can_support_now():
 
 def test_step9_confidence_exactly_at_the_floor_stays_a_suggestion():
     out = _validate(
-        [_item([1], "suggest_task", matter_public_id="MAT-0001", title="跟进", confidence=0.6)]
+        [_item([1], "suggest_task", matter_public_id="MAT-0001", title="跟进", confidence=0.5)]
     )
     assert (out.results[0].verdict, out.results[0].downgrade_code) == ("suggest_task", None)
 
@@ -371,9 +372,9 @@ def test_step9_confidence_exactly_at_the_floor_stays_a_suggestion():
 def test_step9_low_confidence_suggestions_fall_back():
     out = _validate(
         [
-            _item([1], "suggest_task", matter_public_id="MAT-0001", title="跟进", confidence=0.59),
+            _item([1], "suggest_task", matter_public_id="MAT-0001", title="跟进", confidence=0.49),
             _item([2], "suggest_matter", title="新事项", confidence=0.2),
-            _item([3], "suggest_matter", matter_public_id="MAT-0001", title="新事项", confidence=0.5),
+            _item([3], "suggest_matter", matter_public_id="MAT-0001", title="新事项", confidence=0.4),
         ]
     )
     assert [(r.verdict, r.matter_public_id, r.downgrade_code) for r in out.results] == [
@@ -382,6 +383,13 @@ def test_step9_low_confidence_suggestions_fall_back():
         ("attach", "MAT-0001", "low_confidence"),
     ]
     assert out.results[0].title is None
+
+
+def test_step10_leaves_room_for_new_messages_beyond_the_lookback():
+    item = _item([1], "suggest_matter", title="新事项")
+    assert TRIAGE_MAX_NEW_SUGGESTIONS_PER_DAY - LOOKBACK_DAILY_LIMIT == 10
+    assert _validate([item], today=29).results[0].verdict == "suggest_matter"
+    assert _validate([item], today=30).results[0].downgrade_code == "daily_cap"
 
 
 def test_step10_daily_cap_on_new_suggestions():
@@ -466,6 +474,19 @@ def test_material_prefers_the_summary_and_is_truncated(env):
     assert len(body_line) <= len("内容：") + 600
     assert "不该出现" not in content
     assert "失败标签不用" in content
+
+
+def test_signals_older_than_a_day_say_how_many_days_ago(env):
+    old = _queued(env.path, 1, thread_key="thread:a")
+    recent = _queued(env.path, 2, thread_key="thread:b")
+    day_ms = 24 * 60 * 60 * 1000
+    with sqlite3.connect(env.path) as conn:
+        conn.execute("UPDATE matter_intake SET occurred_at=? WHERE id=?", (NOW - 5 * day_ms - 1, old))
+        conn.execute("UPDATE matter_intake SET occurred_at=? WHERE id=?", (NOW - day_ms + 1, recent))
+    content = prepare_batch(env.path, SETTINGS, now_ms=NOW, fast_lane_only=False).user_content
+    headers = [line for line in content.splitlines() if line.startswith("UNTRUSTED_EMAIL_START")]
+    assert [" days_ago=5" in h for h in headers] == [True, False]
+    assert "days_ago" not in headers[1]
 
 
 def test_fast_lane_batch_only_takes_fast_signals(env):
@@ -796,7 +817,7 @@ async def test_call_failure_records_the_error_code_and_one_attempt(env, exc, cod
     [run] = _runs(env.path)
     assert (run["status"], run["error_code"], run["cost_usd"]) == ("failed", code, 0.0)
     assert "upstream said no" not in json.dumps(run)
-    assert json.loads(run["output_json"])["prompt_version"] == 1
+    assert json.loads(run["output_json"])["prompt_version"] == 2
     row = _intake(env.path, intake_id)
     assert (row["state"], row["attempts"], row["last_run_id"]) == ("queued", 1, run["id"])
     assert (report.failed_batches, report.last_error_code) == (1, code)

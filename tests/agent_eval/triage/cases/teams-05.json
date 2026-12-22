@@ -1,0 +1,78 @@
+{
+  "id": "teams-05",
+  "category": "teams",
+  "note": "私聊里不带问号的求助，目录里没有对应事项",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "teams",
+      "thread_key": "tm5",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": true,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": "oneOnOne",
+        "teams_trigger_reason": "direct_message",
+        "llm_expected": false
+      },
+      "labels": null,
+      "sender": "赵宁",
+      "subject": null,
+      "text": "新同事下周一入职，麻烦你把带教计划写一版发我。",
+      "id": 4301
+    }
+  ],
+  "expected": {
+    "rules": {
+      "4301": {
+        "state": "queued",
+        "rule_code": "T2",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_matter",
+        "matter_public_id": null,
+        "max_urgency": "today",
+        "signal_ids": [
+          4301
+        ]
+      }
+    ]
+  }
+}

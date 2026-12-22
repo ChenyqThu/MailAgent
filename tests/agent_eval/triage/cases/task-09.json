@@ -1,0 +1,79 @@
+{
+  "id": "task-09",
+  "category": "task",
+  "note": "五天前的旧邮件还没回：原文的「今天」是五天前，不判 now",
+  "now_ms": 1800000000000,
+  "matter_catalog": [
+    {
+      "id": 1,
+      "public_id": "MAT-0001",
+      "title": "供应商比价",
+      "goal": "本月内选定二级供应商",
+      "priority": "p1"
+    },
+    {
+      "id": 2,
+      "public_id": "MAT-0002",
+      "title": "北岸仓库搬迁",
+      "goal": "季度末前完成设备转移",
+      "priority": "p0"
+    },
+    {
+      "id": 3,
+      "public_id": "MAT-0003",
+      "title": "年度预算评审",
+      "goal": "提交各部门预算表",
+      "priority": "p2"
+    }
+  ],
+  "corrections": [],
+  "signals": [
+    {
+      "source_kind": "email",
+      "thread_key": "tk9",
+      "age_ms": 60000,
+      "facts": {
+        "v": 1,
+        "sender_kind": "person",
+        "direct_to_me": true,
+        "cc_only": false,
+        "mention": false,
+        "watched": false,
+        "importance_high": false,
+        "thread_subscribed_matter_ids": [],
+        "stakeholder_matter_ids": [],
+        "core_stakeholder_matter_ids": [],
+        "linked_matter_ids": [],
+        "p0_matter_ids": [],
+        "teams_chat_type": null,
+        "teams_trigger_reason": null,
+        "llm_expected": false
+      },
+      "labels": null,
+      "sender": "林远 <linyuan@example.test>",
+      "subject": "比价表缺一家供应商",
+      "text": "比价表里还缺第三家供应商的报价，今天能补给我吗？我等你的表做汇总。",
+      "days_ago": 5,
+      "id": 4201
+    }
+  ],
+  "expected": {
+    "rules": {
+      "4201": {
+        "state": "queued",
+        "rule_code": "E6",
+        "fast_lane": false
+      }
+    },
+    "model": [
+      {
+        "verdict": "suggest_task",
+        "matter_public_id": "MAT-0001",
+        "max_urgency": "today",
+        "signal_ids": [
+          4201
+        ]
+      }
+    ]
+  }
+}

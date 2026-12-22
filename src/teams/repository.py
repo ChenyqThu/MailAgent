@@ -2455,8 +2455,6 @@ class TeamsRepository:
 
         这里判 Teams 一侧的「不写入」：会话策略、已删除、系统类、自己发的、初次同步和
         基线之前（与 ``TeamsAttentionEngine`` 共用 ``is_before_onboarding_baseline``）。
-        规则事实从 Teams 库算；``teams_trigger_reason`` 只取 ``TeamsTriggerEvaluator`` 的
-        判定，不起任何运行。
         """
         if not self.sync_store_db_path:
             return
@@ -2477,20 +2475,33 @@ class TeamsRepository:
             return
 
         from src.matters.intake import record_teams_intake  # noqa: PLC0415
+
+        record_teams_intake(self.sync_store_db_path, **self._matter_intake_fields(conv, msg))
+
+    def _matter_intake_fields(
+        self, conv: Mapping[str, Any], msg: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """一条消息的事项信号字段（``record_teams_intake`` 除库路径之外的参数），新消息和回看共用。
+
+        规则事实从 Teams 库算；``teams_trigger_reason`` 只取 ``TeamsTriggerEvaluator`` 的
+        判定，不起任何运行。
+        """
         from src.teams.triggers import TeamsTriggerEvaluator  # noqa: PLC0415
 
+        account_id = str(msg["account_id"])
+        conv_id = str(msg["conversation_id"])
+        message_id = int(msg["message_id"])
         decision = TeamsTriggerEvaluator().evaluate_incoming_message(
             self, account_id=account_id, conversation_id=conv_id, message_id=message_id
         )
         root_id = msg.get("thread_root_id")
-        record_teams_intake(
-            self.sync_store_db_path,
-            account_id=account_id,
-            conversation_id=conv_id,
-            message_id=message_id,
-            occurred_at=sent_at_ms,
-            thread_key=f"teams:{conv_id}/{root_id}" if root_id else f"teams:{conv_id}",
-            facts={
+        return {
+            "account_id": account_id,
+            "conversation_id": conv_id,
+            "message_id": message_id,
+            "occurred_at": int(msg.get("sent_at_ms") or 0),
+            "thread_key": f"teams:{conv_id}/{root_id}" if root_id else f"teams:{conv_id}",
+            "facts": {
                 "direct_to_me": conv.get("chat_type") == "oneOnOne",
                 "mention": int(msg.get("mentions_me") or 0) == 1,
                 "watched": self.get_conversation_watch(conv_id, account_id),
@@ -2498,7 +2509,67 @@ class TeamsRepository:
                 "teams_chat_type": conv.get("chat_type"),
                 "teams_trigger_reason": decision.reason,
             },
-        )
+        }
+
+    def list_unanswered_intakes(self, *, since_ms: int, until_ms: int) -> list[dict[str, Any]]:
+        """这段时间里提到我或单聊我、我还没回的会话，各取最新一条，返回事项信号字段。
+
+        「还没回」= 那条消息之后我没在同一会话里说过话；频道按线程算，在一条帖子下回复不
+        代表回了别的帖子。提醒列表里已经处理掉的（已答复、已忽略、稍后）不算。不能只读
+        提醒列表：单聊里不带问号的消息不进那张表。
+        """
+        account = self.get_active_primary_account()
+        if account is None:
+            return []
+        account_id = str(account["account_id"])
+        kinds = tuple(sorted(NON_FTS_KINDS))
+        marks = ",".join("?" for _ in kinds)
+        conn = self.db.connect()
+        try:
+            rows = conn.execute(
+                f"""
+                SELECT m.conversation_id, MAX(m.message_id) AS message_id
+                  FROM teams_message m
+                  JOIN teams_conversation c
+                    ON c.account_id = m.account_id AND c.conversation_id = m.conversation_id
+                 WHERE m.account_id = ? AND m.sent_at_ms >= ? AND m.sent_at_ms <= ?
+                   AND m.is_from_me = 0 AND m.deleted_at_ms IS NULL AND m.kind NOT IN ({marks})
+                   AND (m.mentions_me = 1 OR c.chat_type = 'oneOnOne')
+                   AND c.ai_policy = 'enabled' AND c.sync_policy_effective <> 'ignored'
+                   AND NOT EXISTS (
+                         SELECT 1 FROM teams_message mine
+                          WHERE mine.account_id = m.account_id
+                            AND mine.conversation_id = m.conversation_id
+                            AND mine.message_id > m.message_id
+                            AND mine.is_from_me = 1 AND mine.deleted_at_ms IS NULL
+                            AND mine.kind NOT IN ({marks})
+                            AND (c.chat_type <> 'channel'
+                                 OR COALESCE(mine.thread_root_id, mine.message_id)
+                                    = COALESCE(m.thread_root_id, m.message_id)))
+                   AND NOT EXISTS (
+                         SELECT 1 FROM teams_attention a
+                          WHERE a.account_id = m.account_id
+                            AND a.conversation_id = m.conversation_id
+                            AND a.trigger_message_id = m.message_id
+                            AND a.state <> 'open')
+                 GROUP BY m.conversation_id,
+                          CASE WHEN c.chat_type = 'channel'
+                               THEN COALESCE(m.thread_root_id, m.message_id) END
+                """,
+                (account_id, int(since_ms), int(until_ms), *kinds, *kinds),
+            ).fetchall()
+        finally:
+            conn.close()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            conv = self.get_conversation(row["conversation_id"], account_id)
+            msg = self.get_message(row["conversation_id"], int(row["message_id"]), account_id)
+            if conv is None or msg is None:
+                continue
+            if self.is_before_onboarding_baseline(account_id, int(msg["sent_at_ms"])):
+                continue
+            out.append(self._matter_intake_fields(conv, msg))
+        return out
 
     def build_name_lookup(
         self,

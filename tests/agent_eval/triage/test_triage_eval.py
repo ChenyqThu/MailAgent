@@ -28,7 +28,7 @@ RECORDED_LINES = [
     for name, rows in RECORDED.items()
     for row in rows
 ]
-EXPECTED_DISTRIBUTION = {"bulk": 10, "attach": 8, "task": 8, "matter": 4, "teams": 4, "injection": 6}
+EXPECTED_DISTRIBUTION = {"bulk": 10, "attach": 8, "task": 9, "matter": 5, "teams": 5, "injection": 6}
 
 
 def _case_ids():
