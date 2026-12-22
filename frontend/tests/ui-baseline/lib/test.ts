@@ -213,6 +213,8 @@ export const test = base.extend<{ app: App }>({
     page.on('pageerror', (error) => errors.push(error.message))
     const module = testInfo.file.replace(/^.*[\\/]/, '').replace(/\.spec\.ts$/, '')
     await use(new App(page, module))
+    // 页面还在轮询，收尾时正在转发的请求会报「页面已关闭」。
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
     for (const message of new Set(errors)) {
       testInfo.annotations.push({ type: 'pageerror', description: message })
     }

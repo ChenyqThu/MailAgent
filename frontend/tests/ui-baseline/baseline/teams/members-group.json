@@ -1,0 +1,12 @@
+{
+  "dialog": [
+    "button「刷新成员列表」",
+    "button「添加成员」",
+    "textbox「筛选成员姓名或邮箱…」",
+    "button「@提及」",
+    "button「发私信」"
+  ],
+  "页面": [
+    "link「the plan」"
+  ]
+}

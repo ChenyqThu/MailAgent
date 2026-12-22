@@ -1,0 +1,7 @@
+{
+  "提及会话成员": [
+    "option「@〈人名〉 bot@example.com 机器人」",
+    "option「〈人名行〉」",
+    "option「@Me me@example.com」"
+  ]
+}

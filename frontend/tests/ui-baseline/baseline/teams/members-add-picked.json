@@ -1,0 +1,16 @@
+{
+  "dialog": [
+    "button「刷新成员列表」",
+    "button「添加成员」",
+    "textbox「搜索同事姓名或邮箱添加到群聊…」",
+    "button「common.clear」",
+    "button「common.remove」",
+    "button「〈人名〉 ada.lin@example.com」",
+    "button「Me me@example.com 已在群中」 [不可用]",
+    "checkbox「共享全部聊天记录」 [已选]",
+    "button「添加到群聊（1）」"
+  ],
+  "页面": [
+    "link「the plan」"
+  ]
+}
