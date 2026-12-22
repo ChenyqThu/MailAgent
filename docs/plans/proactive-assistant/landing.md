@@ -223,7 +223,7 @@ A 和 B 并行。B 完成后依次做 C、D、D2、E、F。G1a 不依赖 D，可
 - `since_ms`：上一个工作日的下班时刻。`looked.email` 给 `seen`、`tasks`、`attached`；`looked.teams` 同样三个数，按会话数而不是消息数。
 - `done`：今天没有先问就做的事，从新到旧。每条有 `key`、`kind`、`at_ms`、`title`、事项的三个字段、`item_id`、`undo`。
 - `kind`：`task_added`（自己加进清单）、`task_finished`（看到已经回过，标成完成，带 `reason`）、`task_delivered`（自己采纳了交付结果）、`agent_write`（智能体按主动档直接执行的写操作，带智能体名、工具名、次数）。
-- `undo`：`{type: 'suggestion', suggestion_id}`、`{type: 'reopen', item_id}` 或 null。用户已经撤销或改过状态的不再列出。
+- `undo`：`{type: 'suggestion', suggestion_id}`、`{type: 'reopen', item_id}`、`{type: 'update', matter_public_id, update_id}` 或 null。用户已经撤销或改过状态的不再列出。
 - 后端只给编号、代码和数字，句子由前端按语言组织。
 
 两个接口都只读，不改表。
@@ -261,6 +261,7 @@ A 和 B 并行。B 完成后依次做 C、D、D2、E、F。G1a 不依赖 D，可
 | 右侧时间线 | 去掉。它是只读的，内容都在「接下来」和「已替你做的」里 |
 | Teams 对话侧窗、骨架、整页失败、部分失败、⌘K 命令 | 不变 |
 
+- 助手自动写进任务的结果可以撤销：任务改回原来的样子，新加的子任务、进展和资料一并去掉；你后来又改过的地方不动。任务详情和「已替你做的」里都有「撤销」。
 - 「已替你做的」默认收成一行「今天 N 件，M 件能撤销」，展开后逐条列出。撤销后那一行划掉并写「已撤销」，失败时还原并说明。
 - 没有事情时头像打瞌睡，并说助手还在做几件。
 
