@@ -24,6 +24,8 @@ export function decisionItemId(
       const items = dto.close?.items ?? []
       return items.length === 1 ? items[0]!.item_id : null
     }
+    case 'send':
+      return dto.send?.item_id ?? null
     case 'reminder': {
       // 逾期、等太久这两种提醒说的是一条任务
       const itemId = dto.reminder?.reason?.params.item_id
@@ -36,12 +38,13 @@ export function decisionItemId(
 
 /**
  * 主句和补充。回答类和提醒类的卡片标题就是任务或事项的名字，主句取问题或提醒的原因；
- * 事项的名字在事项页上不重复。
+ * 事项的名字在事项页上不重复。回信卡的主句是原消息，补充是上次没发出去的原因。
  */
 export function decisionLines(card: DecisionCardModel): { lead: string; rest: string[] } {
   const lines = card.context.filter((line) => line !== card.source.matterTitle)
   if (card.kind === 'answer' || card.kind === 'reminder') {
     return { lead: lines.at(-1) ?? card.title, rest: lines.slice(0, -1) }
   }
+  if (card.kind === 'send') return { lead: lines[0] ?? card.title, rest: lines.slice(1) }
   return { lead: card.title, rest: lines }
 }

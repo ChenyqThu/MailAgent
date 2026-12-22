@@ -27,11 +27,14 @@ import {
   reminderDto,
   reviewDto,
   organizeDto,
+  sendDto,
   startTaskDto
 } from '../../../shared/decisions/fixtures'
 
-const { mattersApi, dispatchMutate, dispatchState, pending, navigate, listNav } = vi.hoisted(
-  () => ({
+const { mattersApi, assistantApi, dispatchMutate, dispatchState, pending, navigate, listNav } =
+  vi.hoisted(() => ({
+    /** `/api/assistant` 的请求；返回 null 的按别的接口处理 */
+    assistantApi: vi.fn((_path: string, _init?: RequestInit): unknown => null),
     mattersApi: {
       get: vi.fn(),
       patch: vi.fn(),
@@ -53,8 +56,7 @@ const { mattersApi, dispatchMutate, dispatchState, pending, navigate, listNav } 
     },
     navigate: vi.fn(),
     listNav: vi.fn()
-  })
-)
+  }))
 
 vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@shared/components/matters/hooks')>()
@@ -94,17 +96,18 @@ beforeEach(() => {
   mattersApi.answerItemDispatch.mockResolvedValue({})
   mattersApi.listUpdates.mockResolvedValue({ items: [] })
   mattersApi.getUpdate.mockReset()
+  assistantApi.mockReset().mockReturnValue(null)
   pending.updates = []
   pending.decisions = []
   pending.steps = []
   dispatchState.items = []
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input)).pathname
       const data = path.endsWith('/decisions')
         ? { items: pending.decisions, generated_at_ms: 0, truncated: false }
-        : { items: pending.steps }
+        : (assistantApi(path, init) ?? { items: pending.steps })
       return new Response(JSON.stringify({ status: 'success', data }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
@@ -171,6 +174,11 @@ const itemReminderCard = (itemId: number): DecisionItemDto => {
     }
   }
 }
+
+const sendCard = (over: Partial<NonNullable<DecisionItemDto['send']>> = {}): DecisionItemDto => ({
+  ...inMatter(sendDto),
+  send: { ...sendDto.send!, item_id: 7, ...over }
+})
 
 const startCard = (): DecisionItemDto => inMatter(startTaskDto)
 const organizeCard = (): DecisionItemDto =>
@@ -358,6 +366,7 @@ describe('需要你', () => {
         [dispatchRow({ id: 5, state: 'proposed', update_id: 41, question: null })]
       ],
       ['确认关闭一条', () => closeCard([7]), []],
+      ['写好的回信', () => sendCard(), []],
       ['这条任务的到期提醒', () => itemReminderCard(7), []]
     ]
     test.each(cases)('%s：在那条任务里', async (_label, card, dispatches) => {
@@ -675,6 +684,162 @@ describe('需要你', () => {
       expect(await screen.findByRole('menu')).toBeTruthy()
       expect(within(region('proposal:41')!).queryByRole('status')).toBeNull()
     })
+  })
+})
+
+describe('写好的回信', () => {
+  const CARD = 'item_draft:6'
+  const sendBtn = (box: HTMLElement): HTMLElement =>
+    box.querySelector<HTMLElement>('button[data-option="send"]')!
+  const posts = (): [string, unknown][] =>
+    assistantApi.mock.calls.flatMap(([path, init]) =>
+      init?.method === 'POST'
+        ? [[path.split('/').at(-1)!, JSON.parse(String(init.body)).body] as [string, unknown]]
+        : []
+    )
+  /** 服务端：交出去以后队列里就没有这张卡，撤回才回来 */
+  const serve = (settled: Record<string, unknown> = { state: 'sent' }): void => {
+    const card = pending.decisions[0]
+    assistantApi.mockImplementation((path) => {
+      if (path.endsWith('/item-drafts/6/send')) {
+        pending.decisions = pending.decisions.filter((row) => row !== card)
+        return { state: 'sending', undo_ms: 10_000 }
+      }
+      if (path.endsWith('/item-drafts/6/undo')) {
+        pending.decisions = [card, ...pending.decisions]
+        return { state: 'ready' }
+      }
+      return path.endsWith('/item-drafts/6/settle') ? settled : null
+    })
+  }
+  /** 刚展开的卡有一小段时间不接受发送 */
+  const settleGuard = (): Promise<void> =>
+    act(async () => void (await new Promise((done) => setTimeout(done, 450))))
+  const run = (ms: number): Promise<void> =>
+    act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+  test('收件人、抄送、主题、原消息和全文都在任务里；行上写明回信写好了', async () => {
+    pending.decisions = [sendCard()]
+    dispatchState.items = [dispatchRow({ id: 5, state: 'done', question: null })]
+    renderDetail()
+    const box = await openRegion(CARD)
+    expect(within(box).getByText('林若溪：交换机什么时候能到？')).toBeTruthy()
+    expect(within(box).getByText('发给 林若溪 · 抄送 苏蔓')).toBeTruthy()
+    expect(within(box).getByText('Re: 交换机到货时间')).toBeTruthy()
+    expect(box.textContent).toContain(sendDto.send!.body)
+    const row = box.closest('li')!
+    expect(row.textContent).toContain(i18n.t('matters.tasks.replyReady'))
+    expect(row.textContent).not.toContain(i18n.t('matters.tasks.assistantDone'))
+  })
+
+  test('按一次就交出去，原地倒数，撤回后改过的正文还在', async () => {
+    pending.decisions = [sendCard(), proposalCard(41)]
+    serve()
+    renderDetail()
+    const box = await openRegion(CARD)
+    fireEvent.click(box.querySelector('button[data-option="edit"]')!)
+    const input = within(box).getByRole('textbox')
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: '周五到。' } })
+    await settleGuard()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.click(sendBtn(box))
+    await run(3000)
+    expect(posts()).toEqual([['send', '周五到。']])
+    // 队列里已经没有这张卡，这一行还在原处
+    expect(rowKeys()).toEqual(['7', 'proposal:41'])
+    expect(openRows()).toEqual(['7'])
+    expect(within(region(CARD)!).getByRole('status').textContent).toContain(
+      '已排队 · 7 秒后发送 · 发给林若溪的邮件'
+    )
+
+    fireEvent.click(within(region(CARD)!).getByRole('button'))
+    await run(100)
+    vi.useRealTimers()
+    expect(posts().map(([verb]) => verb)).toEqual(['send', 'undo'])
+    expect(region(CARD)!.textContent).toContain('周五到。')
+    expect(sendBtn(region(CARD)!)).toBeTruthy()
+    expect(openRows()).toEqual(['7'])
+  })
+
+  test('倒数完就撤不回了，接着展开下一件；发出后不再问结果', async () => {
+    pending.decisions = [sendCard(), proposalCard(41)]
+    serve()
+    renderDetail()
+    const box = await focusRegion(CARD)
+    await settleGuard()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await run(10_050)
+    expect(openRows()).toEqual(['proposal:41'])
+    await run(30_000)
+    vi.useRealTimers()
+    expect(posts().map(([verb]) => verb)).toEqual(['send', 'settle'])
+    expect(region(CARD)).toBeNull()
+  })
+
+  test('没发出去：卡片回来，写明原因', async () => {
+    pending.decisions = [sendCard()]
+    const card = pending.decisions[0]
+    serve()
+    const send = assistantApi.getMockImplementation()!
+    assistantApi.mockImplementation((path, init) => {
+      if (!path.endsWith('/settle')) return send(path, init)
+      pending.decisions = [card]
+      return { state: 'ready', error_code: 'E_UPSTREAM', error_message: 'SMTP 554' }
+    })
+    renderDetail()
+    const box = await openRegion(CARD)
+    await settleGuard()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    fireEvent.click(sendBtn(box))
+    await run(12_000)
+    vi.useRealTimers()
+    expect(rowKeys()).toEqual(['7'])
+    expect(useToastStore.getState().items).toHaveLength(1)
+    fireEvent.click(document.querySelector('[data-task-row="7"]')!)
+    expect(sendBtn(await openRegion(CARD))).toBeTruthy()
+  })
+
+  test('Esc 从正文里退出来：改动留着，这一行不收起', async () => {
+    pending.decisions = [sendCard()]
+    renderDetail()
+    const box = await focusRegion(CARD)
+    fireEvent.keyDown(box, { key: 'e' })
+    const input = within(box).getByRole('textbox')
+    fireEvent.change(input, { target: { value: '周五到。' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(within(box).queryByRole('textbox')).toBeNull()
+    expect(box.textContent).toContain('周五到。')
+    expect(openRows()).toEqual(['7'])
+    expect(document.activeElement).toBe(box)
+  })
+})
+
+describe('助手自己加进来的任务', () => {
+  const added = { found_by: 'triage', created_by_kind: 'system', undo_suggestion_id: 31 } as const
+
+  test('展开后能撤销添加，撤完刷新并提示', async () => {
+    assistantApi.mockImplementation((path) => (path.endsWith('/undo') ? {} : null))
+    const { client } = renderDetail({}, { items: [item(added)] })
+    const refetch = vi.spyOn(client, 'invalidateQueries')
+    fireEvent.click(await screen.findByRole('button', { name: '推进联调' }))
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('matters.tasks.undoAdd') }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(assistantApi.mock.calls.map(([path]) => path)).toContain(
+      '/api/assistant/suggestions/31/undo'
+    )
+    expect(refetch).toHaveBeenCalled()
+  })
+
+  test('用户自己加的没有这个入口', async () => {
+    renderDetail({}, { items: [item({ undo_suggestion_id: null })] })
+    fireEvent.click(await screen.findByRole('button', { name: '推进联调' }))
+    expect(
+      await screen.findByRole('button', { name: i18n.t('matters.item.deleteItem') })
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: i18n.t('matters.tasks.undoAdd') })).toBeNull()
   })
 })
 

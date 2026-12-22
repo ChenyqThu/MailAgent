@@ -1,7 +1,5 @@
-// 任务里「要你决定」的那一块：问题或改动摘要、选项、自己写、放一边；答完以后换成一句结果和撤销。
-//
-// 事项页上能出现的卡只有读模型给的几种，没有对外草稿和逐项勾选，所以不画待确认那一拍
-// （对外选项没有出口，选择器已经不给）。所有来自卡片的字符串都按纯文本渲染。
+// 任务里「要你决定」的那一块：问题、改动摘要或写好的回信，选项、自己写、放一边；答完以后换成一句
+// 结果和撤销。所有来自卡片的字符串都按纯文本渲染。
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,7 +10,7 @@ import { Input } from '@shared/components/ui/input'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { optionLabel, useTextCtx } from '@shared/decisions/deckText'
 import { useDeckKeyboardClaim } from '@shared/decisions/keyboardClaim'
-import { orderedOptions, primaryOption } from '@shared/decisions/selectors'
+import { draftsOf, orderedOptions, primaryOption } from '@shared/decisions/selectors'
 import { DECK_EXIT_IDS } from '@shared/decisions/store'
 import type { DecisionDeckStore, DeckEntry, DeckState } from '@shared/decisions/types'
 import { useDeckKeys } from '@shared/decisions/useDeckKeys'
@@ -21,6 +19,7 @@ import { cn } from '@shared/lib/cn'
 import { isEscapeKey } from '../matterKeys'
 import { DECISION_ATTR, focusDecision } from './decisionRegion'
 import { decisionLines } from './matterDecisionRows'
+import { MatterReplyDraft } from './MatterReplyDraft'
 import type { RowDecision } from './useMatterDecisions'
 
 export function MatterDecision({
@@ -125,6 +124,7 @@ function DecisionActions({
 
   // E：状态机进入编辑，焦点到输入框
   const writing = state.editing?.key === entry.key
+  const editingDraft = writing && state.editing?.mode === 'draft'
   useEffect(() => {
     if (writing) inputRef.current?.focus({ preventScroll: true })
   }, [writing])
@@ -138,6 +138,19 @@ function DecisionActions({
   return (
     <>
       {card.stale ? <p className="text-aux text-warn">{card.stale.reason}</p> : null}
+      {draftsOf(state, entry).map((draft) => (
+        <MatterReplyDraft
+          key={draft.id}
+          draft={draft}
+          edited={state.draftEdits[`${entry.key}/${draft.id}`] !== undefined}
+          editing={editingDraft}
+          onChange={(body) => store.setDraftBody(entry.key, draft.id, body)}
+          onDone={() => {
+            store.setEditing(null)
+            focusDecision(card.id)
+          }}
+        />
+      ))}
       <div
         className={cn(
           'flex flex-wrap items-center gap-0.5',
@@ -168,6 +181,21 @@ function DecisionActions({
             </HoverTip>
           )
         })}
+        {card.drafts && !editingDraft ? (
+          <HoverTip asChild shortcut="decisionsEdit">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              data-option={DECK_EXIT_IDS.edit}
+              disabled={busy}
+              onClick={() => choose(DECK_EXIT_IDS.edit)}
+              className="h-8 px-2.5 text-aux"
+            >
+              {t('decisions.deck.exit.edit')}
+            </Button>
+          </HoverTip>
+        ) : null}
         {/* 卡片自己带「稍后」「改期」的，放一边就是那一个 */}
         {options.some((option) => option.role === 'later') ? null : (
           <HoverTip asChild shortcut="decisionsAside">

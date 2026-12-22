@@ -56,6 +56,7 @@ export function MatterTaskBody({
   onStartRename,
   onDescribe,
   onDelete,
+  onUndoAdd,
   onOpenResource,
   onMove,
   moveBlocked,
@@ -71,6 +72,8 @@ export function MatterTaskBody({
   /** 写入失败时 reject，编辑框据此留着。失败提示由调用方给。 */
   onDescribe(description: string | null): Promise<unknown>
   onDelete(): void
+  /** 助手没有先问、自己加进来的任务才有 */
+  onUndoAdd: (() => void) | undefined
   onOpenResource(item: MatterResourceListItem): void
   /** 归档和废纸篓里的事项不给 */
   onMove: (() => void) | undefined
@@ -255,6 +258,16 @@ export function MatterTaskBody({
           {facts.map((fact) => (
             <span key={fact}>{fact}</span>
           ))}
+          {onUndoAdd ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onUndoAdd}
+              className="rounded-[var(--r-ctl)] underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
+            >
+              {t('matters.tasks.undoAdd')}
+            </button>
+          ) : null}
           {source ? (
             <button
               type="button"

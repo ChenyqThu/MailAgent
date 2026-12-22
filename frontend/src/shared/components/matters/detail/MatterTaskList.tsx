@@ -43,12 +43,14 @@ import { MatterTaskRow } from './MatterTaskRow'
 import {
   MATTER_TASK_GROUPS,
   groupMatterTasks,
+  isTaskEnded,
   isTaskKind,
   type MatterTaskGroup,
   type MatterTaskGroupId,
   type MatterTaskKind
 } from './matterTasks'
 import { TASK_ROW_ATTR, focusTask, moveTaskFocus, taskAfter } from './taskFocus'
+import { useUndoAssistantTask } from './useUndoAssistantTask'
 
 /** 勾选后留在原位多久，让人看清勾上的是哪一条。 */
 const SETTLE_MS = 900
@@ -123,6 +125,7 @@ export function MatterTaskList({
   const { t } = useTranslation()
   const [doneOpen, setDoneOpen] = useState(false)
   const cancelingIds = useDeferredHidden(DISPATCH_CANCEL_SCOPE)
+  const undoAdd = useUndoAssistantTask(matterId)
   // query-optional: 读不到就不标「受阻塞」，能不能开始由服务端判断
   const deps = useItemDeps(matterId).data ?? NO_DEPS
   const dispatchesByItem = useMemo(() => {
@@ -430,6 +433,7 @@ export function MatterTaskList({
         decision={
           decision && decisions.store && decisions.state
             ? {
+                kind: decision.card.kind,
                 answered: decision.entry === null,
                 node: (
                   <MatterDecision
@@ -451,10 +455,15 @@ export function MatterTaskList({
             source={resource}
             now={now}
             locale={locale}
-            busy={busyItemIds.has(item.id)}
+            busy={busyItemIds.has(item.id) || undoAdd.pending}
             onStartRename={startRename}
             onDescribe={(description) => onEdit(item, { description })}
             onDelete={() => onDelete(item)}
+            onUndoAdd={
+              item.undo_suggestion_id == null || isTaskEnded(item)
+                ? undefined
+                : () => undoAdd.undo(item)
+            }
             onOpenResource={onOpenResource}
             onMove={canAdd ? () => openPicker([item], rowTitle(item)) : undefined}
             moveBlocked={blocked}

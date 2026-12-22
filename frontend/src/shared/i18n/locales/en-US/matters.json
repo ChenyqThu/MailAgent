@@ -1594,7 +1594,6 @@
     "page": {
       "markDone": "Mark as done",
       "done": "Done",
-      "openChat": "Open chat",
       "goalAdd": "Write the goal",
       "due": "Due {date}",
       "stateAdd": "Write a line on where this stands",
@@ -1627,6 +1626,9 @@
       "addQuestion": "Note an open question",
       "addKind": "Choose a type",
       "completed": "Completed “{title}”",
+      "replyReady": "Reply ready to review and send",
+      "undoAdd": "Undo adding",
+      "undoneAdd": "Undone. “{title}” is no longer listed",
       "assistantDone": "Done by the assistant",
       "undo": "Undo",
       "undoLabel": "Undo completing “{title}”",

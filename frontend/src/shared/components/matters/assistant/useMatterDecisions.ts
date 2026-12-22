@@ -18,7 +18,13 @@ import {
 import { useNavigate } from '@tanstack/react-router'
 
 import type { MatterItem, MatterItemDispatch } from '@shared/api/types/matter'
-import { answerUndoText, noticeText, useTextCtx, type TextCtx } from '@shared/decisions/deckText'
+import {
+  answerUndoText,
+  describeDraftList,
+  noticeText,
+  useTextCtx,
+  type TextCtx
+} from '@shared/decisions/deckText'
 import { answerUndoNotice } from '@shared/decisions/selectors'
 import type {
   DecisionCardModel,
@@ -72,7 +78,14 @@ const NO_SUBSCRIBE = (): (() => void) => () => undefined
 
 function pendingText(ctx: TextCtx, pending: DeckPending): string {
   if (pending.phase === 'committing') return ctx.t('decisions.deck.undo.committing')
-  const { option, choice } = pending
+  const { option, choice, leftMs } = pending
+  if (pending.outbound) {
+    const what = describeDraftList(ctx, pending.drafts)
+    if (pending.phase === 'sent') return ctx.t('decisions.deck.undo.sent', { what })
+    if (leftMs === 0) return `${ctx.t('decisions.deck.undo.delivering')} · ${what}`
+    const wait = ctx.t('decisions.deck.undo.secondsSingle', { seconds: Math.ceil(leftMs / 1000) })
+    return `${ctx.t('decisions.deck.undo.queued')} · ${wait} · ${what}`
+  }
   return answerUndoText(ctx, {
     id: 0,
     tone: 'ok',
@@ -93,10 +106,13 @@ function rowDecision(
   const entry = state.queue.find((row) => row.card.id === card.id)
   if (entry) return { card: entry.card, entry, answered: null }
   const pending = state.pending.find(
-    (row) => row.entry.card.id === card.id && (row.phase === 'window' || row.phase === 'committing')
+    ({ entry: { card: held }, phase }) =>
+      held.id === card.id && (phase === 'window' || phase === 'committing' || phase === 'sent')
   )
   if (pending) {
-    const run = pending.phase === 'window' ? () => store.undoPending(pending.id) : null
+    // 倒数到零就交给邮件或 Teams 了，撤不回
+    const open = pending.phase === 'window' && !(pending.outbound && pending.leftMs === 0)
+    const run = open ? () => store.undoPending(pending.id) : null
     return { card, entry: null, answered: { text: pendingText(ctx, pending), run } }
   }
   // 不可作答的卡只在本地放一边，没有撤销窗口，撤销留到下一条通知出现
@@ -154,6 +170,10 @@ export function useMatterDecisions({
   if (openItemId !== null && cardOpen !== null) setCardOpen(null)
   const openKey: DecisionRowKey | null = openItemId ?? cardOpen
 
+  // 回信一交出去，读模型里就没有这张卡了，撤回后也要等重取才有；这期间仍画在原来那一行。
+  // 值是它原来排第几。
+  const [sentFrom, setSentFrom] = useState<ReadonlyMap<string, number>>(new Map())
+
   const ready = store !== null && !queue.isLoading && !dispatchesLoading
   const rowOf = (card: DecisionCardModel): DecisionRowKey => {
     const itemId = decisionItemId(card, dispatches)
@@ -162,7 +182,14 @@ export function useMatterDecisions({
   const rowsOf = (current: DeckState | null): MatterDecisions['rows'] => {
     if (!ready || !current) return []
     const taken = new Set<DecisionRowKey>()
-    return queue.cards.flatMap((card) => {
+    const cards = [...queue.cards]
+    for (const { card } of [...current.queue, ...current.pending.map((row) => row.entry)]) {
+      const index = sentFrom.get(card.id)
+      if (index !== undefined && !cards.some((row) => row.id === card.id)) {
+        cards.splice(index, 0, card)
+      }
+    }
+    return cards.flatMap((card) => {
       const key = rowOf(card)
       // 同一条任务有两张卡时先处理前一张
       if (taken.has(key)) return []
@@ -231,7 +258,29 @@ export function useMatterDecisions({
         }
         return
       }
+      case 'queue': {
+        const { card } = event.entry
+        if (decisionHasFocus(card.id)) focusDecision(card.id)
+        leaving.current = card.id
+        const index = queue.cards.findIndex((row) => row.id === card.id)
+        if (index >= 0) setSentFrom((current) => new Map(current).set(card.id, index))
+        return
+      }
+      case 'settled': {
+        const { outbound, phase, totalMs, entry } = event.pending
+        if (!outbound || leaving.current !== entry.card.id) return
+        window.clearTimeout(asideTimer.current)
+        if (phase !== 'window') {
+          leaving.current = null
+          return
+        }
+        asideTimer.current = window.setTimeout(() => {
+          if (leaving.current === entry.card.id) handlers.current.advance(entry.card)
+        }, totalMs)
+        return
+      }
       case 'commit':
+        if (event.pending.outbound) return
         if (leaving.current === event.pending.entry.card.id) advance(event.pending.entry.card)
         return
       case 'undo':

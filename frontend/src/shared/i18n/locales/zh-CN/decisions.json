@@ -211,6 +211,7 @@
         "secondsBatch": "{seconds} 秒后开始逐封发送",
         "undo": "撤销",
         "stopRest": "停止其余",
+        "delivering": "正在发送",
         "sending": "正在逐封发送",
         "progress": "已发 {sent} / {total}",
         "next": "下一封给{to}",

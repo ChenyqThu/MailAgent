@@ -17,6 +17,7 @@ import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { cn } from '@shared/lib/cn'
 import { agoText, useTextCtx } from '@shared/decisions/deckText'
+import type { DecisionKind } from '@shared/decisions/types'
 import { formatMatterDueRelative } from '@shared/lib/matterDerive'
 import { runErrorText } from '@shared/lib/runErrorText'
 
@@ -69,7 +70,7 @@ export interface MatterTaskRowProps {
   /** 提案不在决策队列里时（已过期，或事项归档了）直接打开审阅 */
   onReview(updateId: number): void
   /** 要你决定的内容，或刚答完的那一句。没有时为 null。 */
-  decision: { answered: boolean; node: React.ReactNode } | null
+  decision: { kind: DecisionKind; answered: boolean; node: React.ReactNode } | null
   /** 展开后的内容，参数是「改标题」的入口。只在展开时渲染。 */
   children(startRename: () => void): React.ReactNode
 }
@@ -100,17 +101,15 @@ function rowNote(
   t: TFunction
 ): RowNote | null {
   const ended = isTaskEnded(item)
-  if (latest?.state === 'done') {
+  // 助手只写了回信的那次派发也是 done，任务还没做完
+  if (latest?.state === 'done' && item.status === 'done') {
     return {
       text: t('matters.tasks.assistantDone'),
-      action:
-        item.status === 'done'
-          ? {
-              label: t('matters.tasks.undo'),
-              name: t('matters.tasks.undoLabel', { title: item.title }),
-              run: onToggleDone
-            }
-          : undefined
+      action: {
+        label: t('matters.tasks.undo'),
+        name: t('matters.tasks.undoLabel', { title: item.title }),
+        run: onToggleDone
+      }
     }
   }
   if (ended) {
@@ -119,6 +118,7 @@ function rowNote(
   if (canceling) return { text: t('matters.dispatch.canceling') }
   // 刚答完，下面那一句已经写了选了什么
   if (decision?.answered) return null
+  if (decision?.kind === 'send') return { text: t('matters.tasks.replyReady'), accent: true }
   if (latest?.state === 'failed') {
     // 步骤下面已经写了怎么失败的、接下来能做什么
     if (entry?.endClass) return null

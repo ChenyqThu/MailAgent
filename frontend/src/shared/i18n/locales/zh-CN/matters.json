@@ -1594,7 +1594,6 @@
     "page": {
       "markDone": "标为完成",
       "done": "已完成",
-      "openChat": "打开对话",
       "goalAdd": "写下目标",
       "due": "截止 {date}",
       "stateAdd": "写一句现在的状态",
@@ -1627,6 +1626,9 @@
       "addQuestion": "记一个待解问题",
       "addKind": "选择类型",
       "completed": "已完成「{title}」",
+      "replyReady": "回信写好了，看过就能发",
+      "undoAdd": "撤销添加",
+      "undoneAdd": "已撤销，「{title}」不再列在这里",
       "assistantDone": "助手做完了",
       "undo": "撤销",
       "undoLabel": "撤销「{title}」的完成",

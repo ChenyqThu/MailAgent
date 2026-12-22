@@ -211,6 +211,7 @@
         "secondsBatch": "starts sending one by one in {seconds}s",
         "undo": "Undo",
         "stopRest": "Stop the rest",
+        "delivering": "Sending",
         "sending": "Sending one by one",
         "progress": "Sent {sent} / {total}",
         "next": "Next to {to}",

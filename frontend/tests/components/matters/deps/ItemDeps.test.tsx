@@ -143,6 +143,7 @@ function OpenTask({
           onStartRename={vi.fn()}
           onDescribe={vi.fn()}
           onDelete={vi.fn()}
+          onUndoAdd={undefined}
           onOpenResource={vi.fn()}
           onMove={undefined}
           moveBlocked={null}
