@@ -3,20 +3,20 @@
 
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  Archive,
-  CircleCheck,
-  Flag,
-  FolderInput,
-  Mail,
-  MailOpen,
-  Pin,
-  PinOff,
-  RefreshCcw,
-  SquareCheck
-} from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 
+import {
+  ArchiveIcon,
+  CircleCheckIcon,
+  FlagIcon,
+  FolderInputIcon,
+  ListChecksIcon,
+  MailIcon,
+  MailOpenIcon,
+  PinIcon,
+  PinOffIcon,
+  RefreshCcwIcon
+} from '@shared/components/icons'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useArchiveEmail } from '@shared/hooks/useArchiveEmail'
 import {
@@ -84,7 +84,7 @@ export function EmailRowMenu({
       kind: 'action',
       id: 'toggle-read',
       label: email.is_read ? t('toolbar.markUnread') : t('toolbar.markRead'),
-      icon: email.is_read ? <Mail size={13} /> : <MailOpen size={13} />,
+      icon: email.is_read ? <MailIcon size={13} /> : <MailOpenIcon size={13} />,
       shortcutId: rowMenuShortcut('toggleRead', isKeyTarget),
       onSelect: () => write({ ids: [email.internal_id], opts: { isRead: !email.is_read } })
     },
@@ -92,7 +92,7 @@ export function EmailRowMenu({
       kind: 'action',
       id: 'toggle-flag',
       label: t(FLAG_NEXT_LABEL_KEY[flagState]),
-      icon: <Flag size={13} />,
+      icon: <FlagIcon size={13} />,
       shortcutId: rowMenuShortcut('toggleFlag', isKeyTarget),
       onSelect: onCycleFlag
     },
@@ -103,7 +103,7 @@ export function EmailRowMenu({
             kind: 'action' as const,
             id: 'mark-done',
             label: t('toolbar.markDone'),
-            icon: <CircleCheck size={13} />,
+            icon: <CircleCheckIcon size={13} />,
             shortcutId: rowMenuShortcut('markDone', isKeyTarget),
             disabled: composing,
             onSelect: () => markDone(email.internal_id)
@@ -114,7 +114,7 @@ export function EmailRowMenu({
       kind: 'action',
       id: 'toggle-pin',
       label: pinned ? t('palette.commands.unpin') : t('palette.commands.pin'),
-      icon: pinned ? <PinOff size={13} /> : <Pin size={13} />,
+      icon: pinned ? <PinOffIcon size={13} /> : <PinIcon size={13} />,
       shortcutId: rowMenuShortcut('togglePin', isKeyTarget),
       onSelect: onTogglePin
     },
@@ -124,7 +124,7 @@ export function EmailRowMenu({
             kind: 'action' as const,
             id: 'archive',
             label: t('toolbar.archive'),
-            icon: <Archive size={13} />,
+            icon: <ArchiveIcon size={13} />,
             shortcutId: rowMenuShortcut('archiveEmail', isKeyTarget),
             disabled: composing,
             onSelect: () => void archive(email.internal_id)
@@ -133,7 +133,7 @@ export function EmailRowMenu({
             kind: 'action' as const,
             id: 'move-to',
             label: t('batchbar.moveTo'),
-            icon: <FolderInput size={13} />,
+            icon: <FolderInputIcon size={13} />,
             disabled: composing,
             onSelect: onMoveTo
           }
@@ -162,7 +162,7 @@ export function EmailRowMenu({
             kind: 'action' as const,
             id: 'rewrite-notion',
             label: t('emailRow.rewriteNotion'),
-            icon: <RefreshCcw size={13} />,
+            icon: <RefreshCcwIcon size={13} />,
             onSelect: () => void rewriteNotion()
           },
           { kind: 'separator' as const, id: 'notion-end' }
@@ -173,7 +173,7 @@ export function EmailRowMenu({
       kind: 'action',
       id: 'add-to-batch',
       label: t('emailRow.addToBatch'),
-      icon: <SquareCheck size={13} />,
+      icon: <ListChecksIcon size={13} />,
       shortcutId: rowMenuShortcut('toggleBatchSelect', isKeyTarget),
       onSelect: () => {
         const batch = useBatch.getState()

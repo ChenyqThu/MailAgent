@@ -7,7 +7,7 @@
 // mounted (with .hidden class for the fade-out CSS) once the user has
 // entered batch mode, even if selection drops to 0. Esc exits.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -20,11 +20,22 @@ import {
   Mail,
   MailOpen,
   Pin,
-  PinOff,
-  X
+  PinOff
 } from 'lucide-react'
 
 import type { JobEnqueueResult } from '@shared/api/types'
+import {
+  ArchiveIcon,
+  CircleCheckIcon,
+  FlagIcon,
+  FolderInputIcon,
+  MailIcon,
+  MailOpenIcon,
+  PinIcon,
+  PinOffIcon,
+  X
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -43,6 +54,8 @@ import { useRegisterPaletteCommands } from '@shared/components/command/paletteCo
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
+import type { ShortcutId } from '@shared/keymap'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useBatch } from '@shared/state/batch'
 import { isComposerActive } from '@shared/state/compose'
@@ -56,9 +69,6 @@ import { ResyncConfirmDialog } from './ResyncConfirmDialog'
 
 // 不含 [role="dialog"]：停靠在右侧的助手对话也是这个角色，常开着，算进来 Esc 就永远退不出去。
 const OPEN_OVERLAY = '[role="menu"], [role="listbox"], [aria-modal="true"], [data-nav-peek]'
-
-const ACTION_BTN =
-  'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-aux text-ink-fg-1 hover:text-ink-fg hover:bg-ink-3 active:bg-ink-4 active:scale-[0.97] transition-[color,background-color,transform] duration-fast'
 
 interface Props {
   /** 列表里此刻显示着的邮件 —— 「选择已加载的 N 封」的范围。 */
@@ -74,26 +84,104 @@ interface Props {
   selectedAllRead: boolean
 }
 
-/** 批量栏上的一个动作按钮，名称旁显示键位（`kbd` 传 `<Kbd shortcut=… />`）。 */
-function ActionButton({
-  icon,
-  label,
-  kbd,
-  busy,
-  onClick
-}: {
-  icon: React.ReactNode
+interface BarAction {
+  id: 'read' | 'flag' | 'done' | 'archive' | 'move'
   label: string
-  kbd: React.ReactNode
-  busy: boolean
-  onClick: () => void
+  icon: React.ReactNode
+  shortcutId?: ShortcutId
+}
+
+/** 按钮上的键位、按钮上的文字、「已选 N 封」依次收起，之后每一档把最后一个动作收进「更多」。 */
+const HIDE_KEYS = 1
+const HIDE_LABELS = 2
+const HIDE_SUMMARY = 3
+
+/** 批量栏放得下多少。先按最宽的一档排，右端的退出按钮超出去就再收一档，都在画出来之前完成。
+ *  `content` 是影响宽度的内容，变了就从最宽的一档重排。 */
+function useBarFit(
+  barRef: React.RefObject<HTMLDivElement | null>,
+  endRef: React.RefObject<HTMLButtonElement | null>,
+  mounted: boolean,
+  content: string,
+  max: number
+): number {
+  const [width, setWidth] = useState(0)
+  const key = `${mounted}|${width}|${content}`
+  const [fit, setFit] = useState({ key, level: 0 })
+  if (fit.key !== key) setFit({ key, level: 0 })
+  const { level } = fit
+
+  useEffect(() => {
+    const bar = barRef.current
+    if (!bar || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => setWidth(bar.clientWidth))
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [barRef, mounted])
+
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    const end = endRef.current
+    if (!bar || !end || level >= max) return
+    const limit = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight)
+    if (end.getBoundingClientRect().right > limit + 1) setFit({ key, level: level + 1 })
+  }, [barRef, endRef, key, level, max])
+
+  return level
+}
+
+/** 「更多」：栏上放不下的动作排在最前，后面是一直在这里的置顶和覆盖 Notion 页面。 */
+function MoreMenu({
+  triggerRef,
+  tucked,
+  pinned,
+  disabled,
+  onAction,
+  onTogglePin,
+  onResync
+}: {
+  triggerRef: React.RefObject<HTMLButtonElement | null>
+  tucked: ReadonlyArray<BarAction>
+  pinned: boolean
+  disabled: boolean
+  onAction: (id: BarAction['id']) => void
+  onTogglePin: () => void
+  onResync: () => void
 }): React.ReactElement {
+  const { t } = useTranslation()
   return (
-    <button type="button" className={ACTION_BTN} disabled={busy} aria-busy={busy} onClick={onClick}>
-      {icon}
-      <span>{label}</span>
-      <span aria-hidden>{kbd}</span>
-    </button>
+    <OverflowMenu
+      triggerRef={triggerRef}
+      items={[
+        ...tucked.map(
+          ({ id, label, icon, shortcutId }): PopmenuItem => ({
+            kind: 'action',
+            id,
+            label,
+            icon,
+            shortcutId,
+            disabled,
+            onSelect: () => onAction(id)
+          })
+        ),
+        {
+          kind: 'action',
+          id: 'toggle-pin',
+          label: t(pinned ? 'batchbar.unpin' : 'batchbar.pin'),
+          icon: pinned ? <PinOffIcon size={13} /> : <PinIcon size={13} />,
+          shortcutId: 'batchTogglePin',
+          disabled,
+          onSelect: onTogglePin
+        },
+        {
+          kind: 'action',
+          id: 'resync',
+          label: t('batchbar.resyncMenu'),
+          disabled,
+          onSelect: onResync
+        }
+      ]}
+    />
   )
 }
 
@@ -116,6 +204,7 @@ export function BatchActionBar({
   const [moveOpen, setMoveOpen] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
   const moveTriggerRef = useRef<HTMLButtonElement>(null)
+  const exitRef = useRef<HTMLButtonElement>(null)
 
   const mode = useBatch((s) => s.mode)
   const exit = useBatch((s) => s.exit)
@@ -255,7 +344,6 @@ export function BatchActionBar({
       })
     })
   }
-  const pinLabel = t(selectedAllPinned ? 'batchbar.unpin' : 'batchbar.pin')
 
   // 勾选了邮件时，S / U / E / ⇧E 作用于勾选的邮件，与这里的按钮相同。
   const latest = useRef({ runBulk, runMarkDone, runArchive, runTogglePin, readLabel, flagLabel })
@@ -398,10 +486,53 @@ export function BatchActionBar({
     }
   )
 
-  if (!shouldRender || typeof document === 'undefined') return null
-
   const visible = new Set(visibleIds)
   const folded = selectedIds.filter((id) => !visible.has(id)).length
+
+  const actions: BarAction[] = [
+    {
+      id: 'read',
+      label: readLabel,
+      icon: selectedAllRead ? <MailIcon /> : <MailOpenIcon />,
+      shortcutId: 'batchToggleRead'
+    },
+    { id: 'flag', label: flagLabel, icon: <FlagIcon />, shortcutId: 'batchToggleFlag' },
+    {
+      id: 'done',
+      label: t('batchbar.markDone'),
+      icon: <CircleCheckIcon />,
+      shortcutId: 'batchMarkDone'
+    }
+  ]
+  if (canMove) {
+    actions.push(
+      {
+        id: 'archive',
+        label: t('batchbar.archive'),
+        icon: <ArchiveIcon />,
+        shortcutId: 'batchArchive'
+      },
+      { id: 'move', label: t('batchbar.moveTo'), icon: <FolderInputIcon /> }
+    )
+  }
+  const runAction = (id: BarAction['id']): void => {
+    if (id === 'read') runBulk(readLabel, { isRead: !selectedAllRead })
+    else if (id === 'flag') runBulk(flagLabel, { isFlagged: !selectedAllFlagged })
+    else if (id === 'done') runMarkDone()
+    else if (id === 'archive') runArchive()
+    else setMoveOpen((v) => !v)
+  }
+  const level = useBarFit(
+    scopeRef,
+    exitRef,
+    shouldRender,
+    [selected, total, folded, ...actions.map((a) => a.label)].join('|'),
+    HIDE_SUMMARY + actions.length
+  )
+  const shown = actions.slice(0, actions.length - Math.max(0, level - HIDE_SUMMARY))
+  const tucked = actions.slice(shown.length)
+
+  if (!shouldRender || typeof document === 'undefined') return null
 
   // D2b — 批量重传 Notion: 起一个 async_jobs resync job (后台串行), watchResyncJob
   // 接管进度 toast + 终态 (不阻塞 / 不依赖本组件存活)。enqueue 本身失败才在此报错。
@@ -425,134 +556,118 @@ export function BatchActionBar({
     <div
       ref={scopeRef}
       id="batch-bar"
-      className={cn('floating flex items-center gap-2 whitespace-nowrap', empty && 'batch-empty')}
+      className={cn('floating flex items-center gap-1 whitespace-nowrap', empty && 'batch-empty')}
       role="toolbar"
       aria-label={t('batchbar.aria')}
     >
       <div className="flex items-center gap-2">
-        {/* 主题 v2 — text-coral 上移到带 wash 的父级: 亮色 accent 变浅后,
-            index.css 的 [bg-coral/*][text-coral] 亮色护栏按元素匹配, 计数字色
-            随父级继承才能吃到 -hi 加深 (a11y AA)。 */}
-        <span className="w-7 h-7 rounded-md bg-coral/15 border border-coral/30 text-coral grid place-items-center">
-          <span className="text-meta font-mono font-semibold tabular-nums">{selected}</span>
+        <span className="grid h-7 min-w-7 place-items-center rounded-[var(--r-tag)] bg-ink-fg/[0.08] px-1.5 text-aux font-semibold tabular-nums text-ink-fg">
+          {selected}
         </span>
-        <span className="text-aux text-ink-fg">{t('batchbar.selection', { n: selected })}</span>
-        <button
+        <span className={cn('text-aux text-ink-fg', level >= HIDE_SUMMARY && 'sr-only')}>
+          {t('batchbar.selection', { n: selected })}
+        </span>
+        <Button
           type="button"
-          className="text-aux text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast px-1"
+          variant="ghost"
+          size="sm"
+          className="px-1.5 text-aux font-normal text-ink-fg-2"
           onClick={() => selectAll(visibleIds)}
         >
           {t('batchbar.selectAll', { n: total })}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="text-aux text-ink-fg-2 hover:text-ink-fg transition-colors duration-fast px-1"
+          variant="ghost"
+          size="sm"
+          className="px-1.5 text-aux font-normal text-ink-fg-2"
           onClick={() => clear()}
         >
           {t('batchbar.clear')}
-        </button>
+        </Button>
         {folded > 0 && (
-          <span className="text-aux text-ink-fg-2">
+          <span className={cn('text-aux text-ink-fg-2', level >= HIDE_SUMMARY && 'sr-only')}>
             {t('batchbar.collapsedNote', { n: folded })}
           </span>
         )}
       </div>
 
-      <div className="w-px h-5 bg-ink-border mx-1" />
+      <div className="mx-1 h-5 w-px bg-ink-border" />
 
-      <ActionButton
-        icon={
-          selectedAllRead ? (
-            <Mail size={13} strokeWidth={2} />
-          ) : (
-            <MailOpen size={13} strokeWidth={2} />
-          )
-        }
-        label={readLabel}
-        kbd={<Kbd shortcut="batchToggleRead" className="text-[10px]" />}
-        busy={busy}
-        onClick={() => runBulk(readLabel, { isRead: !selectedAllRead })}
-      />
-      <ActionButton
-        icon={<Flag size={13} strokeWidth={2} />}
-        label={flagLabel}
-        kbd={<Kbd shortcut="batchToggleFlag" className="text-[10px]" />}
-        busy={busy}
-        onClick={() => runBulk(flagLabel, { isFlagged: !selectedAllFlagged })}
-      />
-      <ActionButton
-        icon={<CheckCircle2 size={13} strokeWidth={2} />}
-        label={t('batchbar.markDone')}
-        kbd={<Kbd shortcut="batchMarkDone" className="text-[10px]" />}
-        busy={busy}
-        onClick={runMarkDone}
+      {shown.map((action) => {
+        const iconOnly = level >= HIDE_LABELS
+        const opensMenu = action.id === 'move'
+        const button = (
+          <Button
+            key={action.id}
+            ref={opensMenu ? moveTriggerRef : undefined}
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn('text-aux', iconOnly ? 'w-7 px-0' : 'gap-1.5 px-2')}
+            aria-label={iconOnly ? action.label : undefined}
+            aria-haspopup={opensMenu ? 'menu' : undefined}
+            aria-expanded={opensMenu ? moveOpen : undefined}
+            aria-busy={opensMenu ? undefined : busy}
+            disabled={busy || (opensMenu && empty)}
+            onClick={() => runAction(action.id)}
+          >
+            {action.icon}
+            {!iconOnly && <span>{action.label}</span>}
+            {level < HIDE_KEYS && action.shortcutId && (
+              <span aria-hidden>
+                <Kbd shortcut={action.shortcutId} />
+              </span>
+            )}
+          </Button>
+        )
+        if (level < HIDE_KEYS) return button
+        // 键位不画在按钮上时放进提示；文字也收起时提示里再带上名称。
+        return (
+          <HoverTip
+            key={action.id}
+            asChild
+            text={iconOnly ? action.label : ''}
+            shortcut={action.shortcutId}
+          >
+            {button}
+          </HoverTip>
+        )
+      })}
+      <MoreMenu
+        triggerRef={moreRef}
+        tucked={tucked}
+        pinned={selectedAllPinned}
+        disabled={busy || empty}
+        onAction={runAction}
+        onTogglePin={runTogglePin}
+        onResync={() => setResyncConfirm(true)}
       />
       {canMove && (
-        <>
-          <ActionButton
-            icon={<Archive size={13} strokeWidth={2} />}
-            label={t('batchbar.archive')}
-            kbd={<Kbd shortcut="batchArchive" className="text-[10px]" />}
-            busy={busy}
-            onClick={runArchive}
-          />
-          <span className="relative inline-flex">
-            <button
-              ref={moveTriggerRef}
-              type="button"
-              className={ACTION_BTN}
-              disabled={busy || empty}
-              aria-haspopup="menu"
-              aria-expanded={moveOpen}
-              onClick={() => setMoveOpen((v) => !v)}
-            >
-              <FolderInput size={13} strokeWidth={2} />
-              <span>{t('batchbar.moveTo')}</span>
-            </button>
-            <MoveToMenu
-              open={moveOpen}
-              onClose={() => setMoveOpen(false)}
-              triggerRef={moveTriggerRef}
-              ids={selectedIds}
-              onMove={runMoveTo}
-            />
-          </span>
-        </>
+        <MoveToMenu
+          open={moveOpen}
+          onClose={() => setMoveOpen(false)}
+          triggerRef={tucked.some((action) => action.id === 'move') ? moreRef : moveTriggerRef}
+          ids={selectedIds}
+          onMove={runMoveTo}
+        />
       )}
-      <OverflowMenu
-        triggerRef={moreRef}
-        items={[
-          {
-            kind: 'action',
-            id: 'toggle-pin',
-            label: pinLabel,
-            icon: selectedAllPinned ? <PinOff size={13} /> : <Pin size={13} />,
-            shortcutId: 'batchTogglePin',
-            disabled: busy || empty,
-            onSelect: runTogglePin
-          },
-          {
-            kind: 'action',
-            id: 'resync',
-            label: t('batchbar.resyncMenu'),
-            disabled: busy || empty,
-            onSelect: () => setResyncConfirm(true)
-          }
-        ]}
-      />
 
-      <div className="w-px h-5 bg-ink-border mx-1 ml-auto" />
+      <div className="mx-1 ml-auto h-5 w-px bg-ink-border" />
 
-      <Kbd shortcut="batchExit" />
+      {level < HIDE_KEYS && <Kbd shortcut="batchExit" />}
       <HoverTip asChild text={t('batchbar.exitTooltip')} shortcut="batchExit" portal>
-        <button
+        <Button
+          ref={exitRef}
           type="button"
-          className="text-ink-fg-2 hover:text-ink-fg p-1.5 rounded hover:bg-ink-3 active:bg-ink-4 active:scale-[0.96] transition-[color,background-color,transform] duration-fast grid place-items-center"
+          variant="ghost"
+          size="sm"
+          className="w-7 px-0 text-ink-fg-2"
           aria-label={t('batchbar.exitTooltip')}
           onClick={() => exit()}
         >
-          <X size={14} strokeWidth={2} />
-        </button>
+          <X />
+        </Button>
       </HoverTip>
       <ResyncConfirmDialog
         open={resyncConfirm}

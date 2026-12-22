@@ -72,7 +72,6 @@
   "src/shared/components/contacts/detail/ContactActivityLists.tsx": 3,
   "src/shared/components/contacts/detail/ContactFieldRows.tsx": 2,
   "src/shared/components/contacts/parts.tsx": 1,
-  "src/shared/components/email/EmailListHeader.tsx": 3,
   "src/shared/components/email/ThreadAttachmentBar.tsx": 1,
   "src/shared/components/email/ThreadBundle.tsx": 1,
   "src/shared/components/email/ThreadSidebar.tsx": 2,

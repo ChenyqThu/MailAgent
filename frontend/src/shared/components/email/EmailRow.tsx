@@ -1,12 +1,12 @@
 // Sprint 12 — Outlook-inspired row per mockup-inbox.html lines 1573-2027.
-// Layout: 32px avatar (or cb checkbox in batch mode) + grid 1fr content
+// Layout: 32px avatar (or checkbox in batch mode) + grid 1fr content
 // (sender-line / subject-row / body-preview / ai-strip). Row state is
 // data-attribute driven so the authored CSS in index.css (.email-row
 // [data-read=…] / [data-flag=…] / [data-priority=…]) handles every state
 // wash without per-state JSX branches.
 //
 // Sprint 12.5 (this revision): real action wiring
-//   • cb checkbox visible in batch mode (CSS-gated via body[data-batch-mode]).
+//   • checkbox replaces the avatar in batch mode.
 //   • ricon-flag → 3-state cycle (none → flagged → done) via email.flag (Sprint 15).
 //   • ricon-pin → toggles SQLite-backed pinned set via useTogglePin (v8).
 //   • ricon-delete → 已退役 (主题 v3 2026-07-12 owner 拍板): 低频操作 + 悬浮
@@ -20,16 +20,18 @@
 //
 // CSS class names are the contract — see index.css Sprint 12 block.
 
-import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Paperclip } from 'lucide-react'
 
-import { isCjkLocale } from '@shared/i18n/cjk-mono'
+import { Check, ChevronDown, Flag, Paperclip, Pin } from '@shared/components/icons'
 import { cn } from '@shared/lib/cn'
 import { actionTypeLabel } from '@shared/lib/ai_labels'
 import { parseSender, cleanSnippet } from '@shared/lib/mail_parse'
 import { formatRelativeTime } from '@shared/format'
+import { Avatar } from '@shared/components/ui/Avatar'
+import { Checkbox } from '@shared/components/ui/checkbox'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { rowMenuShortcut } from '@shared/hooks/useKeymapShortcut'
 import {
   FLAG_NEXT_LABEL_KEY,
@@ -119,57 +121,6 @@ function shortTime(iso: string | null | undefined): string {
   }
 }
 
-// djb2 hash for deterministic avatar slot selection (1..6).
-function avatarSlot(seed: string): 1 | 2 | 3 | 4 | 5 | 6 {
-  let hash = 5381
-  for (let i = 0; i < seed.length; i++) hash = (hash * 33) ^ seed.charCodeAt(i)
-  return (((hash >>> 0) % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6
-}
-
-function avatarInitials(name: string): string {
-  const t = name.trim()
-  if (!t) return '?'
-  if (/[一-鿿]/.test(t)) return t.slice(0, 2)
-  const parts = t.split(/\s+/).filter(Boolean)
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
-  return (parts[0]![0]! + (parts[1]?.[0] ?? '')).toUpperCase()
-}
-
-const flagSvg = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-    <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-    <line x1="4" y1="22" x2="4" y2="15" />
-  </svg>
-)
-const doneSvg = (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2.5}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-)
-const pinSvg = (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth={2}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z" />
-  </svg>
-)
-const attachSvg = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
-  </svg>
-)
 // ❗️ Fluent ic_fluent_important_24_regular —— 无外圈的轮廓感叹号（上竖线 +
 // 下圆点, path 自带轮廓形状, fill 渲染）。用户定稿: 之前的圆圈版在 14px
 // 下外圈读成「灰色圆点」, 换无外圈轮廓 + 警示红 (色值在 .ricon-important)。
@@ -217,7 +168,7 @@ function EmailRowInner({
   onSelect,
   onExtendSelection
 }: Props): React.ReactElement {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const rowRef = useRef<HTMLElement>(null)
   // null = 还没打开过，菜单不挂载。
   const [menuOpen, setMenuOpen] = useState<boolean | null>(null)
@@ -255,9 +206,6 @@ function EmailRowInner({
   // 信号互相独立：发件人主动标 high priority vs LLM 推断的紧急度。
   const important = email.is_important === true
 
-  const slot = avatarSlot(email.sender || String(email.internal_id))
-  const initials = avatarInitials(senderName || senderEmail)
-
   const aiStripVisible = Boolean(email.ai_priority || actionLabel || failed || isNew)
 
   // 虚拟头按线程聚合: 任一成员带旗 → 红旗 (优先, 它是「这条线程还有待办」的信号);
@@ -270,7 +218,7 @@ function EmailRowInner({
         ? 'done'
         : 'none'
     : ownFlagState
-  const flagSvgEl = flagState === 'done' ? doneSvg : flagSvg
+  const FlagGlyph = flagState === 'done' ? Check : Flag
 
   // Row-level click — ⇧ 延伸区间; batch toggle in batch mode, otherwise standard select.
   const handleRowClick = useCallback(
@@ -323,8 +271,6 @@ function EmailRowInner({
       threadHead && pinned ? { memberIds: threadHead.memberIds, cascadeThread: true } : undefined
     )
   }
-
-  const cbClass = useMemo(() => cn('cb', batchIsSelected && 'cb-on'), [batchIsSelected])
 
   return (
     <article
@@ -395,18 +341,16 @@ function EmailRowInner({
             左侧通高 accent 条 + child 行 inset tint 表达, 不连续的竖线
             反而添乱 (用户定稿删除)。 */}
       </span>
-      {/* Batch checkbox — visible when body[data-batch-mode='true']. */}
-      <span className={cbClass} aria-hidden />
-      <span
-        className={cn('avatar', `avatar-${slot}`)}
-        aria-hidden
-        // Sprint 14 round 10 — thread children keep the avatar slot to
-        // preserve the 32px+1fr grid (so sender/subject columns align
-        // across head and children), but render it invisible.  Visual
-        // result: a tidy 32px indent that reads as "folded under".
-        style={noAvatar ? { visibility: 'hidden' } : undefined}
-      >
-        {noAvatar ? '' : initials}
+      {/* 勾选框只是画出来的：点它就是点这一行，读屏由行的 aria-pressed 报。线程子行空着这一格，
+          文字才和母行对齐。 */}
+      <span className="row-lead" aria-hidden>
+        {batchMode === 'on' ? (
+          <span className="pointer-events-none inline-flex">
+            <Checkbox checked={batchIsSelected} onCheckedChange={() => {}} tabIndex={-1} />
+          </span>
+        ) : (
+          !noAvatar && <Avatar name={senderName || senderEmail} id={senderEmail || undefined} />
+        )}
       </span>
 
       <div className="row-content">
@@ -443,7 +387,7 @@ function EmailRowInner({
                 aria-label={t(FLAG_NEXT_LABEL_KEY[flagState])}
                 onClick={stopAnd(handleFlagClick)}
               >
-                {flagSvgEl}
+                <FlagGlyph />
               </button>
             </HoverTip>
             <HoverTip
@@ -458,7 +402,7 @@ function EmailRowInner({
                 aria-label={t('emailRow.togglePin')}
                 onClick={stopAnd(handlePinClick)}
               >
-                {pinSvg}
+                <Pin />
               </button>
             </HoverTip>
             {email.attach_count > 0 && (
@@ -466,7 +410,7 @@ function EmailRowInner({
                 className="ricon ricon-attach"
                 aria-label={t('emailRow.attachmentCount', { count: email.attach_count })}
               >
-                {attachSvg}
+                <Paperclip />
               </span>
             )}
             {important && (
@@ -480,17 +424,16 @@ function EmailRowInner({
         {snippet && !compact && <div className="body-preview">{snippet}</div>}
 
         {aiStripVisible && !compact && (
-          <div className={cn('ai-strip', isCjkLocale(i18n.language) && 'ai-strip-cjk')}>
+          <div className="ai-strip">
             {email.ai_priority && (
-              <>
-                <span className="pdot" aria-hidden />
-                <span className="pname">{t(`list.priority.${email.ai_priority}`)}</span>
-              </>
+              <StatusText tone={PRIORITY_SLUG[email.ai_priority]} className="shrink-0">
+                {t(`list.priority.${email.ai_priority}`)}
+              </StatusText>
             )}
             {actionLabel && (
               <>
                 {email.ai_priority && <span className="sep">·</span>}
-                <span className="ai-reply ai-bit" title={actionLabel}>
+                <span className="truncate" title={actionLabel}>
                   {actionLabel}
                 </span>
               </>
@@ -505,22 +448,23 @@ function EmailRowInner({
                       : 'emailRow.syncFailedHint'
                   )}
                   portal
+                  className="min-w-0"
                 >
-                  <span className="ai-failed ai-bit">{t('emailRow.syncFailed')}</span>
+                  <StatusText tone="fail" icon={null}>
+                    {t('emailRow.syncFailed')}
+                  </StatusText>
                 </HoverTip>
               </>
             )}
             {isNew && (
               <>
                 {(email.ai_priority || actionLabel || failed) && <span className="sep">·</span>}
-                <span className="ai-bit" style={{ color: 'rgb(var(--c-accent))' }}>
-                  {t('emailRow.new')}
-                </span>
+                <span className="shrink-0 text-coral">{t('emailRow.new')}</span>
               </>
             )}
             {email.attach_count > 0 && (
-              <span className="ml-auto inline-flex items-center gap-1 text-ink-fg-3">
-                <Paperclip size={10} strokeWidth={2} />
+              <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+                <Paperclip size={12} strokeWidth={2} />
                 <span className="tabular-nums">{email.attach_count}</span>
               </span>
             )}

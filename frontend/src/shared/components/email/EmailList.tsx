@@ -24,7 +24,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { List } from 'react-window'
-import { AlertTriangle, Mail } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 
@@ -41,6 +40,7 @@ import { useSelectMailbox } from '@shared/hooks/useSelectMailbox'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
+import { MailIcon, TriangleAlert } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { isAuthExpired } from '@shared/components/davmail/reauthUi'
 import { qk } from '@shared/lib/queryKeys'
@@ -143,9 +143,9 @@ function SyncBanner(): React.ReactElement | null {
   return (
     <div
       role="alert"
-      className="flex shrink-0 items-center gap-2 border-b border-warn/30 bg-warn/[0.07] px-4 py-1.5 text-aux text-ink-fg-1"
+      className="flex shrink-0 items-center gap-2 border-b [border-bottom-color:var(--hairline)] px-4 py-1.5 text-aux text-ink-fg-1"
     >
-      <AlertTriangle size={13} strokeWidth={2} aria-hidden className="shrink-0 text-warn" />
+      <TriangleAlert size={14} strokeWidth={2} aria-hidden className="shrink-0 text-warn" />
       <span className="min-w-0 flex-1">{t(`emailList.syncBanner.${trouble}`)}</span>
       {trouble === 'authExpired' && (
         <Button variant="ghost" size="sm" onClick={openReauth} className="h-6 shrink-0 px-2">
@@ -222,7 +222,7 @@ function EmailListEmpty({ isMailboxEmpty }: { isMailboxEmpty: boolean }): React.
   }
   return (
     <EmptyState
-      icon={<Mail size={20} strokeWidth={1.5} className="opacity-40" />}
+      icon={<MailIcon size={20} strokeWidth={1.5} className="opacity-40" />}
       title={title}
       action={action}
       fill

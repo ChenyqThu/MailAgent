@@ -392,6 +392,41 @@ describe('批量写入', () => {
     expect(batchResync).toHaveBeenCalledWith([3, 4])
   })
 
+  test('窗口窄到一个动作都放不下：全收进「更多」，照样能用', async () => {
+    flag.mockResolvedValue({ updated_ids: [4] })
+    setBackend('davmail')
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(0, 0, this.id === 'batch-bar' ? 100 : 500, 20)
+      })
+    const css = document.head.appendChild(document.createElement('style'))
+    css.textContent = '#batch-bar { padding-right: 14px }'
+    try {
+      render(ui({ ids: [4, 3] }))
+      act(() => useBatch.getState().enter())
+      act(() => useBatch.getState().selectAll([4]))
+      expect(screen.queryByRole('button', { name: /^标为已读/ })).toBeNull()
+      await click('更多')
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+        expect.stringContaining('标为已读'),
+        expect.stringContaining('标旗'),
+        expect.stringContaining('标记完成'),
+        expect.stringContaining('归档'),
+        '移到…',
+        expect.stringContaining('置顶'),
+        '覆盖 Notion 页面…'
+      ])
+      await act(async () => {
+        fireEvent.click(screen.getByRole('menuitem', { name: '标为已读' }))
+      })
+      expect(readIds()).toEqual([4])
+    } finally {
+      rect.mockRestore()
+      css.remove()
+    }
+  })
+
   test('重传没排上队：不清选择，提示里没有错误码', async () => {
     batchResync.mockRejectedValue(Object.assign(new Error('boom'), { code: 'E_NETWORK' }))
     render(ui({ ids: [4, 3] }))

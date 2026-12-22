@@ -6,6 +6,7 @@
 import { useTranslation } from 'react-i18next'
 import type { RowComponentProps } from 'react-window'
 
+import { ChevronDown, Pin } from '@shared/components/icons'
 import type { GroupKey } from '@shared/state/group-collapse'
 
 import { EmailRow } from './EmailRow'
@@ -50,11 +51,7 @@ export function VirtualRow({
   const rowKey = rowKeyAttrs(item)
   if (item.type === 'loader') {
     return (
-      <div
-        style={style}
-        {...rowKey}
-        className="px-4 py-3 text-center text-meta font-mono text-ink-fg-3"
-      >
+      <div style={style} {...rowKey} className="px-4 py-3 text-center text-aux text-ink-fg-2">
         {tRow('emailList.loadingMore')}
       </div>
     )
@@ -76,13 +73,9 @@ export function VirtualRow({
           }}
           data-collapsed={item.collapsed ? 'true' : 'false'}
         >
-          <svg className="group-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
+          <ChevronDown className="group-chev" aria-hidden />
           {item.key === 'pinned' && (
-            <svg className="group-pin-glyph" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M16 4v6.59l3.71 3.71A1 1 0 0 1 19 16h-6v5l-1 1-1-1v-5H5a1 1 0 0 1-.71-1.71L8 10.59V4a1 1 0 0 1-1-1V2h10v1a1 1 0 0 1-1 1z" />
-            </svg>
+            <Pin className="group-pin-glyph" fill="currentColor" aria-hidden />
           )}
           <span>{item.label}</span>
           <span className="group-count">{item.count}</span>

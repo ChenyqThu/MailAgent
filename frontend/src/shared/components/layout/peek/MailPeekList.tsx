@@ -21,7 +21,6 @@ import { useFolderPrefMap } from '@shared/hooks/useFolderPrefs'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { MAIL_VIEW_ENTRIES, useSelectMailbox } from '@shared/hooks/useSelectMailbox'
 import { useSyncedFolderTree } from '@shared/hooks/useSyncedFolderTree'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { flattenFolderTree } from '@shared/lib/folderTree'
 import { folderUnreadCount, mailboxViewCount } from '@shared/lib/mailboxCounts'
 import { qk } from '@shared/lib/queryKeys'
@@ -36,7 +35,7 @@ function RowCount({ count }: { count: number | null }): React.ReactElement | nul
   const { i18n } = useTranslation()
   if (count === null || count <= 0) return null
   return (
-    <span className="text-meta font-mono text-ink-fg-2 tabular-nums">
+    <span className="text-aux text-ink-fg-2 tabular-nums">
       {count.toLocaleString(i18n?.language || undefined)}
     </span>
   )
@@ -44,7 +43,6 @@ function RowCount({ count }: { count: number | null }): React.ReactElement | nul
 
 export default function MailPeekList({ onNavigate }: PeekListProps): React.ReactElement {
   const { t } = useTranslation()
-  const sechdrClass = useCjkMonoSwap('nav-panel-sechdr text-micro font-mono uppercase', 'nav-panel-sechdr text-aux')
   const navigate = useNavigate()
   const mailApi = useMailApi()
   const view = useEmailFilter((s) => s.view)
@@ -71,7 +69,7 @@ export default function MailPeekList({ onNavigate }: PeekListProps): React.React
         className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-1.5 pb-2"
         data-nav-peek-list="mail"
       >
-        <h2 className={sechdrClass}>
+        <h2 className="px-2 pb-1 pt-2 text-aux font-medium text-ink-fg-2">
           {t('nav.section.mailboxes')}
         </h2>
         <div className="space-y-px">
@@ -96,7 +94,7 @@ export default function MailPeekList({ onNavigate }: PeekListProps): React.React
         </div>
         {hasWhitelist && folderRows.length > 0 && (
           <>
-            <h2 className={sechdrClass}>
+            <h2 className="px-2 pb-1 pt-2 text-aux font-medium text-ink-fg-2">
               {t('nav.section.folders')}
             </h2>
             <div className="space-y-px">

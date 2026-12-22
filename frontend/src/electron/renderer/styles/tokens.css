@@ -184,15 +184,14 @@
    *
    * --unread-dot-{top,left}: 未读 dot (6×6) 直接的 CSS top/left 值
    * (已经 = subject 行垂直中心 - dot 半径, 写绝对值避免 dot rule 里再
-   * calc(- 3px) 与直径耦合). top 36 ≈ row-pt 9 + sender-line(13.5×1.35
-   * ≈18) + subject-row.mt 2 + subject 行高/2(13.5×1.4/2 ≈9.5) - dot.r 3.
+   * calc(- 3px) 与直径耦合). top 37 = row-pt 9 + sender-line 20
+   * + subject 行高 22/2 - dot.r 3.
    * left 17 = row-pl 8 + chevron-col-w 24 / 2 - dot.r 3. row padding 或
-   * 字号 改变 → 这两个值要同步重算 (没法纯 calc 因为依赖 inherited
-   * line-height resolution). */
+   * 行高改变 → 这两个值要同步重算. */
   --avatar-size: 32px;
   --avatar-mt: 2px;
   --chevron-col-w: 24px;
-  --unread-dot-top: 36px;
+  --unread-dot-top: 37px;
   --unread-dot-left: 17px;
 
   /* Sprint 18 — Settings 三列 + Tile + Control 几何 SSoT.

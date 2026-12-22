@@ -22,16 +22,14 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Pin } from 'lucide-react'
 
-import { AnimatedIconActiveProvider, FolderGlyph } from '@shared/components/icons'
+import { AnimatedIconActiveProvider, FolderGlyph, PinIcon } from '@shared/components/icons'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useFolderPrefMap } from '@shared/hooks/useFolderPrefs'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { flattenFolderTree, type FolderNode } from '@shared/lib/folderTree'
 import { DUR } from '@shared/lib/gsap'
 import { folderUnreadCount, mailboxViewCount } from '@shared/lib/mailboxCounts'
@@ -102,7 +100,7 @@ function FolderRow({
           <AnimatedIconActiveProvider active={iconActive}>{icon}</AnimatedIconActiveProvider>
           <span className="flex-1 truncate">{label}</span>
           {count !== null && count > 0 ? (
-            <span className="shrink-0 text-meta font-mono text-ink-fg-2 tabular-nums">
+            <span className="shrink-0 text-aux text-ink-fg-2 tabular-nums">
               {count.toLocaleString(i18n?.language || undefined)}
             </span>
           ) : null}
@@ -121,12 +119,14 @@ function FolderRow({
           className={cn(
             'shrink-0 w-6 h-6 flex items-center justify-center rounded-[var(--r-ctl)]',
             'transition-colors duration-fast',
-            pinned
-              ? 'text-coral hover:bg-coral/15'
-              : 'text-ink-fg-3 hover:text-ink-fg hover:bg-ink-3'
+            pinned ? 'text-coral hover:bg-ink-3' : 'text-ink-fg-3 hover:text-ink-fg hover:bg-ink-3'
           )}
         >
-          <Pin size={12} strokeWidth={2} fill={pinned ? 'currentColor' : 'none'} />
+          <PinIcon
+            size={13}
+            strokeWidth={2}
+            className={pinned ? '[&_path]:fill-current' : undefined}
+          />
         </button>
       </HoverTip>
     </div>
@@ -143,10 +143,6 @@ export function FolderMenu({
   onPinRejected
 }: FolderMenuProps): React.ReactElement | null {
   const { t } = useTranslation()
-  const sechdrClass = useCjkMonoSwap(
-    'nav-panel-sechdr text-micro font-mono uppercase',
-    'nav-panel-sechdr text-aux'
-  )
   const view = useEmailFilter((s) => s.view)
   const customMailbox = useEmailFilter((s) => s.customMailbox)
   const togglePin = usePinnedFolders((s) => s.toggle)
@@ -225,7 +221,9 @@ export function FolderMenu({
         'max-h-[420px] overflow-y-auto scrollbar-thin'
       )}
     >
-      <h2 className={sechdrClass}>{t('nav.section.mailboxes')}</h2>
+      <h2 className="px-2 pb-1 pt-2 text-aux font-medium text-ink-fg-2">
+        {t('nav.section.mailboxes')}
+      </h2>
       {mailboxEntries.map((entry) => {
         const entryView = entry.view
         if (entryView === undefined) return null
@@ -249,7 +247,9 @@ export function FolderMenu({
       })}
       {folderRows.length > 0 ? (
         <>
-          <h2 className={sechdrClass}>{t('nav.section.folders')}</h2>
+          <h2 className="px-2 pb-1 pt-2 text-aux font-medium text-ink-fg-2">
+            {t('nav.section.folders')}
+          </h2>
           {folderRows.map(({ node, depth }) => (
             <FolderRow
               key={node.imapName}
