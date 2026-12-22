@@ -139,9 +139,8 @@ export const ACTIVITY_RUN_MOTION = {
   outputLead: 80
 } as const
 
-/** 决策牌堆的时长缺省值（毫秒）：待确认超时、进入待确认后多久才接受确认、发完后撤销条停留。 */
+/** 决策牌堆的时长缺省值（毫秒）：前牌换了之后多久才接受作答点击和发送、发完后撤销条停留。 */
 export const DECK_TIMING_DEFAULTS = {
-  armMs: 4000,
-  armSettleMs: 400,
+  frontGuardMs: 400,
   lingerMs: 2200
 } as const

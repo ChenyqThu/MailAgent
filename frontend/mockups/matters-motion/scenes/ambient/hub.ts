@@ -53,8 +53,6 @@ export interface BannerModel {
   cardId: string
   /** 专注或会议中：不显示内容预览，只有「打开」 */
   masked: boolean
-  /** ask：显示推荐选项和「打开」；armed：对外动作已进入待确认，提示回到 App 里确认 */
-  stage: 'ask' | 'armed'
 }
 
 export interface TaskSpec {
@@ -150,15 +148,11 @@ function initialSignals(): Record<string, Signal> {
 export interface HubConfig {
   /** 每日主动通知上限 */
   budget: number
-  /** 牌堆默认的「待确认」退回时长 */
-  armMs: number
-  /** 在通知上触发的待确认退回时长 */
-  bannerArmMs: number
 }
 
 export class AmbientHub {
   readonly deck: DecisionDeckStore
-  config: HubConfig = { budget: 6, armMs: 4000, bannerArmMs: 8000 }
+  config: HubConfig = { budget: 6 }
   /** 运行中的任务停在一张卡上时，答完这张卡要通知它继续 */
   readonly answerTask = new Map<string, () => void>()
 
@@ -245,15 +239,6 @@ export class AmbientHub {
           )
         }
         return
-      case 'arm':
-        this.note(`待确认：${e.entry.card.title}，还没有发出`, 'warn')
-        if (this.state.banner?.cardId === e.entry.card.id) {
-          this.set({ banner: { ...this.state.banner, stage: 'armed' } })
-        }
-        return
-      case 'disarm':
-        this.note('待确认已退回：什么都没有发出', 'muted')
-        return
       case 'send':
         this.note(`已发送：${describeDraftList(textCtx(), [e.draft])}`, 'ok')
         return
@@ -316,8 +301,7 @@ export class AmbientHub {
         banner = {
           id: ++this.bannerSerial,
           cardId: card.id,
-          masked: outcome.banner === 'masked',
-          stage: 'ask'
+          masked: outcome.banner === 'masked'
         }
       }
     }
@@ -411,7 +395,7 @@ export class AmbientHub {
 
   /**
    * 在通知上点按钮：推荐选项或「打开」。
-   * 对外动作只会进入待确认（牌堆的 choose 对对外卡就是进入待确认），发送要回到 App 里确认。
+   * 对外动作不从通知上发出：通知里看不到全文，只打开这张卡。
    */
   bannerAct = (optionId: string | 'open'): void => {
     const b = this.state.banner
@@ -428,10 +412,8 @@ export class AmbientHub {
       this.set({ banner: null })
       return
     }
-    this.deck.setTiming({ armMs: this.config.bannerArmMs })
     if (queue[0]?.card.id !== b.cardId) this.deck.promote(b.cardId)
     this.deck.choose(optionId, { via: 'click' })
-    this.deck.setTiming({ armMs: this.config.armMs })
   }
 
   // ── 任务 ──
@@ -486,7 +468,6 @@ export class AmbientHub {
     this.answerTask.clear()
     this.state = { ...this.fresh(), log: [] }
     this.deck.reset(INITIAL_CARDS.map(toDecisionModel))
-    this.deck.setTiming({ armMs: this.config.armMs })
     for (const fn of this.listeners) fn()
   }
 }

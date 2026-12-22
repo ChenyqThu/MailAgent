@@ -123,18 +123,17 @@ describe('牌面', () => {
     expect(front().querySelector('textarea')!.value).toBe(LONG)
   })
 
-  test('按「发送」只进待确认，再按一次才交给出口', () => {
+  test('按一次「发送」就交给出口，带上当场改过的正文', () => {
     const { front, actions } = renderDeck(sendDto, 'full')
+    fireEvent.click(front().querySelector('[data-option="edit"]')!)
+    fireEvent.change(front().querySelector('textarea')!, { target: { value: '周五到。' } })
     fireEvent.click(front().querySelector('[data-option="send"]')!)
-    expect(actions.confirmOutbound).not.toHaveBeenCalled()
-    expect(front().dataset.armed).toBe('true')
+    expect(actions.confirmOutbound).toHaveBeenCalledTimes(1)
+    expect(actions.confirmOutbound.mock.calls[0]![1].draftBodies).toEqual({ '6': '周五到。' })
   })
 
-  test('紧凑牌面待确认：「还没发出」写在收件人前面，正文不被盖住', () => {
+  test('紧凑牌面：收件人和渠道一直看得到', () => {
     const { front } = renderDeck(sendDto, 'compact')
-    fireEvent.click(front().querySelector('[data-option="send"]')!)
-    const lines = front().querySelectorAll('[data-arm-line]')
-    expect(lines).toHaveLength(1)
-    expect(lines[0]!.parentElement!.textContent).toBe('还没发出发给 林若溪 · 抄送 苏蔓 · 邮件')
+    expect(within(front()).getByText('发给 林若溪 · 抄送 苏蔓 · 邮件')).toBeTruthy()
   })
 })

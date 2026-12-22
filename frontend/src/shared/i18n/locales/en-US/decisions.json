@@ -137,8 +137,6 @@
         "emailCc": "To {to} · cc {cc}",
         "email": "To {to}"
       },
-      "confirmSend": "Confirm and send",
-      "confirmSendCount": "Confirm and send {count}",
       "option": {
         "note": "Note to the assistant",
         "acceptPicked": "Accept {count, plural, one {# selected item} other {# selected items}}",
@@ -165,11 +163,8 @@
       },
       "card": {
         "updated": "Assistant updated · just now",
-        "armedBadge": "Not sent yet",
         "draftBadge": "Draft",
         "edited": "Edited",
-        "confirmHint": "confirm",
-        "backHint": "go back",
         "draftEditLabel": "Edit the draft to {to}",
         "draftEscHint": "exit editing, changes kept",
         "why": "Why \"{label}\" is suggested: ",
@@ -188,10 +183,7 @@
         "pickItem": "Accept this change"
       },
       "drag": {
-        "rightArm": "{label} · confirm first",
         "noteStale": "Release and the assistant looks again",
-        "noteArm": "Outbound action: releasing only asks for confirmation",
-        "noteQueue": "Release to queue it; it can be undone while queued",
         "noteAnswer": "Release to answer, {key} undoes",
         "noteOpen": "Release to open, nothing is answered",
         "noteRetry": "Release to fetch this card again",
@@ -202,7 +194,6 @@
       "footer": {
         "hint": "switch · drag the card: right to {action}, left to set aside",
         "hintLeftOnly": "switch · drag the card: left to set aside",
-        "actionArm": "ask for confirmation",
         "actionAnswer": "answer",
         "actionRejudge": "reassess",
         "actionOpen": "open",
@@ -239,9 +230,6 @@
         "answeredNote": "Handed to the assistant: \"{note}\""
       },
       "notice": {
-        "armed": "Waiting for confirmation: {what} has not been sent",
-        "disarmedTimeout": "Confirmation expired: nothing was confirmed in a few seconds, nothing was sent",
-        "disarmed": "Left the confirmation step, nothing was sent",
         "setAside": "Set aside · {key} to undo",
         "setAsideHint": "Set aside, {hint} · {key} to undo",
         "answered": "Chose \"{label}\" · {key} to undo",
@@ -267,8 +255,7 @@
         "failed": "\"{title}\" did not go through",
         "failedMessage": "\"{title}\" did not go through: {message}",
         "failedPartial": "\"{title}\" was interrupted: {sentCount} sent, {unsentCount} not sent",
-        "failedPartialMessage": "\"{title}\" was interrupted: {sentCount} sent, {unsentCount} not sent: {message}",
-        "cannotConfirm": "Cannot confirm yet"
+        "failedPartialMessage": "\"{title}\" was interrupted: {sentCount} sent, {unsentCount} not sent: {message}"
       }
     }
   }

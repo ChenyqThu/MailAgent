@@ -14,7 +14,6 @@ import { __resetShortcutBus } from '../../../src/shared/hooks/useShortcut'
 import i18n from '../../../src/shared/i18n'
 import { MOTION_TOKENS } from '../../../src/shared/lib/motion-tokens'
 import type { DecisionCardModel } from '../../../src/shared/decisions/types'
-import { DECK_TIMING_DEFAULTS } from '../../../src/shared/lib/motion-tokens'
 import {
   card,
   deferred,
@@ -178,15 +177,13 @@ describe('紧凑牌堆撤销入口的边界', () => {
 
   test('最近一次是对外动作（有自己的撤销条）时，不再多出一条普通撤销入口', async () => {
     const actions = makeActions(['undo'])
-    const { deck, clock, container } = mount(
+    const { deck, container } = mount(
       'compact',
       true,
       [sendCard('s'), card('b', { answerable: 'no' }), card('c')],
       actions
     )
     act1(() => deck.primary({ via: 'key' }))
-    act1(() => clock.advance(DECK_TIMING_DEFAULTS.armSettleMs))
-    act1(() => deck.confirm({ via: 'key' }))
     await act(async () => {
       await flush()
     })

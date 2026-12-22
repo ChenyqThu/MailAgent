@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 补位后的误点保护：一张卡被撤下、后面的卡补到前牌之后的一小段时间里（DECK_TIMING_DEFAULTS.armSettleMs），
+// 补位后的误点保护：一张卡被撤下、后面的卡补到前牌之后的一小段时间里（DECK_TIMING_DEFAULTS.frontGuardMs），
 // 新前牌上的作答按钮不接受指针点击；键盘（detail 为 0 的点击、牌堆按键）照常立即生效。
 // 牌堆第一次发牌时的前牌不受影响。时间由 Date.now 的桩控制。
 
@@ -16,7 +16,7 @@ import { DECK_TIMING_DEFAULTS } from '../../../src/shared/lib/motion-tokens'
 import type { DecisionCardModel, DeckTiming } from '../../../src/shared/decisions/types'
 import { card, ids, makeActions, makeDeck } from './deckHarness'
 
-const GUARD_MS = DECK_TIMING_DEFAULTS.armSettleMs
+const GUARD_MS = DECK_TIMING_DEFAULTS.frontGuardMs
 let now = 0
 
 beforeAll(async () => {

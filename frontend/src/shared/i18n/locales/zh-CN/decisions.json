@@ -137,8 +137,6 @@
         "emailCc": "发给 {to} · 抄送 {cc}",
         "email": "发给 {to}"
       },
-      "confirmSend": "确认发送",
-      "confirmSendCount": "确认发送 {count} 封",
       "option": {
         "note": "给助手的话",
         "acceptPicked": "接受所选 {count} 项",
@@ -165,11 +163,8 @@
       },
       "card": {
         "updated": "助手更新 · 刚刚",
-        "armedBadge": "还没发出",
         "draftBadge": "草稿",
         "edited": "已改",
-        "confirmHint": "确认",
-        "backHint": "退回",
         "draftEditLabel": "编辑给{to}的草稿",
         "draftEscHint": "退出编辑，改动保留",
         "why": "为什么推荐「{label}」：",
@@ -188,10 +183,7 @@
         "pickItem": "接受这一项的改动"
       },
       "drag": {
-        "rightArm": "{label} · 先待确认",
         "noteStale": "松手后助手重新看一遍",
-        "noteArm": "对外动作，松手只进入待确认",
-        "noteQueue": "松手即排队，排队期间可撤销",
         "noteAnswer": "松手即作答，{key} 可撤销",
         "noteOpen": "松手即打开，不会作答",
         "noteRetry": "松手后重新获取这张卡",
@@ -202,7 +194,6 @@
       "footer": {
         "hint": "切换 · 拖动牌面：向右{action}，向左放一边",
         "hintLeftOnly": "切换 · 拖动牌面：向左放一边",
-        "actionArm": "进入待确认",
         "actionAnswer": "作答",
         "actionRejudge": "重新判断",
         "actionOpen": "打开",
@@ -239,9 +230,6 @@
         "answeredNote": "已交给助手：「{note}」"
       },
       "notice": {
-        "armed": "待确认：{what}还没有发出",
-        "disarmedTimeout": "待确认已退回：几秒内没有确认，什么都没有发出",
-        "disarmed": "已退出待确认，什么都没有发出",
         "setAside": "放一边 · {key} 撤销",
         "setAsideHint": "放一边，{hint} · {key} 撤销",
         "answered": "已选「{label}」 · {key} 撤销",
@@ -267,8 +255,7 @@
         "failed": "「{title}」没有成功",
         "failedMessage": "「{title}」没有成功：{message}",
         "failedPartial": "「{title}」发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出",
-        "failedPartialMessage": "「{title}」发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出：{message}",
-        "cannotConfirm": "现在还不能确认"
+        "failedPartialMessage": "「{title}」发送中断：已发 {sentCount} 封，{unsentCount} 封没有发出：{message}"
       }
     }
   }

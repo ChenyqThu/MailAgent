@@ -2,7 +2,7 @@
 // 以及「先问个问题」「改一下」「放一边」三个出口。显示什么由 selectors.ts 按卡片、answerable 和
 // 出口能力算出来：不可作答的卡没有作答类按钮、没有自由输入，也没有「改一下」「先问个问题」。
 //
-// 牌面只负责画和把点击交出去，不调用任何作答出口；作答、待确认、撤销都在状态机里。
+// 牌面只负责画和把点击交出去，不调用任何作答出口；作答、撤销都在状态机里。
 // 所有来自卡片的字符串（标题、正文、选项、草稿、人名、来源）一律按纯文本渲染。
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -35,15 +35,7 @@ import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 
-import {
-  agoText,
-  confirmLabel,
-  draftTarget,
-  namesOf,
-  optionLabel,
-  recipientLine,
-  useTextCtx
-} from './deckText'
+import { agoText, draftTarget, namesOf, optionLabel, recipientLine, useTextCtx } from './deckText'
 import { deckExits, orderedOptions, primaryOption } from './selectors'
 import type {
   DecisionActions,
@@ -71,7 +63,6 @@ export interface DecisionCardViewProps {
   showKeys?: boolean
   /** 当前时间（毫秒），来源行的「多久以前」用 */
   now: number
-  armed?: boolean
   editing?: DeckEditMode | null
   rejudging?: boolean
   /** 被按下的选项 id（键盘作答时由外部给出，用于第 1 拍） */
@@ -224,7 +215,7 @@ function OptionButton({
   )
 }
 
-/** 主按钮的文字：待确认时原地换成「确认发送」（arm 令牌，标准曲线） */
+/** 主按钮的文字：变了就原地换字（arm 令牌，标准曲线） */
 function SwapLabel({ text }: { text: string }): React.JSX.Element {
   const m = useSharedMotion()
   const t = m.reduced ? m.fade : m.tween('arm')
@@ -284,14 +275,12 @@ function DraftInput({
 
 function DraftPreview({
   draft,
-  armed,
   editing,
   edited,
   onChange,
   onCancel
 }: {
   draft: DecisionDraft
-  armed: boolean
   editing: boolean
   edited: boolean
   onChange?(body: string): void
@@ -302,19 +291,12 @@ function DraftPreview({
   const micro = useCjkMonoSwap('text-micro')
   const meta = useCjkMonoSwap('text-meta')
   return (
-    <div
-      className={cn(
-        'rounded-[var(--r-ctl)] border bg-ink-fg/[0.025] px-3 py-2.5',
-        armed ? 'border-coral/55' : 'border-ink-border/45'
-      )}
-    >
+    <div className="rounded-[var(--r-ctl)] border border-ink-border/45 bg-ink-fg/[0.025] px-3 py-2.5">
       <div className={cn('flex items-center gap-2 text-ink-fg-3', micro)}>
         {draft.channel === 'teams' ? <MessagesSquare size={12} /> : <Mail size={12} />}
         <span className="min-w-0 flex-1 break-words">{draftTarget(ctx, draft)}</span>
         {edited ? <span className="text-ink-fg-2">{t('decisions.deck.card.edited')}</span> : null}
-        <span className={cn('shrink-0', armed ? 'font-medium text-coral' : 'text-ink-fg-3')}>
-          {t(armed ? 'decisions.deck.card.armedBadge' : 'decisions.deck.card.draftBadge')}
-        </span>
+        <span className="shrink-0 text-ink-fg-3">{t('decisions.deck.card.draftBadge')}</span>
       </div>
       {draft.subject ? (
         <p className={cn('mt-1 truncate font-medium text-ink-fg-1', meta)}>{draft.subject}</p>
@@ -594,7 +576,6 @@ export function DecisionCardView({
   interactive = false,
   showKeys = false,
   now,
-  armed = false,
   editing = null,
   rejudging = false,
   pressed = null,
@@ -632,8 +613,6 @@ export function DecisionCardView({
   const stale = Boolean(card.stale)
   const answerable = card.answerable === 'yes'
   const ordered = orderedOptions(card, actions)
-  // 紧凑牌面的收件人行一直在，「还没发出」就写在那一行前面，不占正文的地方
-  const armedInline = armed && compact && card.kind === 'send' && drafts.length > 0
   const primary = primaryOption(card, actions)
   const exits = deckExits(card, actions)
   // 数字键是在 ordered 里的位置；主按钮另有 Enter
@@ -678,11 +657,9 @@ export function DecisionCardView({
     ? ''
     : stale
       ? labelOfOption(primary)
-      : armed
-        ? confirmLabel(ctx, drafts.length)
-        : card.kind === 'review' && primary.role === 'commit' && pickedCount < pickList.length
-          ? t('decisions.deck.option.acceptPicked', { count: pickedCount })
-          : labelOfOption(primary)
+      : card.kind === 'review' && primary.role === 'commit' && pickedCount < pickList.length
+        ? t('decisions.deck.option.acceptPicked', { count: pickedCount })
+        : labelOfOption(primary)
 
   // 选项、密度或键提示变了就重新量：先显示全部，量完再收。键提示会把每个按钮撑宽
   const fitSig = [
@@ -759,7 +736,6 @@ export function DecisionCardView({
       body = (
         <DraftPreview
           draft={drafts[0]!}
-          armed={armed}
           editing={draftEditing && interactive}
           edited={draftEdited}
           onChange={(b) => onDraftChange?.(drafts[0]!.id, b)}
@@ -774,7 +750,6 @@ export function DecisionCardView({
               <DraftPreview
                 key={d.id}
                 draft={d}
-                armed={armed}
                 editing={draftEditing && interactive}
                 edited={false}
                 onChange={(b) => onDraftChange?.(d.id, b)}
@@ -782,19 +757,14 @@ export function DecisionCardView({
               />
             ))
           ) : (
-            <ul
-              className={cn(
-                'divide-y divide-ink-border/30 rounded-[var(--r-ctl)] border',
-                armed ? 'border-coral/55' : 'border-ink-border/45'
-              )}
-            >
+            <ul className="divide-y divide-ink-border/30 rounded-[var(--r-ctl)] border border-ink-border/45">
               {drafts.map((d) => (
                 <li key={d.id} className={cn('flex items-center gap-2 px-3 py-2', meta)}>
                   <Mail size={12} className="shrink-0 text-ink-fg-3" />
                   <span className="w-14 shrink-0 truncate text-ink-fg">{namesOf(ctx, d.to)}</span>
                   <span className="min-w-0 flex-1 truncate text-ink-fg-2">{d.subject}</span>
-                  <span className={cn('shrink-0', micro, armed ? 'text-coral' : 'text-ink-fg-3')}>
-                    {t(armed ? 'decisions.deck.card.armedBadge' : 'decisions.deck.card.draftBadge')}
+                  <span className={cn('shrink-0 text-ink-fg-3', micro)}>
+                    {t('decisions.deck.card.draftBadge')}
                   </span>
                 </li>
               ))}
@@ -882,38 +852,6 @@ export function DecisionCardView({
     </div>
   ) : null
 
-  // 待确认那一行：收件人和渠道，写明「还没发出」。盖在正文下沿，所以底色不透明
-  const armLine = (
-    <AnimatePresence initial={false}>
-      {armed ? (
-        <motion.div
-          key="arm"
-          data-arm-line=""
-          initial={m.reduced ? { opacity: 0 } : { opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, transition: m.reduced ? m.fade : m.tween('arm') }}
-          transition={m.reduced ? m.fade : m.tween('arm')}
-          className={cn(
-            'flex items-center gap-2 rounded-[var(--r-ctl)] bg-ink-2 text-ink-fg-1',
-            '[background-image:linear-gradient(rgb(var(--c-accent)/0.12),rgb(var(--c-accent)/0.12))]',
-            compact ? cn('px-2 py-1', micro) : cn('px-2.5 py-1.5', meta)
-          )}
-        >
-          <span className="shrink-0 font-medium text-coral">
-            {t('decisions.deck.card.armedBadge')}
-          </span>
-          <span className="min-w-0 flex-1 truncate">{recipientLine(ctx, drafts)}</span>
-          {!compact && showKeys ? (
-            <span className="inline-flex shrink-0 items-center gap-1 text-ink-fg-3">
-              <Kbd shortcut="decisionsPrimary" /> {t('decisions.deck.card.confirmHint')} ·{' '}
-              <Kbd shortcut="decisionsEscape" /> {t('decisions.deck.card.backHint')}
-            </span>
-          ) : null}
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
-  )
-
   const exitList: { id: DeckExit; label: string; key?: 'edit' | 'later' }[] = [
     ...(exits.ask ? [{ id: 'ask' as const, label: t('decisions.deck.exit.ask') }] : []),
     ...(exits.edit
@@ -996,20 +934,10 @@ export function DecisionCardView({
       )}
       style={height ? { height } : undefined}
       data-card={card.id}
-      data-armed={armed ? 'true' : undefined}
       data-stale={stale ? 'true' : undefined}
       data-answerable={card.answerable}
       aria-label={card.title}
     >
-      {/* 待确认：整张牌一圈强调色描边，一眼看出「还没发」 */}
-      <motion.span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] shadow-[inset_0_0_0_1.5px_rgb(var(--c-accent))]"
-        initial={false}
-        animate={{ opacity: armed ? 1 : 0 }}
-        transition={m.reduced ? m.fade : m.tween('arm')}
-      />
-
       {card.stale ? (
         <div
           className={cn(
@@ -1072,11 +1000,6 @@ export function DecisionCardView({
 
         {compact ? (
           <p className={cn('mt-1 truncate text-ink-fg-2', micro)}>
-            {armedInline ? (
-              <span className="mr-1.5 font-medium text-coral" data-arm-line="">
-                {t('decisions.deck.card.armedBadge')}
-              </span>
-            ) : null}
             {card.kind === 'send' && drafts.length
               ? recipientLine(ctx, drafts)
               : card.outputs?.length
@@ -1099,14 +1022,7 @@ export function DecisionCardView({
         )}
 
         {!compact ? (
-          <div
-            ref={bodyRef}
-            className={cn(
-              'dk-scroll mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto',
-              // 让出「还没发出」那一行的高度，正文最后几行滚得出来
-              armed && 'pb-10'
-            )}
-          >
+          <div ref={bodyRef} className="dk-scroll mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto">
             {askBlock}
             {card.why && !stale && primary && (body === null || card.kind === 'approve') ? (
               <p className={cn('text-ink-fg-2', meta)}>
@@ -1151,10 +1067,7 @@ export function DecisionCardView({
         )}
       </motion.div>
 
-      <div className={cn('relative shrink-0', compact ? 'mt-1.5' : 'mt-3')}>
-        <div className={cn('absolute inset-x-0 bottom-full', compact ? 'mb-1' : 'mb-2')}>
-          {armedInline ? null : armLine}
-        </div>
+      <div className={cn('shrink-0', compact ? 'mt-1.5' : 'mt-3')}>
         <div
           ref={rowRef}
           className={cn('flex items-center', compact ? 'flex-nowrap gap-1.5' : 'flex-wrap gap-2')}
@@ -1187,9 +1100,7 @@ export function DecisionCardView({
               label={labelOfOption(option)}
               keyHint={showKeys ? <KeyHint>{String(n)}</KeyHint> : null}
               pressed={activePress === option.id}
-              dimmed={
-                (activePress !== null && activePress !== option.id) || armed || (stale && !armed)
-              }
+              dimmed={(activePress !== null && activePress !== option.id) || stale}
               disabled={!interactive || rejudging}
               compact={compact}
               textClass={compact ? meta : 'text-aux'}
@@ -1203,7 +1114,7 @@ export function DecisionCardView({
               menuRef={moreRef}
               open={moreAllowed}
               disabled={!interactive || rejudging}
-              dimmed={armed || stale}
+              dimmed={stale}
               items={moreItems}
               showKeys={showKeys}
               onToggle={() => setMoreOpen((v) => !v)}

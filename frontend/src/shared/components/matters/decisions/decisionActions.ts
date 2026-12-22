@@ -2,7 +2,7 @@
 // 现有事项接口；不新建接口。建议卡（matter_suggestion）
 // 调 /api/assistant 的建议出口（阶段 2 契约 10.2）；确认关闭卡（matter_item_closure）调
 // item-closures 接口（阶段 6 契约 3.5）；回信卡（matter_item_draft）是唯一的对外动作，走
-// confirmOutbound 和 undoOutbound，只在用户按下「确认发送」时发请求。
+// confirmOutbound 和 undoOutbound，只在用户按下「发送」时发请求。
 //
 // 安全线：批准类卡片（approval_session）在这里没有任何请求路径，批准只能在会话页的现有审批卡上
 // 完成（S2）。失败只报给牌堆，不自动重试、不替用户再答一次。
