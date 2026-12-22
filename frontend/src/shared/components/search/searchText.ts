@@ -11,8 +11,18 @@ export function currentMonth(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
 }
 
+/** 新建一个 `Intl.DateTimeFormat` 要几十微秒，还占一块浏览器内存，成批回收时会卡住几百毫秒。
+ *  一屏有几十个日期，所以同样的写法只建一次。 */
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
 function format(date: Date, lang: string, options: Intl.DateTimeFormatOptions): string {
-  return new Intl.DateTimeFormat(lang, options).format(date)
+  const key = `${lang}${JSON.stringify(options)}`
+  let formatter = formatters.get(key)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(lang, options)
+    formatters.set(key, formatter)
+  }
+  return formatter.format(date)
 }
 
 /** 今年的不写年份。 */
