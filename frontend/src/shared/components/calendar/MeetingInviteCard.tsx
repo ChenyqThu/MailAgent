@@ -45,6 +45,7 @@ import {
   UserIcon,
   UsersIcon
 } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { StatusText } from '@shared/components/ui/StatusText'
 import { Surface } from '@shared/components/ui/Surface'
@@ -54,8 +55,6 @@ import { qk } from '@shared/lib/queryKeys'
 import { useCalendarFocus } from '@shared/state/calendar-focus'
 import type { CalendarEventOccurrence, EmailCalendarLink } from '@shared/api/types'
 import { narrowCalendarSource } from '@shared/lib/calendarSource'
-
-import { ActionButton } from '../email/detail/ActionButton'
 
 interface Props {
   internalId: number
@@ -264,9 +263,9 @@ export function MeetingInviteCard({ internalId, hasInvite }: Props): React.React
       <div className="flex items-center gap-1.5 text-aux text-ink-fg-1" role="status">
         <CircleAlert size={14} strokeWidth={2} className="shrink-0 text-fail" />
         <span>{t('calendar.invite.loadFailed', '没读到这封邮件的会议信息')}</span>
-        <ActionButton onClick={() => void linkQ.refetch()}>
+        <Button type="button" variant="ghost" size="sm" onClick={() => void linkQ.refetch()}>
           {t('common.reload', '重新加载')}
-        </ActionButton>
+        </Button>
       </div>
     )
   }
@@ -422,10 +421,16 @@ export function MeetingInviteCard({ internalId, hasInvite }: Props): React.React
               )}
             </>
           )}
-          <ActionButton className="-mr-1 ml-auto" onClick={handleViewInCalendar}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-mr-1 ml-auto"
+            onClick={handleViewInCalendar}
+          >
             {t('calendar.invite.viewInCalendar', '在日历中查看')}
             <ExternalLinkIcon />
-          </ActionButton>
+          </Button>
         </div>
       </Surface>
     </section>

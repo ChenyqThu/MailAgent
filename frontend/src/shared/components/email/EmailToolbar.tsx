@@ -47,13 +47,13 @@ import {
   RocketIcon,
   SparklesIcon
 } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { FLAG_NEXT_LABEL_KEY, type FlagState } from '@shared/hooks/useEmailFlagMutation'
 import type { ComposeMode } from '@shared/api/types'
 
-import { ActionButton } from './detail/ActionButton'
 import { MoveToMenu } from './MoveToMenu'
 import { ResyncConfirmDialog } from './ResyncConfirmDialog'
 
@@ -259,7 +259,10 @@ function GhostBtn({
 }: GhostBtnProps): React.ReactElement {
   const isDisabled = disabled === true || pending === true || !onClick
   const btn = (
-    <ActionButton
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
       onClick={isDisabled ? undefined : onClick}
       aria-disabled={isDisabled ? true : undefined}
       aria-label={ariaLabel}
@@ -275,7 +278,7 @@ function GhostBtn({
     >
       {pending ? <Spinner /> : icon}
       {showLabel && <span>{label}</span>}
-    </ActionButton>
+    </Button>
   )
   // When label is hidden OR action is disabled (so user can see why), wrap
   // with HoverTip. When label is visible AND action is live, the label
@@ -323,7 +326,8 @@ function PrimaryBtn({
 }: PrimaryBtnProps): React.ReactElement {
   const isDisabled = disabled === true || pending === true || !onClick
   const btn = (
-    <ActionButton
+    <Button
+      type="button"
       variant="default"
       size={showLabel ? 'default' : 'icon'}
       onClick={onClick}
@@ -333,7 +337,7 @@ function PrimaryBtn({
     >
       {pending ? <Spinner /> : icon}
       {showLabel && <span>{label}</span>}
-    </ActionButton>
+    </Button>
   )
   if (showLabel) {
     if (shortcut === undefined || isDisabled) return btn
@@ -424,7 +428,8 @@ function ComposeSplitButton({
         portal
         className="flex"
       >
-        <ActionButton
+        <Button
+          type="button"
           variant="default"
           size={showLabel ? 'default' : 'icon'}
           onClick={() => onOpenCompose('reply')}
@@ -438,7 +443,7 @@ function ComposeSplitButton({
           {pending ? <Spinner /> : <CornerUpLeftIcon />}
           {showLabel && <span>{label}</span>}
           {replySaved && <SavedDraftDot className="right-1 top-1" />}
-        </ActionButton>
+        </Button>
       </HoverTip>
       {/* Split chevron — opens the mode menu. */}
       <HoverTip
@@ -447,7 +452,8 @@ function ComposeSplitButton({
         portal
         className="flex"
       >
-        <ActionButton
+        <Button
+          type="button"
           ref={triggerRef}
           variant="default"
           size="default"
@@ -463,7 +469,7 @@ function ComposeSplitButton({
         >
           <ChevronDownIcon active={false} />
           {otherSaved && <SavedDraftDot className="right-0.5 top-1" />}
-        </ActionButton>
+        </Button>
       </HoverTip>
       <Popmenu
         open={menuOpen}
@@ -498,7 +504,9 @@ function IconOnlyBtn({
   const isDisabled = !onClick
   const name = isDisabled && blockedReason !== undefined ? `${label} · ${blockedReason}` : label
   const btn = (
-    <ActionButton
+    <Button
+      type="button"
+      variant="ghost"
       size="icon"
       onClick={onClick}
       aria-disabled={isDisabled ? true : undefined}
@@ -507,7 +515,7 @@ function IconOnlyBtn({
       className={cn(TOOLBAR_BUTTON, 'px-0')}
     >
       {icon}
-    </ActionButton>
+    </Button>
   )
   return (
     <HoverTip text={name} shortcut={isDisabled ? undefined : shortcut} side="bottom" portal>
@@ -539,7 +547,10 @@ function TranslateButton({
         : t('translate.label')
 
   const btn = (
-    <ActionButton
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
       onClick={onToggle}
       aria-label={label}
       className={cn(TOOLBAR_BUTTON, isError && 'text-fail hover:text-fail')}
@@ -549,7 +560,7 @@ function TranslateButton({
         <span className="lang-pip">{t('translate.directionPip')}</span>
       )}
       {showLabel && <span>{label}</span>}
-    </ActionButton>
+    </Button>
   )
   if (showLabel) {
     return (
@@ -738,14 +749,16 @@ export function EmailToolbar({
           lg:hidden 在桌面三栏并排时收起 → 零回归。 */}
       {onBack && (
         <HoverTip text={t('toolbar.backToList', { defaultValue: '返回列表' })} asChild>
-          <ActionButton
+          <Button
+            type="button"
+            variant="ghost"
             size="icon"
             onClick={onBack}
             aria-label={t('toolbar.backToList', { defaultValue: '返回列表' })}
             className="mr-0.5 shrink-0 lg:hidden"
           >
             <ArrowLeftIcon active={false} />
-          </ActionButton>
+          </Button>
         </HoverTip>
       )}
       {/* Primary CTA — DESIGN.md §2.2 "one CTA per surface". Sprint 13:

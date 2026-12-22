@@ -29,6 +29,7 @@ import {
   ReplyIcon,
   SparklesIcon
 } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
@@ -42,8 +43,6 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { useMailBackendKind } from '@shared/hooks/useMailBackendKind'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import type { AIFields, AIPriority, ComposeMode } from '@shared/api/types'
-
-import { ActionButton } from '../email/detail/ActionButton'
 
 interface Props {
   fields: AIFields
@@ -229,24 +228,48 @@ function ReplyDraftHero({
           <div className="ml-auto flex items-center gap-1">
             {editing ? (
               <>
-                <ActionButton onClick={cancelEdit} disabled={saving}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={cancelEdit}
+                  disabled={saving}
+                >
                   {t('ai.replySuggestion.cancel')}
-                </ActionButton>
-                <ActionButton onClick={() => void saveEdit()} disabled={saving || empty}>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void saveEdit()}
+                  disabled={saving || empty}
+                >
                   <ClipboardCheckIcon />
                   {t('ai.replySuggestion.save')}
-                </ActionButton>
+                </Button>
               </>
             ) : (
               <>
-                <ActionButton onClick={startEdit} aria-label={t('ai.replySuggestion.edit')}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={startEdit}
+                  aria-label={t('ai.replySuggestion.edit')}
+                >
                   <PencilIcon />
                   {t('ai.replySuggestion.edit')}
-                </ActionButton>
-                <ActionButton onClick={() => void copy()} aria-label={t('ai.replySuggestion.copy')}>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void copy()}
+                  aria-label={t('ai.replySuggestion.copy')}
+                >
                   {copied ? <ClipboardCheckIcon active={false} /> : <CopyIcon />}
                   {t(copied ? 'ai.replySuggestion.copied' : 'ai.replySuggestion.copy')}
-                </ActionButton>
+                </Button>
                 <OverflowMenu
                   items={
                     // 网页版没有这条写入通道。
@@ -270,14 +293,16 @@ function ReplyDraftHero({
                 />
               </>
             )}
-            <ActionButton
+            <Button
+              type="button"
+              size="sm"
               variant="secondary"
               onClick={() => void replyWithThis()}
               disabled={saving || empty}
             >
               <ReplyIcon />
               {t('ai.replySuggestion.craft')}
-            </ActionButton>
+            </Button>
           </div>
         )}
       </div>
@@ -394,9 +419,9 @@ export function AIFieldsBlock({
         <Surface className="flex items-center gap-2 py-1 pl-3 pr-1">
           <SparklesIcon size={14} active={false} className="shrink-0 text-ink-fg-2" />
           <span className="text-aux text-ink-fg-2">{t('ai.fields.empty')}</span>
-          <ActionButton className="ml-auto" onClick={onRerun}>
+          <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
             {t('ai.fields.analyze')}
-          </ActionButton>
+          </Button>
         </Surface>
       </section>
     )
@@ -446,16 +471,16 @@ export function AIFieldsBlock({
             ) : (
               <StatusText tone="warn">{t(`ai.fields.status.${status}`)}</StatusText>
             )}
-            <ActionButton className="ml-auto" onClick={onRerun}>
+            <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={onRerun}>
               {t('ai.fields.reanalyze')}
-            </ActionButton>
+            </Button>
             {fields.last_error && <CopyDetailsButton details={fields.last_error} />}
           </div>
         )}
 
         {/* 摘要是打开正文前先看的一句，紧跟标题，中间不画线。 */}
         {summary && (
-          <div className="grid grid-cols-[minmax(48px,max-content)_minmax(0,1fr)] gap-x-3 px-3 pb-2.5 text-aux">
+          <div className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 px-3 pb-2.5 text-aux">
             <span className="text-ink-fg-2">{t('ai.fields.summary')}</span>
             <span className="break-words text-ink-fg">{summary}</span>
           </div>

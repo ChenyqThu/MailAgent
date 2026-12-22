@@ -26,7 +26,7 @@
 // This is the only place the open message's attachments appear, so the strip
 // starts expanded when it has any.
 
-import { useCallback, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type QueryClient, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LibraryBig } from 'lucide-react'
@@ -42,6 +42,7 @@ import {
   FolderOpenIcon,
   MailIcon
 } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
@@ -59,7 +60,6 @@ import { useActiveEmail } from '@shared/state/active-email'
 import { toastError, toastSuccess, useToastStore } from '@shared/state/toast'
 import type { EmailDetail } from '@shared/api/types'
 
-import { ActionButton } from './detail/ActionButton'
 import { ImageLightbox } from './EmailBodyFrame'
 import {
   attachmentTypeLabel,
@@ -72,6 +72,46 @@ import {
 } from './attachmentPreview'
 
 type Attachment = NonNullable<EmailDetail['attachments']>[number]
+
+/** 横滚条哪一侧还有没露出来的格子，那一侧就淡出。 */
+const STRIP_FADE = 32
+
+function AttachmentStrip({ children }: { children: React.ReactNode }): React.ReactElement {
+  const ref = useRef<HTMLDivElement>(null)
+  const [hidden, setHidden] = useState({ left: false, right: false })
+  const sync = useCallback(() => {
+    const el = ref.current
+    if (el === null) return
+    const left = el.scrollLeft > 1
+    const right = el.scrollWidth - el.clientWidth - el.scrollLeft > 1
+    setHidden((prev) => (prev.left === left && prev.right === right ? prev : { left, right }))
+  }, [])
+  // 格子数和容器宽度都会改变能不能滚。
+  useEffect(sync)
+  useEffect(() => {
+    const el = ref.current
+    if (el === null) return
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [sync])
+  return (
+    <div
+      ref={ref}
+      onScroll={sync}
+      className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin"
+      style={
+        hidden.left || hidden.right
+          ? {
+              maskImage: `linear-gradient(to right, transparent, #000 ${hidden.left ? STRIP_FADE : 0}px, #000 calc(100% - ${hidden.right ? STRIP_FADE : 0}px), transparent)`
+            }
+          : undefined
+      }
+    >
+      {children}
+    </div>
+  )
+}
 
 const TILE_BUTTON = 'size-6 rounded-[var(--r-tag)] px-0 text-ink-fg-2 [&_svg]:size-3.5'
 
@@ -591,7 +631,10 @@ export function ThreadAttachmentBar({
           </span>
         </button>
         {expanded && (
-          <ActionButton
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => void downloadAll()}
             disabled={!fullyLoaded}
             className="-mr-2.5 shrink-0"
@@ -600,14 +643,14 @@ export function ThreadAttachmentBar({
             {fullyLoaded
               ? t('emailDetail.attachmentBar.downloadAll')
               : t('emailDetail.attachmentBar.loading')}
-          </ActionButton>
+          </Button>
         )}
       </div>
 
       {/* 恒挂载 + grid-rows 高度过渡 (统一原语)。缩略图 IPC 仍由 `expanded`
           在 `thumbTargets` 那层门控 —— 省的是网络/磁盘读, 不是几个 DOM 节点。 */}
       <CollapsibleRegion expanded={expanded} id={bodyId} className="-mx-3" bodyClassName="pt-1">
-        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin">
+        <AttachmentStrip>
           {cards.map((c) => {
             const a = c.att
             const src = sourceById.get(c.sourceId)
@@ -629,7 +672,7 @@ export function ThreadAttachmentBar({
               <div
                 key={`${c.sourceId}-${a.id}`}
                 data-testid="attachment-card"
-                className="relative w-64 shrink-0 rounded-[var(--r-card)] bg-[var(--surface-card)]"
+                className="relative w-52 shrink-0 rounded-[var(--r-card)] bg-[var(--surface-card)]"
               >
                 <HoverTip
                   text={[
@@ -723,34 +766,43 @@ export function ThreadAttachmentBar({
                 <div className="absolute bottom-2.5 right-2 flex items-center">
                   {isImage && (
                     <HoverTip asChild text={t('emailDetail.attachmentBar.preview')} portal>
-                      <ActionButton
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
                         aria-label={t('emailDetail.attachmentBar.preview')}
                         onClick={() => void preview(a)}
                         className={TILE_BUTTON}
                       >
                         <EyeIcon />
-                      </ActionButton>
+                      </Button>
                     </HoverTip>
                   )}
                   {canOpen && (
                     <HoverTip asChild text={t('emailDetail.attachmentBar.open')} portal>
-                      <ActionButton
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
                         aria-label={t('emailDetail.attachmentBar.open')}
                         onClick={() => void openInSystem(a, 'open')}
                         className={TILE_BUTTON}
                       >
                         <ExternalLinkIcon />
-                      </ActionButton>
+                      </Button>
                     </HoverTip>
                   )}
                   <HoverTip asChild text={t('emailDetail.attachmentBar.download')} portal>
-                    <ActionButton
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
                       aria-label={t('emailDetail.attachmentBar.download')}
                       onClick={() => void download(a)}
                       className={TILE_BUTTON}
                     >
                       <DownloadIcon />
-                    </ActionButton>
+                    </Button>
                   </HoverTip>
                   <OverflowMenu
                     label={t('emailDetail.attachmentBar.moreFor', { name: a.filename })}
@@ -762,7 +814,7 @@ export function ThreadAttachmentBar({
               </div>
             )
           })}
-        </div>
+        </AttachmentStrip>
       </CollapsibleRegion>
 
       {libraryActions.dialogs}

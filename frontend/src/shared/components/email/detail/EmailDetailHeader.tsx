@@ -15,6 +15,7 @@ import {
   TriangleAlert,
   X
 } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { Avatar } from '@shared/components/ui/Avatar'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -29,10 +30,10 @@ import type { ContactChipDto } from '@shared/api/types/contact'
 
 import { PersonChip } from '../../contacts/PersonChip'
 import { useContactNavigation } from '../../contacts/navigation'
-import { ActionButton } from './ActionButton'
 
-/** 行高 24px，与 Chip 同高：标签、姓名、地址在一行里对得上。 */
-const META_GRID = 'grid gap-x-3 gap-y-1 text-aux leading-6'
+/** 行高 24px，与 Chip 同高：标签、姓名、地址在一行里对得上。标签列按「邮件 ID（Message-ID）」
+ *  折成两行时的宽度定，展开「更多属性」前后值列不动。 */
+const META_GRID = 'grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-aux leading-6'
 
 /** 「展开 / 收起 / 更多属性」这类文字按钮。 */
 const TEXT_BUTTON = cn(
@@ -44,7 +45,8 @@ const TEXT_BUTTON = cn(
 function MetaRow({ label, value }: { label: string; value: React.ReactNode }): React.ReactElement {
   return (
     <>
-      <span className="text-ink-fg-2">{label}</span>
+      {/* 折到第二行的全角括号收掉左边半格，和第一行左对齐。 */}
+      <span className="text-ink-fg-2 [text-spacing-trim:trim-start]">{label}</span>
       <span className="min-w-0 break-words text-ink-fg-1">{value}</span>
     </>
   )
@@ -182,14 +184,21 @@ function TranslationErrorBanner({
       </span>
       <CopyDetailsButton details={describeError(error, t).details} />
       {!isNoKey && !isNoBody && (
-        <ActionButton onClick={onRetry}>
+        <Button type="button" variant="ghost" size="sm" onClick={onRetry}>
           <RotateCcwIcon />
           {t('translate.retry')}
-        </ActionButton>
+        </Button>
       )}
-      <ActionButton onClick={onDismiss} aria-label={t('common.close')} className="w-7 px-0">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={onDismiss}
+        aria-label={t('common.close')}
+        className="w-7 px-0"
+      >
         <X strokeWidth={2} />
-      </ActionButton>
+      </Button>
     </div>
   )
 }
@@ -230,7 +239,9 @@ export function EmailDetailSubjectBar({
       </div>
 
       {langIsEn && !isTranslating && (!hasTranslation || !showTranslation) && (
-        <ActionButton
+        <Button
+          type="button"
+          size="sm"
           variant="secondary"
           onClick={hasTranslation ? onToggleTranslation : onStartTranslate}
           className="mt-2"
@@ -238,20 +249,20 @@ export function EmailDetailSubjectBar({
           <LanguagesIcon />
           {hasTranslation ? t('translate.showTranslation') : t('translate.inlineCta')}
           <Kbd shortcut="translate" className="ml-0.5" />
-        </ActionButton>
+        </Button>
       )}
       {langIsEn && !isTranslating && hasTranslation && showTranslation && (
         <div className="mt-2 flex items-center gap-1">
           <HoverTip shortcut="translate" asChild>
-            <ActionButton variant="secondary" onClick={onToggleTranslation}>
+            <Button type="button" size="sm" variant="secondary" onClick={onToggleTranslation}>
               <LanguagesIcon />
               {t('translate.showOriginal')}
-            </ActionButton>
+            </Button>
           </HoverTip>
-          <ActionButton onClick={onRetranslate}>
+          <Button type="button" variant="ghost" size="sm" onClick={onRetranslate}>
             <RotateCcwIcon />
             {t('translate.retranslate')}
-          </ActionButton>
+          </Button>
         </div>
       )}
       {isTranslating && (
@@ -338,7 +349,7 @@ export function EmailDetailMetaGrid({
 
   return (
     <>
-      <dl className={cn(META_GRID, 'grid-cols-[48px_minmax(0,1fr)]')}>
+      <dl className={META_GRID}>
         <MetaRow
           label={t('emailDetail.meta.from')}
           value={
@@ -414,7 +425,7 @@ export function EmailDetailMetaGrid({
       {morePropsRows.length > 0 && (
         <>
           <CollapsibleRegion expanded={propsExpanded} id={morePropsId}>
-            <dl className={cn(META_GRID, 'mt-1 grid-cols-[max-content_minmax(0,1fr)]')}>
+            <dl className={cn(META_GRID, 'mt-1')}>
               {morePropsRows.map((row) => (
                 <MetaRow key={row.label} label={row.label} value={row.value} />
               ))}

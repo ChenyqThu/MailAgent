@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '@shared/lib/cn'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { StatusText } from '@shared/components/ui/StatusText'
 import { Surface } from '@shared/components/ui/Surface'
@@ -35,7 +36,6 @@ import { formatRelativeTime } from '@shared/format'
 import { parseSender } from '@shared/lib/mail_parse'
 import type { EmailMeta } from '@shared/api/types'
 
-import { ActionButton } from './detail/ActionButton'
 import { EmailBodyFrame } from './EmailBodyFrame'
 
 interface Props {
@@ -176,9 +176,9 @@ export function ThreadBundle({ threadId, currentInternalId }: Props): React.Reac
           <span className="tabular-nums text-ink-fg-2">
             {t('thread.bundleSummary', { n: siblings.length })}
           </span>
-          <ActionButton onClick={toggleAll} className="ml-auto">
+          <Button type="button" variant="ghost" size="sm" onClick={toggleAll} className="ml-auto">
             {allExpanded ? t('thread.collapseAll') : t('thread.expandAll')}
-          </ActionButton>
+          </Button>
         </header>
         <div>
           {siblings.map((m) => (

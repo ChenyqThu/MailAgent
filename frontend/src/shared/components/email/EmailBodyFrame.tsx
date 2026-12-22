@@ -26,6 +26,7 @@ import { tryInvokeIpc } from '@shared/ipc/client'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { PlusIcon, RotateCwIcon, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { Surface } from '@shared/components/ui/Surface'
@@ -39,7 +40,6 @@ import { EMAIL_PURIFY_OPTS } from '@shared/lib/emailSanitize'
 import { plaintextToHtml } from '@shared/lib/plaintext_html'
 import type { EmailDetail, TranslationSegment } from '@shared/api/types'
 
-import { ActionButton } from './detail/ActionButton'
 import { injectTranslations } from './emailTranslationInjection'
 
 interface Props {
@@ -646,7 +646,9 @@ export function EmailBodyFrame({
               ? t('emailDetail.remoteImages.loadFailed')
               : t('emailDetail.remoteImages.notice', { n: remoteImageCount })}
           </p>
-          <ActionButton
+          <Button
+            type="button"
+            size="sm"
             variant="secondary"
             disabled={remoteGrantPendingFor === internalId}
             onClick={() => {
@@ -654,7 +656,7 @@ export function EmailBodyFrame({
             }}
           >
             {t('emailDetail.remoteImages.load')}
-          </ActionButton>
+          </Button>
         </Surface>
       )}
       {remoteImagesAllowed && (remoteGrants?.missing ?? 0) > 0 && (
@@ -678,7 +680,9 @@ export function EmailBodyFrame({
               ? t('emailDetail.bodyFullError')
               : t('emailDetail.bodyPreviewTruncated')}
           </p>
-          <ActionButton
+          <Button
+            type="button"
+            size="sm"
             variant="secondary"
             disabled={fullBodyQ.isFetching}
             onClick={() => {
@@ -691,7 +695,7 @@ export function EmailBodyFrame({
               : fullBodyQ.isError
                 ? t('common.reload')
                 : t('emailDetail.bodyShowFull')}
-          </ActionButton>
+          </Button>
         </Surface>
       )}
       {previewSrc !== null && <ImageLightbox src={previewSrc} onClose={closePreview} />}
@@ -1222,9 +1226,9 @@ export function ImageLightbox({ src, onClose }: ImageLightboxProps): React.React
           </LightboxBtn>
         </HoverTip>
         <HoverTip shortcut="viewerReset" side="top" asChild>
-          <ActionButton size="default" onClick={reset}>
+          <Button type="button" variant="ghost" size="default" onClick={reset}>
             {t('emailDetail.lightbox.reset')}
-          </ActionButton>
+          </Button>
         </HoverTip>
         <span aria-hidden className="mx-1 h-4 w-px bg-[var(--hairline-strong)]" />
         <HoverTip text={t('emailDetail.lightbox.close')} shortcut="viewerClose" side="top" asChild>
@@ -1248,5 +1252,5 @@ function LightboxBtn({
   React.ButtonHTMLAttributes<HTMLButtonElement>,
   'type' | 'aria-label' | 'className'
 >): React.ReactElement {
-  return <ActionButton size="icon" {...rest} aria-label={label} />
+  return <Button type="button" variant="ghost" size="icon" {...rest} aria-label={label} />
 }

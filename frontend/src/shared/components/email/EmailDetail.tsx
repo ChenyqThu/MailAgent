@@ -59,6 +59,7 @@ import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { ArrowLeftIcon, CircleAlert, MailIcon, RefreshCwIcon } from '@shared/components/icons'
 import { ShimmerText } from '@shared/components/ShimmerText'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Surface } from '@shared/components/ui/Surface'
 import type { ComposeMode } from '@shared/api/types'
@@ -88,7 +89,6 @@ import { isOverlayMode } from './compose/composeTabDraft'
 import { useEmailDetailTranslation } from './detail/useEmailDetailTranslation'
 import { useEmailDetailActions } from './detail/useEmailDetailActions'
 import { useEmailTabSync } from './detail/useEmailTabSync'
-import { ActionButton } from './detail/ActionButton'
 import { EmailDetailMetaGrid, EmailDetailSubjectBar } from './detail/EmailDetailHeader'
 
 interface Props {
@@ -109,14 +109,16 @@ function EmptyShell({ children }: { children: React.ReactNode }): React.ReactEle
     >
       {belowLg && activeId !== null && (
         <HoverTip text={t('toolbar.backToList', { defaultValue: '返回列表' })} asChild>
-          <ActionButton
+          <Button
+            type="button"
+            variant="ghost"
             size="icon"
             onClick={() => setActive(null)}
             aria-label={t('toolbar.backToList', { defaultValue: '返回列表' })}
             className="absolute left-2 top-1.5 lg:hidden"
           >
             <ArrowLeftIcon active={false} />
-          </ActionButton>
+          </Button>
         </HoverTip>
       )}
       {children}
@@ -555,9 +557,9 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
             className="pb-2"
           />
           {!isDetachedWindow && (
-            <ActionButton onClick={() => actions.setActive(null)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => actions.setActive(null)}>
               {t('toolbar.backToList')}
-            </ActionButton>
+            </Button>
           )}
         </div>
       </EmptyShell>
@@ -782,14 +784,16 @@ export function EmailDetail({ internalId }: Props): React.ReactElement {
                   <CircleAlert size={14} strokeWidth={2} className="shrink-0 text-fail" />
                   {t('ai.fields.loadError')}
                 </p>
-                <ActionButton
+                <Button
+                  type="button"
+                  size="sm"
                   variant="secondary"
                   disabled={aiQ.isFetching}
                   onClick={() => void aiQ.refetch()}
                 >
                   <RefreshCwIcon />
                   {t('common.reload')}
-                </ActionButton>
+                </Button>
               </Surface>
             )}
 
