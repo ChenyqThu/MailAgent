@@ -134,6 +134,7 @@ from src.api.schemas.kos import (
 from src.api.schemas.search import SimilarSearchData, UnifiedSearchData
 from src.api.schemas.today import (
     TodayData,
+    TodayFailureDismissData,
     TodayOperationData,
     TodayReplyItem,
     TodayReplyLink,
@@ -460,6 +461,7 @@ __all__ = [
     "JobStatus", "JobEnqueueData", "JobDetailData",
     "KosHealthSnapshot", "KosDailyBucket", "KosStatsData",
     "TodayReplyLink", "TodayReplyItem", "TodayData", "TodayOperationData",
+    "TodayFailureDismissData",
     # search
     "SimilarSearchData", "UnifiedSearchData",
     # ai / translation

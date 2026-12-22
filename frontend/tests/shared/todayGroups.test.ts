@@ -33,7 +33,10 @@ const t = ((key: string, options?: Record<string, unknown>): string =>
 
 const ctx = {
   t,
-  agentTitles: new Map([['weekly-digest', '周报 Agent']]),
+  agentTitles: new Map([
+    ['weekly-digest', '周报 Agent'],
+    ['invoice-check', '发票 Agent']
+  ]),
   formatDateTime: (iso: string) => `@${iso}`
 }
 
@@ -132,7 +135,7 @@ describe('groupTodayItems — 组序与组内排序', () => {
         {
           runs: [
             run({ jobId: 1, state: 'failed', finishedAt: NOW_MS / SECOND - 60 }),
-            run({ jobId: 3, state: 'running' })
+            run({ jobId: 3, state: 'running', agentId: 'invoice-check' })
           ]
         },
         ctx
@@ -150,7 +153,12 @@ describe('groupTodayItems — 组序与组内排序', () => {
         {
           runs: [
             run({ jobId: 10, state: 'failed', finishedAt: NOW_MS / SECOND - 900 }),
-            run({ jobId: 11, state: 'failed', finishedAt: NOW_MS / SECOND - 60 })
+            run({
+              jobId: 11,
+              state: 'failed',
+              agentId: 'invoice-check',
+              finishedAt: NOW_MS / SECOND - 60
+            })
           ]
         },
         ctx
@@ -237,6 +245,50 @@ describe('buildTodayItems — 运行行装配', () => {
     expect(item?.triageLogic).toBe('')
   })
 
+  test('没做成的写原因，错误码和原文只进 triageDetail', () => {
+    const [item] = buildTodayItems(
+      {
+        runs: [
+          run({
+            state: 'failed',
+            triggerKind: 'manual',
+            error: 'E_WORKER_CRASH',
+            errorMessage: "KeyError: 'x'"
+          })
+        ]
+      },
+      ctx
+    )
+    expect(item?.triageLogic).toContain('runErrors.E_WORKER_CRASH')
+    expect(item?.triageLogic).not.toContain('today.trigger')
+    expect(item?.triageDetail).toBe("E_WORKER_CRASH\nKeyError: 'x'")
+  })
+
+  describe('没做成的运行什么时候不用再留意', () => {
+    const idsFor = (
+      runs: AgentRunHistoryItem[],
+      over: Partial<Parameters<typeof buildTodayItems>[1]> = {}
+    ): string[] => buildTodayItems({ runs }, { ...ctx, ...over }).map((item) => item.id)
+
+    test('智能体已经删掉的不显示；智能体列表没读到时照常显示', () => {
+      const runs = [run({ jobId: 1, state: 'failed', agentId: 'deleted-agent' })]
+      expect(idsFor(runs)).toEqual([])
+      expect(idsFor(runs, { agentTitles: null })).toEqual(['run:1'])
+    })
+
+    test('忽略过的不显示', () => {
+      expect(idsFor([run({ state: 'failed', dismissedAt: 1 })])).toEqual([])
+    })
+
+    test('同一个智能体后来又跑过的只看最近一次，跳过的那次不算', () => {
+      const failed = run({ jobId: 3, state: 'failed' })
+      expect(idsFor([run({ jobId: 4, state: 'completed' }), failed])).toEqual(['run:4'])
+      expect(idsFor([run({ jobId: 4, state: 'queued' }), failed])).toEqual(['run:4'])
+      expect(idsFor([run({ jobId: 4, state: 'failed' }), failed])).toEqual(['run:4'])
+      expect(idsFor([run({ jobId: 4, state: 'skipped' }), failed])).toEqual(['run:4', 'run:3'])
+    })
+  })
+
   test('认不出的 trigger kind 行上说「自动触发」，原名留给悬停', () => {
     const [item] = buildTodayItems(
       { runs: [run({ state: 'queued', triggerKind: 'brand_new_kind' })] },
@@ -302,6 +354,7 @@ describe('buildTodayItems — 派发行装配', () => {
     expect(crashed?.triageDetail).toBe("E_WORKER_CRASH: KeyError: 'x'")
     expect(build({ code: 'claim_expired' })?.triageLogic).toContain('runErrors.claim_expired')
     expect(build(null)?.triageLogic).toBe('')
+    expect(build({ code: 'E_WORKER_CRASH', dismissed_at: 1 })).toBeUndefined()
   })
 
   test('at：失败取 ended_at，还没结束的取派出去的时刻（用时从这里算）', () => {

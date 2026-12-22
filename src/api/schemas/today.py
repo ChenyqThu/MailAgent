@@ -56,9 +56,16 @@ class TodayOperationData(BaseModel):
     operationId: str
 
 
+class TodayFailureDismissData(BaseModel):
+    """Data payload of `POST /api/today/failure/dismiss`."""
+
+    dismissed: bool
+
+
 __all__ = [
     "TodayReplyLink",
     "TodayReplyItem",
     "TodayData",
     "TodayOperationData",
+    "TodayFailureDismissData",
 ]

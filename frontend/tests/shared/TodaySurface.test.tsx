@@ -65,6 +65,8 @@ const {
   refetchDispatches,
   refetchAgenda,
   replyDismiss,
+  dismissFailure,
+  runNow,
   emailFlag,
   fetchPendingApproval
 } = vi.hoisted(() => {
@@ -101,6 +103,10 @@ const {
     refetchDispatches: vi.fn(),
     refetchAgenda: vi.fn(),
     replyDismiss: vi.fn(async (..._args: unknown[]) => ({ operationId: 'op-r' })),
+    dismissFailure: vi.fn(async (_source: string, _id: number, dismissed: boolean) => ({
+      dismissed
+    })),
+    runNow: vi.fn(async (..._args: unknown[]) => ({ status: 'queued', jobId: 9 })),
     emailFlag: vi.fn(async (..._args: unknown[]) => ({})),
     fetchPendingApproval: vi.fn(async () => null)
   }
@@ -117,8 +123,15 @@ vi.mock('@shared/hooks/useMailApi', () => ({
         if (state.reportsError) throw new Error('down')
         return { items: state.reports, total: state.reports.length }
       }),
+      runNow,
       getConfig: vi.fn(async () => [
-        { id: 'weekly-digest', type: 'custom', enabled: true, title: '周报 Agent' }
+        {
+          id: 'weekly-digest',
+          type: 'custom',
+          enabled: true,
+          title: '周报 Agent',
+          trigger: { v: 2, triggers: [{ kind: 'cron', cron: '0 9 * * 1', enabled: true }] }
+        }
       ])
     },
     today: {
@@ -127,7 +140,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
         return state.today
       }),
       dismiss: replyDismiss,
-      undo: vi.fn(async () => ({ operationId: 'op-r' }))
+      undo: vi.fn(async () => ({ operationId: 'op-r' })),
+      dismissFailure
     },
     email: { flag: emailFlag, listByThread: vi.fn(async () => []) }
   })
@@ -151,6 +165,7 @@ vi.mock('@shared/components/matters/hooks', () => ({
   useMattersApi: () => mattersApi,
   globalAttentionKey: () => ['matters', 'attention', 'open'],
   matterAttentionKey: (id: string) => ['matters', 'attention', id],
+  liveItemDispatchesKey: () => ['matters', 'item-dispatches'],
   useLiveItemDispatches: () => ({
     data: state.dispatchesError ? undefined : { items: state.dispatches },
     isPending: false,
@@ -330,6 +345,8 @@ beforeEach(async () => {
   refetchDispatches.mockClear()
   refetchAgenda.mockClear()
   replyDismiss.mockClear()
+  dismissFailure.mockClear()
+  runNow.mockClear()
   emailFlag.mockClear()
   Object.values(mattersApi).forEach((fn) => vi.mocked(fn).mockClear())
   fetchPendingApproval.mockClear()
@@ -484,7 +501,7 @@ describe('五节主区渲染', () => {
 
   test('失败的运行进「正在做」；等批准和已过期的运行不进任何一节', async () => {
     state.runs = [
-      run({ jobId: 2, state: 'failed', finishedAt: Date.now() / 1000 - 60 }),
+      run({ jobId: 5, state: 'failed', finishedAt: Date.now() / 1000 - 60 }),
       run({ jobId: 3, state: 'paused_pending', finishedAt: Date.now() / 1000 - 30, sessionId: 9 }),
       run({ jobId: 4, state: 'paused_expired', finishedAt: Date.now() / 1000 - 30, sessionId: 8 })
     ]
@@ -555,6 +572,53 @@ describe('正在做', () => {
     fireEvent.click(screen.getByText('把报价单发给财务'))
     await waitFor(() => expect(currentRouter?.state.location.pathname).toBe('/tasks'))
     expect(currentRouter?.state.location.search).toEqual({ item: 44 })
+  })
+
+  describe('需要留意', () => {
+    const button = (name: string): HTMLElement => screen.getByRole('button', { name })
+
+    test('没做成的运行：写明原因，「再运行一次」启动这个智能体', async () => {
+      state.runs = [run({ state: 'failed', error: 'E_WORKER_CRASH', sessionId: 9 })]
+      await renderLoaded()
+      const row = await screen.findByTestId('today-item')
+      expect(row.textContent).toContain(i18n.t('runErrors.E_WORKER_CRASH'))
+      fireEvent.click(button('再运行一次「周报 Agent」'))
+      await waitFor(() => expect(runNow).toHaveBeenCalledWith('weekly-digest', { type: 'custom' }))
+      // 按钮在行按钮外面，点它不打开执行记录。
+      expect(currentRouter?.state.location.pathname).toBe('/today')
+    })
+
+    test('忽略：行立刻消失，撤销后回来', async () => {
+      state.runs = [run({ jobId: 2, state: 'failed' })]
+      state.dispatches = [
+        dispatch({ id: 33, state: 'failed', item_title: '整理会议纪要', error: { code: 'x' } })
+      ]
+      dismissFailure.mockImplementation(async (source, _id, dismissed) => {
+        if (source === 'run') {
+          state.runs = [{ ...state.runs[0]!, dismissedAt: dismissed ? 1 : null }]
+        }
+        return { dismissed }
+      })
+      await renderLoaded()
+      await waitFor(() => expect(screen.getAllByTestId('today-item')).toHaveLength(2))
+
+      fireEvent.click(button('忽略「周报 Agent」'))
+      await waitFor(() => expect(screen.queryByText('周报 Agent')).toBeNull())
+      expect(dismissFailure).toHaveBeenLastCalledWith('run', 2, true)
+      expect(screen.getByText('整理会议纪要')).toBeTruthy()
+
+      const toast = await waitFor(() => {
+        const last = useToastStore.getState().items.at(-1)
+        expect(last?.title).toBe('已忽略「周报 Agent」')
+        return last!
+      })
+      act(() => useToastStore.getState().runAction(toast.id))
+      await waitFor(() => expect(screen.getByText('周报 Agent')).toBeTruthy())
+      expect(dismissFailure).toHaveBeenLastCalledWith('run', 2, false)
+
+      fireEvent.click(button('忽略「整理会议纪要」'))
+      await waitFor(() => expect(dismissFailure).toHaveBeenLastCalledWith('dispatch', 33, true))
+    })
   })
 
   test('正在跑的每秒走字，排队的写排了多久', async () => {

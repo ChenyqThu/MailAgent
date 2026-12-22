@@ -360,6 +360,7 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_TeamsWatchData_: SuccessEnvelopeTeamsWatchData
   SuccessEnvelope_ThreadAttachmentsData_: SuccessEnvelopeThreadAttachmentsData
   SuccessEnvelope_TodayData_: SuccessEnvelopeTodayData
+  SuccessEnvelope_TodayFailureDismissData_: SuccessEnvelopeTodayFailureDismissData
   SuccessEnvelope_TodayOperationData_: SuccessEnvelopeTodayOperationData
   SuccessEnvelope_TranslationSaveResponse_: SuccessEnvelopeTranslationSaveResponse
   SuccessEnvelope_UnifiedSearchData_: SuccessEnvelopeUnifiedSearchData
@@ -752,6 +753,7 @@ export interface AgentRunHistoryItemData {
   durationSeconds?: number | null
   triggerKind?: string | null
   triggerFiredAtIso?: string | null
+  dismissedAt?: number | null
   agentTitle?: string | null
   finalAnswer?: string | null
   finalAnswerTruncated?: boolean | null
@@ -9689,6 +9691,23 @@ export interface AgendaEntry {
   matterId?: string
   itemId?: string
   agentId?: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopeTodayFailureDismissData {
+  status?: 'success'
+  schema_version?: number
+  data: TodayFailureDismissData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+/**
+ * Data payload of `POST /api/today/failure/dismiss`.
+ */
+export interface TodayFailureDismissData {
+  dismissed: boolean
   [k: string]: unknown
 }
 export interface SuccessEnvelopeTodayOperationData {
