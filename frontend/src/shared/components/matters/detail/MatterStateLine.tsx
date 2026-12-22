@@ -14,7 +14,7 @@ import { formatMatterDateTime } from '@shared/lib/matterDerive'
 import { isEscapeKey, isSubmitKey } from '../matterKeys'
 
 const TEXT_BUTTON =
-  'inline-flex h-7 items-center rounded-[var(--r-ctl)] px-2 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50'
+  'inline-flex h-7 items-center rounded-[var(--r-ctl)] px-2 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50'
 
 export function MatterStateLine({
   matter,
@@ -101,7 +101,7 @@ export function MatterStateLine({
           aria-label={t('matters.state.title')}
           className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg outline-none transition-colors duration-fast ease-standard placeholder:text-ink-fg-3 focus-visible:border-coral/60 focus-visible:ring-2 focus-visible:ring-coral/70"
         />
-        <p className="mt-2 text-meta text-ink-fg-2">{t('matters.state.summaryGuard')}</p>
+        <p className="mt-2 text-aux text-ink-fg-2">{t('matters.state.summaryGuard')}</p>
         <div className="mt-2 flex justify-end gap-2">
           <button
             type="button"
@@ -149,13 +149,13 @@ export function MatterStateLine({
         </span>
       </button>
       {stale ? (
-        <p className="mt-0.5 text-meta text-warn">
+        <p className="mt-0.5 text-aux text-warn">
           {t('matters.state.freshnessStale', { count: staleDays })}
         </p>
       ) : null}
       {expanded ? (
         <>
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-meta text-ink-fg-3">
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-aux text-ink-fg-3">
             {matter.summary_at != null ? (
               <span>
                 {t('matters.state.summaryUpdatedAt', {

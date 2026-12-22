@@ -427,7 +427,7 @@ export function MatterContextScope({
           <p className="text-aux leading-6 text-ink-fg-2">
             {t('matters.context.injection.description')}
           </p>
-          <div className="mt-2 flex items-start gap-2 text-meta leading-5 text-ink-fg-2">
+          <div className="mt-2 flex items-start gap-2 text-aux leading-5 text-ink-fg-2">
             <Shield size={14} className="mt-0.5 shrink-0 text-ok" />
             <span>{t('matters.context.injection.shield')}</span>
           </div>
@@ -499,7 +499,7 @@ function StakeholderIdentity({
         </div>
         {/* 名字行下 = 库侧信息（组织，退而求其次邮箱）；角色是卡片上单独一行正文，
             设计里「职位·公司」与角色是两回事，别重复画角色。 */}
-        <p className="truncate text-meta leading-[18px] text-ink-fg-3">
+        <p className="truncate text-aux text-ink-fg-3">
           {stakeholder.organization || stakeholder.email_normalized || t('matters.context.noRole')}
         </p>
       </div>

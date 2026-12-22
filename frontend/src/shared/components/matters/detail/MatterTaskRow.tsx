@@ -308,7 +308,7 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
             </button>
           )}
           {note ? (
-            <p className={cn('mt-0.5 flex min-w-0 items-center gap-2 text-meta', note.tone)}>
+            <p className={cn('mt-0.5 flex min-w-0 items-center gap-2 text-aux', note.tone)}>
               <span className="min-w-0 truncate">{note.text}</span>
               {note.action ? (
                 <button
@@ -328,7 +328,7 @@ export function MatterTaskRow(props: MatterTaskRowProps): React.ReactElement {
             <span
               title={t('matters.item.dueRelative', { time: due })}
               className={cn(
-                'text-meta tabular-nums',
+                'text-aux tabular-nums',
                 dueTone === null || dueTone === 'neutral'
                   ? 'text-ink-fg-3'
                   : MATTER_TONE_TEXT_CLASS[dueTone]

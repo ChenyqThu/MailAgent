@@ -198,7 +198,9 @@ describe('useMatterConversation — 锚点与 chip', () => {
 
 describe('useMatterConversation — 展开着的任务', () => {
   const openTask = (itemId: number, title: string, matterPublicId = 'MAT-0042'): void =>
-    act(() => useMatterWorkspace.getState().setOpenTask({ matterPublicId, itemId, title }))
+    act(() => {
+      useMatterWorkspace.getState().setOpenTask({ matterPublicId, itemId, title })
+    })
   const focused = (): unknown => lastBinding?.snapshot?.activeMatter?.focusedItem ?? null
 
   test('展开就多一颗标记，发给模型的上下文带上它；换一条就换掉', async () => {

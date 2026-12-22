@@ -219,7 +219,7 @@ export function ResourceDrawer({
         reason: 'user_unlinked_resource'
       })
     },
-    // G-33 —— 同 MatterContextTab 行级解除：服务端返回 restore descriptor，toast 带撤销。
+    // G-33 —— 同 MatterContextPanels 行级解除：服务端返回 restore descriptor，toast 带撤销。
     onSuccess: (result) => {
       pushUndoToast(t('matters.resource.unlinkedNoDelete'), result, matterId)
       onChanged()
@@ -518,7 +518,7 @@ export function ResourceDrawer({
                 </span>
               </Meta>
               {/* 设计稿这一行写死「手动关联 · 已确认」（原型 mock）。建议态资料上那是谎报，
-                  判据与 `MatterContextTab::ResourceRow` 同源：`link.confirmed_at`。 */}
+                  判据与 `MatterContextPanels::ResourceRow` 同源：`link.confirmed_at`。 */}
               <Meta icon={<Link2 size={12} />} label={t('matters.resource.linkMethod')}>
                 {t(
                   link.confirmed_at !== null

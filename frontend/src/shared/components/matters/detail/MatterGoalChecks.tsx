@@ -126,13 +126,13 @@ export function MatterGoalChecks({
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="-ml-2 inline-flex h-7 items-center rounded-[var(--r-ctl)] px-2 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+          className="-ml-2 inline-flex h-7 items-center rounded-[var(--r-ctl)] px-2 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         >
           {t('matters.state.goalCheckAdd')}
         </button>
       )}
       {goalChecks.length > 0 && goalChecks.every((check) => check.done) ? (
-        <p className="mt-1 text-meta text-ok">{t('matters.state.goalChecksAllDone')}</p>
+        <p className="mt-1 text-aux text-ok">{t('matters.state.goalChecksAllDone')}</p>
       ) : null}
     </div>
   )

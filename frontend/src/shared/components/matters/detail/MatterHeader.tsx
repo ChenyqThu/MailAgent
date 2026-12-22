@@ -102,7 +102,7 @@ export function MatterHeader({
       />
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-body">
         <div className="flex min-w-0 max-w-full items-baseline gap-2">
-          <span className="shrink-0 text-meta text-ink-fg-2">{t('matters.state.goalLabel')}</span>
+          <span className="shrink-0 text-aux text-ink-fg-2">{t('matters.state.goalLabel')}</span>
           {goal ? (
             <button
               type="button"
@@ -127,7 +127,7 @@ export function MatterHeader({
           onClick={() => setChecksOpen(!checksOpen)}
           className={cn(
             QUIET_BUTTON,
-            'text-meta tabular-nums',
+            'text-aux tabular-nums',
             checks.length === 0
               ? 'text-ink-fg-3'
               : checksDone === checks.length
@@ -143,7 +143,7 @@ export function MatterHeader({
         {matter.due_at !== null ? (
           <span
             className={cn(
-              'text-meta tabular-nums',
+              'text-aux tabular-nums',
               dueTone === null || dueTone === 'neutral'
                 ? 'text-ink-fg-2'
                 : MATTER_TONE_TEXT_CLASS[dueTone]
@@ -185,7 +185,7 @@ export function MatterHeader({
               aria-pressed={active}
               onClick={() => onPanel(id)}
               className={cn(
-                'inline-flex h-7 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 text-meta transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                'inline-flex h-7 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 text-aux transition-colors duration-fast ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
                 active
                   ? 'bg-ink-fg/[0.07] text-ink-fg'
                   : 'text-ink-fg-2 hover:bg-ink-fg/[0.05] hover:text-ink-fg'

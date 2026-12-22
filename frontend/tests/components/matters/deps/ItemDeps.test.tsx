@@ -113,7 +113,6 @@ function mount(
         onProfileChange={vi.fn()}
         onReview={vi.fn()}
         onAnswer={vi.fn()}
-        runSteps={new Map()}
       />
     </QueryClientProvider>
   )

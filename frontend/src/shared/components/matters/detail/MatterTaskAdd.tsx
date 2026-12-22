@@ -63,7 +63,7 @@ export function MatterTaskAdd({
             onClick={() => setKindOpen((open) => !open)}
             className={cn(
               'inline-flex h-7 min-w-7 items-center justify-center gap-0.5 rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-              kind !== 'action' && 'px-1.5 text-meta'
+              kind !== 'action' && 'px-1.5 text-aux'
             )}
           >
             {kind === 'action' ? (

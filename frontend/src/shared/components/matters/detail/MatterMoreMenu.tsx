@@ -332,7 +332,7 @@ export function MatterMoreMenu({
       content: (
         <p
           title={formatMatterDateTime(matter.created_at, i18n.language)}
-          className="text-meta text-ink-fg-3"
+          className="text-aux text-ink-fg-3"
         >
           {t('matters.detail.created', { date: formatMatterAgo(matter.created_at, now, locale) })}
         </p>
@@ -416,7 +416,7 @@ function NewTypeInput({ onSubmit }: { onSubmit(name: string): void }): React.Rea
       }}
       aria-label={t('matters.more.typeNew')}
       placeholder={t('matters.more.typeNew')}
-      className="h-7 w-full px-2 text-meta"
+      className="h-7 w-full px-2 text-aux"
     />
   )
 }

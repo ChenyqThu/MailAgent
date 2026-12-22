@@ -95,7 +95,7 @@ export function MatterBriefPanel({
           <div>
             <label
               htmlFor={`${fieldId}-background`}
-              className="mb-1 block text-meta font-medium text-ink-fg-3"
+              className="mb-1 block text-aux font-medium text-ink-fg-3"
             >
               {t('matters.state.backgroundLabel')}
             </label>
@@ -115,7 +115,7 @@ export function MatterBriefPanel({
           <div>
             <label
               htmlFor={`${fieldId}-goal`}
-              className="mb-1 block text-meta font-medium text-ink-fg-3"
+              className="mb-1 block text-aux font-medium text-ink-fg-3"
             >
               {t('matters.state.goalLabel')}
             </label>
@@ -132,7 +132,7 @@ export function MatterBriefPanel({
               className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg outline-none transition-colors duration-fast ease-standard placeholder:text-ink-fg-3 focus-visible:border-coral/60 focus-visible:ring-2 focus-visible:ring-coral/70"
             />
           </div>
-          <p className="text-meta text-ink-fg-2">{t('matters.state.markdownHint')}</p>
+          <p className="text-aux text-ink-fg-2">{t('matters.state.markdownHint')}</p>
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -159,7 +159,7 @@ export function MatterBriefPanel({
             (['background', 'goal'] as const).map((field) =>
               matter[field] ? (
                 <section key={field}>
-                  <h3 className="mb-1 text-meta text-ink-fg-3">
+                  <h3 className="mb-1 text-aux text-ink-fg-3">
                     {t(`matters.state.${field}Label`)}
                   </h3>
                   <div className="[&_.mail-body]:text-body [&_.mail-body_p:last-child]:mb-0">

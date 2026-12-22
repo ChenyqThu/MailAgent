@@ -10,7 +10,7 @@
 //   ③ 从未展开过 → 不挂载（不下载 chunk、不建会话）。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 
 import { useAIChatPanel, openMatterChat } from '@shared/state/ai-chat-panel'
 import { MAIN_SLOT, useTabWorkspace } from '@shared/state/tab-workspace'
@@ -24,8 +24,7 @@ vi.mock('@shared/assistant/modal/AssistantChatModal', () => ({
   AssistantChatModal: () => <div data-testid="assistant-chat-modal" />
 }))
 const { MattersLayout } = await import('@shared/components/layout/MattersLayout')
-const { registerMatterIdentity, _resetMatterIdentityForTest } =
-  await import('@shared/components/matters/matterTabIdentity')
+const { _resetMatterIdentityForTest } = await import('@shared/components/matters/matterTabIdentity')
 const { resetMatterWorkspace } = await import('@shared/components/matters/matterWorkspaceStore')
 
 beforeEach(() => {

@@ -16,7 +16,7 @@ import { formatMatterAgo, formatMatterDate } from '@shared/lib/matterDerive'
 import { isEscapeKey, isSubmitKey } from '../matterKeys'
 
 const TEXT_BUTTON =
-  'inline-flex h-7 items-center gap-1 rounded-[var(--r-ctl)] px-2 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50'
+  'inline-flex h-7 items-center gap-1 rounded-[var(--r-ctl)] px-2 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50'
 
 export function MatterTaskBody({
   matterId,
@@ -130,7 +130,7 @@ export function MatterTaskBody({
         </ul>
       ) : null}
       {facts.length > 0 || source ? (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-fg-2">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-ink-fg-2">
           {facts.map((fact) => (
             <span key={fact}>{fact}</span>
           ))}

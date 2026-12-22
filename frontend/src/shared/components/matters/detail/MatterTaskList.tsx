@@ -271,7 +271,7 @@ export function MatterTaskList({
                 if (doneOpened && openItemId !== null) onOpenItem(null)
                 setDoneOpen(!doneOpened)
               }}
-              className="inline-flex h-6 items-center gap-1.5 rounded-[var(--r-ctl)] px-1 text-meta text-ink-fg-3 transition-colors duration-fast ease-standard hover:text-ink-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              className="inline-flex h-6 items-center gap-1.5 rounded-[var(--r-ctl)] px-1 text-aux text-ink-fg-3 transition-colors duration-fast ease-standard hover:text-ink-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
             >
               {t('matters.tasks.groups.done')}
               <span className="tabular-nums">{done.items.length}</span>
@@ -287,7 +287,7 @@ export function MatterTaskList({
 
 function GroupHeading({ label, count }: { label: string; count: number }): React.ReactElement {
   return (
-    <h2 className={cn('flex items-center gap-1.5 px-2.5 pb-1 pt-4 text-meta text-ink-fg-3')}>
+    <h2 className={cn('flex items-center gap-1.5 px-2.5 pb-1 pt-4 text-aux text-ink-fg-3')}>
       {label}
       <span className="tabular-nums">{count}</span>
     </h2>

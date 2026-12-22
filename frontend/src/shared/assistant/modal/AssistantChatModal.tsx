@@ -509,7 +509,7 @@ function AssistantChatModalInner({ pinned }: { pinned?: 'column' | 'overlay' }):
     ? 'hidden'
     : cn(
         pinned === 'overlay'
-          ? 'absolute inset-y-0 right-0 z-30 flex max-w-full flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-1 shadow-lg'
+          ? 'absolute inset-y-0 right-0 z-30 flex max-w-full flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-1 shadow-[var(--pop-shadow)]'
           : sidebar
             ? // 侧边态：侧面板玻璃 glass-panel
               'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)] glass-panel'

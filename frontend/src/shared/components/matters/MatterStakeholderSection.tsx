@@ -48,7 +48,7 @@ interface StakeholderSectionProps {
   onRemove(stakeholder: MatterStakeholder): void
   onChanged(): void
   /** 单个干系人卡的内容（identity + 角色 + relationship + 底栏「最近联系」）。
-   *  由 MatterContextTab 提供 —— 那些子组件（StakeholderIdentity / StakeholderLastContact）
+   *  由 MatterContextPanels 提供 —— 那些子组件（StakeholderIdentity / StakeholderLastContact）
    *  长在它那里，搬过来会把一个纯展示改动变成跨文件挪动。
    *
    *  `slots.actions` = 本文件渲染的那组操作图标，**由 renderBody 摆进底栏右侧**：

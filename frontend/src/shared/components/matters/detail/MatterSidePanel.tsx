@@ -36,7 +36,7 @@ export function MatterSidePanel({
       tabIndex={-1}
       aria-label={title}
       data-testid="matter-side-panel"
-      className="absolute inset-y-0 right-0 z-30 flex w-[372px] max-w-full shrink-0 flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-1 shadow-lg outline-none min-[1180px]:static min-[1180px]:z-auto min-[1180px]:rounded-none min-[1180px]:bg-transparent min-[1180px]:shadow-none"
+      className="absolute inset-y-0 right-0 z-30 flex w-[372px] max-w-full shrink-0 flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-1 shadow-[var(--pop-shadow)] outline-none min-[1180px]:static min-[1180px]:z-auto min-[1180px]:rounded-none min-[1180px]:bg-transparent min-[1180px]:shadow-none"
     >
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 pl-5 pr-2">
         <h2 className="min-w-0 truncate text-body font-medium text-ink-fg">{title}</h2>

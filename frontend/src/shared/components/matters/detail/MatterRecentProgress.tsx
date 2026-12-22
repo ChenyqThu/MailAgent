@@ -17,7 +17,7 @@ import { mergeProgress } from './matterTasks'
 const SHOWN = 4
 
 const TEXT_BUTTON =
-  'inline-flex h-7 items-center gap-1 rounded-[var(--r-ctl)] px-2 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+  'inline-flex h-7 items-center gap-1 rounded-[var(--r-ctl)] px-2 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.06] hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
 
 export function MatterRecentProgress({
   progress,
@@ -40,7 +40,7 @@ export function MatterRecentProgress({
   return (
     <section aria-label={t('matters.recent.title')} className="mt-8">
       <div className="flex min-h-7 items-center gap-1 pl-2.5">
-        <h2 className="flex-1 text-meta text-ink-fg-3">{t('matters.recent.title')}</h2>
+        <h2 className="flex-1 text-aux text-ink-fg-3">{t('matters.recent.title')}</h2>
         {onAdd ? (
           <HoverTip asChild shortcut="mattersProgress">
             <button type="button" onClick={onAdd} className={TEXT_BUTTON}>
@@ -79,7 +79,7 @@ export function MatterRecentProgress({
               </span>
               <time
                 title={formatMatterDateTime(entry.at, locale)}
-                className="mt-0.5 shrink-0 text-meta tabular-nums text-ink-fg-3"
+                className="mt-0.5 shrink-0 text-aux tabular-nums text-ink-fg-3"
               >
                 {formatMatterAgo(entry.at, now, locale)}
               </time>
