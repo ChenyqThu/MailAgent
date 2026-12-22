@@ -6,9 +6,12 @@ const openSession = async (app: App): Promise<void> => {
 }
 
 test('sessions', async ({ app }) => {
-  const { page } = app
   await app.open('sessions')
   await app.capture('new-chat')
+})
+
+test('session', async ({ app }) => {
+  const { page } = app
   await openSession(app)
   await app.capture('conversation', { narrow: true })
   await app.click(page.getByRole('button', { name: /^已完成 1 步/ }))
