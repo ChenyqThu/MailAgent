@@ -295,9 +295,98 @@ class CatchUpSeenData(BaseModel):
     ok: bool
 
 
+# ── 任务页的稍后、今日页的「已替你做的」───────────────────────────────────────
+
+
+class LaterSuggestionDto(SuggestionDto):
+    """放到稍后、还没到时间的建议。没有归属的事项时后两个字段为 null。"""
+
+    matter_title: Optional[str]
+    matter_builtin: Optional[Literal["inbox"]]
+
+
+class MatterTasksData(BaseModel):
+    """`GET /api/matters/tasks`。``items`` 是行动项的现有字段，加 ``undo_suggestion_id``、
+    ``matter_public_id``、``matter_title``、``matter_builtin``、``latest_dispatch``、``blocked``、
+    ``source_kind``、``waiting_on_name``。"""
+
+    items: list[dict[str, Any]]
+    later: list[LaterSuggestionDto]
+    #: 没做完的超过上限，只给了最近改动的那些
+    truncated: bool
+
+
+class ActivityLookedDto(BaseModel):
+    """邮件按封数，Teams 按会话数。``tasks`` 和 ``attached`` 不重叠。"""
+
+    seen: int
+    tasks: int
+    attached: int
+
+
+class ActivityLookedByKindDto(BaseModel):
+    email: ActivityLookedDto
+    teams: ActivityLookedDto
+
+
+class ActivityUndoSuggestionDto(BaseModel):
+    type: Literal["suggestion"]
+    suggestion_id: int
+
+
+class ActivityUndoReopenDto(BaseModel):
+    type: Literal["reopen"]
+    item_id: int
+
+
+class ActivityUndoUpdateDto(BaseModel):
+    """撤回自动采纳的交付：任务改回原来的样子。"""
+
+    type: Literal["update"]
+    matter_public_id: str
+    update_id: int
+
+
+class ActivityDoneDto(BaseModel):
+    """没有先问就做的一件事。任务类的填事项和 ``item_id``；``agent_write`` 只填智能体、工具和
+    次数，``at_ms`` 是最近一次。"""
+
+    key: str
+    kind: Literal["task_added", "task_finished", "task_delivered", "agent_write"]
+    at_ms: int
+    title: Optional[str]
+    matter_public_id: Optional[str]
+    matter_title: Optional[str]
+    matter_builtin: Optional[Literal["inbox"]]
+    item_id: Optional[int]
+    undo: Optional[ActivityUndoSuggestionDto | ActivityUndoReopenDto | ActivityUndoUpdateDto]
+    #: 只有 ``task_finished`` 有
+    reason: Optional[Literal["replied_email", "replied_teams", "invite_answered", "conflict_gone"]]
+    agent_id: Optional[str]
+    #: 智能体已删除时为 null
+    agent_name: Optional[str]
+    tool_name: Optional[str]
+    count: Optional[int]
+
+
+class AssistantActivityData(BaseModel):
+    #: 上一个工作日的下班时刻
+    since_ms: int
+    looked: ActivityLookedByKindDto
+    #: 今天（设置时区的本地日）的，新的在前
+    done: list[ActivityDoneDto]
+
+
 __all__ = [
+    "ActivityDoneDto",
+    "ActivityLookedByKindDto",
+    "ActivityLookedDto",
+    "ActivityUndoReopenDto",
+    "ActivityUndoSuggestionDto",
+    "ActivityUndoUpdateDto",
     "AmbientCatchUpDto",
     "AmbientData",
+    "AssistantActivityData",
     "BriefCountsDto",
     "BriefData",
     "BriefEntryDto",
@@ -305,6 +394,8 @@ __all__ = [
     "CatchUpSeenData",
     "ItemDraftData",
     "ItemDraftSendRequest",
+    "LaterSuggestionDto",
+    "MatterTasksData",
     "PresenceReportData",
     "PresenceReportRequest",
     "ProactiveBriefStatusDto",

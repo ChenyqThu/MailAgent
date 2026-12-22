@@ -193,6 +193,18 @@ export function useEventBridge(): void {
       )
     }
 
+    // 任务页和今日页「已替你做的」都是跨事项的整份聚合，几类事件都会动它们。
+    function invalidateTasks(): void {
+      debounceInvalidate('matters:tasks', () =>
+        queryClient.invalidateQueries({ queryKey: qk.matters.tasks() })
+      )
+    }
+    function invalidateActivity(): void {
+      debounceInvalidate('assistant:activity', () =>
+        queryClient.invalidateQueries({ queryKey: qk.assistant.activity() })
+      )
+    }
+
     // ---- event → invalidate router ----
     function handleEvent(ev: SseEvent): void {
       // Matters P5 — matter.attention 走这里而**不是** planInvalidation：那个 switch 的
@@ -257,6 +269,8 @@ export function useEventBridge(): void {
       // 用户看不见 agent 在等他（与 matter.attention 同一条「不许漏刷」的取向）。
       if (ev.event_type === 'matter.item.dispatch.changed') {
         invalidateDecisions()
+        invalidateTasks()
+        invalidateActivity()
         debounceInvalidate('matters:item-dispatches', () =>
           queryClient.invalidateQueries({ queryKey: liveItemDispatchesKey() })
         )
@@ -287,12 +301,15 @@ export function useEventBridge(): void {
           )
         if (scope === 'suggestions') {
           invalidateDecisions()
+          invalidateTasks()
+          invalidateActivity()
           invalidateAssistant('status')
         } else if (scope === 'brief') {
           invalidateAssistant('brief')
         } else if (scope === 'status') {
           invalidateAssistant('status')
           invalidateAssistant('metrics')
+          invalidateActivity()
         } else if (scope === 'presence') {
           invalidateAssistant('ambient')
         }
@@ -303,6 +320,7 @@ export function useEventBridge(): void {
       // hint, 不做 per-job 定向（这些 key 不按 job 分片）。
       if (ev.event_type === 'agent.run.changed') {
         invalidateDecisions()
+        invalidateActivity()
         debounceInvalidate('agent-runs:all', () =>
           queryClient.invalidateQueries({ queryKey: qk.agentRuns.all() })
         )

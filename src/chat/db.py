@@ -216,6 +216,8 @@ def parse_group_member_ids(raw: Any) -> List[str]:
     return [m for m in parsed if isinstance(m, str) and m.strip()]
 
 
+_RESUMED_RUN_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+
 _ANCHOR_TYPES = ("email", "general", "matter")
 
 
@@ -927,6 +929,39 @@ class ChatDb:
                     else:
                         bucket["rule"] += n
                 return out
+        except sqlite3.Error:
+            return None
+
+    def list_autonomy_writes(self, since_ms: int) -> Optional[List[Dict[str, Any]]]:
+        """``since_ms`` 之后智能体按主动档直接执行、并且执行成功的写操作，按智能体加工具合并：
+        ``{"agent_id", "tool_name", "count", "last_at"}``。
+
+        事项里的运行不算：它们写的是任务的回信草稿，结果跟着任务走。``output_json`` 里
+        ``ok`` 为 false 的也不算：工具正常返回，但什么都没改（如邮件已经不在）。
+        库不存在、表未初始化、锁 → **None**，理由同 ``count_auto_whitelist_writes``。
+        """
+        if not os.path.exists(self.db_path):
+            return None
+        try:
+            with self._connection() as conn:
+                # 从会话往下找：`chat_tool_call` 按时间没有索引，而且审批列排在大段的
+                # 输出后面，整表扫很慢。停在审批上的运行，恢复后写入工具行时不更新会话
+                # 时间，所以会话多看几天。
+                rows = conn.execute(
+                    "SELECT s.agent_id, tc.tool_name, COUNT(*) AS count, "
+                    "MAX(tc.created_at) AS last_at "
+                    "FROM ai_chat_sessions s "
+                    "CROSS JOIN ai_chat_messages m ON m.session_id = s.id "
+                    "CROSS JOIN chat_tool_call tc ON tc.message_id = m.id "
+                    "WHERE s.agent_id IS NOT NULL AND s.updated_at >= ? "
+                    "AND COALESCE(s.trigger_kind, '') NOT IN ('matter_item_run', 'matter_followup') "
+                    "AND tc.created_at >= ? AND tc.approval_status = 'auto_autonomy' "
+                    "AND tc.status = 'ok' AND COALESCE(CASE WHEN json_valid(tc.output_json) "
+                    "THEN json_extract(tc.output_json, '$.ok') END, 1) <> 0 "
+                    "GROUP BY s.agent_id, tc.tool_name",
+                    (int(since_ms) - _RESUMED_RUN_WINDOW_MS, int(since_ms)),
+                ).fetchall()
+                return [dict(row) for row in rows]
         except sqlite3.Error:
             return None
 

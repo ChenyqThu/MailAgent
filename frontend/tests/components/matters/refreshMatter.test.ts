@@ -4,7 +4,7 @@
 import { QueryClient, type QueryKey } from '@tanstack/react-query'
 import { describe, expect, test } from 'vitest'
 
-import { refreshMatter } from '@shared/components/matters/matterMutation'
+import { queueMatterWrite, refreshMatter } from '@shared/components/matters/matterMutation'
 import { qk } from '@shared/lib/queryKeys'
 
 function seeded(keys: readonly QueryKey[]): QueryClient {
@@ -43,5 +43,31 @@ describe('refreshMatter', () => {
     await refreshMatter(client, 'MAT-0001')
     expect(invalidated(client, qk.matters.itemDeps('MAT-0001'))).toBe(true)
     expect(invalidated(client, qk.matters.itemDeps('MAT-0002'))).toBe(false)
+  })
+
+  test.each([['MAT-0001'], [null]])('任务页和「已替你做的」被标成过期（事项 %s）', async (id) => {
+    const client = seeded([qk.matters.tasks(), qk.assistant.activity()])
+    await refreshMatter(client, id)
+    expect(invalidated(client, qk.matters.tasks())).toBe(true)
+    expect(invalidated(client, qk.assistant.activity())).toBe(true)
+  })
+
+  test('还有写入没结束时，任务页等到队列清空才标成过期', async () => {
+    const client = seeded([qk.matters.tasks()])
+    let finish = (): void => {}
+    const write = queueMatterWrite(
+      client,
+      'MAT-0001',
+      1,
+      () =>
+        new Promise<never>((_, reject) => {
+          finish = () => reject(new Error('stop'))
+        })
+    )
+    await refreshMatter(client, 'MAT-0001')
+    expect(invalidated(client, qk.matters.tasks())).toBe(false)
+    finish()
+    await expect(write).rejects.toThrow('stop')
+    expect(invalidated(client, qk.matters.tasks())).toBe(true)
   })
 })

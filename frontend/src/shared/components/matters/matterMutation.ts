@@ -84,8 +84,11 @@ export async function refreshMatter(
     // 决策队列和步骤快照也不在 detail 前缀下；没有 SSE 时，点击路径不刷就要等轮询或换页。
     // 它们不受排队写入影响（不是事项本体的字段），不推迟
     client.invalidateQueries({ queryKey: qk.decisions.all() }),
+    client.invalidateQueries({ queryKey: qk.assistant.activity() }),
     ...(matterId ? [client.invalidateQueries({ queryKey: qk.matters.runSteps(matterId) })] : []),
     ...(matterId ? [client.invalidateQueries({ queryKey: qk.matters.itemDeps(matterId) })] : []),
+    // 任务页的行也先行更新，和详情一样等写入队列清空再拉
+    ...(deferDetail ? [] : [client.invalidateQueries({ queryKey: qk.matters.tasks() })]),
     ...(matterId && !deferDetail
       ? [client.invalidateQueries({ queryKey: qk.matters.detail(matterId) })]
       : [])
