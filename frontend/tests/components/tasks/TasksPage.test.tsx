@@ -29,6 +29,7 @@ const DAY = 86_400_000
 const { mattersApi, server, navigate } = vi.hoisted(() => ({
   mattersApi: {
     get: vi.fn(),
+    getUpdate: vi.fn(),
     patchItem: vi.fn(),
     createItem: vi.fn(),
     deleteItem: vi.fn(),
@@ -508,6 +509,37 @@ describe('从别处点名打开', () => {
     expect(heading()).toBe('甲')
     expect(useTasksView.getState().requested).toBeNull()
   })
+})
+
+test('任务做完的：右边写着助手的结果，新加的任务点一下就在另一个标签里打开', async () => {
+  server.tasks = [
+    task({
+      id: 1,
+      title: '甲',
+      latest_dispatch: dispatch({ state: 'done', update_id: 31, update_undoable: false })
+    }),
+    task({ id: 2, title: '乙' })
+  ]
+  mattersApi.getUpdate.mockResolvedValue({
+    id: 31,
+    summary: '报价都核对过了',
+    outcome: {
+      writes: [{ kind: 'item_created', title: '乙', fields: [], item_id: 2, resource_id: null }],
+      dropped: [],
+      reply_drafted: false,
+      undone_kept: null
+    }
+  })
+  mount()
+  await waitFor(() => expect(row(1)).not.toBeNull())
+  fireEvent.click(row(1))
+  await opened('甲')
+  await screen.findByText('报价都核对过了')
+  const result = screen.getByRole('region', { name: '助手的结果' })
+  fireEvent.click(within(result).getByRole('button', { name: '乙' }))
+  await opened('乙')
+  expect(useTabWorkspace.getState().tabs.map(({ title }) => title)).toEqual(['甲', '乙'])
+  expect(screen.queryByRole('region', { name: '助手的结果' })).toBeNull()
 })
 
 describe('标签', () => {

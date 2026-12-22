@@ -86,6 +86,8 @@ export interface MatterTaskRowProps extends Omit<MatterTaskRowLineProps, 'onActi
   /** 写入失败时 reject，编辑框据此留着。失败提示由调用方给。 */
   onRename(title: string): Promise<unknown>
   decision: { kind: DecisionKind; answered: boolean; node: React.ReactNode } | null
+  /** 助手的结果，只在展开时显示。没有时为 null。 */
+  result: React.ReactNode
   /** 展开后的内容，参数是「改标题」的入口。只在展开时渲染。 */
   children(startRename: () => void): React.ReactNode
 }
@@ -115,6 +117,8 @@ function rowNote(
     onUndoResult
   }: MatterTaskRowLineProps,
   place: string | undefined,
+  /** 展开着，撤销结果的入口在下面的结果里 */
+  open: boolean,
   t: TFunction
 ): RowNote | null {
   const ended = isTaskEnded(item)
@@ -122,13 +126,16 @@ function rowNote(
   if (latest?.state === 'done' && item.status === 'done') {
     return {
       text: t('matters.tasks.assistantDone'),
-      action: {
-        label: t('matters.tasks.undo'),
-        name: t(onUndoResult ? 'matters.tasks.undoResult' : 'matters.tasks.undoLabel', {
-          title: item.title
-        }),
-        run: onUndoResult ?? onToggleDone
-      }
+      action:
+        open && onUndoResult
+          ? undefined
+          : {
+              label: t('matters.tasks.undo'),
+              name: t(onUndoResult ? 'matters.tasks.undoResult' : 'matters.tasks.undoLabel', {
+                title: item.title
+              }),
+              run: onUndoResult ?? onToggleDone
+            }
     }
   }
   if (ended) {
@@ -326,7 +333,7 @@ export function MatterTaskRowLine({
   const open = expand?.open ?? false
   const menu = menuItems()
   const done = item.status === 'done'
-  const note = rowNote(props, place, t) ?? (status ? { text: status } : null)
+  const note = rowNote(props, place, expand?.open ?? false, t) ?? (status ? { text: status } : null)
   const dueTone = matterDueTone(item.due_at, now)
   const due =
     item.due_at !== null && taskDueShown(item, now)
@@ -507,6 +514,7 @@ export function MatterTaskRow({
   onToggleOpen,
   renameRequest,
   onRename,
+  result,
   children,
   ...line
 }: MatterTaskRowProps): React.ReactElement {
@@ -536,6 +544,13 @@ export function MatterTaskRow({
       />
       <CollapsibleRegion expanded={decision !== null && (open || decision.answered)} unmountOnExit>
         {decision?.node}
+      </CollapsibleRegion>
+      <CollapsibleRegion
+        expanded={open && result !== null}
+        unmountOnExit
+        bodyClassName="pb-3 pl-[38px] pr-4 pt-1"
+      >
+        {result}
       </CollapsibleRegion>
       {steps ? (
         <div className="pb-2 pl-[38px] pr-4">

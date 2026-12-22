@@ -37,7 +37,6 @@ import { TaskActions, type TaskAction } from './TaskActions'
 import { TaskHandoffPanel } from './TaskHandoffPanel'
 import { TaskHistory } from './TaskHistory'
 import { useTaskHandoff } from './useTaskHandoff'
-import { undoableResultOf, useUndoTaskResult } from './useUndoTaskResult'
 
 /** 交给助手要用到的；只有行动项有。 */
 export interface TaskExecution {
@@ -51,13 +50,10 @@ export interface TaskExecution {
 
 /** 任务说明那一行里的文字动作，字号和颜色跟着这一行。 */
 function FactAction({
-  label,
   disabled,
   onClick,
   children
 }: {
-  /** 读屏名字；不传就念按钮上的字 */
-  label?: string
   disabled: boolean
   onClick(): void
   children: string
@@ -65,7 +61,6 @@ function FactAction({
   return (
     <button
       type="button"
-      aria-label={label}
       disabled={disabled}
       onClick={onClick}
       className="rounded-[var(--r-ctl)] underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
@@ -138,8 +133,6 @@ export function MatterTaskBody({
 
   const [panel, setPanel] = useState<'handoff' | 'deps' | null>(null)
   const handoff = useTaskHandoff(matterId, item, execution?.dispatches[0])
-  const undoResult = useUndoTaskResult(matterId)
-  const resultId = undoableResultOf(execution?.dispatches[0])
   const deps = execution?.deps ?? NO_DEPS
   const blockers = blockersOf(deps, item.id)
   const pending = busy || handoff.pending
@@ -288,23 +281,11 @@ export function MatterTaskBody({
           ))}
         </ul>
       ) : null}
-      {facts.length > 0 || source || resultId !== null ? (
+      {facts.length > 0 || source ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-ink-fg-2">
           {facts.map((fact) => (
             <span key={fact}>{fact}</span>
           ))}
-          {resultId !== null ? (
-            <span className="inline-flex items-center gap-2">
-              {t('matters.tasks.resultWritten')}
-              <FactAction
-                label={t('matters.tasks.undoResult', { title: item.title })}
-                disabled={busy || undoResult.pending}
-                onClick={() => undoResult.undo(item, resultId)}
-              >
-                {t('matters.tasks.undo')}
-              </FactAction>
-            </span>
-          ) : null}
           {onUndoAdd ? (
             <FactAction disabled={busy} onClick={onUndoAdd}>
               {t('matters.tasks.undoAdd')}
