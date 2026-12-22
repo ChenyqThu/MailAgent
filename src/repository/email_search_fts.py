@@ -611,6 +611,8 @@ class _EmailSearchFtsMixin:
         conn: sqlite3.Connection, attachment_ids: list[int]
     ) -> dict[int, int]:
         """附件编号 → 邮件编号。"""
+        if not attachment_ids:
+            return {}
         # 加号让 SQLite 扫 internal_id 索引，不按主键逐个读附件表。
         return dict(
             conn.execute(
