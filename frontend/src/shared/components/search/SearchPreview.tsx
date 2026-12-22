@@ -135,7 +135,7 @@ function MailBody({ item, terms, ready }: BodyProps<SearchMailItem>): React.Reac
     meta: { optional: '附件名只是补充，没读到就不列' }
   })
   const inAttachment =
-    (item.matched === 'attachment' || item.matched === 'filename') && item.filename !== undefined
+    (item.matched === 'attachment' || item.matched === 'filename') && Boolean(item.filename)
   return (
     <>
       {/* 命中在附件里时，正文找不到搜索词，先说清命中的是哪个附件。 */}

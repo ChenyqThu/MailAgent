@@ -694,6 +694,8 @@ export function SearchSurface({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          // 接口只收 500 个字符以内的查询。
+          maxLength={500}
           autoComplete="off"
           spellCheck={false}
           role="combobox"
