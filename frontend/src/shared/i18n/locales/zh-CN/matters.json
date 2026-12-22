@@ -1636,6 +1636,16 @@
       "assistantDone": "助手做完了",
       "undo": "撤销",
       "undoLabel": "撤销「{title}」的完成",
+      "resultWritten": "结果已经写进这条任务",
+      "undoResult": "撤销写进「{title}」的结果",
+      "resultUndone": "已撤销「{title}」的结果",
+      "resultUndoFailed": "没能撤销结果",
+      "resultKept": "你改过的{what}没有动",
+      "keptParts": {
+        "item_ids": "新加的任务",
+        "progress_ids": "进展",
+        "resource_ids": "资料"
+      },
       "who": {
         "mine": "你来做",
         "agent": "交给助手",

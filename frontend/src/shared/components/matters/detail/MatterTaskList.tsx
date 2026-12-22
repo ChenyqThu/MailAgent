@@ -54,6 +54,7 @@ import { TASK_ROW_ATTR, focusTask, moveTaskFocus, taskAfter } from './taskFocus'
 import { useSettlingTasks } from './useSettlingTasks'
 import { useTaskSelection } from './useTaskSelection'
 import { useUndoAssistantTask } from './useUndoAssistantTask'
+import { undoableResultOf, useUndoTaskResult } from './useUndoTaskResult'
 
 const EMPTY_DISPATCHES: readonly MatterItemDispatch[] = []
 
@@ -125,6 +126,7 @@ export function MatterTaskList({
   const [doneOpen, setDoneOpen] = useState(false)
   const cancelingIds = useDeferredHidden(DISPATCH_CANCEL_SCOPE)
   const undoAdd = useUndoAssistantTask(matterId)
+  const undoResult = useUndoTaskResult(matterId)
   // query-optional: 读不到就不标「受阻塞」，能不能开始由服务端判断
   const deps = useItemDeps(matterId).data ?? NO_DEPS
   const dispatchesByItem = useMemo(() => {
@@ -295,6 +297,7 @@ export function MatterTaskList({
     const latest = history[0]
     const open = item.id === openItemId
     const decision = decisionByItem.get(item.id)
+    const resultId = undoableResultOf(latest)
     const blocked = reasonOf(item)
     const resource =
       item.source_resource_id === null ? undefined : resourcesById.get(item.source_resource_id)
@@ -344,6 +347,7 @@ export function MatterTaskList({
         onSelect={(range) => select(item, range)}
         onToggleOpen={() => onOpenItem(open ? null : item)}
         onToggleDone={() => toggle(item, group)}
+        onUndoResult={resultId === null ? undefined : () => undoResult.undo(item, resultId)}
         onRename={(title) => onEdit(item, { title })}
         onReview={onOpenReview}
         decision={

@@ -35,6 +35,7 @@ import { TaskActions, type TaskAction } from './TaskActions'
 import { TaskHandoffPanel } from './TaskHandoffPanel'
 import { TaskHistory } from './TaskHistory'
 import { useTaskHandoff } from './useTaskHandoff'
+import { undoableResultOf, useUndoTaskResult } from './useUndoTaskResult'
 
 /** 交给助手要用到的；只有行动项有。 */
 export interface TaskExecution {
@@ -45,6 +46,9 @@ export interface TaskExecution {
   deps: readonly ItemDep[]
   onProfileChange(profile: MatterItemExecProfile): void
 }
+
+const FACT_ACTION_CLASS =
+  'rounded-[var(--r-ctl)] underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50'
 
 export function MatterTaskBody({
   matterId,
@@ -108,6 +112,8 @@ export function MatterTaskBody({
 
   const [panel, setPanel] = useState<'handoff' | 'deps' | null>(null)
   const handoff = useTaskHandoff(matterId, item, execution?.dispatches[0])
+  const undoResult = useUndoTaskResult(matterId)
+  const resultId = undoableResultOf(execution?.dispatches[0])
   const deps = execution?.deps ?? NO_DEPS
   const blockers = blockersOf(deps, item.id)
   const pending = busy || handoff.pending
@@ -256,18 +262,27 @@ export function MatterTaskBody({
           ))}
         </ul>
       ) : null}
-      {facts.length > 0 || source ? (
+      {facts.length > 0 || source || resultId !== null ? (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-ink-fg-2">
           {facts.map((fact) => (
             <span key={fact}>{fact}</span>
           ))}
+          {resultId !== null ? (
+            <span className="inline-flex items-center gap-2">
+              {t('matters.tasks.resultWritten')}
+              <button
+                type="button"
+                aria-label={t('matters.tasks.undoResult', { title: item.title })}
+                disabled={busy || undoResult.pending}
+                onClick={() => undoResult.undo(item, resultId)}
+                className={FACT_ACTION_CLASS}
+              >
+                {t('matters.tasks.undo')}
+              </button>
+            </span>
+          ) : null}
           {onUndoAdd ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onUndoAdd}
-              className="rounded-[var(--r-ctl)] underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:opacity-50"
-            >
+            <button type="button" disabled={busy} onClick={onUndoAdd} className={FACT_ACTION_CLASS}>
               {t('matters.tasks.undoAdd')}
             </button>
           ) : null}

@@ -68,6 +68,8 @@ export interface MatterTaskRowLineProps {
   /** 点了这一行：事项页展开或收起，任务页换右边的详情 */
   onActivate(): void
   onToggleDone(): void
+  /** 助手做完的那条，结果还能撤销时传：撤掉写进来的内容，不只是改回没做完 */
+  onUndoResult?(): void
   /** 提案不在决策队列里时（已过期，或事项归档了）直接打开审阅 */
   onReview(updateId: number): void
   /** 要你决定的内容。没有时为 null。 */
@@ -107,7 +109,8 @@ function rowNote(
     canceling,
     decision,
     onReview,
-    onToggleDone
+    onToggleDone,
+    onUndoResult
   }: MatterTaskRowLineProps,
   t: TFunction
 ): RowNote | null {
@@ -118,8 +121,10 @@ function rowNote(
       text: t('matters.tasks.assistantDone'),
       action: {
         label: t('matters.tasks.undo'),
-        name: t('matters.tasks.undoLabel', { title: item.title }),
-        run: onToggleDone
+        name: t(onUndoResult ? 'matters.tasks.undoResult' : 'matters.tasks.undoLabel', {
+          title: item.title
+        }),
+        run: onUndoResult ?? onToggleDone
       }
     }
   }

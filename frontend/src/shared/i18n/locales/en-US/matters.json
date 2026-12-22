@@ -1636,6 +1636,16 @@
       "assistantDone": "Done by the assistant",
       "undo": "Undo",
       "undoLabel": "Undo completing “{title}”",
+      "resultWritten": "The result was written into this task",
+      "undoResult": "Undo the result written into “{title}”",
+      "resultUndone": "Undid the result of “{title}”",
+      "resultUndoFailed": "Couldn’t undo the result",
+      "resultKept": "Your own changes were kept: {what}",
+      "keptParts": {
+        "item_ids": "added tasks",
+        "progress_ids": "progress",
+        "resource_ids": "resources"
+      },
       "who": {
         "mine": "Yours",
         "agent": "With the assistant",
