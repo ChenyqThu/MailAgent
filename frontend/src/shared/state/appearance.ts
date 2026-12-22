@@ -5,6 +5,7 @@
 import { create } from 'zustand'
 
 import { onIpcEvent, sendIpc } from '@shared/ipc/client'
+import { DEFAULT_APP_ICON, isAppIconId, type AppIconId } from '@shared/lib/appIcons'
 
 export type ThemeMode = 'system' | 'dark' | 'light'
 export type AccentId =
@@ -47,6 +48,7 @@ interface AppearanceStore {
   resolvedTheme: 'dark' | 'light'
   accent: AccentId
   surface: SurfaceStyle
+  appIcon: AppIconId
   bodyFont: BodyFont
   bodyFontSize: number
   bodyLineHeight: number
@@ -54,6 +56,7 @@ interface AppearanceStore {
   setThemeMode(next: ThemeMode): void
   setAccent(next: AccentId): void
   setSurface(next: SurfaceStyle): void
+  setAppIcon(next: AppIconId): void
   setBodyFont(next: BodyFont): void
   setBodyFontSize(next: number): void
   setBodyLineHeight(next: number): void
@@ -63,6 +66,7 @@ interface AppearanceStore {
 const THEME_KEY = 'mailagent.themeMode'
 const ACCENT_KEY = 'mailagent.accent'
 const SURFACE_KEY = 'mailagent.surface'
+const APP_ICON_KEY = 'mailagent.appIcon'
 const BODY_FONT_KEY = 'mailagent.bodyFont'
 const BODY_FONT_SIZE_KEY = 'mailagent.bodyFontSize'
 const BODY_LINE_HEIGHT_KEY = 'mailagent.bodyLineHeight'
@@ -113,6 +117,16 @@ function readSurface(): SurfaceStyle {
     /* ignore */
   }
   return 'frosted'
+}
+
+function readAppIcon(): AppIconId {
+  try {
+    const v = localStorage.getItem(APP_ICON_KEY)
+    if (isAppIconId(v)) return v
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_APP_ICON
 }
 
 function readBodyFont(): BodyFont {
@@ -174,6 +188,7 @@ export const useAppearance = create<AppearanceStore>((set) => ({
   resolvedTheme: readResolved(initialTheme),
   accent: readAccent(),
   surface: readSurface(),
+  appIcon: readAppIcon(),
   bodyFont: readBodyFont(),
   bodyFontSize: readBodyFontSize(),
   bodyLineHeight: readBodyLineHeight(),
@@ -204,6 +219,15 @@ export const useAppearance = create<AppearanceStore>((set) => ({
     }
     set({ surface: next })
     applySurface(next)
+  },
+  setAppIcon(next) {
+    try {
+      localStorage.setItem(APP_ICON_KEY, next)
+    } catch {
+      /* ignore */
+    }
+    set({ appIcon: next })
+    sendIpc('appearance:appIcon', next)
   },
   setBodyFont(next) {
     try {
@@ -301,6 +325,7 @@ export function bootAppearance(): void {
   applyResolvedTheme()
   applyAccent(useAppearance.getState().accent)
   applySurface(useAppearance.getState().surface)
+  sendIpc('appearance:appIcon', useAppearance.getState().appIcon)
   if (typeof window === 'undefined') return
   const mq = window.matchMedia('(prefers-color-scheme: dark)')
   mq.addEventListener('change', () => {

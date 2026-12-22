@@ -13,6 +13,8 @@ import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { release } from 'os'
 import { join } from 'path'
 
+import { DEFAULT_APP_ICON, isAppIconId, type AppIconId } from '@shared/lib/appIcons'
+
 import { typedIpcOn } from './ipc/typedHandle'
 
 type ThemeMode = 'system' | 'dark' | 'light'
@@ -21,6 +23,7 @@ type SurfaceStyle = 'frosted' | 'solid'
 interface PersistedSettings {
   themeMode: ThemeMode
   surface: SurfaceStyle
+  appIcon: AppIconId
 }
 
 const SETTINGS_FILE = join(app.getPath('userData'), 'appearance.json')
@@ -30,14 +33,19 @@ export function opaqueWindowBg(dark = nativeTheme.shouldUseDarkColors): string {
   return dark ? '#0F1012' : '#EFEFF1'
 }
 
-function readSettings(): PersistedSettings {
-  const out: PersistedSettings = { themeMode: 'system', surface: 'frosted' }
+export function readSettings(): PersistedSettings {
+  const out: PersistedSettings = {
+    themeMode: 'system',
+    surface: 'frosted',
+    appIcon: DEFAULT_APP_ICON
+  }
   try {
     if (existsSync(SETTINGS_FILE)) {
       const raw = JSON.parse(readFileSync(SETTINGS_FILE, 'utf8')) as Partial<PersistedSettings>
       const mode = raw.themeMode
       if (mode === 'system' || mode === 'dark' || mode === 'light') out.themeMode = mode
       if (raw.surface === 'frosted' || raw.surface === 'solid') out.surface = raw.surface
+      if (isAppIconId(raw.appIcon)) out.appIcon = raw.appIcon
     }
   } catch {
     /* corrupt file or first run — fall through */
@@ -45,7 +53,7 @@ function readSettings(): PersistedSettings {
   return out
 }
 
-function writeSettings(patch: Partial<PersistedSettings>): void {
+export function writeSettings(patch: Partial<PersistedSettings>): void {
   try {
     writeFileSync(SETTINGS_FILE, JSON.stringify({ ...readSettings(), ...patch }), 'utf8')
   } catch {

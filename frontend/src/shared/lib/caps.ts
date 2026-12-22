@@ -34,6 +34,8 @@ const PROBES = {
   localSearchAgent: () => !isWebBuild(),
   /** 资料库整个域（v1 只在 macOS 桌面端）。 */
   libraryDomain: () => !isWebBuild() && detectUiPlatform() === 'darwin',
+  /** 更换应用图标。 */
+  appIcon: () => !isWebBuild(),
   /** 能拿到电脑操作的活动状态（靠桌面端的 IPC）：事项步骤里的「实时观看」。 */
   computerUseActivity: () => canInvokeElectronIpc(),
   /** 窄屏下把导航收成抽屉（只有 web 版会窄到需要）。 */
