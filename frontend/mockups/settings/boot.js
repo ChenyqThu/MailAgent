@@ -1,13 +1,15 @@
 // 小样控制：说明的两种样子
-const ctl = document.createElement('div')
-ctl.className = 'floatctl'
-document.body.append(ctl)
-const drawCtl = () => { ctl.innerHTML = `<span class="f2">每页开头</span>${seg('art', [['a', '动态图标'], ['b', '小插图']], 'b')}` }
-drawCtl()
+const drawCtl = () => {
+  const ctl = document.createElement('span')
+  ctl.className = 'artctl'
+  ctl.innerHTML = `<b>每页开头</b>${seg('art', [['b', '小插图'], ['a', '动态图标']], 'b')}`
+  document.querySelector('#strip .artctl')?.remove()
+  document.getElementById('strip').prepend(ctl)
+}
 const playIcon = () => { const b = document.querySelector('[data-play]'); if (b) b.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })) }
 let seen = ''
 new MutationObserver(() => {
-  drawCtl()
+  queueMicrotask(drawCtl)
   const k = S.d + S.id[S.d] + V('art', 'b')
   if (k !== seen) { seen = k; requestAnimationFrame(playIcon) }
 }).observe(document.getElementById('main'), { childList: true })

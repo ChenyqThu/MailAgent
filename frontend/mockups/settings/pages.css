@@ -132,15 +132,11 @@
 .nav1[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hit { align-items: flex-start; }
 .ptabs { margin: 14px 0 0; }
-.floatctl {
-  position: fixed;
-  right: 14px;
-  bottom: 9px;
-  z-index: 50;
+.artctl {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
 }
 .set > .intro + .sec { margin-top: 18px; }
 /* 单选没选中时也占住勾的位置，两行标题才对得齐 */
