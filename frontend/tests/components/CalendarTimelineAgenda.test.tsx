@@ -3,7 +3,7 @@
 // task 08-27 P5 — 日/周时间轴的三源聚合接线: ① 三源条目按形态渲染 (mail 定时
 // → .evt 块 / hot 源色, matter·agent 时间点 → .evt-mark 时刻标记不撑假时长,
 // 全天 → 置顶 .m-band 色带); ② 点击分流 (mail → onSelect 上抛缓存 occurrence,
-// matter / agent → 投影槽位开详情抽屉, P4d 起不再直接跳域); ③ 勾选接线 —— 三个视图都把 calendar-view
+// matter / agent → 投影槽位开详情侧栏, P4d 起不再直接跳域); ③ 勾选接线 —— 三个视图都把 calendar-view
 // store 的组开关与成员排除集传进 useCalendarAgenda。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -223,8 +223,8 @@ describe('WeekView 三源渲染 (P5)', () => {
     expect(band.textContent).toBe('全天占位')
   })
 
-  // P4d 起三源都先开详情抽屉: matter / agent 落 calendar-agenda-detail 的投影槽位,
-  // 去源头的按钮在抽屉脚上 —— 点一格不再把人从当前视图甩走。
+  // P4d 起三源都先开详情侧栏: matter / agent 落 calendar-agenda-detail 的投影槽位,
+  // 去源头的按钮在侧栏里 —— 点一格不再把人从当前视图甩走。
   test('点击分流: matter / agent → 投影槽位且不导航, mail → onSelect 缓存 occurrence', () => {
     const occ = mkOcc()
     eventsState.data = [occ]
@@ -260,8 +260,8 @@ describe('WeekView 三源渲染 (P5)', () => {
     expect(useAgendaDetail.getState().entry?.agentId).toBe('agent-1')
     expect(navSpy).not.toHaveBeenCalled()
 
-    // 时间轴上的定时块直接走 onSelect (不经点击分流) —— 投影让位由抽屉那一层做,
-    // 见 EventDetailDrawerProjection.test.tsx 的「occurrence 换了才让位」。
+    // 时间轴上的定时块直接走 onSelect (不经点击分流) —— 投影让位由侧栏那一层做,
+    // 见 EventDetailPanelProjection.test.tsx 的「occurrence 换了才让位」。
     fireEvent.click(container.querySelector('.evt')!)
     expect(onSelect).toHaveBeenCalledTimes(1)
     // 缓存命中 → 上抛的是同一个 occurrence 对象 (drawer 拿到全量字段)

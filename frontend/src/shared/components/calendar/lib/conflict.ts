@@ -1,8 +1,8 @@
 // task 08-27 P5 —— 日程时间冲突判定的**唯一口径**。
 //
-// 消费方五处 (日视图 / 周视图 = TimelineView 一份, 议程行, 事件详情抽屉, 邮件里的
+// 消费方五处 (日视图 / 周视图 = TimelineView 一份, 议程行, 事件详情侧栏, 邮件里的
 // 邀请卡) 一律从这里取判据, 不许在各自文件里再写一遍 —— 口径分叉 = 同一场会在
-// 块上有标在抽屉里没有。
+// 块上有标在侧栏里没有。
 //
 // 判据 (已拍板, 不许在消费方放宽或收紧):
 //   - **只算 mail↔mail**: 三源里只有邮箱日程是「时段」(endIso 非空); 事项截止
@@ -25,7 +25,7 @@ import { localDay } from './monthGrid'
 import { occurrenceKey } from './occurrence-key'
 
 /** 参与冲突判定的一段时间。id 用消费方自己的 id 空间 (视图 = AgendaEntry.id,
- *  抽屉 = occurrenceKey), 同一次调用里不混用两种。 */
+ *  侧栏 = occurrenceKey), 同一次调用里不混用两种。 */
 export interface ConflictCandidate {
   id: string
   title: string
@@ -80,7 +80,7 @@ export function candidateFromSpan(span: {
   return { id: span.id, title: span.title, startMs, endMs }
 }
 
-/** occurrence → 候选 (抽屉侧: 那里只有 occurrence, 没有 AgendaEntry)。 */
+/** occurrence → 候选 (侧栏侧: 那里只有 occurrence, 没有 AgendaEntry)。 */
 export function candidateFromOccurrence(occ: CalendarEventOccurrence): ConflictCandidate | null {
   if (!occupiesTime(occ.status, occ.response_status)) return null
   return candidateFromSpan({
@@ -97,7 +97,7 @@ export function overlaps(a: ConflictCandidate, b: ConflictCandidate): boolean {
   return a.startMs < b.endMs && a.endMs > b.startMs
 }
 
-/** 与 target 相交的候选 (按 id 排除自身), 开始时间升序。抽屉列冲突对象用。 */
+/** 与 target 相交的候选 (按 id 排除自身), 开始时间升序。侧栏列冲突对象用。 */
 export function conflictsFor(
   target: ConflictCandidate,
   candidates: readonly ConflictCandidate[]

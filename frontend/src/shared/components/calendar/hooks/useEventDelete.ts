@@ -1,7 +1,7 @@
 // 删除日程：日历上立即消失，撤销窗口结束才真正删除。周期会议按范围删（仅这一场 / 这一场及
 // 以后 / 整个系列）。
 //
-// 提交写在延迟提交的闭包里，不用 useMutation：请求发出时抽屉早已关掉，日历页也可能已经离开。
+// 提交写在延迟提交的闭包里，不用 useMutation：请求发出时侧栏早已关掉，日历页也可能已经离开。
 
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'

@@ -87,6 +87,20 @@
         "sat": "SAT"
       }
     },
+    "month": {
+      "1": "Jan",
+      "2": "Feb",
+      "3": "Mar",
+      "4": "Apr",
+      "5": "May",
+      "6": "Jun",
+      "7": "Jul",
+      "8": "Aug",
+      "9": "Sep",
+      "10": "Oct",
+      "11": "Nov",
+      "12": "Dec"
+    },
     "shared": {
       "untitled": "Untitled event",
       "customRepeat": "Custom repeat",
@@ -97,7 +111,11 @@
       "close": "Close",
       "closeAria": "Close",
       "dblClickToCreate": "Double-click to add an event",
-      "yearMonth": "{m}/{y}"
+      "yearMonth": "{m}/{y}",
+      "day": "{month} {d}",
+      "dayWithYear": "{month} {d}, {y}",
+      "dayOfMonth": "{d}",
+      "dayAndWeekday": "{weekday}, {day}"
     },
     "toolbar": {
       "prevAria": "Previous",
@@ -121,16 +139,7 @@
         "agenda": "Next 14 days",
         "recurring": "All recurring meetings"
       },
-      "calendarFilter": {
-        "title": "Filter by calendar",
-        "all": "All calendars",
-        "selected": "{n, plural, =1 {# calendar} other {# calendars}}",
-        "hidden": "Mail calendars hidden",
-        "showMail": "Show mail calendars",
-        "ariaLabel": "Calendar filter"
-      },
       "legend": {
-        "aria": "Event status legend",
         "title": "Event status legend",
         "tentative": "Tentative",
         "tentativeShape": "Striped fill",
@@ -140,11 +149,12 @@
         "declinedShape": "Strikethrough + gray",
         "cancelled": "Cancelled",
         "cancelledShape": "Strikethrough + dimmed"
-      }
+      },
+      "info": "Legend and sync details"
     },
     "statusbar": {
       "autoSync": "Auto sync",
-      "syncFailed": "Sync failed: {cause}",
+      "syncFailed": "Sync failed",
       "rangeCount": {
         "today": "{n, plural, =1 {# event} other {# events}} today",
         "day": "{n, plural, =1 {# event} other {# events}} on that day",
@@ -205,15 +215,16 @@
     },
     "drawer": {
       "closeTitle": "Close",
-      "noRelatedEmail": "No related email",
       "sourceEmail": {
         "openTitle": "Locate this email in the inbox",
         "noSubject": "(no subject)",
         "linkedCount": "{n, plural, =1 {# linked email} other {# linked emails}}"
       },
       "teamsMeeting": "Teams meeting",
+      "providerMeeting": "{p} meeting",
       "me": "(me)",
       "attendeeCount": "{n, plural, =1 {# attendee} other {# attendees}}",
+      "attendeesTitle": "Attendees · {n}",
       "moreAttendees": "… {n} more",
       "techDetails": "Technical details",
       "rruleInstance": "One occurrence of a series",
@@ -246,8 +257,6 @@
         "calendar": "Calendar",
         "location": "Location",
         "organizer": "Organizer",
-        "attendees": "Attendees",
-        "myResponse": "My response",
         "meetingLink": "Meeting link",
         "relatedEmail": "Related email",
         "rrule": "Recurrence",

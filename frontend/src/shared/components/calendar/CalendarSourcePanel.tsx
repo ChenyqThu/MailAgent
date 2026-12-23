@@ -18,6 +18,8 @@
 //
 // 树只读**未过滤**的 agenda（不传 sources / excluded）：勾掉的那条必须留在树上，
 // 否则取消勾选后就再也点不回来了。
+//
+// 树在上面自己滚动，最下面两行小字（日程数、上次同步）固定不动：CalendarSourceFooter。
 
 import { useTranslation } from 'react-i18next'
 
@@ -28,6 +30,7 @@ import { cn } from '@shared/lib/cn'
 import { useQueryView, type QueryView } from '@shared/hooks/useQueryView'
 import { useCalendarView } from '@shared/state/calendar-view'
 
+import { CalendarSourceFooter } from './CalendarSourceFooter'
 import { addDays, startOfMonth, startOfWeek, useCalendarNames } from './hooks/useCalendarEvents'
 import { useCalendarAgenda } from './hooks/useCalendarAgenda'
 import { MONTH_WEEK_COUNT } from './lib/monthGrid'
@@ -83,8 +86,10 @@ function SourceGroup({
           {state === 'on' && <Check strokeWidth={3} className="!size-3" />}
           {state === 'mixed' && <Minus strokeWidth={3} className="!size-3" />}
         </span>
-        <span className="cal-src-label">{label}</span>
-        <span className="cal-src-hint">{hint}</span>
+        <span className="min-w-0">
+          <span className="cal-src-label">{label}</span>
+          <span className="cal-src-hint">{hint}</span>
+        </span>
       </Button>
 
       {loading ? (
@@ -181,24 +186,27 @@ export function CalendarSourcePanel(): React.ReactElement {
   }
 
   return (
-    <div
-      className="cal-srctree flex-1 overflow-y-auto scrollbar-thin px-2 pt-1.5 pb-2"
-      role="group"
-      aria-label={t('calendar.sources.legend', '日历源')}
-      data-calendar-sources
-    >
-      {SOURCE_ORDER.map((s) => (
-        <SourceGroup
-          key={s}
-          source={s}
-          label={LABELS[s]}
-          hint={HINTS[s]}
-          emptyText={failed(s) ? t('calendar.sources.loadFailed', '没能读取') : EMPTY[s]}
-          members={membersOf[s]}
-          loading={viewOf[s].status === 'pending'}
-          onRetry={failed(s) ? (s === 'mail' ? names.refetch : agenda.refetch) : undefined}
-        />
-      ))}
-    </div>
+    <>
+      <div
+        className="cal-srctree flex-1 overflow-y-auto scrollbar-thin px-2 pt-1.5 pb-2"
+        role="group"
+        aria-label={t('calendar.sources.legend', '日历源')}
+        data-calendar-sources
+      >
+        {SOURCE_ORDER.map((s) => (
+          <SourceGroup
+            key={s}
+            source={s}
+            label={LABELS[s]}
+            hint={HINTS[s]}
+            emptyText={failed(s) ? t('calendar.sources.loadFailed', '没能读取') : EMPTY[s]}
+            members={membersOf[s]}
+            loading={viewOf[s].status === 'pending'}
+            onRetry={failed(s) ? (s === 'mail' ? names.refetch : agenda.refetch) : undefined}
+          />
+        ))}
+      </div>
+      <CalendarSourceFooter />
+    </>
   )
 }

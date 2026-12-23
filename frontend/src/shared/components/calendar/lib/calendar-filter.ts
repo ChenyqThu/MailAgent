@@ -23,8 +23,7 @@ export function filterOccurrencesByCalendars(
  *  排除集语义: `excluded[source]` 里的成员 id 不显示, 空集 = 该组全选。没有成员
  *  身份的条目 (agendaMemberId 返回 null) 恒显示 —— 它只受组级开关管。
  *
- *  邮箱组的成员 id = calendar 名, 所以「按日历筛选」下拉与树上邮箱组的勾选是
- *  **同一份状态** (CalendarLayout 把下拉的选中集换算成这里的排除集)。 */
+ *  邮箱组的成员 id = calendar 名。 */
 export function filterAgendaByMembers(
   entries: AgendaEntry[],
   excluded?: CalendarMemberExclusions

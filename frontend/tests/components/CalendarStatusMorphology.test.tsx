@@ -339,7 +339,5 @@ describe('CalendarStatusLegend (F3 图例)', () => {
     expect(screen.getByText('空心描边')).toBeTruthy()
     expect(screen.getByText('已拒绝')).toBeTruthy()
     expect(screen.getByText('已取消')).toBeTruthy()
-    // 入口按钮可聚焦 (tip :focus-within 键盘可达)
-    expect(container.querySelector('.cal-legend button[aria-label="日程状态图例"]')).toBeTruthy()
   })
 })

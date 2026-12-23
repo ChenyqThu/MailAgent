@@ -13,18 +13,14 @@
     "checkbox「Agent 日历 Agent 排程」 [已选]"
   ],
   "日历": [
-    "button「今天」",
     "button「周期会议」",
-    "button「全部日历」",
     "button「同步」 快捷键 Meta+R",
-    "button「日程状态图例」",
-    "button「更多」",
+    "button「图例和同步详情」",
     "button「新建日程」 快捷键 N",
     "button「30 天」",
     "button「90 天」",
     "button「半年」",
     "button「1 年」",
-    "button「扫描」",
-    "button「同步详情」"
+    "button「扫描」"
   ]
 }

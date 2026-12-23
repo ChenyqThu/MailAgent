@@ -1,6 +1,6 @@
 // `calendar_event.source` 三态的**前端单源**（issue #68）。
 //
-// 收编 `MeetingInviteCard.tsx` 与 `EventDetailDrawer.tsx` 各自持有的一份 `_VALID_SOURCES`
+// 收编 `MeetingInviteCard.tsx` 与 `EventDetailPanel.tsx` 各自持有的一份 `_VALID_SOURCES`
 // + `narrowSource`（两处逐字相同，前者的注释就写着「待收敛 … 阶段 2 收尾抽 shared helper」）。
 //
 // 🔴 值域的**编译期**真源是 `CalendarEventSource` 联合类型：下面的 `satisfies` 挡住多写/写错的

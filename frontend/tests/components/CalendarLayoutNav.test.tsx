@@ -1,15 +1,20 @@
 // @vitest-environment happy-dom
 //
-// 日历页自己的接线：J / K 只在看得见的日程之间走，抽屉跟着换；切视图保留选中并翻到那一天；
-// 没指定视图时用上次的；同步失败给原因和「重试」；⌘K 里登记日历命令。
+// 日历页自己的接线：J / K 只在看得见的日程之间走，详情侧栏跟着换；再点同一个日程收起；切视图
+// 保留选中并翻到那一天；没指定视图时用上次的；同步失败给原因和「重试」；⌘K 里登记日历命令；
+// 来源栏最下面两行小字（日程数、上次同步）跟着视图走。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-import type { CalendarEventOccurrence, CalendarSyncStateItem } from '../../src/shared/api/types'
+import type {
+  AgendaEntry,
+  CalendarEventOccurrence,
+  CalendarSyncStateItem
+} from '../../src/shared/api/types'
 
-const { state, navigate, trigger, drawerEnter } = vi.hoisted(() => ({
+const { state, navigate, trigger, detailEnter } = vi.hoisted(() => ({
   state: {
     view: undefined as string | undefined,
     events: [] as CalendarEventOccurrence[],
@@ -17,7 +22,7 @@ const { state, navigate, trigger, drawerEnter } = vi.hoisted(() => ({
   },
   navigate: vi.fn(),
   trigger: vi.fn(),
-  drawerEnter: vi.fn()
+  detailEnter: vi.fn()
 }))
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -45,20 +50,20 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 vi.mock('@shared/assistant/modal/AssistantChatDock', () => ({ AssistantChatDock: () => null }))
 vi.mock('@shared/components/calendar/CalendarPage', () => ({ CalendarPage: () => null }))
-// 真抽屉开着时自己接 ↩（编辑）：这里同样登记，看布局层会不会抢先吃掉。
-vi.mock('@shared/components/calendar/EventDetailDrawer', async () => {
+// 真侧栏开着时自己接 ↩（编辑）：这里同样登记，看布局层会不会抢先吃掉。
+vi.mock('@shared/components/calendar/EventDetailPanel', async () => {
   const { useKeymapShortcut } = await import('@shared/hooks/useKeymapShortcut')
   return {
-    EventDetailDrawer: ({ occurrence }: { occurrence: CalendarEventOccurrence | null }) => {
+    EventDetailPanel: ({ occurrence }: { occurrence: CalendarEventOccurrence | null }) => {
       useKeymapShortcut(
         'calOpenSelected',
         () => {
-          drawerEnter(occurrence?.summary)
+          detailEnter(occurrence?.summary)
           return true
         },
         { enabled: occurrence !== null }
       )
-      return <div data-testid="drawer">{occurrence?.summary ?? ''}</div>
+      return <div data-testid="detail">{occurrence?.summary ?? ''}</div>
     }
   }
 })
@@ -118,11 +123,13 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', async () => {
   }
 })
 
+import { CalendarSourceFooter } from '../../src/shared/components/calendar/CalendarSourceFooter'
 import { CalendarLayout } from '../../src/shared/components/layout/CalendarLayout'
 import { occurrenceKey } from '../../src/shared/components/calendar/lib/occurrence-key'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { useCalendarTimeOverrides } from '../../src/shared/state/calendar-time-override'
 import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
+import { useAgendaDetail } from '../../src/shared/state/calendar-agenda-detail'
 import { useCalendarFocus } from '../../src/shared/state/calendar-focus'
 import { useCommandContext } from '../../src/shared/state/command-context'
 import { closeNewEvent, useNewEventStore } from '../../src/shared/state/new-event'
@@ -163,6 +170,7 @@ function renderLayout(): { rerender: () => void; container: HTMLElement } {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   const ui = (): React.ReactElement => (
     <QueryClientProvider client={qc}>
+      <CalendarSourceFooter />
       <CalendarLayout />
     </QueryClientProvider>
   )
@@ -171,7 +179,7 @@ function renderLayout(): { rerender: () => void; container: HTMLElement } {
 }
 
 const press = (key: string): void => void fireEvent.keyDown(document.body, { key })
-const drawer = (): string | null => screen.getByTestId('drawer').textContent
+const detail = (): string | null => screen.getByTestId('detail').textContent
 const selected = (container: HTMLElement): string | null | undefined =>
   container.querySelector('.is-selected .e-title')?.textContent
 
@@ -206,43 +214,43 @@ afterEach(() => {
   vi.unstubAllEnvs()
   navigate.mockReset()
   trigger.mockReset()
-  drawerEnter.mockReset()
+  detailEnter.mockReset()
 })
 
 describe('J / K', () => {
-  test('抽屉关着只移高亮；开着时抽屉跟着换', () => {
+  test('详情收着只移高亮；开着时详情跟着换', () => {
     const { container } = renderLayout()
     press('j')
     expect(selected(container)).toBe('会 2')
-    expect(drawer()).toBe('')
+    expect(detail()).toBe('')
     press('Enter')
-    expect(drawer()).toBe('会 2')
+    expect(detail()).toBe('会 2')
     press('j')
-    expect([selected(container), drawer()]).toEqual(['会 3', '会 3'])
+    expect([selected(container), detail()]).toEqual(['会 3', '会 3'])
     press('k')
     press('k')
-    expect([selected(container), drawer()]).toEqual(['会 1', '会 1'])
+    expect([selected(container), detail()]).toEqual(['会 1', '会 1'])
   })
 
-  test('抽屉开着时 ↩ 交给抽屉（编辑），布局层不抢', () => {
+  test('详情开着时 ↩ 交给侧栏（编辑），布局层不抢', () => {
     renderLayout()
     press('j')
     press('Enter')
-    expect(drawer()).toBe('会 2')
-    expect(drawerEnter).not.toHaveBeenCalled()
+    expect(detail()).toBe('会 2')
+    expect(detailEnter).not.toHaveBeenCalled()
     press('Enter')
-    expect(drawerEnter).toHaveBeenCalledWith('会 2')
+    expect(detailEnter).toHaveBeenCalledWith('会 2')
   })
 
   test('关掉的日历里的会跳过；整组关掉就没有可选的', () => {
     const { container } = renderLayout()
-    act(() => useCalendarView.getState().setSelectedMembers('mail', ['工作', '家里'], ['工作']))
+    act(() => useCalendarView.getState().toggleMember('mail', '家里', ['工作', '家里']))
     press('j')
     expect(selected(container)).toBe('会 3')
     act(() => useCalendarView.getState().setGroupAll('mail', false))
     press('j')
     press('Enter')
-    expect(drawer()).toBe('')
+    expect(detail()).toBe('')
   })
 
   test.each(['week', 'month'])('%s 视图：走到全天 / 跨天日程时，色带也标出选中', (view) => {
@@ -259,7 +267,53 @@ describe('J / K', () => {
     renderLayout()
     press('j')
     press('Enter')
-    expect(drawer()).toBe('')
+    expect(detail()).toBe('')
+  })
+})
+
+describe('点日程', () => {
+  const block = (container: HTMLElement, title: string): HTMLElement =>
+    [...container.querySelectorAll<HTMLElement>('.evt')].find((el) =>
+      el.textContent!.includes(title)
+    )!
+
+  test('点别的日程直接换内容，再点同一个收起；双击只算点开', () => {
+    const { container } = renderLayout()
+    fireEvent.click(block(container, '会 1'), { detail: 1 })
+    expect(detail()).toBe('会 1')
+    fireEvent.click(block(container, '会 1'), { detail: 2 })
+    expect(detail()).toBe('会 1')
+    fireEvent.click(block(container, '会 2'), { detail: 1 })
+    expect(detail()).toBe('会 2')
+    fireEvent.click(block(container, '会 2'), { detail: 1 })
+    expect(detail()).toBe('')
+  })
+
+  test('双击空白处新建；第一下点开日程、第二下落到空白格子上不算', () => {
+    const { container } = renderLayout()
+    const cells = container.querySelectorAll('.hour-cell')
+    fireEvent.click(block(container, '会 1'), { detail: 1 })
+    fireEvent.click(cells[9]!, { detail: 2 })
+    fireEvent.doubleClick(cells[9]!)
+    expect(useNewEventStore.getState().request).toBeNull()
+    fireEvent.click(cells[9]!, { detail: 1 })
+    fireEvent.click(cells[9]!, { detail: 2 })
+    fireEvent.doubleClick(cells[9]!)
+    expect(useNewEventStore.getState().request).not.toBeNull()
+    act(() => closeNewEvent())
+  })
+
+  test('打开事项的详情时，原来选中的日程让位；切到周期会议表时一起收起', () => {
+    const { container, rerender } = renderLayout()
+    fireEvent.click(block(container, '会 1'))
+    act(() => useAgendaDetail.getState().open({ id: 'matter:1', source: 'matter' } as AgendaEntry))
+    expect(detail()).toBe('')
+    expect(selected(container)).toBeUndefined()
+    press('g')
+    press('r')
+    expect(navigate).toHaveBeenCalledWith({ search: { view: 'recurring' } })
+    expect(useAgendaDetail.getState().entry).toBeNull()
+    rerender()
   })
 })
 
@@ -317,7 +371,7 @@ describe('「在日历中查看」', () => {
       openDrawer: true
     })
     renderLayout()
-    expect(drawer()).toBe('会 9')
+    expect(detail()).toBe('会 9')
   })
 })
 
@@ -331,7 +385,7 @@ describe('切视图', () => {
     press('d')
     expect(navigate).toHaveBeenCalledWith({ search: { view: 'today' } })
     expect(useCalendarView.getState().currentDate.getDate()).toBe(10)
-    expect(drawer()).toBe('会 3')
+    expect(detail()).toBe('会 3')
   })
 
   test('翻到别的周之后再切视图，不会跳回原来那场会', () => {
@@ -364,30 +418,25 @@ test('N 从正在看的日期新建（全局的新建表单）', () => {
   act(() => closeNewEvent())
 })
 
-test('同步失败：状态栏说清原因，点「重试」立即同步', () => {
+test('同步失败：同步按钮旁边写明，悬停有原因，点「重试」立即同步', () => {
   state.sync = [{ ...state.sync[0], last_error: 'ConnectionError: refused' }]
   renderLayout()
-  expect(screen.getByText('同步失败：连不上 Exchange 日历')).toBeTruthy()
+  fireEvent.mouseEnter(screen.getByText('同步失败'))
+  expect(screen.getByText('连不上 Exchange 日历')).toBeTruthy()
+  // 「重试」只有这一处；来源栏里只说上次同步是什么时候。
+  expect(screen.getAllByRole('button', { name: '重试' })).toHaveLength(1)
+  expect(screen.getByText(/^上次同步 /)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '重试' }))
   expect(trigger).toHaveBeenCalledWith({ full: true })
 })
 
-test('登录失效：状态栏的动作是「去重新登录」，打开「设置 → 账户与同步」', () => {
+test('登录失效：换成「去重新登录」，打开「设置 → 账户与同步」', () => {
   state.sync = [{ ...state.sync[0], last_error: 'CalDAV 401 Unauthorized' }]
   renderLayout()
   expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '去重新登录' }))
   expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'accounts' } })
   expect(trigger).not.toHaveBeenCalled()
-})
-
-test('筛选按钮：邮箱日历整组关掉时如实显示，菜单里能直接开回来', () => {
-  useCalendarView.setState({ sources: { ...DEFAULT_SOURCE_TOGGLES, mail: false } })
-  renderLayout()
-  fireEvent.click(screen.getByRole('button', { name: '邮箱日历已隐藏' }))
-  fireEvent.click(within(screen.getByRole('menu')).getByText('显示邮箱日历'))
-  expect(useCalendarView.getState().sources.mail).toBe(true)
-  expect(screen.getByRole('button', { name: '全部日历' })).toBeTruthy()
 })
 
 test('视图菜单：标出当前视图和键位，选一项就切过去', () => {
@@ -397,6 +446,7 @@ test('视图菜单：标出当前视图和键位，选一项就切过去', () =>
   expect(items.map((el) => el.getAttribute('aria-checked'))).toEqual([
     'false',
     'true',
+    'false',
     'false',
     'false'
   ])
@@ -472,26 +522,38 @@ test('列表视图没有日期可翻：T、←、→ 不改当前日期，「今
   expect(screen.getByRole('button', { name: '今天' }).getAttribute('aria-keyshortcuts')).toBeNull()
 })
 
+test('列表视图的「今天」滚回最上面', () => {
+  state.view = 'agenda'
+  const { container } = renderLayout()
+  const list = container.querySelector('.cal-agenda')!
+  list.scrollTop = 300
+  fireEvent.click(screen.getByRole('button', { name: '今天' }))
+  expect(list.scrollTop).toBe(0)
+})
+
 test('周视图的「今天」按钮提示 T', () => {
   renderLayout()
   expect(screen.getByRole('button', { name: '今天' }).getAttribute('aria-keyshortcuts')).toBe('T')
 })
 
 describe('「周期会议」表', () => {
-  test('收在「更多」里，选了就切过去；在那个视图时标出勾选', () => {
+  test('在视图菜单最下面，隔开一条线；在那个视图时标出勾选，工具栏没有「今天」', () => {
     renderLayout()
-    const openMore = (): HTMLElement => {
-      fireEvent.click(screen.getByRole('button', { name: '更多' }))
-      return within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /周期会议/ })
-    }
-    const item = openMore()
-    expect(item.getAttribute('aria-checked')).toBe('false')
-    fireEvent.click(item)
+    fireEvent.click(screen.getByRole('button', { name: '周' }))
+    const menu = within(screen.getByRole('menu'))
+    expect(menu.getAllByRole('separator')).toHaveLength(1)
+    fireEvent.click(menu.getByRole('menuitemradio', { name: /周期会议/ }))
     expect(navigate).toHaveBeenCalledWith({ search: { view: 'recurring' } })
     cleanup()
     state.view = 'recurring'
     renderLayout()
-    expect(openMore().getAttribute('aria-checked')).toBe('true')
+    expect(screen.queryByRole('button', { name: '今天' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '周期会议' }))
+    expect(
+      within(screen.getByRole('menu'))
+        .getByRole('menuitemradio', { name: /周期会议/ })
+        .getAttribute('aria-checked')
+    ).toBe('true')
   })
 
   test('不记成「上次的视图」：下次进日历还是时间视图', () => {
@@ -502,60 +564,66 @@ describe('「周期会议」表', () => {
   })
 })
 
-test('状态栏：数量用中文说；详情点开才出现，只列三行，其余在「技术详情」里', async () => {
+test('图例和同步详情：点开才出现，上面图例，下面同步详情只列三行，其余在「技术详情」里', async () => {
   renderLayout()
-  expect(screen.getByText('本周 3 个日程')).toBeTruthy()
-  expect(await screen.findByText('0 个周期会议')).toBeTruthy()
-  expect(document.querySelector('.statusbar')!.textContent).not.toMatch(/events|recurring/)
-  fireEvent.click(screen.getByRole('button', { name: '同步详情' }))
-  const pop = await screen.findByRole('dialog', { name: '同步详情' })
-  expect([...pop.querySelectorAll('.sb-pop-main .k')].map((el) => el.textContent)).toEqual([
+  fireEvent.click(screen.getByRole('button', { name: '图例和同步详情' }))
+  const pop = await screen.findByRole('dialog', { name: '图例和同步详情' })
+  expect(pop.querySelectorAll('.cal-legend-swatch')).toHaveLength(4)
+  expect([...pop.querySelectorAll('.cal-info-main .k')].map((el) => el.textContent)).toEqual([
     '上次同步',
     '同步范围',
     '日历'
   ])
   const toggle = within(pop).getByRole('button', { name: '技术详情' })
   expect(toggle.getAttribute('aria-expanded')).toBe('false')
-  expect(pop.querySelector('.sb-pop-main')!.textContent).not.toMatch(/ctag|DavMail|schema/)
+  expect(pop.querySelector('.cal-info-main')!.textContent).not.toMatch(/ctag|DavMail|schema/)
 })
 
-describe('状态栏日程数：数的是当前视图这段时间里看得见的', () => {
+describe('来源栏底部的日程数：数的是当前视图这段时间里看得见的', () => {
+  test('和周期会议数写在一行，下面一行是上次同步', async () => {
+    renderLayout()
+    expect(await screen.findByText('本周 3 个日程 · 0 个周期会议')).toBeTruthy()
+    expect(screen.getByText(/^自动同步 /)).toBeTruthy()
+  })
+
   test('翻到下一周：说「这一周」，只数那一周的', () => {
     state.events = [occ(1, 8, 10), occ(2, 15, 10), occ(3, 16, 10)]
     renderLayout()
-    expect(screen.getByText('本周 1 个日程')).toBeTruthy()
+    expect(screen.getByText(/^本周 1 个日程/)).toBeTruthy()
     press('ArrowRight')
-    expect(screen.getByText('这一周 2 个日程')).toBeTruthy()
+    expect(screen.getByText(/^这一周 2 个日程/)).toBeTruthy()
   })
 
   test('月视图说「本月」；关掉的日历里的不算', () => {
     state.view = 'month'
     state.events = [occ(1, 8, 10), occ(2, 20, 10, '家里'), occ(3, 31, 10)]
     renderLayout()
-    expect(screen.getByText('本月 3 个日程')).toBeTruthy()
-    act(() => useCalendarView.getState().setSelectedMembers('mail', ['工作', '家里'], ['工作']))
-    expect(screen.getByText('本月 2 个日程')).toBeTruthy()
+    expect(screen.getByText(/^本月 3 个日程/)).toBeTruthy()
+    act(() => useCalendarView.getState().toggleMember('mail', '家里', ['工作', '家里']))
+    expect(screen.getByText(/^本月 2 个日程/)).toBeTruthy()
   })
 
   test('列表视图与工具栏同一说法「未来 14 天」，不算今天以前的', () => {
     state.view = 'agenda'
     state.events = [occ(1, 8, 10), occ(2, 9, 10), occ(3, 22, 10), occ(4, 23, 10)]
     renderLayout()
-    expect(screen.getByText('未来 14 天 2 个日程')).toBeTruthy()
+    expect(screen.getByText(/^未来 14 天 2 个日程/)).toBeTruthy()
   })
 
-  test('周期会议表不显示日程数', () => {
+  test('看着周期会议表时，仍数上次那个视图的那段时间', () => {
+    useCalendarView.setState({ lastView: 'month' })
     state.view = 'recurring'
     renderLayout()
-    expect(document.querySelector('.statusbar')!.textContent).not.toMatch(/个日程/)
+    expect(screen.getByText(/^本月 3 个日程/)).toBeTruthy()
   })
 })
 
-test('同步失败的原文不进状态栏，只在「技术详情」里给「复制详情」', async () => {
+test('同步失败的原文不直接显示，只在「技术详情」里给「复制详情」', async () => {
   state.sync = [{ ...state.sync[0], last_error: 'ConnectionError: refused' }]
   renderLayout()
-  fireEvent.click(screen.getByRole('button', { name: '同步详情' }))
-  const pop = await screen.findByRole('dialog', { name: '同步详情' })
+  fireEvent.click(screen.getByRole('button', { name: '图例和同步详情' }))
+  const pop = await screen.findByRole('dialog', { name: '图例和同步详情' })
+  expect(pop.textContent).toContain('连不上 Exchange 日历')
   fireEvent.click(within(pop).getByRole('button', { name: '技术详情' }))
   expect(pop.textContent).not.toMatch(/ConnectionError/)
   expect(within(pop).getByRole('button', { name: /复制详情|common\.copyDetails/ })).toBeTruthy()

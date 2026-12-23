@@ -38,7 +38,7 @@ export interface CalendarTimeOverride {
   isAllDay?: boolean
   summary?: string
   location?: string
-  /** 带与会者的编辑要等撤销窗口过了才提交：这期间抽屉和再次编辑按改后的名单和描述显示。 */
+  /** 带与会者的编辑要等撤销窗口过了才提交：这期间侧栏和再次编辑按改后的名单和描述显示。 */
   attendees?: CalendarEventAttendee[]
   description?: string
 }

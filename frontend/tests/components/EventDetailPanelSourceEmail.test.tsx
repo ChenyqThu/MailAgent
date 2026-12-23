@@ -62,7 +62,7 @@ vi.mock('@shared/state/toast', () => ({
   toastError: vi.fn()
 }))
 
-import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
+import { EventDetailPanel } from '../../src/shared/components/calendar/EventDetailPanel'
 import { useActiveEmail } from '../../src/shared/state/active-email'
 import { useEmailFilter } from '../../src/shared/state/email-filter'
 import { useMailbox } from '../../src/shared/state/mailbox'
@@ -110,7 +110,7 @@ function makeSourceEmail(over: Partial<EventSourceEmail> = {}): EventSourceEmail
   }
 }
 
-function renderDrawer(
+function renderPanel(
   occ: CalendarEventOccurrence = makeOccurrence(),
   onClose: () => void = () => {}
 ): void {
@@ -122,7 +122,7 @@ function renderDrawer(
   })
   render(
     <QueryClientProvider client={qc}>
-      <EventDetailDrawer occurrence={occ} onClose={onClose} />
+      <EventDetailPanel occurrence={occ} onClose={onClose} />
     </QueryClientProvider>
   )
 }
@@ -138,20 +138,20 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('EventDetailDrawer — 关联邮件真联动 (2.3)', () => {
+describe('EventDetailPanel — 关联邮件真联动 (2.3)', () => {
   test('eventSourceEmail 命中 → 渲染主题/发件人/共 N 封', async () => {
     eventSourceEmail.mockResolvedValue(makeSourceEmail())
-    renderDrawer()
+    renderPanel()
     await waitFor(() => expect(screen.getByText('会议邀请: 季度规划会')).toBeTruthy())
     expect(eventSourceEmail).toHaveBeenCalledWith('uid-src-1')
     // 发件人 + 日期 + linked_email_count>1 的「共 N 封」聚合行
-    expect(screen.getByText(/Boss Chen · 2026-06-28 · 共 3 封/)).toBeTruthy()
+    expect(screen.getByText(/Boss Chen · .*6 月 28 日 · 共 3 封/)).toBeTruthy()
   })
 
-  test('点击摘要卡 → 关抽屉 + 选中定位 (navTarget) + 同步 mailbox/view + navigate', async () => {
+  test('点击摘要卡 → 关侧栏 + 选中定位 (navTarget) + 同步 mailbox/view + navigate', async () => {
     eventSourceEmail.mockResolvedValue(makeSourceEmail())
     const onClose = vi.fn()
-    renderDrawer(makeOccurrence(), onClose)
+    renderPanel(makeOccurrence(), onClose)
     await waitFor(() => expect(screen.getByText('会议邀请: 季度规划会')).toBeTruthy())
     fireEvent.click(screen.getByText('会议邀请: 季度规划会'))
     expect(useActiveEmail.getState().activeInternalId).toBe(4711)
@@ -162,24 +162,25 @@ describe('EventDetailDrawer — 关联邮件真联动 (2.3)', () => {
     expect(navigateMock).toHaveBeenCalledWith({ to: '/', search: { view: 'inbox' } })
   })
 
-  test('无映射 (null) → 渲染既有「无关联邮件」空态', async () => {
+  test('无映射 (null) → 这一段不出现', async () => {
     eventSourceEmail.mockResolvedValue(null)
-    renderDrawer()
-    await waitFor(() => expect(screen.getByText('无关联邮件')).toBeTruthy())
+    renderPanel()
+    await waitFor(() => expect(eventSourceEmail).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByText('关联邮件')).toBeNull())
   })
 })
 
-describe('EventDetailDrawer — Join 按钮 (2.5)', () => {
+describe('EventDetailPanel — Join 按钮 (2.5)', () => {
   test('url 是 Teams 链接 → 渲染「加入会议」, 点击 (web 语义) window.open(https)', async () => {
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null)
-    renderDrawer(makeOccurrence({ url: TEAMS_URL }))
+    renderPanel(makeOccurrence({ url: TEAMS_URL }))
     const btn = await screen.findByRole('button', { name: /加入会议/ })
     fireEvent.click(btn)
     expect(openSpy).toHaveBeenCalledWith(TEAMS_URL, '_blank', 'noopener')
   })
 
   test('无会议链接 → 无 Join 按钮', () => {
-    renderDrawer()
+    renderPanel()
     expect(screen.queryByRole('button', { name: /加入会议/ })).toBeNull()
   })
 })

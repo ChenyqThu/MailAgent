@@ -251,7 +251,7 @@ export function isFlaggedOnly(e: EnrichedEmailMeta): boolean {
 
 /**
  * 「收件人是我」判据 —— `to_addr` 是原始收件人头（逗号分隔、可能带显示名），
- * 归一化 = 小写 + 剥 `mailto:` 后做子串包含（与 EventDetailDrawer 的 organizer
+ * 归一化 = 小写 + 剥 `mailto:` 后做子串包含（与 EventDetailPanel 的 organizer
  * 比对同款）。刻意**不**写地址解析器：显示名里恰好含有自己邮箱地址的情况不存在，
  * 而一个半吊子的 `<...>` 解析器遇到 `"Doe, John" <me@x>` 这类带逗号的显示名会
  * 切错，反而漏掉真正的命中。

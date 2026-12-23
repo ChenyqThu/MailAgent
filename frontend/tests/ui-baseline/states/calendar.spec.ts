@@ -41,10 +41,8 @@ test('toolbar', async ({ app }) => {
   const main = page.getByRole('main')
   await week(app)
   await app.menu('view-menu', main.getByRole('button', { name: '周', exact: true }))
-  await app.menu('calendar-filter', main.getByRole('button', { name: '全部日历' }))
-  await app.menu('more-menu', main.getByRole('button', { name: '更多', exact: true }))
-  await app.menu('date-picker', main.getByRole('button', { name: /\d\/\d+ – \d\/\d+/ }))
-  await app.menu('sync-details', main.getByRole('button', { name: '同步详情' }))
+  await app.menu('date-picker', main.getByRole('button', { name: /\d 日 – / }))
+  await app.menu('info', main.getByRole('button', { name: '图例和同步详情' }))
 })
 
 test('new', async ({ app }) => {
@@ -103,17 +101,6 @@ test('month-more', async ({ app }) => {
   await app.pop('month-more', app.page.getByRole('button', { name: /^还有 \d+ 项$/ }))
 })
 
-test('legend', async ({ app }) => {
-  await week(app)
-  await app.page.getByRole('button', { name: '日程状态图例' }).focus()
-  // 基准环境藏起了所有悬停提示，图例单独放出来。
-  await app.page
-    .locator('[role="tooltip"]')
-    .filter({ hasText: '空心描边' })
-    .evaluate((tip: HTMLElement) => tip.style.setProperty('display', 'block', 'important'))
-  await app.capture('legend')
-})
-
 test('hidden', async ({ app }) => {
   await week(app)
   for (const name of [/^邮箱日历/, /^事项日历/, /^Agent 日历/]) {
@@ -140,7 +127,7 @@ for (const [name, error] of [
     await withSync(app.page, error)
     await week(app)
     await app.capture(name, { narrow: true })
-    await app.click(app.page.getByRole('button', { name: '同步详情' }))
+    await app.click(app.page.getByRole('button', { name: '图例和同步详情' }))
     await app.capture(`${name}-details`)
   })
 }
@@ -201,7 +188,7 @@ test('event-needs-reply', async ({ app }) => {
   await openEvent(app, 'Launch sync', 'event-needs-reply', 'agenda')
   await app.sub(
     'event-details',
-    app.page.getByRole('dialog').getByRole('button', { name: '技术详情' })
+    app.page.getByTestId('event-detail-panel').getByRole('button', { name: '技术详情' })
   )
 })
 

@@ -12,7 +12,7 @@
 //     新加排程的 agent）天然是选中的，不必先回写一遍状态。
 //
 // 两者都是 client-side 过滤判据，不进 react-query queryKey —— 切勾选不重发请求
-// （对齐「按日历筛选」既有惯例）。持久化 localStorage（形状校验 + 跨窗口 storage
+// 。持久化 localStorage（形状校验 + 跨窗口 storage
 // 同步，抄 pinned-folders 范式）；v1 老形状（只有三个 bool）读进来 = 排除集为空。
 //
 // 🔴 本文件不 import registry / router / hooks（HMR 失效链防御，仓内既有纪律）。
@@ -120,7 +120,7 @@ interface CalendarViewState extends PersistedState {
   lastView: string | null
   setLastView(view: string): void
   /** 盖在日历上、自己接管键盘的弹层数量（编辑弹窗、范围选择、「还有 N 项」）。大于 0 时日历
-   *  快捷键让位；详情抽屉不算，J / K 在抽屉打开时照常换场。 */
+   *  快捷键让位；详情侧栏不算，J / K 在侧栏打开时照常换场。 */
   blockingOverlays: number
   /** 登记一个弹层，返回撤销登记的函数。 */
   holdBlockingOverlay(): () => void
@@ -131,9 +131,6 @@ interface CalendarViewState extends PersistedState {
   setGroupAll(s: AgendaSource, on: boolean): void
   /** 成员勾选。`memberIds` = 该组当前全部成员，用来判「是不是把最后一条也关了」。 */
   toggleMember(s: AgendaSource, id: string, memberIds: readonly string[]): void
-  /** 「按日历筛选」下拉写回：选中集 → 排除集。空选中集 = 全选（下拉既有语义）。组关着时
-   *  一并打开，否则点了没有变化。 */
-  setSelectedMembers(s: AgendaSource, allIds: readonly string[], selected: readonly string[]): void
 }
 
 export const useCalendarView = create<CalendarViewState>((set, get) => {
@@ -193,17 +190,6 @@ export const useCalendarView = create<CalendarViewState>((set, get) => {
         return
       }
       commit({ sources: st.sources, excluded: { ...st.excluded, [s]: next } })
-    },
-    setSelectedMembers: (s, allIds, selected) => {
-      const st = get()
-      const keep = new Set(selected)
-      commit({
-        sources: { ...st.sources, [s]: true },
-        excluded: {
-          ...st.excluded,
-          [s]: keep.size === 0 ? new Set() : new Set(allIds.filter((id) => !keep.has(id)))
-        }
-      })
     }
   }
 })

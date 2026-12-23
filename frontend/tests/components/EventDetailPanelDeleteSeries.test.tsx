@@ -43,7 +43,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
+import { EventDetailPanel } from '../../src/shared/components/calendar/EventDetailPanel'
 
 function makeOccurrence(over: Partial<CalendarEventOccurrence> = {}): CalendarEventOccurrence {
   return {
@@ -71,7 +71,7 @@ function makeOccurrence(over: Partial<CalendarEventOccurrence> = {}): CalendarEv
   }
 }
 
-function renderDrawer(
+function renderPanel(
   onClose: () => void = () => {},
   occurrence: CalendarEventOccurrence = makeOccurrence()
 ): { container: HTMLElement; unmount: () => void } {
@@ -83,7 +83,7 @@ function renderDrawer(
   })
   return render(
     <QueryClientProvider client={qc}>
-      <EventDetailDrawer occurrence={occurrence} onClose={onClose} />
+      <EventDetailPanel occurrence={occurrence} onClose={onClose} />
     </QueryClientProvider>
   )
 }
@@ -114,7 +114,7 @@ const undoToast = (): ReturnType<typeof useToastStore.getState>['items'][number]
 // organizer = 自己 → owner 分支（编辑 / 删除可用）
 const OWN = { organizer: 'me@example.test' }
 
-/** 用户邮箱到达前抽屉先按参会人渲染（编辑 / 删除禁用），等组织者视图出来再取按钮。 */
+/** 用户邮箱到达前侧栏先按参会人渲染（编辑 / 删除禁用），等组织者视图出来再取按钮。 */
 async function enabledButton(name: string): Promise<HTMLElement> {
   await waitFor(() =>
     expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(false)
@@ -129,9 +129,9 @@ const hiddenIds = (): string[] => [
   ...renderHook(() => useDeferredHidden(CALENDAR_HIDE_SCOPE)).result.current
 ]
 
-describe('EventDetailDrawer — 删除日程', () => {
+describe('EventDetailPanel — 删除日程', () => {
   test('单次日程：按钮写「删除」，不问范围，撤销提示写「已删除「…」」', async () => {
-    renderDrawer(() => {}, makeOccurrence(OWN))
+    renderPanel(() => {}, makeOccurrence(OWN))
     fireEvent.click(await enabledButton('删除'))
     expect(undoToast()?.title).toBe('已删除「{title}」')
     expect(undoToast()?.action?.kind).toBe('undo')
@@ -147,7 +147,7 @@ describe('EventDetailDrawer — 删除日程', () => {
   ])('周期会议选「%s」：提示和请求都按这个范围', async (label, toastTitle, scope, recurrenceId) => {
     const onClose = vi.fn()
     // 单独改过时间的一场：请求里要带原始起点，不是现在的时间
-    renderDrawer(onClose, makeOccurrence({ ...OWN, recurrence_id: ORIGIN }))
+    renderPanel(onClose, makeOccurrence({ ...OWN, recurrence_id: ORIGIN }))
     fireEvent.click(await enabledButton('删除…'))
     expect(undoToast()).toBeUndefined()
     fireEvent.click(await screen.findByRole('button', { name: label }))
@@ -165,7 +165,7 @@ describe('EventDetailDrawer — 删除日程', () => {
   })
 
   test('RRULE 展开的一场：原始起点就是它自己的开始时间', async () => {
-    renderDrawer(() => {}, makeOccurrence({ ...OWN, is_recurrence_instance: true }))
+    renderPanel(() => {}, makeOccurrence({ ...OWN, is_recurrence_instance: true }))
     fireEvent.click(await enabledButton('删除…'))
     fireEvent.click(await screen.findByRole('button', { name: '删除 {date} 这一场' }))
     useToastStore.getState().dismiss(undoToast()!.id)
@@ -178,9 +178,9 @@ describe('EventDetailDrawer — 删除日程', () => {
     )
   })
 
-  test('范围对话框按 Esc：只关对话框，抽屉不动，什么都没删', async () => {
+  test('范围对话框按 Esc：只关对话框，侧栏不动，什么都没删', async () => {
     const onClose = vi.fn()
-    renderDrawer(onClose, makeOccurrence({ ...OWN, is_recurrence_instance: true }))
+    renderPanel(onClose, makeOccurrence({ ...OWN, is_recurrence_instance: true }))
     fireEvent.click(await enabledButton('删除…'))
     fireEvent.keyDown(await screen.findByRole('button', { name: '删除 {date} 这一场' }), { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('button', { name: '删除 {date} 这一场' })).toBeNull())
@@ -190,7 +190,7 @@ describe('EventDetailDrawer — 删除日程', () => {
 
   test('删除失败：放回日历，说明原因，点「重试」直接再发一次', async () => {
     eventDelete.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'E_CALDAV' }))
-    renderDrawer(() => {}, makeOccurrence(OWN))
+    renderPanel(() => {}, makeOccurrence(OWN))
     fireEvent.click(await enabledButton('删除'))
     useToastStore.getState().dismiss(undoToast()!.id)
     await waitFor(() => expect(undoToast()?.variant).toBe('error'))
@@ -202,7 +202,7 @@ describe('EventDetailDrawer — 删除日程', () => {
 
   test('服务端已经没有这场会：当作删成，触发一次同步，不报错', async () => {
     eventDelete.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'E_NOT_FOUND' }))
-    renderDrawer(() => {}, makeOccurrence(OWN))
+    renderPanel(() => {}, makeOccurrence(OWN))
     fireEvent.click(await enabledButton('删除'))
     useToastStore.getState().dismiss(undoToast()!.id)
     await waitFor(() =>
@@ -213,15 +213,15 @@ describe('EventDetailDrawer — 删除日程', () => {
 
   test('删成之后今日页也重新取数，页首不再提这场会', async () => {
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
-    renderDrawer(() => {}, makeOccurrence(OWN))
+    renderPanel(() => {}, makeOccurrence(OWN))
     fireEvent.click(await enabledButton('删除'))
     useToastStore.getState().dismiss(undoToast()!.id)
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['today'] }))
     invalidate.mockRestore()
   })
 
-  test('关掉撤销提示（×）= 接受删除，立即发请求；抽屉已卸载也照样提交', async () => {
-    const { unmount } = renderDrawer(() => {}, makeOccurrence(OWN))
+  test('关掉撤销提示（×）= 接受删除，立即发请求；侧栏已卸载也照样提交', async () => {
+    const { unmount } = renderPanel(() => {}, makeOccurrence(OWN))
     fireEvent.click(await enabledButton('删除'))
     unmount()
     expect(eventDelete).not.toHaveBeenCalled()
@@ -230,7 +230,7 @@ describe('EventDetailDrawer — 删除日程', () => {
   })
 
   test('撤销 → 删除请求从未发出，并提示「已撤销删除」', async () => {
-    renderDrawer(() => {}, makeOccurrence(OWN))
+    renderPanel(() => {}, makeOccurrence(OWN))
     fireEvent.click(await enabledButton('删除'))
     useToastStore.getState().runAction(undoToast()!.id)
     expect(useToastStore.getState().items.map((item) => item.title)).toEqual(['已撤销删除'])

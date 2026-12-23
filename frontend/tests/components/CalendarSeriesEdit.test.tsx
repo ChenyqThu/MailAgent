@@ -232,7 +232,7 @@ describe('保存之后、同步回来之前', () => {
     expect(onReplaced).not.toHaveBeenCalled()
   })
 
-  test('这一场及以后：拆成新系列，抽屉改跟新系列的第一场', async () => {
+  test('这一场及以后：拆成新系列，侧栏改跟新系列的第一场', async () => {
     eventUpdate.mockResolvedValue({ action: 'series_split', new_ical_uid: 'uid-new' })
     const onReplaced = vi.fn()
     renderModal(instance(), { onReplaced })

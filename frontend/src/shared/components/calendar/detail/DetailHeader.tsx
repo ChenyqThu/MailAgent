@@ -1,6 +1,6 @@
-// 详情抽屉的头：身份（组织者、与会者，或事项、Agent 排程）、标题、关闭。
+// 详情侧栏的头：身份（组织者、与会者，或事项、Agent 排程）、标题、关闭。
 
-import type { ReactNode, Ref } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { X } from '@shared/components/icons'
@@ -10,21 +10,19 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 interface Props {
   role: ReactNode
   title: string
-  titleRef?: Ref<HTMLHeadingElement>
   onClose: () => void
 }
 
-export function DetailHeader({ role, title, titleRef, onClose }: Props): React.ReactElement {
+export function DetailHeader({ role, title, onClose }: Props): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div className="flex shrink-0 items-start gap-2 pb-4 pl-5 pr-3 pt-3.5">
+    <div className="flex shrink-0 items-start gap-2 pb-3 pl-4 pr-2.5 pt-2">
       <div className="min-w-0 flex-1">
-        <div className="text-aux leading-7 text-ink-fg-2">{role}</div>
+        <div className="flex h-7 items-center text-aux text-ink-fg-2">{role}</div>
         <h2
-          ref={titleRef}
-          className="break-words text-subj font-semibold text-ink-fg outline-none"
+          className="break-words text-lead font-semibold text-ink-fg outline-none"
           tabIndex={-1}
-          data-autofocus
+          data-detail-title
         >
           {title || t('calendar.shared.untitled', '未命名日程')}
         </h2>

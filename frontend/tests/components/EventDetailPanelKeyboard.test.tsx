@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
-// 详情抽屉的键盘操作：打开后焦点在标题上，⌘E 编辑、⌫ 删除、Y / U / X 回复，关掉后焦点回到日历
-// 里选中的日程；J / K 换场时不闪上一场的详情。
+// 详情侧栏的键盘操作：按键打开后焦点在标题上，用鼠标点开时焦点留在日程上；⌘E 编辑、⌫ 删除、
+// Y / U / X 回复，Esc 收起，收起后焦点回到日历里选中的日程；J / K 换场时不闪上一场的详情。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -34,7 +34,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
+import { EventDetailPanel } from '../../src/shared/components/calendar/EventDetailPanel'
 import { __resetPendingRsvps } from '../../src/shared/components/calendar/hooks/useEventRsvp'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { usesCommandKey } from '../../src/shared/lib/formatShortcut'
@@ -68,15 +68,17 @@ function makeOccurrence(over: Partial<CalendarEventOccurrence> = {}): CalendarEv
   }
 }
 
-function renderDrawer(
-  first: CalendarEventOccurrence,
-  getReturnFocus?: () => HTMLElement | null
+const onClose = vi.fn()
+
+function renderPanel(
+  first: CalendarEventOccurrence | null,
+  view?: HTMLElement
 ): (next: CalendarEventOccurrence | null) => void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   qc.setQueryData(['settings'], { userEmail: ME })
   const ui = (occ: CalendarEventOccurrence | null): React.ReactElement => (
     <QueryClientProvider client={qc}>
-      <EventDetailDrawer occurrence={occ} onClose={() => {}} getReturnFocus={getReturnFocus} />
+      <EventDetailPanel occurrence={occ} onClose={onClose} viewRef={{ current: view ?? null }} />
     </QueryClientProvider>
   )
   const { rerender } = render(ui(first))
@@ -100,6 +102,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  onClose.mockReset()
   document.body.innerHTML = ''
   __resetDeferredCommits()
   __resetPendingRsvps()
@@ -111,7 +114,7 @@ afterEach(() => {
 
 describe('组织者', () => {
   test('打开后焦点在标题上；⌘E 打开编辑，编辑期间 ⌫ 不会删掉日程', async () => {
-    renderDrawer(makeOccurrence())
+    renderPanel(makeOccurrence())
     await ready('编辑')
     await waitFor(() => expect(document.activeElement?.textContent).toBe('架构评审会'))
     pressEdit()
@@ -121,14 +124,14 @@ describe('组织者', () => {
   })
 
   test('⌫ 删除，走同一条可撤销的路', async () => {
-    renderDrawer(makeOccurrence())
+    renderPanel(makeOccurrence())
     await ready('删除')
     press('Backspace')
     expect(titles()).toEqual(['已删除「{title}」'])
   })
 
   test('周期会议按 ⌫ 先问范围', async () => {
-    renderDrawer(makeOccurrence({ is_recurrence_instance: true }))
+    renderPanel(makeOccurrence({ is_recurrence_instance: true }))
     await ready('删除…')
     press('Backspace')
     expect(await screen.findByRole('button', { name: '删除 {date} 这一场' })).toBeTruthy()
@@ -136,7 +139,7 @@ describe('组织者', () => {
   })
 
   test('写新邮件的浮窗打开时，⌘E 和 ⌫ 不归日历', async () => {
-    renderDrawer(makeOccurrence())
+    renderPanel(makeOccurrence())
     await ready('编辑')
     act(() => useComposeNewStore.setState({ open: true }))
     pressEdit()
@@ -146,7 +149,7 @@ describe('组织者', () => {
   })
 
   test('还看不出是不是周期会议 → 编辑置灰，⌘E 也不开', async () => {
-    renderDrawer(makeOccurrence({ status: '' }))
+    renderPanel(makeOccurrence({ status: '' }))
     await ready('删除')
     expect(screen.getByRole('button', { name: '编辑' }).getAttribute('aria-disabled')).toBe('true')
     pressEdit()
@@ -160,7 +163,7 @@ describe('与会者', () => {
     ['u', '暂定'],
     ['x', '拒绝']
   ])('%s = %s；编辑和删除的键不起作用', async (key, name) => {
-    renderDrawer(makeOccurrence({ organizer: 'boss@example.test' }))
+    renderPanel(makeOccurrence({ organizer: 'boss@example.test' }))
     await waitFor(() =>
       expect(
         screen.getByRole('button', { name }).getAttribute('aria-keyshortcuts')?.toUpperCase()
@@ -178,7 +181,7 @@ describe('与会者', () => {
 describe('换场和关闭', () => {
   test('换到下一场：详情还是上一场的时候不显示它的描述和规则', async () => {
     detailState.data = { ical_uid: 'uid-1', rrule: 'FREQ=DAILY', description: '上一场的议程' }
-    const show = renderDrawer(makeOccurrence())
+    const show = renderPanel(makeOccurrence())
     expect(await screen.findByText('上一场的议程')).toBeTruthy()
     show(makeOccurrence({ id: 2, ical_uid: 'uid-2', summary: '下一场' }))
     expect(screen.getByText('下一场')).toBeTruthy()
@@ -186,12 +189,81 @@ describe('换场和关闭', () => {
     expect(screen.queryByText('FREQ=DAILY')).toBeNull()
   })
 
-  test('关掉后焦点回到日历里选中的日程', async () => {
+  /** 日历视图区里选中的那个日程。 */
+  const selectedBlock = (): { view: HTMLElement; block: HTMLElement } => {
+    const view = document.createElement('div')
     const block = document.createElement('button')
-    document.body.append(block)
-    const show = renderDrawer(makeOccurrence(), () => block)
+    block.className = 'is-selected'
+    view.append(block)
+    document.body.append(view)
+    return { view, block }
+  }
+
+  test('焦点在侧栏里时收起 → 焦点回到日历里选中的日程', async () => {
+    const { view, block } = selectedBlock()
+    const show = renderPanel(makeOccurrence(), view)
     await waitFor(() => expect(document.activeElement?.textContent).toBe('架构评审会'))
     show(null)
     await waitFor(() => expect(document.activeElement).toBe(block))
+  })
+
+  test('用鼠标点开 → 焦点留在日程上，收起后也不动', () => {
+    const { view, block } = selectedBlock()
+    const show = renderPanel(null, view)
+    fireEvent.pointerDown(block)
+    block.focus()
+    show(makeOccurrence())
+    expect(document.activeElement).toBe(block)
+    show(null)
+    expect(document.activeElement).toBe(block)
+  })
+
+  test('焦点还在日程上：Esc 收起；↩ 打开编辑，不当成又点了一次', async () => {
+    const { view, block } = selectedBlock()
+    const clicked = vi.fn()
+    block.addEventListener('keydown', clicked)
+    const show = renderPanel(null, view)
+    fireEvent.pointerDown(block)
+    block.focus()
+    show(makeOccurrence())
+    await ready('编辑')
+    press('Escape')
+    expect(onClose).toHaveBeenCalledTimes(1)
+    clicked.mockClear()
+    press('Enter')
+    expect(clicked).not.toHaveBeenCalled()
+    expect(await screen.findByText('编辑日程')).toBeTruthy()
+  })
+
+  test('别人组织的日程不能编辑：↩ 把焦点送进侧栏', async () => {
+    const { view, block } = selectedBlock()
+    const show = renderPanel(null, view)
+    fireEvent.pointerDown(block)
+    block.focus()
+    show(makeOccurrence({ organizer: 'boss@example.test' }))
+    press('Enter')
+    expect(document.activeElement?.textContent).toBe('架构评审会')
+  })
+
+  test('在输入框里、或已经被别处用掉的 Esc 不收起', () => {
+    renderPanel(makeOccurrence())
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+    press('Escape')
+    const used = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    used.preventDefault()
+    document.body.dispatchEvent(used)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  test('编辑表单开着时 Esc 只关表单', async () => {
+    renderPanel(makeOccurrence())
+    await ready('编辑')
+    pressEdit()
+    expect(await screen.findByText('编辑日程')).toBeTruthy()
+    press('Escape')
+    await waitFor(() => expect(screen.queryByText('编辑日程')).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
   })
 })

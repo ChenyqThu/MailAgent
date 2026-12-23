@@ -1,15 +1,5 @@
 {
-  "Teams 对话证据 / banner": [
-    "button「关闭」",
-    "button「3 位成员」",
-    "button「搜索本会话消息」",
-    "button「会话成员」",
-    "button「同步已读」",
-    "button「更多」",
-    "button「在 Teams 标签页打开」",
-    "button「会话洞察」"
-  ],
-  "〈日程〉 / Teams 对话证据": [
+  "Teams 对话证据": [
     "button「在日历中查看」",
     "button「查看逐字稿」",
     "button「引用回复」",
@@ -26,6 +16,16 @@
     "button「从资料库选附件」",
     "button「插入 @ 提及」",
     "button「发送」 [不可用]"
+  ],
+  "Teams 对话证据 / banner": [
+    "button「关闭」",
+    "button「3 位成员」",
+    "button「搜索本会话消息」",
+    "button「会话成员」",
+    "button「同步已读」",
+    "button「更多」",
+    "button「在 Teams 标签页打开」",
+    "button「会话洞察」"
   ],
   "〈日程行〉内": [
     "button「加入会议」"
@@ -45,35 +45,31 @@
   ],
   "日历": [
     "button「今天」 快捷键 T",
-    "button「周」",
     "button「上一段」",
     "button「下一段」",
-    "button「3/16 – 3/22」",
-    "button「全部日历」",
+    "button「3 月 16 日 – 22 日」",
+    "button「周」",
     "button「同步」 快捷键 Meta+R",
-    "button「日程状态图例」",
-    "button「更多」",
+    "button「图例和同步详情」",
     "button「新建日程」 快捷键 N",
     "button「〈日程行〉」",
     "button「〈事项行〉」",
     "button「〈事项内容行〉」",
-    "button「〈任务行〉」",
-    "button「同步详情」",
-    "button「关闭」"
+    "button「〈任务行〉」"
   ],
-  "日历 / 〈日程〉": [
+  "日历 / 日程详情": [
     "button「关闭」 快捷键 Escape",
+    "button「AI 跟进这场会」",
+    "button「接受」 快捷键 Y",
+    "button「暂定」 快捷键 U",
+    "button「拒绝」 快捷键 X",
     "button「打开会议聊天」",
     "button「解除关联」",
     "button「获取逐字稿」",
     "button「查看逐字稿」",
-    "button「关闭」",
-    "button「接受」 快捷键 Y",
-    "button「暂定」 快捷键 U",
-    "button「拒绝」 快捷键 X",
-    "button「编辑」 [不可用]",
-    "button「删除」 [不可用]",
-    "button「AI 跟进这场会」",
     "button「技术详情」"
+  ],
+  "页面": [
+    "button「关闭」"
   ]
 }
