@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// ComposerPlusMenu — 两个 composer 共用的「+」菜单（task 08-04 WP6 · 08-05 WP-13 重排）。
+// 「＋」菜单：ComposerPlusMenu（ThreadComposer 和团队对话）与 AgentComposer 那颗（ComposerToolsMenu）。
 //
 // 覆盖的契约（每条都是「改错了用户会中招」的那种）：
 //   1. **「+」是菜单，不是伪装成菜单的按钮**。WP6 之前 agent 面的「+」点下去**直接**弹文件
@@ -9,12 +9,10 @@
 //   2. **附件通路没换管道**：菜单里点「附件」→ 隐藏 input → 选文件 → `composer.addAttachment`
 //      （issue #61 Lane 3 的 adapter 管线，与 paste/drop 同一条）。这里在**真 runtime** 上验
 //      到 composer state 收下附件为止，而不是只断言 input.click() 被调过。
-//   3. **两面同一个组件**：icon（邮件面）与 chip（agent 面）开出同一份菜单。
+//   3. **agent 面的「＋」**还管外部连接、技能和去设置，附件通路是同一条。
 //   4. **关闭语义**：Escape / 点外都关。
-//   5. **08-05 WP-13 的两处重排**：① 独立的 `@` 钮并进「+」（邮件面 `mention` prop；agent 面
-//      **不给** —— 那边的 @ 是 Lexical 行内 chip，走 MentionPopover 加进去的 mention 会被
-//      AgentComposer 的对账 effect 当场删掉）；② 工具条顺序 = 左 [+][滑块][授权] / 右
-//      [环][effort][模型][发送]。
+//   5. **「引用邮件」只在邮件面**（`mention` prop）：agent 面的 @ 是 Lexical 行内 chip，走
+//      MentionPopover 加进去的 mention 会被 AgentComposer 的对账 effect 当场删掉。
 //   6. **布局红线**：happy-dom 不排版（getBoundingClientRect 恒 0），所以抄 model_picker.test.tsx
 //      的分两半机械化验法 —— (a) 弹层锚定类 + 固定宽度；(b) 在**真的** composer 里断言控件次序
 //      （算式唯一会悄悄失效的前提就是有人往前面插钮）。🔴 红线场地改钉 **320px + chip**
@@ -138,7 +136,7 @@ describe('ComposerPlusMenu — 「+」是菜单不是直通钮', () => {
   test('点「+」开出菜单，附件是其中一项（而不是点了就弹文件选择器）', () => {
     render(
       <Harness>
-        <ComposerPlusMenu variant="icon" />
+        <ComposerPlusMenu />
       </Harness>
     )
     const trigger = screen.getByLabelText(PLUS())
@@ -158,7 +156,7 @@ describe('ComposerPlusMenu — 「+」是菜单不是直通钮', () => {
   test('mention prop 打开「引用邮件」项：点它收菜单、开 MentionPopover', async () => {
     render(
       <Harness>
-        <ComposerPlusMenu variant="icon" mention />
+        <ComposerPlusMenu mention />
       </Harness>
     )
     const menu = openMenu()
@@ -171,23 +169,13 @@ describe('ComposerPlusMenu — 「+」是菜单不是直通钮', () => {
     // 搜索框在，且是 MentionPopover 那一份（复用旧组件，不是新写一个）。
     expect(screen.getByLabelText(i18n.t('chat.mention.searchAria'))).toBeTruthy()
   })
-
-  test.each(['icon', 'chip'] as const)('%s variant 开出同一份菜单', (variant) => {
-    render(
-      <Harness>
-        <ComposerPlusMenu variant={variant} />
-      </Harness>
-    )
-    openMenu()
-    expect(screen.getByRole('menuitem', { name: ATTACH_ITEM() })).toBeTruthy()
-  })
 })
 
 describe('ComposerPlusMenu — 附件通路（真 runtime，管线没换）', () => {
   test('点「附件」→ 触发隐藏 input → 选中的文件进 composer.addAttachment', async () => {
     const { container } = render(
       <Harness>
-        <ComposerPlusMenu variant="icon" />
+        <ComposerPlusMenu />
       </Harness>
     )
     const input = container.querySelector('input[type="file"]') as HTMLInputElement
@@ -217,7 +205,7 @@ describe('ComposerPlusMenu — 关闭语义', () => {
   test('Escape 关菜单', () => {
     render(
       <Harness>
-        <ComposerPlusMenu variant="icon" />
+        <ComposerPlusMenu />
       </Harness>
     )
     openMenu()
@@ -229,7 +217,7 @@ describe('ComposerPlusMenu — 关闭语义', () => {
     render(
       <Harness>
         <div data-testid="outside">outside</div>
-        <ComposerPlusMenu variant="icon" />
+        <ComposerPlusMenu />
       </Harness>
     )
     openMenu()
@@ -246,7 +234,7 @@ describe('composer 工具条 — 320px 窄面布局红线', () => {
   test('「+」一级菜单 left-0 + 196px：320px 侧栏也不越界', () => {
     render(
       <Harness>
-        <ComposerPlusMenu variant="chip" />
+        <ComposerPlusMenu />
       </Harness>
     )
     const menu = openMenu()
@@ -269,15 +257,14 @@ describe('composer 工具条 — 320px 窄面布局红线', () => {
     const row = plus.closest('div.flex.items-center.gap-1')
     expect(row).toBeTruthy()
     const buttons = Array.from(row!.querySelectorAll('button'))
-    // 左组 3 个 + 右组（effort 只在 controls.effort 供给时才渲染，本 stub 没给）模型 1 个 +
+    // 左组 3 个 + 右组模型 1 个 +
     // send/cancel（ThreadPrimitive.If 同一时刻只渲染一个）= 5。
     expect(buttons).toHaveLength(5)
     expect(buttons.indexOf(plus as HTMLButtonElement)).toBe(0)
     expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.tools.label')))).toBe(1)
     // 授权模式是左组最后一个（第 3 个）—— 下面那条锚定算式的前提。
     expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.approvalMode.label')))).toBe(2)
-    // 🔴 模型选择器搬到了**右组**（倒数第二，发送钮之前）—— model_picker.test.tsx 的
-    // right-0 锚定算式靠它。
+    // 模型选择器在右组（倒数第二，发送钮之前）。
     expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.composer.model')))).toBe(3)
   })
 
@@ -327,7 +314,7 @@ describe('composer 四个弹层 — 出入场（退场播完才卸载）', () =>
 
   // 触发器与弹层挂的是同一个 aria-label，故必须带 role 限定才选得到弹层本体。
   const popoverOf = (label: string): Element | null =>
-    document.querySelector(`[role="menu"][aria-label="${label}"]`)
+    document.querySelector(`.glass-pop:is([role="menu"], [role="dialog"])[aria-label="${label}"]`)
 
   test.each([
     ['「+」菜单', 'chat.composer.plus'],
@@ -379,8 +366,8 @@ describe('composer 四个弹层 — 出入场（退场播完才卸载）', () =>
   })
 })
 
-describe('ComposerPlusMenu — agent 面落点', () => {
-  test('AgentComposer 左组 = [+][滑块][授权]，「+」在最前且没有独立的 connector 圆钮', async () => {
+describe('AgentComposer 的「＋」', () => {
+  test('AgentComposer 左组只有「＋」和授权模式，没有单独的滑块和外部连接', async () => {
     render(
       <Harness>
         <AgentComposer />
@@ -390,10 +377,8 @@ describe('ComposerPlusMenu — agent 面落点', () => {
     const row = plus.closest('div.flex.items-center.gap-0\\.5')
     expect(row).toBeTruthy()
     const buttons = Array.from(row!.querySelectorAll('button'))
-    expect(buttons.indexOf(plus as HTMLButtonElement)).toBe(0)
-    expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.tools.label')))).toBe(1)
-    expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.approvalMode.label')))).toBe(2)
-    // 独立的「外部连接」钮已经不在动作行里（入口只剩滑块菜单这一处）。
+    expect(buttons).toEqual([plus, screen.getByLabelText(i18n.t('chat.approvalMode.label'))])
+    expect(screen.queryByLabelText(i18n.t('chat.tools.label'))).toBeNull()
     expect(screen.queryByLabelText(i18n.t('chat.connectors.label'))).toBeNull()
   })
 
@@ -407,7 +392,28 @@ describe('ComposerPlusMenu — agent 面落点', () => {
       </Harness>
     )
     fireEvent.click(await screen.findByLabelText(PLUS()))
-    expect(screen.getByRole('menuitem', { name: ATTACH_ITEM() })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: '添加文件或图片' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: MENTION_ITEM() })).toBeNull()
+  })
+
+  test('第一项加文件：点了收菜单、开文件选择器，选中的文件进 composer', async () => {
+    const { container } = render(
+      <Harness>
+        <AgentComposer />
+      </Harness>
+    )
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement
+    const clickSpy = vi.spyOn(input, 'click')
+    const items = (): HTMLElement[] => screen.queryAllByRole('menuitem')
+    fireEvent.click(await screen.findByLabelText(PLUS()))
+    expect(items()[0]!.textContent).toBe('添加文件或图片')
+    fireEvent.click(items()[0]!)
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(items()).toHaveLength(0)
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [txtFile()] } })
+    })
+    await waitFor(() => expect(capturedAui!.composer().getState().attachments).toHaveLength(1))
+    expect(input.value).toBe('')
   })
 })

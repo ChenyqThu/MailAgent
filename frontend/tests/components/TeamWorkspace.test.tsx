@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// task 08-27 P4a（lane team-shell）— 团队工作台（清单 + 两档视图 + 记录面壳）。
+// task 08-27 P4a（lane team-shell）— 团队工作台（清单 + 对话、执行、设置三档 + 记录面壳）。
 //
 // 🔴 design §8.1 点名的恒绿陷阱，用例必须按它说的构造：
 //   ① 「换成员恒回第一档」必须**先切到设置再换成员** —— tab 初值就是第一档，
@@ -298,16 +298,16 @@ describe('键盘', () => {
     fireEvent.keyDown(target, init)
   }
   const current = (container: HTMLElement, attr: string): string | null | undefined =>
-    container.querySelector(`[${attr}][aria-current]`)?.getAttribute(attr)
+    container.querySelector(`[${attr}]:has([aria-current])`)?.getAttribute(attr)
 
   test('J / K 和上下键换成员，焦点跟着走，输入框不抢焦点', async () => {
     const container = await renderWorkspace()
     press({ key: 'j' }, document.body)
     press({ key: 'ArrowDown' })
     expect(current(container, 'data-team-member')).toBe('member:agent:daily_email_digest')
-    expect(document.activeElement?.getAttribute('data-team-member')).toBe(
-      'member:agent:daily_email_digest'
-    )
+    expect(
+      document.activeElement?.closest('[data-team-member]')?.getAttribute('data-team-member')
+    ).toBe('member:agent:daily_email_digest')
     const chat = container.querySelector('[data-live-conversation]')!
     expect(chat.getAttribute('data-auto-focus')).toBe('false')
     // 回车就是点这一行：这时输入框可以拿焦点了。
@@ -330,8 +330,10 @@ describe('键盘', () => {
 
   test('清单里只有选中的那一行能 Tab 到；折叠起来的分组跳过', async () => {
     const container = await renderWorkspace()
-    const stops = container.querySelectorAll('[data-team-member][tabindex="0"]')
-    expect(Array.from(stops, (el) => el.getAttribute('data-team-member'))).toEqual(['member:main'])
+    const stops = container.querySelectorAll('[data-team-member] [tabindex="0"]')
+    expect(
+      Array.from(stops, (el) => el.closest('[data-team-member]')?.getAttribute('data-team-member'))
+    ).toEqual(['member:main'])
     fireEvent.click(screen.getByRole('button', { name: /内置/ }))
     press({ key: 'j' }, document.body)
     expect(current(container, 'data-team-member')).toBe('member:agent:dms_helper')
@@ -373,10 +375,13 @@ describe('键盘', () => {
   })
 
   test('⇧J / ⇧K 换记录；焦点在记录列里时上下键也换记录，不换成员', async () => {
-    setAgentSessions([
-      makeSession({ id: 1, title: '较新', updated_at: 1_700_000_002_000 }),
-      makeSession({ id: 2, title: '较旧', updated_at: 1_700_000_001_000 })
-    ])
+    setAgentSessions(
+      [],
+      [
+        makeSession({ id: 1, title: '较新', updated_at: 1_700_000_002_000, origin: 'team' }),
+        makeSession({ id: 2, title: '较旧', updated_at: 1_700_000_001_000, origin: 'team' })
+      ]
+    )
     const container = await renderWorkspace()
     fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
     await screen.findByText('较旧')
@@ -390,7 +395,7 @@ describe('键盘', () => {
     press({ key: 'K', shiftKey: true })
     press({ key: 'K', shiftKey: true })
     expect(current(container, 'data-record-row')).toBeUndefined()
-    expect(document.activeElement?.hasAttribute('data-record-new')).toBe(true)
+    expect(document.activeElement?.closest('[data-record-new]')).toBeTruthy()
     expect(
       container.querySelector('[data-live-conversation]')?.getAttribute('data-auto-focus')
     ).toBe('false')
@@ -430,6 +435,7 @@ describe('⌘K 命令', () => {
     fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
     expect(commands()).toEqual([
       '停用',
+      '切到「执行」',
       '切到「设置」',
       '添加触发条件',
       '导出配置',
@@ -562,15 +568,17 @@ describe('⌘K 命令', () => {
 describe('每位成员上次选中的记录', () => {
   test('换走再换回来仍在原处；记录没了就回到默认那条', async () => {
     const rows = [
-      makeSession({ id: 1, title: '较新', updated_at: 1_700_000_002_000 }),
-      makeSession({ id: 2, title: '较旧', updated_at: 1_700_000_001_000 })
+      makeSession({ id: 1, title: '较新', updated_at: 1_700_000_002_000, origin: 'team' }),
+      makeSession({ id: 2, title: '较旧', updated_at: 1_700_000_001_000, origin: 'team' })
     ]
-    setAgentSessions(rows)
+    setAgentSessions([], rows)
     const container = await renderWorkspace()
     const open = (key: string): void =>
       void fireEvent.click(container.querySelector(`[data-team-member="${key}"]`)!)
     const selected = (): string | null | undefined =>
-      container.querySelector('[data-record-row][aria-current]')?.getAttribute('data-record-row')
+      container
+        .querySelector('[data-record-row]:has([aria-current])')
+        ?.getAttribute('data-record-row')
     open('member:agent:dms_helper')
     fireEvent.click(await screen.findByText('较旧'))
     open('member:main')
@@ -578,7 +586,7 @@ describe('每位成员上次选中的记录', () => {
     await waitFor(() => expect(selected()).toBe('session:2'))
 
     open('member:main')
-    setAgentSessions([rows[0]])
+    setAgentSessions([], [rows[0]])
     // 列表 10 秒内算新的，过了才重读。
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11_000 })
     open('member:agent:dms_helper')
@@ -694,7 +702,7 @@ describe('事项跟进成员', () => {
   })
 })
 
-describe('两档视图', () => {
+describe('视图档', () => {
   test('🔴 换成员恒回第一档（先切到设置再换成员，才测得到 reset）', async () => {
     const container = await renderWorkspace()
     // 进跟进员：默认第一档（对话）→ 新会话落点（P4b：真 composer 宿主）。
@@ -704,7 +712,7 @@ describe('两档视图', () => {
     fireEvent.click(screen.getByRole('tab', { name: '设置' }))
     expect(container.querySelector('[data-team-settings]')).toBeTruthy()
     expect(container.querySelector('[data-team-record-pane]')).toBeNull()
-    // 换成员（邮件日报，同样有两档）→ 必须回第一档，而不是停在设置。
+    // 换成员（邮件日报，同样有这几档）→ 必须回第一档，而不是停在设置。
     fireEvent.click(
       container.querySelector('[data-team-member="member:agent:daily_email_digest"]')!
     )
@@ -754,6 +762,7 @@ describe('记录面壳', () => {
       })
       const container = await renderWorkspace()
       fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+      fireEvent.click(screen.getByRole('tab', { name: '执行' }))
       const handle = await waitFor(() => {
         const node = container.querySelector<HTMLElement>('[data-record-col-handle]')
         expect(node).toBeTruthy()
@@ -763,8 +772,6 @@ describe('记录面壳', () => {
       expect(handle.getAttribute('aria-expanded')).toBe('false')
       fireEvent.click(handle)
       expect(container.querySelector('[data-record-col="overlay"]')).toBeTruthy()
-      // 「新对话」也回来了。
-      expect(container.querySelector('[data-record-new]')).toBeTruthy()
       const row = await waitFor(() => {
         const node = container.querySelector<HTMLElement>('[data-record-row="run:1"]')
         expect(node).toBeTruthy()
@@ -844,6 +851,7 @@ describe('记录面壳', () => {
     })
     const container = await renderWorkspace()
     fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+    fireEvent.click(screen.getByRole('tab', { name: '执行' }))
     const row = await waitFor(() => {
       const node = container.querySelector('[data-record-row="run:1"]')
       expect(node?.textContent).toContain('已跳过')
@@ -855,7 +863,7 @@ describe('记录面壳', () => {
     )
   })
 
-  test('🔴 记录列穿插按时间倒序（会话落在两次执行之间）+ ⚡自动标记 + 新对话默认落点', async () => {
+  test('🔴 执行档按时间倒序穿插（会话落在两次执行之间）+ 自动标记；对话档默认落新对话', async () => {
     mockListRuns.mockResolvedValue({
       items: [
         {
@@ -880,16 +888,7 @@ describe('记录面壳', () => {
     setAgentSessions([makeSession({ id: 100, updated_at: 1_700_000_002_000, title: '中间的会话' })])
     const container = await renderWorkspace()
     fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
-    await waitFor(() =>
-      expect(container.querySelectorAll('[data-record-row]').length).toBeGreaterThanOrEqual(3)
-    )
-    const rowKeys = Array.from(container.querySelectorAll('[data-record-row]')).map((el) =>
-      el.getAttribute('data-record-row')
-    )
-    expect(rowKeys).toEqual(['run:3', 'session:100', 'run:1'])
-    // ⚡自动：schedule run 与 origin=agent 会话都标。
-    expect(container.querySelector('[data-record-row="run:3"] [data-auto-badge]')).toBeTruthy()
-    // 能对话：顶部有「新对话」，默认落新会话 —— P4b 起是**真 composer**（TeamChatHost 挂
+    // 能对话的先落「对话」：顶部有「新对话」，默认落新会话 —— P4b 起是**真 composer**（TeamChatHost 挂
     // AgentConversation，身份 = 这位成员），禁用占位条已随写侧接通退役。
     expect(container.querySelector('[data-record-new]')).toBeTruthy()
     expect(container.querySelector('[data-team-chat-host="member:agent:dms_helper"]')).toBeTruthy()
@@ -906,6 +905,16 @@ describe('记录面壳', () => {
     expect(live.getAttribute('data-conversation-welcome-title')).toBe(
       i18n.t('team.record.newSessionTitleRest', { name: '跟进员' })
     )
+    fireEvent.click(screen.getByRole('tab', { name: '执行' }))
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-record-row]').length).toBeGreaterThanOrEqual(3)
+    )
+    const rowKeys = Array.from(container.querySelectorAll('[data-record-row]')).map((el) =>
+      el.getAttribute('data-record-row')
+    )
+    expect(rowKeys).toEqual(['run:3', 'session:100', 'run:1'])
+    // 自动：schedule run 与 origin=agent 会话都标。
+    expect(container.querySelector('[data-record-row="run:3"] [data-auto-badge]')).toBeTruthy()
   })
 
   test('P4b — 记录列点中 origin=team 会话 → 续聊（真 composer）；origin=agent 保持只读', async () => {
@@ -934,7 +943,13 @@ describe('记录面壳', () => {
           ?.getAttribute('data-conversation-session')
       ).toBe('301')
     )
-    // agent 会话（headless 降级形态行）→ 只读详情，无 composer（P4 红线镜像）。
+    // agent 会话（headless 降级形态行）归「执行」→ 只读详情，无 composer（P4 红线镜像）。
+    expect(container.querySelector('[data-record-row="session:300"]')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: '执行' }))
+    await waitFor(() =>
+      expect(container.querySelector('[data-record-row="session:300"]')).toBeTruthy()
+    )
+    expect(container.querySelector('[data-record-row="session:301"]')).toBeNull()
     fireEvent.click(container.querySelector('[data-record-row="session:300"]')!)
     await waitFor(() =>
       expect(container.querySelector('[data-team-session-detail="300"]')).toBeTruthy()
@@ -1069,8 +1084,8 @@ describe('记录面壳', () => {
       expect(el).toBeTruthy()
       return el!
     })
-    // 状态点用 fail 色（成功行是 bg-ok），失败一眼看得出来。
-    expect(row.querySelector('.bg-fail')).toBeTruthy()
+    // 失败上色，成功行不写状态。
+    expect(row.querySelector('[data-record-status]')?.className).toContain('text-fail')
     expect(row.querySelector('[data-record-status]')?.textContent).toBe('这一封没跑通')
     // 详情给出错误原文 + 耗时 + 重试次数，并写清为什么这么处置。
     await waitFor(() => expect(screen.getByText('upstream 529 overloaded')).toBeTruthy())
@@ -1112,6 +1127,7 @@ describe('记录面壳', () => {
     ])
     const container = await renderWorkspace()
     fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+    fireEvent.click(screen.getByRole('tab', { name: '执行' }))
     await waitFor(() =>
       expect(container.querySelector('[data-record-row="runlog:5"]')).toBeTruthy()
     )
@@ -1126,12 +1142,26 @@ describe('记录面壳', () => {
   })
 })
 
+/** 打开标题栏的「＋」菜单，返回里面的各项。 */
+async function openCreateMenu(container: HTMLElement): Promise<HTMLElement[]> {
+  const trigger = await waitFor(() => {
+    const el = container.querySelector('[data-team-create-menu][aria-haspopup]')
+    expect(el).toBeTruthy()
+    return el!
+  })
+  fireEvent.click(trigger)
+  return screen.getAllByRole('menuitem')
+}
+
+async function openCreate(container: HTMLElement): Promise<void> {
+  fireEvent.click((await openCreateMenu(container))[0])
+}
+
 describe('新建 Agent（design §8.4：新建走设置，只有设置档）', () => {
-  test('flag 开 → 自定义组尾的「新建」行 → CustomAgentCreateView；点成员即退出新建态', async () => {
+  test('flag 开 → 标题栏「＋」里的「新建 Agent」 → CustomAgentCreateView；点成员即退出新建态', async () => {
     mockChatConfigFlags(true)
     const container = await renderWorkspace()
-    await waitFor(() => expect(container.querySelector('[data-team-create-row]')).toBeTruthy())
-    fireEvent.click(container.querySelector('[data-team-create-row]')!)
+    await openCreate(container)
     await waitFor(() => expect(container.querySelector('[data-team-create]')).toBeTruthy())
     // 新建态只有设置表单：无成员详情、无视图档。
     expect(container.querySelector('[data-team-member-detail]')).toBeNull()
@@ -1151,8 +1181,7 @@ describe('新建 Agent（design §8.4：新建走设置，只有设置档）', (
     try {
       mockChatConfigFlags(true)
       const container = await renderWorkspace()
-      await waitFor(() => expect(container.querySelector('[data-team-create-row]')).toBeTruthy())
-      fireEvent.click(container.querySelector('[data-team-create-row]')!)
+      await openCreate(container)
       await waitFor(() => expect(container.querySelector('[data-team-create]')).toBeTruthy())
       expect(container.querySelector('[data-team-member]')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: i18n.t('agents.reports.backToList') }))
@@ -1163,9 +1192,22 @@ describe('新建 Agent（design §8.4：新建走设置，只有设置档）', (
     }
   })
 
-  test('flag 关 → 无「新建」行', async () => {
+  test('导入和模板没开 → 点「＋」直接新建，不再过一层菜单', async () => {
+    mockChatConfigFlags(true, { agentPluginsEnabled: false })
     const container = await renderWorkspace()
-    expect(container.querySelector('[data-team-create-row]')).toBeNull()
+    const trigger = await waitFor(() => {
+      const el = container.querySelector('[data-team-create-menu]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    await waitFor(() => expect(trigger.getAttribute('aria-haspopup')).toBeNull())
+    fireEvent.click(trigger)
+    expect(container.querySelector('[data-team-create]')).toBeTruthy()
+  })
+
+  test('flag 关 → 没有「＋」', async () => {
+    const container = await renderWorkspace()
+    expect(container.querySelector('[data-team-create-menu]')).toBeNull()
   })
 })
 
@@ -1189,15 +1231,9 @@ describe('导入 Agent / 用模板创建', () => {
       String(c[0]).includes('/report-agents/import')
     )
 
-  async function openMenu(container: HTMLElement): Promise<HTMLElement[]> {
-    const trigger = await waitFor(() => {
-      const el = container.querySelector('[data-team-import-menu]')
-      expect(el).toBeTruthy()
-      return el!
-    })
-    fireEvent.click(trigger)
-    return screen.getAllByRole('menuitem')
-  }
+  /** 「＋」菜单里除「新建 Agent」以外的项：导入在最前，后面是四个模板。 */
+  const openMenu = async (container: HTMLElement): Promise<HTMLElement[]> =>
+    (await openCreateMenu(container)).slice(1)
 
   test('flag 开 → 一个菜单收着「导入」和四个模板，每项带一句说明；flag 关 → 不在', async () => {
     mockChatConfigFlags(true)
@@ -1215,8 +1251,9 @@ describe('导入 Agent / 用模板创建', () => {
     cleanup()
     mockChatConfigFlags(true, { agentPluginsEnabled: false })
     const off = await renderWorkspace()
-    await waitFor(() => expect(off.querySelector('[data-team-create-row]')).toBeTruthy())
-    expect(off.querySelector('[data-team-import]')).toBeNull()
+    await waitFor(() =>
+      expect(off.querySelector('[data-team-create-menu]:not([aria-haspopup])')).toBeTruthy()
+    )
   })
 
   test('日历同步没开 → 只有靠日历触发的「会前准备」不可用，并写明原因', async () => {
@@ -1261,7 +1298,7 @@ describe('导入 Agent / 用模板创建', () => {
       fireEvent.click((await openMenu(container))[i])
       await waitFor(() => expect(importCalls()).toHaveLength(i))
       await waitFor(() =>
-        expect(container.querySelector('[data-team-import-menu][aria-disabled]')).toBeNull()
+        expect(container.querySelector('[data-team-create-menu][aria-disabled]')).toBeNull()
       )
     }
     expect(importCalls().map(importBodyOf)).toEqual([
@@ -1279,11 +1316,11 @@ describe('导入 Agent / 用模板创建', () => {
     const item = (await openMenu(container))[2]
     fireEvent.click(item)
     fireEvent.click(item)
-    const trigger = container.querySelector('[data-team-import-menu]')!
-    expect(trigger.textContent).toBe('正在创建…')
+    const trigger = container.querySelector('[data-team-create-menu]')!
+    expect(trigger.getAttribute('aria-label')).toBe('正在创建…')
     fireEvent.click(trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    await waitFor(() => expect(trigger.textContent).toBe('导入或用模板创建'))
+    await waitFor(() => expect(trigger.getAttribute('aria-label')).toBe('新建 Agent'))
     expect(importCalls()).toHaveLength(1)
   })
 
@@ -1303,8 +1340,11 @@ describe('导入 Agent / 用模板创建', () => {
       }
     }
     const container = await renderWorkspace()
-    await waitFor(() => expect(container.querySelector('[data-team-import]')).toBeTruthy())
-    const input = container.querySelector('[data-team-import] input[type="file"]')!
+    const input = await waitFor(() => {
+      const el = container.querySelector('input[type="file"]')
+      expect(el).toBeTruthy()
+      return el!
+    })
     const file = new File([JSON.stringify({ agent: { title: '会前准备' } })], 'agent-x.json', {
       type: 'application/json'
     })
@@ -1337,8 +1377,11 @@ describe('导入 Agent / 用模板创建', () => {
       body: { error: { code: 'E_INVALID_ARG', message: 'bad manifest' } }
     }
     const container = await renderWorkspace()
-    await waitFor(() => expect(container.querySelector('[data-team-import]')).toBeTruthy())
-    const input = container.querySelector('[data-team-import] input[type="file"]')!
+    const input = await waitFor(() => {
+      const el = container.querySelector('input[type="file"]')
+      expect(el).toBeTruthy()
+      return el!
+    })
     const pickFile = (text: string): void => {
       fireEvent.change(input, { target: { files: [new File([text], 'agent-x.json')] } })
     }
@@ -1420,13 +1463,11 @@ describe('跨页直达（通讯录「去配置」store-intent）', () => {
     await waitFor(() => expect(container.querySelector('[data-record-row="run:2"]')).toBeTruthy())
     expect(container.querySelector('[data-team-record-pane]')).toBeTruthy()
     expect(container.querySelector('[data-team-settings]')).toBeNull()
-    // 选中类落在命中行，且详情面换成了那次执行。
-    const selected = 'bg-ink-fg/[0.07]'
+    // 选中落在命中行，且详情面换成了那次执行。
     await waitFor(() => {
-      expect(container.querySelector('[data-record-row="run:2"]')?.className).toContain(selected)
+      expect(container.querySelector('[data-record-row="run:2"] [aria-current]')).toBeTruthy()
     })
-    expect(container.querySelector('[data-record-row="run:1"]')?.className).not.toContain(selected)
-    expect(container.querySelector('[data-record-new]')?.className).not.toContain(selected)
+    expect(container.querySelector('[data-record-row="run:1"] [aria-current]')).toBeNull()
     expect(container.querySelector('[data-team-run-detail="job:2"]')).toBeTruthy()
     // intent 消费即清（两个字段一起）。
     expect(useAgentsNavigation.getState().targetAgentId).toBeNull()
@@ -1472,16 +1513,14 @@ describe('env store 自动刷新（团队页 mount 不依赖先开过设置页�
 
 // 配置页视觉批（lane C）——设置档外壳收敛的两条不变量。
 describe('设置档外壳收敛', () => {
-  test('外层页头已显示成员名 → 骨架页头不再重复渲染标题（同名标题只有一条）', async () => {
+  test('顶部条已显示成员名和角色 → 骨架页头不再重复', async () => {
     const container = await renderWorkspace()
     fireEvent.click(
       container.querySelector('[data-team-member="member:agent:email_search_agent"]')!
     )
     await waitFor(() => expect(container.querySelector('[data-team-settings]')).toBeTruthy())
-    // 收敛前这里是 2 条：团队页 52px 页头一条 + 配置页骨架页头一条。
     expect(screen.getAllByRole('heading', { name: '搜索 Agent' })).toHaveLength(1)
-    // 角色副标题是外层页头没有的信息 —— 骨架退成动作栏后它必须留着。
-    expect(screen.getByText('内置成员')).toBeTruthy()
+    expect(screen.getAllByText('内置成员')).toHaveLength(1)
   })
 
   test('详情区只剩一层滚动容器（外层交给骨架自己滚）', async () => {
@@ -1512,6 +1551,7 @@ describe('读取失败与加载中', () => {
   })
   const openHelper = (container: HTMLElement): void => {
     fireEvent.click(container.querySelector('[data-team-member="member:agent:dms_helper"]')!)
+    fireEvent.click(screen.getByRole('tab', { name: '执行' }))
   }
 
   test('成员配置读取失败 → 说明没能读取，重试后补上；深链等读到手才消费', async () => {
@@ -1584,9 +1624,10 @@ describe('读取失败与加载中', () => {
     expect(status(25)).toBe(i18n.t('agents.custom.runs.state.pausedPending'))
     expect(status(24)).toBe(i18n.t('agents.custom.runs.state.failed'))
     expect(status(23)).toBeUndefined()
-    expect(
-      container.querySelector('[data-record-row="run:23"] [role="img"]')?.getAttribute('aria-label')
-    ).toBe(i18n.t('agents.custom.runs.state.completed'))
+    // 顺利完成的不占地方，读屏仍念得到。
+    expect(container.querySelector('[data-record-row="run:23"] .sr-only')?.textContent).toBe(
+      i18n.t('agents.custom.runs.state.completed')
+    )
     expect(container.querySelector('[data-record-row="run:1"]')).toBeNull()
     fireEvent.click(container.querySelector('[data-record-load-more]')!)
     await waitFor(() => expect(container.querySelector('[data-record-row="run:1"]')).toBeTruthy())
@@ -1636,7 +1677,7 @@ describe('读取失败与加载中', () => {
     const container = await renderWorkspace()
     const row = container.querySelector('[data-team-member="member:agent:dms_helper"]')!
     await waitFor(() => expect(row.textContent).toContain('待你批准 2'))
-    expect(row.querySelector('[data-status-dot="pending"]')).toBeTruthy()
+    expect(row.querySelector('[data-member-state="pending"]')).toBeTruthy()
     fireEvent.click(row)
     await waitFor(() => expect(container.querySelector('[data-team-run-stats="7"]')).toBeTruthy())
   })
@@ -1681,5 +1722,163 @@ describe('删除自定义 Agent', () => {
     expect(mockDeleteAgent).toHaveBeenCalledWith('dms_helper')
     await waitFor(() => expect(row(container, 'dms_helper')).toBeTruthy())
     expect(useToastStore.getState().items.map((item) => item.title)).toContain('没能删除「跟进员」')
+  })
+})
+
+describe('顶部条和成员菜单', () => {
+  const SCHEDULED = cfg('dms_helper', 'custom', {
+    title: '跟进员',
+    trigger: { v: 1, kind: 'email_filter', sender: 'a@b.c' } as never
+  })
+  const ALL = [
+    ...AGENTS.filter((a) => a.id !== 'dms_helper'),
+    cfg('contact_profile_agent', 'contact_profile', { title: '联系人画像' }),
+    cfg('contact_governance_agent', 'contact_governance', { title: '通讯录治理' }),
+    SCHEDULED
+  ]
+  const row = (container: HTMLElement, id: string): HTMLElement =>
+    container.querySelector<HTMLElement>(`[data-team-member="member:agent:${id}"]`)!
+  const labels = (): (string | null | undefined)[] =>
+    screen
+      .getAllByRole('menuitem')
+      .map((item) => item.querySelector('[data-popmenu-label]')?.textContent)
+  const toastTitles = (): (string | undefined)[] =>
+    useToastStore.getState().items.map((item) => item.title)
+  const jobRun = (jobId: number, over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    jobId,
+    agentId: 'dms_helper',
+    state: 'completed',
+    createdAt: 1_700_000_000_000 + jobId,
+    summary: `执行 ${jobId}`,
+    triggerKind: 'manual',
+    ...over
+  })
+
+  beforeEach(() => {
+    mockGetConfig.mockResolvedValue(ALL)
+  })
+
+  test('右键一行和顶部「更多」是同一份；正在看的那一档不列', async () => {
+    const container = await renderWorkspace()
+    fireEvent.contextMenu(row(container, 'dms_helper'))
+    const all = [
+      '立即运行',
+      '停用',
+      '切到「对话」',
+      '切到「执行」',
+      '切到「设置」',
+      '添加触发条件',
+      '导出配置',
+      '删除这个 Agent'
+    ]
+    expect(labels()).toEqual(all)
+    // 右键不换成员；从菜单里切档才过去。
+    expect(container.querySelector('[data-team-member-detail="member:main"]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: '切到「执行」' }))
+    expect(
+      container.querySelector('[data-team-member-detail="member:agent:dms_helper"]')
+    ).toBeTruthy()
+    expect(screen.getByRole('tab', { name: '执行' }).getAttribute('aria-selected')).toBe('true')
+
+    const bar = container.querySelector<HTMLElement>('[data-team-member-bar]')!
+    fireEvent.click(within(bar).getByRole('button', { name: '更多' }))
+    expect(labels()).toEqual(all.filter((label) => label !== '切到「执行」'))
+  })
+
+  test('每位成员的启用只有一处：预处理在设置里随保存生效，其余有配置的在顶部条', async () => {
+    mockChatConfigFlags(true)
+    const container = await renderWorkspace()
+    await waitFor(() => expect(row(container, 'contact_governance_agent')).toBeTruthy())
+    for (const agent of ALL) {
+      act(() => useAgentsNavigation.getState().openConfig(agent.id))
+      await waitFor(() =>
+        expect(
+          container.querySelector(`[data-team-member-detail="member:agent:${agent.id}"]`)
+        ).toBeTruthy()
+      )
+      const bar = container.querySelector<HTMLElement>('[data-team-member-bar]')!
+      const settings = container.querySelector<HTMLElement>('[data-team-settings]')!
+      const switches = (el: HTMLElement): number =>
+        within(el).queryAllByRole('switch', { name: '启用此 Agent' }).length
+      const inSettings = agent.type === 'preprocess'
+      await waitFor(() =>
+        expect([switches(bar), switches(settings)], agent.id).toEqual(inSettings ? [0, 1] : [1, 0])
+      )
+      expect(within(settings).queryByRole('button', { name: '立即运行' }), agent.id).toBeNull()
+      expect(bar.querySelector('[data-team-run]') !== null, agent.id).toBe(
+        agent.type === 'report' || agent.type === 'custom'
+      )
+    }
+  })
+
+  test('立即运行 → 切到「执行」并选中这一次，提示里不再放「查看执行记录」', async () => {
+    let runs = [jobRun(5)]
+    mockListRuns.mockImplementation(async () => ({ items: runs, total: runs.length }))
+    mockRunNow.mockImplementation(async () => {
+      runs = [jobRun(9, { state: 'running' }), ...runs]
+      return { jobId: 9, skipped: false }
+    })
+    const container = await renderWorkspace()
+    fireEvent.click(row(container, 'dms_helper'))
+    fireEvent.click(container.querySelector('[data-team-run]')!)
+    await waitFor(() =>
+      expect(container.querySelector('[data-record-row="run:9"] [aria-current]')).toBeTruthy()
+    )
+    expect(screen.getByRole('tab', { name: '执行' }).getAttribute('aria-selected')).toBe('true')
+    expect(mockRunNow).toHaveBeenCalledTimes(1)
+    expect(useToastStore.getState().items[0].action).toBeUndefined()
+  })
+
+  test('请求在路上时换去看别的成员 → 不把人拉回来，提示里留着入口', async () => {
+    let started = (_result: unknown): void => {}
+    mockRunNow.mockReturnValue(new Promise((resolve) => (started = resolve)))
+    const container = await renderWorkspace()
+    fireEvent.click(row(container, 'dms_helper'))
+    fireEvent.click(container.querySelector('[data-team-run]')!)
+    await waitFor(() => expect(mockRunNow).toHaveBeenCalled())
+    fireEvent.click(row(container, 'daily_email_digest'))
+    await act(async () => started({ jobId: 9, skipped: false }))
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1))
+    expect(useToastStore.getState().items[0].action?.label).toBe('查看执行记录')
+    expect(
+      container.querySelector('[data-team-member-detail="member:agent:daily_email_digest"]')
+    ).toBeTruthy()
+  })
+
+  test('停用的不能运行：▶ 说明要先启用，菜单里没有「立即运行」', async () => {
+    mockGetConfig.mockResolvedValue([{ ...SCHEDULED, enabled: false }])
+    const container = await renderWorkspace()
+    fireEvent.contextMenu(row(container, 'dms_helper'))
+    expect(labels()).not.toContain('立即运行')
+    fireEvent.click(row(container, 'dms_helper'))
+    const run = container.querySelector('[data-team-run]')!
+    expect(run.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(run)
+    expect(toastTitles()).toEqual([i18n.t('agents.custom.runNeedsEnable')])
+    expect(mockRunNow).not.toHaveBeenCalled()
+  })
+
+  test('搜索 Agent 也能从菜单里删除，8 秒内可撤销', async () => {
+    const container = await renderWorkspace()
+    fireEvent.contextMenu(row(container, 'email_search_agent'))
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除这个 Agent' }))
+    await waitFor(() => expect(row(container, 'email_search_agent')).toBeNull())
+    expect(toastTitles()).toContain('已删除「搜索 Agent」')
+    act(() => void undoLatestToast())
+    await waitFor(() => expect(row(container, 'email_search_agent')).toBeTruthy())
+    expect(mockDeleteAgent).not.toHaveBeenCalled()
+  })
+
+  test('深链点名的是一段用户的对话 → 落「对话」档并选中它', async () => {
+    setAgentSessions(
+      [makeSession({ id: 300, title: '它自己跑的' })],
+      [makeSession({ id: 301, title: '我和它聊的', origin: 'team' })]
+    )
+    useAgentsNavigation.getState().openRecord('dms_helper', 301)
+    const container = await renderWorkspace()
+    await waitFor(() =>
+      expect(container.querySelector('[data-record-row="session:301"] [aria-current]')).toBeTruthy()
+    )
+    expect(screen.getByRole('tab', { name: '对话' }).getAttribute('aria-selected')).toBe('true')
   })
 })

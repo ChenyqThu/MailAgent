@@ -27,6 +27,13 @@ export function reportNameOf(
   return t(`agents.reports.name.${item.cadence}`, { day: dayText(t, date) })
 }
 
+/** 执行记录里的报告：写它的概括，还没有概括时写是哪一天的。 */
+export function reportRecordTitle(item: ReportListItem, t: TFunction): string {
+  const headline = item.headline?.trim()
+  if (headline) return headline
+  return item.cadence === 'custom' ? item.report_date : reportNameOf(item, {}, t)
+}
+
 /** 「今天 08:31」「昨天」「周五」「3 月 16 日」；认不出的时间原样返回。 */
 export function reportTimeText(value: string | number, t: TFunction): string {
   const date = new Date(value)

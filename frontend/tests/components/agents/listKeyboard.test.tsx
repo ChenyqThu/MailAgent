@@ -67,8 +67,6 @@ function Chats({
           spies.onDelete(id)
           setItems((prev) => prev.filter((s) => s.id !== id))
         }}
-        collapsed={false}
-        onToggleCollapse={vi.fn()}
         navHidden={navHidden}
       />
     </>
@@ -214,8 +212,8 @@ describe('对话列表的「…」菜单', () => {
       ['agentView.archive', 'sessionsArchive'],
       ['agentView.delete', 'sessionsDelete']
     ] as const) {
-      const item = screen.getByRole('button', { name: i18n.t(key) })
-      expect(item.querySelector('kbd')?.textContent).toBe(shortcutDisplay(id))
+      const item = screen.getByRole('menuitem', { name: new RegExp(`^${i18n.t(key)}`) })
+      expect(item.textContent).toContain(shortcutDisplay(id))
     }
   })
 })

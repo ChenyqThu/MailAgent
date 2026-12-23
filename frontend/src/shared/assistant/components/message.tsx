@@ -1,8 +1,8 @@
 // chat-panel P4 Phase 01 — assistant-ui message renderers (MailAgent token skin).
 //
 // Adopts the Phase 00 spike paradigm (headless MessagePrimitive + MailAgent
-// tokens): user bubble on --c-accent, assistant bubble on bg-ink-3 + hairline.
-// The assistant bubble renders parts through `assistantPartComponents`
+// tokens): user bubble on a neutral fill, assistant prose without a frame.
+// The assistant message renders parts through `assistantPartComponents`
 // (text → Streamdown, reasoning → collapsible, tool-call → ToolTraceCard).
 // User messages flip into the EditComposer on edit; assistant messages carry a
 // hover Copy/Reload action bar. Theme three-state + 6 accents reskin for free —
@@ -24,6 +24,7 @@ import { cn } from '@shared/lib/cn'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
@@ -33,6 +34,7 @@ import { parseQueuedFollowups } from '@shared/assistant/queuedFollowups'
 
 import { getAssistantPartComponents } from '../tools/registerToolUIs'
 import { AssistantParts } from './AssistantParts'
+import { ChatNotice } from './ChatNotice'
 import { TurnPresence, TurnPresenceEmpty } from './TurnPresence'
 import {
   classifyTurnError,
@@ -99,16 +101,15 @@ export function UserMessageAttachments(): React.JSX.Element {
                       setPreviewSrc(imageSrc)
                     }
                   }}
-                  className="max-h-40 max-w-[min(240px,100%)] cursor-zoom-in rounded-lg border border-ink-border bg-ink-3"
+                  className="max-h-40 max-w-[min(240px,100%)] cursor-zoom-in rounded-[var(--r-ctl)] bg-ink-3"
                 />
               </HoverTip>
             )
           }
           return (
-            <span className="inline-flex max-w-[200px] items-center gap-1 rounded-md border border-ink-border bg-ink-3 px-2 py-0.5 text-micro text-ink-fg-2">
-              <Paperclip size={10} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
-              <span className="truncate">{attachment.name}</span>
-            </span>
+            <Chip leading={<Paperclip strokeWidth={2} />} className="max-w-[240px]">
+              {attachment.name}
+            </Chip>
           )
         }}
       </MessagePrimitive.Attachments>
@@ -166,16 +167,16 @@ export function UserMessageLibraryChips(): React.JSX.Element | null {
                 if (canOpen) navigateToLibraryFile(router, fileId)
               }}
               className={cn(
-                'inline-flex max-w-[220px] items-center gap-1 rounded-md border px-2 py-0.5 text-micro',
+                'inline-flex h-6 max-w-[260px] items-center gap-1.5 rounded-[var(--r-tag)] bg-ink-fg/[0.06] px-2 text-aux text-ink-fg-1',
                 canOpen
-                  ? 'cursor-pointer border-ink-border bg-ink-3 text-ink-fg-2 hover:border-[rgb(var(--c-accent))] hover:text-ink-fg'
-                  : 'cursor-default border-ink-border bg-ink-2 text-ink-fg-3'
+                  ? 'transition-colors duration-fast hover:bg-ink-fg/10 hover:text-ink-fg'
+                  : 'cursor-default'
               )}
             >
               {archived ? (
-                <Archive size={10} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
+                <Archive size={13} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
               ) : (
-                <AlertCircle size={10} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
+                <AlertCircle size={13} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
               )}
               <span className="truncate">{name}</span>
               <span className="shrink-0 text-ink-fg-3">
@@ -217,9 +218,7 @@ export function UserMessageBody(): React.JSX.Element {
   if (queued === null) return <MessagePrimitive.Parts />
   return (
     <div className="space-y-1.5">
-      <div className="text-micro font-medium opacity-75">
-        {t('chat.queuedInput.dispatchedLabel')}
-      </div>
+      <div className="text-aux text-ink-fg-3">{t('chat.queuedInput.dispatchedLabel')}</div>
       {queued.map((message, index) => (
         <p key={index}>{message}</p>
       ))}
@@ -229,15 +228,14 @@ export function UserMessageBody(): React.JSX.Element {
 
 export function UserMessage(): React.JSX.Element {
   const hasAttachments = useAuiState((s) => (s.message.attachments?.length ?? 0) > 0)
-  // An image-only send has no text part — skip the accent bubble instead of painting an empty pill.
+  // An image-only send has no text part — skip the bubble instead of painting an empty pill.
   const hasBubbleContent = useAuiState((s) => s.message.content.length > 0)
   return (
     <MessagePrimitive.Root className="group mb-4 flex w-full flex-col items-end">
       {hasBubbleContent && (
         // overflow-wrap:anywhere — 与 AgentMessage.tsx 的用户气泡同规: 长 URL 是单个无空格
-        // token, 不给断点就会撑破 max-w-[80%] 横向溢出。两处气泡是同一缺陷的两份副本, 改一处
-        // 必改另一处(该文件顶部注释已记过这两个 surface 容易分叉)。
-        <div className="chat-user-enter max-w-[80%] rounded-2xl rounded-br-md bg-[rgb(var(--c-accent))] px-3.5 py-2 text-body leading-relaxed text-[rgb(var(--c-accent-fg))] shadow-sm [overflow-wrap:anywhere]">
+        // token, 不给断点就会撑破 max-width 横向溢出。两处气泡样子相同, 改一处必改另一处。
+        <div className="chat-user-enter max-w-[74%] rounded-[var(--r-card)] bg-ink-fg/[0.07] px-3 py-2 text-body leading-relaxed text-ink-fg [overflow-wrap:anywhere]">
           <UserMessageBody />
         </div>
       )}
@@ -281,16 +279,14 @@ export function AssistantMessageError(): React.JSX.Element | null {
   if (error === undefined) return null
   const detail = turnErrorText(error) ?? ''
   return (
-    <div className="rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-aux text-fail">
-      <div className="font-medium">{t(TURN_ERROR_TITLE[classifyTurnError(detail)])}</div>
-      {threadHasImage && (
-        <div className="mt-1 text-micro text-ink-fg-2">{t('chat.aiSdk.visionHint')}</div>
-      )}
-      <div className="mt-1 flex flex-wrap items-center gap-2">
+    <ChatNotice tone="fail" className="my-1.5">
+      <div className="text-ink-fg">{t(TURN_ERROR_TITLE[classifyTurnError(detail)])}</div>
+      {threadHasImage && <div className="mt-0.5 text-ink-fg-2">{t('chat.aiSdk.visionHint')}</div>}
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
         {/* 从更早的一条重新生成会丢掉它后面的消息，所以只在最后一条上给。 */}
         {!readOnly && isLast && (
           <ActionBarPrimitive.Reload asChild disabled={sendDisabled}>
-            <Button variant="secondary" size="sm">
+            <Button variant="ghost" size="sm" className="bg-ink-fg/[0.07] hover:bg-ink-fg/10">
               <RotateCcw strokeWidth={2} />
               {t('chat.messageActions.regenerate')}
             </Button>
@@ -311,13 +307,13 @@ export function AssistantMessageError(): React.JSX.Element | null {
       </div>
       {detail.length > 0 && (
         <CollapsibleRegion expanded={open} id={detailsId} unmountOnExit bodyClassName="pt-1">
-          <div className="scrollbar-thin max-h-40 overflow-y-auto break-words font-mono text-micro opacity-80">
+          <div className="scrollbar-thin max-h-40 overflow-y-auto break-words font-mono text-meta text-ink-fg-2">
             {detail}
           </div>
           <CopyDetailsButton details={detail} />
         </CollapsibleRegion>
       )}
-    </div>
+    </ChatNotice>
   )
 }
 
@@ -334,7 +330,7 @@ export function AssistantMessage(): React.JSX.Element {
     []
   )
   // Pre-first-token (and empty aborted history rows) the bubble has zero parts — skip the shell
-  // instead of painting an empty bordered pill (TurnPresence above narrates the run). An errored
+  // instead of leaving an empty row with an action bar (TurnPresence above narrates the run). An errored
   // turn can also have zero parts but must keep the shell: the error footer lives inside it.
   const hasBubbleContent = useAuiState(
     (s) =>
@@ -348,17 +344,16 @@ export function AssistantMessage(): React.JSX.Element {
           panel has no bound agent → official assistant look (no config). */}
       <TurnPresence className="mb-1.5" />
       {hasBubbleContent && (
-        <div className="min-w-0 max-w-[85%] space-y-1.5 rounded-2xl rounded-bl-md border border-[var(--hairline)] bg-ink-3 px-3.5 py-2 text-body leading-relaxed text-ink-fg">
+        <div className="w-full min-w-0 space-y-1.5 text-body leading-relaxed text-ink-fg">
           <AssistantParts components={partComponents} />
           <MessagePrimitive.Error>
             <AssistantMessageError />
           </MessagePrimitive.Error>
-          <AssistantActionBar inlineOnHover />
+          <AssistantActionBar inlineOnHover className="-ml-1.5" />
         </div>
       )}
       {/* 0804 dogfood 1d — follow-up chips moved out of the thread-level row (above the composer)
-          into THIS message, right after the action bar and outside the bubble (left-aligned with
-          it via the Root's items-start). Only the LAST assistant message ever renders anything
+          into THIS message, right after the action bar (left-aligned via the Root's items-start). Only the LAST assistant message ever renders anything
           here (FollowupSuggestions' own isLast/isRunning/readOnly gates). */}
       <FollowupSuggestions className="mt-2" />
     </MessagePrimitive.Root>
@@ -372,10 +367,14 @@ export function SystemMessage(): React.JSX.Element {
     (s) => (s.message.metadata.custom as { compact?: CompactCardData }).compact
   )
   return (
-    <MessagePrimitive.Root className="mb-3 flex w-full items-center justify-center px-3">
-      <div className="w-full max-w-[92%] text-micro font-mono uppercase tracking-wider text-ink-fg-3">
-        {compact ? <CompactCard data={compact} /> : <MessagePrimitive.Parts />}
-      </div>
+    <MessagePrimitive.Root className="mx-auto mb-3 flex w-full max-w-[var(--thread-max-width)] items-center justify-center">
+      {compact ? (
+        <CompactCard data={compact} />
+      ) : (
+        <div className="text-center text-aux text-ink-fg-3">
+          <MessagePrimitive.Parts />
+        </div>
+      )}
     </MessagePrimitive.Root>
   )
 }
@@ -385,7 +384,7 @@ export function SystemMessage(): React.JSX.Element {
 export function EditComposer(): React.JSX.Element {
   const { t } = useTranslation()
   return (
-    <ComposerPrimitive.Root className="mb-4 flex w-full flex-col gap-2 self-end rounded-2xl border border-[var(--hairline)] bg-ink-2 px-3 py-2.5">
+    <ComposerPrimitive.Root className="mb-4 flex w-full flex-col gap-2 self-end rounded-[var(--r-card)] bg-[var(--surface-card)] px-3 py-2.5">
       <ComposerPrimitive.Input
         className="scrollbar-thin max-h-40 w-full resize-none bg-transparent text-body leading-snug text-ink-fg outline-none"
         rows={3}
@@ -394,9 +393,8 @@ export function EditComposer(): React.JSX.Element {
       <div className="flex items-center justify-end gap-2">
         <ComposerPrimitive.Cancel
           className={cn(
-            'h-7 rounded px-3 text-aux',
-            'border border-ink-border-soft bg-ink-2 text-ink-fg',
-            'transition-colors duration-fast hover:bg-ink-3'
+            'h-7 rounded-[var(--r-ctl)] px-3 text-aux',
+            'text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg'
           )}
         >
           {t('chat.message.cancel')}
@@ -404,7 +402,7 @@ export function EditComposer(): React.JSX.Element {
         </ComposerPrimitive.Cancel>
         <ComposerPrimitive.Send
           className={cn(
-            'h-7 rounded px-3 text-aux font-medium',
+            'h-7 rounded-[var(--r-ctl)] px-3 text-aux font-medium',
             'bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))]',
             'transition-opacity duration-fast hover:opacity-90 disabled:opacity-40'
           )}

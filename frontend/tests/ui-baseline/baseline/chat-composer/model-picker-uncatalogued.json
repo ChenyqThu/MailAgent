@@ -1,0 +1,16 @@
+{
+  "AI 对话 / 切换模型": [
+    "textbox「筛选模型」",
+    "slider「思考强度」"
+  ],
+  "切换模型 / group": [
+    "button「配置 示例办公网关」",
+    "menuitemradio「in-house-draft-1」"
+  ],
+  "切换模型 / 模型厂商": [
+    "tab「Anthropic」",
+    "tab「OpenAI」",
+    "tab「示例办公网关」",
+    "tab「Google」"
+  ]
+}

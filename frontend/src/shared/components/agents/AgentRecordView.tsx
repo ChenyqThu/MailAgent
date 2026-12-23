@@ -7,7 +7,7 @@
 //    可决策卡，miss（重启/超时）→ 诚实失效态。derive_agent_run_state 语义不动（banner 只展示）。
 //  • 决策后 live-refresh：invalidate pending 查询 + reloadActiveSession + 重挂 seed（远程 web 无 IPC
 //    广播 → 决策返回后手动 reload 兜底；桌面额外经 chat:session-updated 广播覆盖岛侧并发决策）。
-//  • banner/卡视觉复用既有先例（RunStateBadge / _cardShell ApprovalActions），oklch token。
+//  • banner/卡视觉复用既有先例（RunStateBadge / _cardShell ApprovalActions）。
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -23,13 +23,13 @@ import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProv
 // (generalized from this file's S6 W2 InRecordApprovalPanel so the email panel + general
 // conversation mount the same actionable card); ageLabel moved to shared/lib (single source).
 import { PendingApprovalPanel } from '@shared/assistant/PendingApprovalPanel'
+import { Surface } from '@shared/components/ui/Surface'
 import { ageLabel } from '@shared/lib/ageLabel'
 
 import { AgentThread } from './AgentThread'
 import { RunStateBadge } from './custom-agent/RunStateBadge'
-import { ReportIcon } from './primitives'
 import { useAgentRuns, useReportConfig } from './hooks'
-import { AgentRunTriggerBubble, RunRawPromptBlock } from './runRecordBlocks'
+import { RunTriggerLine } from './runRecordBlocks'
 import { splitRunTranscript } from './team/runTranscript'
 import { epochMs } from './team/teamTimeline'
 
@@ -53,24 +53,18 @@ export function AgentRunRecordBanner({
   const { t } = useTranslation()
   const ms = agoMs(triggeredAt)
   return (
-    <div
-      data-agent-record-banner
-      className="mx-3 my-2 rounded-lg border border-ai/30 bg-ai/10 px-3 py-2.5"
-    >
+    <Surface data-agent-record-banner className="mx-3 my-2 px-3 py-2 text-aux">
       <div className="flex items-center gap-2">
-        <ReportIcon name="zap" size={13} />
-        <span className="text-aux font-medium text-ink-fg truncate">{agentName}</span>
+        <span className="min-w-0 truncate font-medium text-ink-fg">{agentName}</span>
         {runState && <RunStateBadge state={runState} />}
         {ms != null && (
-          <span className="text-meta text-ink-fg-3 ml-auto shrink-0">
+          <span className="ml-auto shrink-0 text-ink-fg-3">
             {t('agents.custom.runs.triggeredAgo', { ago: ageLabel(t, ms) })}
           </span>
         )}
       </div>
-      <div className="mt-1.5 text-meta text-ink-fg-3 leading-snug">
-        {t('agents.custom.runs.recordBanner')}
-      </div>
-    </div>
+      <div className="mt-0.5 text-ink-fg-2">{t('agents.custom.runs.recordBanner')}</div>
+    </Surface>
   )
 }
 
@@ -154,8 +148,8 @@ export function AgentRecordConversation({
   }, [mailApi, activeSessionId, reloadActiveSession, qc])
 
   // P4a — 首条 user 消息是 4-7KB 任务契约 prompt（r8 §A.2），摘掉不进消息流：
-  // 触发信息由前端合成紫色气泡（run 行缺失时回退 session 自带的 trigger_* 列），
-  // 原始 prompt 收进末尾折叠块。
+  // 触发信息由前端写成一行（run 行缺失时回退 session 自带的 trigger_* 列），原始 prompt 收在
+  // 它下面。
   const split = useMemo(() => splitRunTranscript(chat.messages), [chat.messages])
   const triggerKind = run?.triggerKind ?? activeItem.trigger_kind ?? null
   const triggerFiredAtIso =
@@ -163,8 +157,12 @@ export function AgentRecordConversation({
     (activeItem.trigger_fired_at != null
       ? new Date(epochMs(activeItem.trigger_fired_at)).toISOString()
       : null)
-  const triggerBubble = (
-    <AgentRunTriggerBubble triggerKind={triggerKind} firedAtIso={triggerFiredAtIso} />
+  const triggerLine = (
+    <RunTriggerLine
+      triggerKind={triggerKind}
+      firedAt={triggerFiredAtIso}
+      prompt={split.seedPrompt}
+    />
   )
   const initialMessages = reloadMessagesReady ? split.rest.map(chatMessageToUIMessage) : undefined
 
@@ -185,13 +183,12 @@ export function AgentRecordConversation({
         )
       ) : initialMessages.length === 0 ? (
         // run 在产生任何回复前就结束（失败/取消）——AgentThread 空态是「新对话」欢迎屏，
-        // 放在这里会撒谎；改渲染触发气泡 + 无输出说明 + 原始 prompt 折叠块。
+        // 放在这里会撒谎；改渲染触发说明 + 无输出说明。
         <div className="scrollbar-thin flex-1 overflow-y-auto px-4 py-4">
-          {triggerBubble}
-          <div className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)] text-meta text-ink-fg-3">
+          {triggerLine}
+          <div className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)] text-aux text-ink-fg-3">
             {t('team.record.noOutput')}
           </div>
-          {split.seedPrompt != null && <RunRawPromptBlock prompt={split.seedPrompt} />}
         </div>
       ) : (
         <AiSdkRuntimeProvider
@@ -202,17 +199,14 @@ export function AgentRecordConversation({
         >
           <AgentThread
             readOnly
-            headerSlot={triggerBubble}
+            headerSlot={triggerLine}
             pendingSlot={
-              <>
-                <InRecordApprovalPanel
-                  sessionId={activeSessionId}
-                  runState={runState}
-                  agentName={agentName}
-                  onDecided={onDecided}
-                />
-                {split.seedPrompt != null && <RunRawPromptBlock prompt={split.seedPrompt} />}
-              </>
+              <InRecordApprovalPanel
+                sessionId={activeSessionId}
+                runState={runState}
+                agentName={agentName}
+                onDecided={onDecided}
+              />
             }
           />
         </AiSdkRuntimeProvider>

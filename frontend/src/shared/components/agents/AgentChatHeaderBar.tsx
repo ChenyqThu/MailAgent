@@ -1,35 +1,36 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+// AI 对话页内容区顶上的操作条：右边三个图标（内置浏览器、工作区、更多），其余操作在「更多」里。
+// 对话的名字在顶栏标签和左侧列表上；窄窗两处都看不到，才显示标题。
+
+import { useCallback, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  Archive,
-  ArchiveRestore,
-  ChevronLeft,
-  Copy,
-  Globe,
-  MessageSquarePlus,
-  MoreHorizontal,
-  PanelRight,
-  Pencil,
-  Pin,
-  PinOff,
-  Trash2
-} from 'lucide-react'
+import { Archive, ArchiveRestore, Pencil, Pin, PinOff, Trash2 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
-import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
-import { useSessionInspector } from '@shared/assistant/inspector/inspectorContext'
+import { InspectorTogglePill } from '@shared/assistant/inspector/InspectorTogglePill'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import {
+  ChevronLeft,
+  CopyIcon,
+  ExternalLink,
+  GlobeIcon,
+  SquarePenIcon
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
-import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 
-import { AgentAvatar } from './AgentAvatar'
-import { MenuKbd } from './MenuKbd'
+import { sessionMenuItems } from './sessionMenu'
+import { SessionRenameInput } from './SessionRenameInput'
 
 export interface AgentChatHeaderBarProps {
   readonly sessionId: number | null
   readonly sessionTitle: string | null
+  /** 对话属于某个自定义 Agent 时它的名字。 */
+  readonly agentName?: string | null
   readonly isPinned: boolean
+  readonly isStarred: boolean
   readonly isArchived: boolean
   readonly browserOpen: boolean
   readonly browserActive: boolean
@@ -39,28 +40,23 @@ export interface AgentChatHeaderBarProps {
   readonly panelRef?: RefObject<HTMLElement | null>
   readonly onNew: () => void
   readonly onShare: () => void
+  /** 不传 = 这个对话不能在独立窗口打开。 */
+  readonly onPopout?: () => void
   readonly onToggleBrowser: () => void
   readonly onTogglePin: () => void
+  readonly onToggleStar: () => void
   readonly onRename: (nextTitle: string) => void
   readonly onArchive: () => void
   readonly onRestore: () => void
   readonly onDelete: () => void
 }
 
-const ICON_BTN =
-  'grid size-7 shrink-0 place-items-center rounded-md border border-transparent text-ink-fg-2 transition-colors duration-fast hover:bg-ink-2 hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40'
-
-const MENU_ITEM =
-  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-aux transition-colors duration-fast'
-
-/**
- * Minimal Notion-style top bar for active chat views: Agent identity + breadcrumb title on the
- * left, icon actions (New, Share, Browser, Inspector, Pin, More) on the right.
- */
 export function AgentChatHeaderBar({
   sessionId,
   sessionTitle,
+  agentName = null,
   isPinned,
+  isStarred,
   isArchived,
   browserOpen,
   browserActive,
@@ -69,59 +65,35 @@ export function AgentChatHeaderBar({
   panelRef,
   onNew,
   onShare,
+  onPopout,
   onToggleBrowser,
   onTogglePin,
+  onToggleStar,
   onRename,
   onArchive,
   onRestore,
   onDelete
 }: AgentChatHeaderBarProps): React.JSX.Element {
   const { t } = useTranslation()
-  const identity = useAssistantIdentity()
-  const inspector = useSessionInspector()
 
-  const agentName = identity.name?.trim() || t('chat.title')
   const displayTitle = sessionTitle?.trim() || t('chat.tabs.newChat')
   const hasPersistedSession = sessionId != null && sessionId > 0
+  const toggleArchived = isArchived ? onRestore : onArchive
 
   const [editing, setEditing] = useState(false)
-  const [draftTitle, setDraftTitle] = useState(displayTitle)
-  const [moreOpen, setMoreOpen] = useState(false)
-  const inputRef = useRef<HTMLInputElement | null>(null)
-
-  const [prevSessionKey, setPrevSessionKey] = useState<string>(
-    `${sessionId ?? 'new'}:${displayTitle}`
-  )
-  const curKey = `${sessionId ?? 'new'}:${displayTitle}`
-  if (prevSessionKey !== curKey) {
-    setPrevSessionKey(curKey)
+  const sessionKey = `${sessionId ?? 'new'}:${displayTitle}`
+  const [prevSessionKey, setPrevSessionKey] = useState(sessionKey)
+  if (prevSessionKey !== sessionKey) {
+    setPrevSessionKey(sessionKey)
     setEditing(false)
-    setDraftTitle(displayTitle)
-    setMoreOpen(false)
   }
-
-  useEffect(() => {
-    if (!editing) return
-    inputRef.current?.focus()
-    inputRef.current?.select()
-  }, [editing])
-
-  const commitRename = (): void => {
-    const trimmed = draftTitle.trim()
+  const startRename = (): void => setEditing(true)
+  const endRename = (keyed: boolean): void => {
     setEditing(false)
-    if (!trimmed || trimmed === displayTitle || !hasPersistedSession) {
-      setDraftTitle(displayTitle)
-      return
-    }
-    onRename(trimmed)
+    if (keyed) panelRef?.current?.focus({ preventScroll: true })
   }
 
-  const startRename = (): void => {
-    setDraftTitle(displayTitle)
-    setEditing(true)
-  }
-
-  const panelKeys = { enabled: hasPersistedSession && !editing && !moreOpen }
+  const panelKeys = { enabled: hasPersistedSession && !editing }
   const actInPanel = useCallback(
     (evt: KeyboardEvent, run: () => void): boolean => {
       if (evt.repeat || !(evt.target instanceof Node)) return false
@@ -136,13 +108,18 @@ export function AgentChatHeaderBar({
   )
   useKeymapShortcut('chatRename', (evt) => actInPanel(evt, startRename), panelKeys)
   useKeymapShortcut('chatDelete', (evt) => actInPanel(evt, onDelete), panelKeys)
-  useKeymapShortcut(
-    'chatArchive',
-    (evt) => actInPanel(evt, isArchived ? onRestore : onArchive),
-    panelKeys
-  )
-  // 归档的对话不能置顶，和顶栏、列表一致。
+  useKeymapShortcut('chatArchive', (evt) => actInPanel(evt, toggleArchived), panelKeys)
+  // 归档的对话不能置顶，和菜单、列表一致。
   useKeymapShortcut('chatPin', (evt) => !isArchived && actInPanel(evt, onTogglePin), panelKeys)
+
+  useKeymapShortcut(
+    'chatPopout',
+    () => {
+      onPopout?.()
+      return true
+    },
+    { enabled: onPopout !== undefined, allowInEditable: true }
+  )
 
   useRegisterPaletteCommands(
     'chat',
@@ -170,7 +147,7 @@ export function AgentChatHeaderBar({
         keywords: ['archive restore chat', '归档 恢复对话'],
         icon: isArchived ? ArchiveRestore : Archive,
         shortcut: 'chatArchive',
-        run: isArchived ? onRestore : onArchive
+        run: toggleArchived
       },
       {
         id: 'chatDelete',
@@ -184,248 +161,115 @@ export function AgentChatHeaderBar({
     { title: t('palette.context.chat', { title: displayTitle }), enabled: hasPersistedSession }
   )
 
-  const showInspectorButton =
-    inspector !== null && (inspector.snapshot.totalItems > 0 || inspector.open)
-  const artifactCount = inspector?.snapshot.artifacts.length ?? 0
+  const menu: PopmenuItem[] = [
+    ...(agentName === null ? [] : [{ kind: 'label' as const, id: 'agent', label: agentName }]),
+    {
+      kind: 'action',
+      id: 'new',
+      label: t('agentView.newSession'),
+      icon: <SquarePenIcon size={14} />,
+      shortcutId: 'chatNew',
+      onSelect: onNew
+    },
+    ...(hasPersistedSession
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'copy',
+            label: t('agentView.share'),
+            icon: <CopyIcon size={14} />,
+            onSelect: onShare
+          },
+          ...(onPopout === undefined
+            ? []
+            : [
+                {
+                  kind: 'action' as const,
+                  id: 'popout',
+                  label: t('chat.modal.modePopout'),
+                  icon: <ExternalLink size={14} />,
+                  shortcutId: 'chatPopout' as const,
+                  onSelect: onPopout
+                }
+              ]),
+          { kind: 'separator' as const, id: 'session' },
+          ...sessionMenuItems(
+            t,
+            'chat',
+            { pinned: isPinned, starred: isStarred, archived: isArchived },
+            {
+              onRename: startRename,
+              onTogglePin,
+              onToggleStar,
+              onToggleArchive: toggleArchived,
+              onDelete
+            }
+          )
+        ]
+      : [])
+  ]
 
   return (
     <header
       data-testid="agent-chat-header"
-      className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-ink-border-soft/70 px-3.5"
+      className="flex h-11 shrink-0 items-center gap-1 pl-4 pr-2.5"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        {narrow && onBack && (
-          <HoverTip asChild text={t('agents.reports.backToList')}>
-            <button
-              type="button"
-              onClick={onBack}
-              aria-label={t('agents.reports.backToList')}
-              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-2 hover:text-ink-fg"
-            >
-              <ChevronLeft size={16} strokeWidth={2} />
-            </button>
-          </HoverTip>
-        )}
-        <AgentAvatar agentId="main" config={identity.avatar} size={22} className="shrink-0" />
-        <span className="shrink-0 text-aux font-medium text-ink-fg">{agentName}</span>
-        <span aria-hidden className="shrink-0 text-aux text-ink-fg-3">
-          /
-        </span>
+      {narrow && onBack && (
+        <HoverTip asChild side="bottom" text={t('agents.reports.backToList')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            aria-label={t('agents.reports.backToList')}
+            className="-ml-2 w-7 shrink-0 px-0 text-ink-fg-2"
+          >
+            <ChevronLeft aria-hidden />
+          </Button>
+        </HoverTip>
+      )}
+      <div className="flex min-w-0 flex-1 items-center">
         {editing ? (
-          <input
-            ref={inputRef}
-            type="text"
-            aria-label={t('agentView.rename')}
-            value={draftTitle}
-            onChange={(e) => setDraftTitle(e.target.value)}
-            onBlur={commitRename}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                commitRename()
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                setDraftTitle(displayTitle)
-                setEditing(false)
-              }
+          <SessionRenameInput
+            title={displayTitle}
+            onSubmit={(next, keyed) => {
+              endRename(keyed)
+              onRename(next)
             }}
-            className="min-w-0 max-w-[360px] flex-1 rounded border border-coral/50 bg-ink-2 px-2 py-0.5 text-aux text-ink-fg outline-none"
+            onCancel={endRename}
+            className="input-surface h-7 max-w-[360px] rounded-[var(--r-ctl)] border border-ink-border px-2"
           />
-        ) : hasPersistedSession ? (
-          <HoverTip asChild text={t('agentView.rename')}>
-            <button
-              type="button"
-              onClick={startRename}
-              className="min-w-0 max-w-[360px] truncate rounded px-1.5 py-0.5 text-left text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-2 hover:text-ink-fg"
-            >
-              {displayTitle}
-            </button>
-          </HoverTip>
         ) : (
-          <span className="min-w-0 max-w-[360px] truncate px-1 text-aux text-ink-fg-2">
-            {displayTitle}
-          </span>
+          narrow && (
+            <span className="truncate text-body font-semibold text-ink-fg">{displayTitle}</span>
+          )
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
-        <HoverTip text={t('agentView.newSession')} side="bottom">
-          <button
-            type="button"
-            onClick={onNew}
-            aria-label={t('agentView.newSession')}
-            className={ICON_BTN}
-          >
-            <MessageSquarePlus size={16} strokeWidth={1.75} />
-          </button>
-        </HoverTip>
-
-        <HoverTip text={t('agentView.share')} side="bottom">
-          <button
-            type="button"
-            disabled={!hasPersistedSession}
-            onClick={onShare}
-            aria-label={t('agentView.share')}
-            className={ICON_BTN}
-          >
-            <Copy size={15} strokeWidth={1.75} />
-          </button>
-        </HoverTip>
-
-        {showInspectorButton && (
-          <HoverTip text={t('chat.inspector.toggle')} shortcut="inspectorToggle" side="bottom">
-            <button
-              type="button"
-              data-testid="inspector-toggle-pill"
-              aria-label={`${t('chat.inspector.toggle')} (${inspector.snapshot.totalItems})`}
-              aria-expanded={inspector.open}
-              onClick={inspector.toggle}
-              className={cn(
-                ICON_BTN,
-                'relative',
-                inspector.open &&
-                  'border-coral/40 bg-coral/10 text-coral hover:bg-coral/15 hover:text-coral'
-              )}
-            >
-              <PanelRight size={16} strokeWidth={1.75} />
-              {artifactCount > 0 && !inspector.open && (
-                <span
-                  aria-hidden
-                  className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-coral/100"
-                />
-              )}
-            </button>
-          </HoverTip>
-        )}
-
-        <HoverTip text={t('browserPane.toggleButton')} side="bottom">
-          <button
-            type="button"
-            onClick={onToggleBrowser}
-            aria-label={t('browserPane.toggleButton')}
-            aria-expanded={browserOpen}
-            className={cn(
-              ICON_BTN,
-              'relative',
-              browserOpen &&
-                'border-coral/40 bg-coral/10 text-coral hover:bg-coral/15 hover:text-coral'
-            )}
-          >
-            <Globe size={15} strokeWidth={1.75} />
-            {browserActive && (
-              <span
-                aria-hidden
-                className="absolute right-1 top-1 h-1.5 w-1.5 animate-pulse rounded-full bg-coral/100"
-              />
-            )}
-          </button>
-        </HoverTip>
-
-        {/* 归档的对话不能置顶（列表和 ⌘K 同样不给），这个位置换成「恢复」。 */}
-        {isArchived ? (
-          <HoverTip text={t('agentView.restore')} shortcut="chatArchive" side="bottom">
-            <button
-              type="button"
-              disabled={!hasPersistedSession}
-              onClick={onRestore}
-              aria-label={t('agentView.restore')}
-              className={ICON_BTN}
-            >
-              <ArchiveRestore size={15} strokeWidth={1.75} />
-            </button>
-          </HoverTip>
-        ) : (
-          <HoverTip
-            text={t(isPinned ? 'agentView.unpin' : 'agentView.pin')}
-            shortcut="chatPin"
-            side="bottom"
-          >
-            <button
-              type="button"
-              disabled={!hasPersistedSession}
-              onClick={onTogglePin}
-              aria-label={t(isPinned ? 'agentView.unpin' : 'agentView.pin')}
-              aria-pressed={isPinned}
-              className={cn(ICON_BTN, isPinned && 'bg-ink-2 text-coral hover:text-coral')}
-            >
-              {isPinned ? (
-                <PinOff size={15} strokeWidth={1.75} />
-              ) : (
-                <Pin size={15} strokeWidth={1.75} />
-              )}
-            </button>
-          </HoverTip>
-        )}
-
-        <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-          <HoverTip asChild text={t('agentView.more')}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                disabled={!hasPersistedSession}
-                aria-label={t('agentView.more')}
-                className={ICON_BTN}
-              >
-                <MoreHorizontal size={16} strokeWidth={1.85} />
-              </button>
-            </PopoverTrigger>
-          </HoverTip>
-          <PopoverContent align="end" side="bottom" sideOffset={6} className="w-44 p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false)
-                startRename()
-              }}
-              className={cn(MENU_ITEM, 'text-ink-fg-1 hover:bg-ink-3')}
-            >
-              <Pencil size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
-              {t('agentView.rename')}
-              <MenuKbd shortcut="chatRename" />
-            </button>
-            {isArchived ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false)
-                  onRestore()
-                }}
-                className={cn(MENU_ITEM, 'text-ink-fg-1 hover:bg-ink-3')}
-              >
-                <ArchiveRestore size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
-                {t('agentView.restore')}
-                <MenuKbd shortcut="chatArchive" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false)
-                  onArchive()
-                }}
-                className={cn(MENU_ITEM, 'text-ink-fg-1 hover:bg-ink-3')}
-              >
-                <Archive size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
-                {t('agentView.archive')}
-                <MenuKbd shortcut="chatArchive" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setMoreOpen(false)
-                onDelete()
-              }}
-              className={cn(MENU_ITEM, 'text-fail hover:bg-fail/10')}
-            >
-              <Trash2 size={13} strokeWidth={1.75} className="shrink-0" />
-              {t('agentView.delete')}
-              <MenuKbd shortcut="chatDelete" />
-            </button>
-          </PopoverContent>
-        </Popover>
-      </div>
+      <HoverTip asChild side="bottom" text={t('browserPane.toggleButton')}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onToggleBrowser}
+          aria-label={t('browserPane.toggleButton')}
+          aria-expanded={browserOpen}
+          className={cn(
+            'relative w-7 shrink-0 px-0 text-ink-fg-2',
+            browserOpen && 'bg-ink-fg/[0.08] text-ink-fg'
+          )}
+        >
+          <GlobeIcon />
+          {browserActive && (
+            <span
+              aria-hidden
+              className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full bg-coral/100 motion-reduce:animate-none"
+            />
+          )}
+        </Button>
+      </HoverTip>
+      <InspectorTogglePill compact always />
+      <OverflowMenu label={t('agentView.more')} items={menu} width={260} maxHeight={440} />
     </header>
   )
 }

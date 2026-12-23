@@ -141,10 +141,10 @@ describe('一张审批结束后当前位置保持', () => {
     const mounted = await waitFor(deck)
     fireEvent.click(next())
     fireEvent.click(next())
-    expect(mounted.textContent).toContain('待批准 (3 / 3)')
+    expect(mounted.textContent).toContain('待批准 3 / 3')
 
     rerender(<Harness messages={thread(['t1'])} />)
-    await waitFor(() => expect(deck().textContent).toContain('待批准 (2 / 2)'))
+    await waitFor(() => expect(deck().textContent).toContain('待批准 2 / 2'))
     expect(screen.getByText(URLS.t3)).toBeTruthy()
     expect(screen.queryByText(URLS.t2)).toBeNull()
     expect(deck()).toBe(mounted)
@@ -154,11 +154,11 @@ describe('一张审批结束后当前位置保持', () => {
     const { rerender } = render(<Harness messages={thread()} />)
     const mounted = await waitFor(deck)
     fireEvent.click(next())
-    expect(mounted.textContent).toContain('待批准 (2 / 3)')
+    expect(mounted.textContent).toContain('待批准 2 / 3')
     const card = screen.getByRole('group')
 
     rerender(<Harness messages={thread(['t1'])} />)
-    await waitFor(() => expect(deck().textContent).toContain('待批准 (1 / 2)'))
+    await waitFor(() => expect(deck().textContent).toContain('待批准 1 / 2'))
     expect(screen.getByText(URLS.t2)).toBeTruthy()
     expect(screen.queryByText(URLS.t3)).toBeNull()
     // 正在看的这张没有被换掉，连重新挂载都没有。
@@ -171,7 +171,7 @@ describe('一张审批结束后当前位置保持', () => {
     const mounted = await waitFor(deck)
 
     rerender(<Harness messages={thread(['t1'])} />)
-    await waitFor(() => expect(deck().textContent).toContain('待批准 (1 / 2)'))
+    await waitFor(() => expect(deck().textContent).toContain('待批准 1 / 2'))
     expect(screen.getByText(URLS.t2)).toBeTruthy()
     expect(deck()).toBe(mounted)
   })
@@ -263,7 +263,7 @@ describe('补位的位移', () => {
 
     rerender(<Harness messages={thread(['t1'])} />)
     expect(screen.getByText(URLS.t2)).toBeTruthy()
-    expect(deck().textContent).toContain('待批准 (1 / 2)')
+    expect(deck().textContent).toContain('待批准 1 / 2')
     expect(activeLayer().style.transform).not.toMatch(/translate|scale/)
     const ghosts = screen.getAllByTestId('approval-deck-ghost')
     expect(ghosts).toHaveLength(1)

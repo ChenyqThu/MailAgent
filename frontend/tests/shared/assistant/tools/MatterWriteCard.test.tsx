@@ -130,12 +130,16 @@ describe('MatterWriteCard — write receipt inside the Matter Chat panel', () =>
   })
 
   test('the undo button is disabled while the reversal is in flight', () => {
+    const runUndo = vi.fn()
     render(
-      <MatterChatSurfaceContext.Provider value={surface(vi.fn(), { 'tc-1': 'busy' })}>
+      <MatterChatSurfaceContext.Provider value={surface(runUndo, { 'tc-1': 'busy' })}>
         <MatterWriteCard {...mockProps({ result: { matter: {}, undo: UNDO } })} />
       </MatterChatSurfaceContext.Provider>
     )
-    expect(screen.getByText('撤销').closest('button')?.disabled).toBe(true)
+    const button = screen.getByText('撤销').closest('button')!
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(runUndo).not.toHaveBeenCalled()
   })
 })
 

@@ -1,9 +1,9 @@
 // task 08-27 P4a（lane team-shell）— headless run transcript 的消息拆分（纯函数）。
 //
 // 🔴 r8 §A.2 实测：run 会话的第一条 user 消息是 4-7KB 的原始任务契约 prompt，
-// **绝不直接渲染**（用户点开一次执行先看到 7KB 系统指令）。设计要的紫色
-// 「⚡自动触发」气泡由前端用 run 行的 triggerKind + triggerFiredAtIso 合成
-// （AgentRunTriggerBubble），原始 prompt 收进末尾折叠块（RunRawPromptBlock）。
+// **绝不直接渲染**（用户点开一次执行先看到 7KB 系统指令）。触发说明由前端用
+// run 行的 triggerKind + triggerFiredAtIso 合成，原始 prompt 收在它下面默认折叠
+// （都在 RunTriggerLine）。
 
 import type { AgentRunStep, ChatMessage } from '@shared/api/types'
 import type { MailAgentUIMessage } from '@shared/assistant/uiMessage'
@@ -70,8 +70,8 @@ function toolResult(step: AgentRunStep): unknown {
 
 /** 步骤序列 → 一条 assistant 消息（思考 / 工具 / 输出 parts 按 seq 排）。
  *
- *  🔴 `trig` **不进消息流** —— 紫色触发气泡由 run 行的 triggerKind/triggerDetail 合成
- *  （AgentRunTriggerBubble），与 headless run 同一处单源；在这里再合成一次就是两处。
+ *  🔴 `trig` **不进消息流** —— 触发说明由 run 行的 triggerKind/triggerDetail 合成
+ *  （RunTriggerLine），与 headless run 同一处单源；在这里再合成一次就是两处。
  *  🔴 没有可渲染节点时返回 `[]`（不是一条空消息）—— 调用方据此走「这次运行没有产生任何
  *  输出」分支，绝不把 AgentThread 挂上去（它的空态是「新对话」欢迎屏，会撒谎）。 */
 export function runStepsToUIMessages(steps: readonly AgentRunStep[]): MailAgentUIMessage[] {

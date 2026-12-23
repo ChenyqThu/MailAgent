@@ -12,8 +12,8 @@ import type { ReportAgentConfig } from '@shared/api/types'
 
 import { MATTER_FOLLOWUP_MEMBER_ID, memberRefKey, type TeamMemberRef } from '../shared'
 
-/** 视图档：第一档（对话/执行，名字随 canChat 变）+ 第二档设置。 */
-export type TeamViewTab = 'record' | 'settings'
+/** 视图档：对话（用户以它的身份开的对话）、执行（它自己跑过的）、设置。 */
+export type TeamViewTab = 'chat' | 'record' | 'settings'
 
 /** 记录面的数据源（r8 §A 的结论表落成词表）。 */
 export type TeamRecordSource =
@@ -45,7 +45,7 @@ export interface TeamMember {
   /** 配置行；合成成员不是 report_agent 行 → null（主 Agent 的名字/头像走 assistant
    *  identity，事项跟进走固定文案 + 合成 id 派生头像）。 */
   cfg: ReportAgentConfig | null
-  /** 跟它说话有没有意义（design §8.0 判据）。决定第一档叫「对话」还是「执行」。 */
+  /** 跟它说话有没有意义（design §8.0 判据）。能说话的才有「对话」档。 */
   canChat: boolean
   /** 可用视图档；主 Agent / 搜索只有 ['settings']。 */
   tabs: readonly TeamViewTab[]
@@ -58,6 +58,7 @@ export interface TeamMember {
   hasLiveRunState: boolean
 }
 
+const CHAT_RECORD_SETTINGS: readonly TeamViewTab[] = ['chat', 'record', 'settings']
 const RECORD_SETTINGS: readonly TeamViewTab[] = ['record', 'settings']
 const SETTINGS_ONLY: readonly TeamViewTab[] = ['settings']
 
@@ -76,7 +77,7 @@ function builtinMember(cfg: ReportAgentConfig): TeamMember | null {
       return {
         ...base,
         canChat: true,
-        tabs: RECORD_SETTINGS,
+        tabs: CHAT_RECORD_SETTINGS,
         recordSource: 'report',
         hasLiveRunState: false
       }
@@ -112,7 +113,7 @@ function builtinMember(cfg: ReportAgentConfig): TeamMember | null {
       return {
         ...base,
         canChat: true,
-        tabs: RECORD_SETTINGS,
+        tabs: CHAT_RECORD_SETTINGS,
         recordSource: 'runs-no-transcript',
         hasLiveRunState: false
       }
@@ -120,7 +121,7 @@ function builtinMember(cfg: ReportAgentConfig): TeamMember | null {
       return {
         ...base,
         canChat: true,
-        tabs: RECORD_SETTINGS,
+        tabs: CHAT_RECORD_SETTINGS,
         recordSource: 'runs',
         hasLiveRunState: true
       }
@@ -201,12 +202,25 @@ export function deriveTeamMembers(agents: readonly ReportAgentConfig[]): TeamMem
       group: 'custom',
       cfg,
       canChat: true,
-      tabs: RECORD_SETTINGS,
+      tabs: CHAT_RECORD_SETTINGS,
       recordSource: 'runs',
       hasLiveRunState: true
     })
   }
   return members
+}
+
+/** 视图档的名字（i18n key）。事项跟进那一档列的是事项里的对话，一条执行都没有。 */
+export function memberTabKey(member: TeamMember, tab: TeamViewTab): string {
+  if (tab === 'record' && member.recordSource === 'matter') return 'team.record.listTitleMatter'
+  return `team.tabs.${tab}`
+}
+
+/** 成员的角色（i18n key）：内置、自定义，或通用 Agent 自己那一句。 */
+export function memberRoleKey(member: TeamMember): string {
+  return member.ref.kind === 'main'
+    ? 'agentSettings.main.role'
+    : `agentSettings.role.${member.group}`
 }
 
 /** 当前档不在成员可选集里时纠正到它的第一档（design §8.1「两条容易漏的」第 2 条：

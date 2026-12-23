@@ -20,17 +20,26 @@
 // possible and the Python write authority re-validates.
 
 import { useEffect, useState } from 'react'
-import { FilePlus2, FilePenLine } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { cn } from '@shared/lib/cn'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { formatList } from '@shared/lib/formatList'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type DraftComposeCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import {
+  ApprovalActions,
+  CardFields,
+  CardFrame,
+  CardParams,
+  CardText,
+  CardTextArea,
+  CardTextField,
+  TerminalBanner,
+  ToolRunFailure,
+  type CardParam
+} from '../_cardShell'
 import { EmailActionTarget } from '../generic/EmailActionTarget'
+import { ChatNotice } from '../../components/ChatNotice'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 /** The server-fact subset the update card renders (GET /api/email/{id} record). */
@@ -72,46 +81,9 @@ function parseRecipients(text: string): string[] {
     .filter((s) => s.length > 0)
 }
 
-function Row({ label, value }: { label: string; value: React.ReactNode }): React.JSX.Element {
-  return (
-    <div className="flex items-baseline gap-2 text-aux">
-      <span className="shrink-0 text-ink-fg-2">{label}</span>
-      <span className="min-w-0 break-all text-ink-fg">{value}</span>
-    </div>
-  )
-}
-
-/** One editable field (single-line). */
-function Field({
-  label,
-  value,
-  placeholder,
-  onChange
-}: {
-  label: string
-  value: string
-  placeholder?: string
-  onChange: (v: string) => void
-}): React.JSX.Element {
-  return (
-    <div>
-      <div className="mb-0.5 text-meta font-medium text-ink-fg-2">{label}</div>
-      <input
-        type="text"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus:border-coral/50"
-        aria-label={label}
-      />
-    </div>
-  )
-}
-
 export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { toolName, args, result, toolCallId, respondToApproval } = props
   const { t, i18n } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
   const isUpdate = data.kind === 'update'
@@ -190,12 +162,6 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
         ? 'chat.draftComposeCard.forward.title'
         : 'chat.draftComposeCard.new.title'
   )
-  const icon = isUpdate ? (
-    <FilePenLine size={13} strokeWidth={2} />
-  ) : (
-    <FilePlus2 size={13} strokeWidth={2} />
-  )
-
   // before→after: only the fields that actually change, and only when the live facts are known.
   const diffRows: Array<{ label: string; before: string; after: string }> = []
   if (isUpdate && facts) {
@@ -214,63 +180,56 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
     }
   }
 
-  const summary = (
-    <div className="space-y-1">
-      {isUpdate ? (
-        <Row
-          label={t('chat.draftComposeCard.draft')}
-          value={facts?.subject || <EmailActionTarget internalId={data.internalId ?? null} />}
-        />
-      ) : (
-        <>
-          {data.subject != null && data.subject.length > 0 && (
-            <Row label={t('chat.draftComposeCard.subject')} value={data.subject} />
-          )}
-          {data.mode === 'forward' && data.internalId != null && (
-            <Row
-              label={t('chat.draftComposeCard.forwardOf')}
-              value={
-                <>
-                  <EmailActionTarget internalId={data.internalId} />{' '}
-                  <span className="text-ink-fg-2">
-                    {t(
-                      data.quoteOriginal === false
-                        ? 'chat.draftComposeCard.forwardSourceNoQuote'
-                        : 'chat.draftComposeCard.forwardSource'
-                    )}
-                  </span>
-                </>
-              }
-            />
-          )}
-        </>
-      )}
-      {data.to.length > 0 && (
-        <Row
-          label={t('chat.draftComposeCard.to')}
-          value={formatList(data.to, i18n.language, 'unit')}
-        />
-      )}
-      {data.cc.length > 0 && (
-        <Row
-          label={t('chat.draftComposeCard.cc')}
-          value={formatList(data.cc, i18n.language, 'unit')}
-        />
-      )}
-      {data.bcc.length > 0 && (
-        <Row
-          label={t('chat.draftComposeCard.bcc')}
-          value={formatList(data.bcc, i18n.language, 'unit')}
-        />
-      )}
-    </div>
-  )
+  const summaryItems: CardParam[] = []
+  if (isUpdate) {
+    summaryItems.push({
+      id: 'draft',
+      label: t('chat.draftComposeCard.draft'),
+      value: facts?.subject || <EmailActionTarget internalId={data.internalId ?? null} />
+    })
+  } else {
+    if (data.subject != null && data.subject.length > 0) {
+      summaryItems.push({
+        id: 'subject',
+        label: t('chat.draftComposeCard.subject'),
+        value: data.subject
+      })
+    }
+    if (data.mode === 'forward' && data.internalId != null) {
+      summaryItems.push({
+        id: 'forwardOf',
+        label: t('chat.draftComposeCard.forwardOf'),
+        value: (
+          <>
+            <EmailActionTarget internalId={data.internalId} />{' '}
+            <span className="text-ink-fg-2">
+              {t(
+                data.quoteOriginal === false
+                  ? 'chat.draftComposeCard.forwardSourceNoQuote'
+                  : 'chat.draftComposeCard.forwardSource'
+              )}
+            </span>
+          </>
+        )
+      })
+    }
+  }
+  for (const key of ['to', 'cc', 'bcc'] as const) {
+    if (data[key].length > 0) {
+      summaryItems.push({
+        id: key,
+        label: t(`chat.draftComposeCard.${key}`),
+        value: formatList(data[key], i18n.language, 'unit')
+      })
+    }
+  }
+  const summary = <CardParams items={summaryItems} />
 
   return (
-    <CardFrame icon={icon} title={title} phase={phase}>
+    <CardFrame title={title} phase={phase}>
       {phase === 'pending' ? (
         <div className="space-y-2">
-          <div className="text-meta text-ink-fg-2">
+          <div className="text-aux text-ink-fg-2">
             {t(
               isUpdate
                 ? 'chat.draftComposeCard.update.hint'
@@ -280,54 +239,56 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
             )}
           </div>
           {isUpdate && (factsState === 'missing' || factsState === 'error') && (
-            <div className="rounded-md border border-warn/30 bg-warn/10 px-2.5 py-1.5 text-meta text-warn">
+            <ChatNotice tone="warn">
               {t(
                 factsState === 'missing'
                   ? 'chat.draftComposeCard.factsMissing'
                   : 'chat.draftComposeCard.factsError'
               )}
-            </div>
+            </ChatNotice>
           )}
-          <Field
-            label={t('chat.draftComposeCard.subject')}
-            value={subject}
-            placeholder={t(
-              isUpdate
-                ? 'chat.draftComposeCard.subjectKeepPlaceholder'
-                : 'chat.draftComposeCard.subjectPlaceholder'
-            )}
-            onChange={(v) => {
-              setEdited(true)
-              setSubject(v)
-            }}
-          />
-          <Field
-            label={t('chat.draftComposeCard.to')}
-            value={toText}
-            onChange={(v) => {
-              setEdited(true)
-              setToText(v)
-            }}
-          />
-          <Field
-            label={t('chat.draftComposeCard.cc')}
-            value={ccText}
-            onChange={(v) => {
-              setEdited(true)
-              setCcText(v)
-            }}
-          />
-          {(data.bcc.length > 0 || bccText.length > 0) && (
-            <Field
-              label={t('chat.draftComposeCard.bcc')}
-              value={bccText}
+          <CardFields>
+            <CardTextField
+              label={t('chat.draftComposeCard.subject')}
+              value={subject}
+              placeholder={t(
+                isUpdate
+                  ? 'chat.draftComposeCard.subjectKeepPlaceholder'
+                  : 'chat.draftComposeCard.subjectPlaceholder'
+              )}
               onChange={(v) => {
                 setEdited(true)
-                setBccText(v)
+                setSubject(v)
               }}
             />
-          )}
-          <textarea
+            <CardTextField
+              label={t('chat.draftComposeCard.to')}
+              value={toText}
+              onChange={(v) => {
+                setEdited(true)
+                setToText(v)
+              }}
+            />
+            <CardTextField
+              label={t('chat.draftComposeCard.cc')}
+              value={ccText}
+              onChange={(v) => {
+                setEdited(true)
+                setCcText(v)
+              }}
+            />
+            {(data.bcc.length > 0 || bccText.length > 0) && (
+              <CardTextField
+                label={t('chat.draftComposeCard.bcc')}
+                value={bccText}
+                onChange={(v) => {
+                  setEdited(true)
+                  setBccText(v)
+                }}
+              />
+            )}
+          </CardFields>
+          <CardTextArea
             value={body}
             onChange={(e) => {
               setEdited(true)
@@ -335,23 +296,28 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
             }}
             rows={6}
             placeholder={isUpdate ? t('chat.draftComposeCard.bodyKeepPlaceholder') : undefined}
-            className="scrollbar-thin w-full resize-y rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-aux leading-relaxed text-ink-fg outline-none focus:border-coral/50"
             aria-label={t('chat.draftComposeCard.bodyLabel')}
           />
           {diffRows.length > 0 && (
-            <div className="space-y-1 rounded-md border border-ink-border-soft bg-ink-2 px-2.5 py-1.5">
-              <div className="text-meta font-medium text-ink-fg-2">
+            <div className="space-y-1.5">
+              <div className="text-aux font-medium text-ink-fg">
                 {t('chat.draftComposeCard.changes')}
               </div>
-              {diffRows.map((r) => (
-                <div key={r.label} className="text-meta text-ink-fg-1">
-                  <span className="text-ink-fg-2">{r.label}</span>
-                  {` ${r.before || t('chat.draftComposeCard.empty')} → `}
-                  <span className="font-medium text-ink-fg">
-                    {r.after || t('chat.draftComposeCard.empty')}
-                  </span>
-                </div>
-              ))}
+              <CardParams
+                items={diffRows.map((r) => ({
+                  id: r.label,
+                  label: r.label,
+                  value: (
+                    <>
+                      <span className="text-ink-fg-3">
+                        {r.before || t('chat.draftComposeCard.empty')}
+                      </span>
+                      {' → '}
+                      {r.after || t('chat.draftComposeCard.empty')}
+                    </>
+                  )
+                }))}
+              />
             </div>
           )}
           <ApprovalActions
@@ -372,20 +338,16 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
             {data.userEdited ? t('chat.draftComposeCard.withYourEdits') : ''}
           </div>
           {summary}
-          <div className={cn('text-ink-fg-2', metaCls)}>
+          <div className="text-aux text-ink-fg-2">
             {data.draftsFolder
               ? t('chat.draftComposeCard.folder', { folder: data.draftsFolder })
               : t('chat.draftComposeCard.savedToDrafts')}
           </div>
           {isUpdate && data.oldDraftDeleted === false && (
-            <div className="rounded-md border border-warn/30 bg-warn/10 px-2.5 py-1.5 text-meta text-warn">
-              {t('chat.draftComposeCard.oldDraftKept')}
-            </div>
+            <ChatNotice tone="warn">{t('chat.draftComposeCard.oldDraftKept')}</ChatNotice>
           )}
           {data.bodyMarkdown != null && data.bodyMarkdown.length > 0 && (
-            <pre className="scrollbar-thin mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-meta leading-relaxed text-ink-fg-1">
-              {data.bodyMarkdown}
-            </pre>
+            <CardText>{data.bodyMarkdown}</CardText>
           )}
         </div>
       ) : phase === 'error' ? (
@@ -393,7 +355,7 @@ export function DraftComposeCard(props: ToolCallMessagePartProps): React.JSX.Ele
       ) : (
         <>
           {summary}
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>

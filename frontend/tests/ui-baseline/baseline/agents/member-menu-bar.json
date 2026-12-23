@@ -1,0 +1,15 @@
+{
+  "团队": [
+    "button「重新加载」",
+    "button「复制详情」"
+  ],
+  "更多": [
+    "menuitem「立即运行」",
+    "menuitem「停用」",
+    "menuitem「切到「对话」」",
+    "menuitem「切到「设置」」",
+    "menuitem「添加触发条件」",
+    "menuitem「导出配置」",
+    "menuitem「删除这个 Agent」"
+  ]
+}

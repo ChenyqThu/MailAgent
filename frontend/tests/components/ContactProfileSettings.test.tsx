@@ -29,13 +29,8 @@ beforeAll(() => {
   }
 })
 
-const { mockSave, STABLE_API } = vi.hoisted(() => ({
-  mockSave: vi.fn(),
-  STABLE_API: { report: { setConfig: vi.fn() } }
-}))
+const { mockSave } = vi.hoisted(() => ({ mockSave: vi.fn() }))
 mockSave.mockResolvedValue({})
-
-vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => STABLE_API }))
 
 vi.mock('../../src/shared/components/agents/hooks', () => ({
   useSetConfig: () => ({ save: mockSave, isSaving: false }),
@@ -195,19 +190,10 @@ describe('上限校验', () => {
   })
 })
 
-describe('启用与提示词追加段', () => {
-  test('拨动启用立即写 enabled，不碰正在编辑的内容，也不走保存', async () => {
-    STABLE_API.report.setConfig.mockResolvedValue({})
+describe('保存内容与提示词追加段', () => {
+  test('保存只提交表单里的内容，不带启用状态（它在顶部条上单独写）', () => {
     renderSettings()
     fireEvent.change(capInput(), { target: { value: '12' } })
-    fireEvent.click(screen.getByRole('switch', { name: '启用此 Agent' }))
-    await vi.waitFor(() =>
-      expect(STABLE_API.report.setConfig.mock.calls).toEqual([
-        ['contact_profile_agent', { enabled: false }]
-      ])
-    )
-    expect(mockSave).not.toHaveBeenCalled()
-    expect(capInput().value).toBe('12')
     save()
     expect(lastPatch()).toEqual({ trigger: { fire_hour: 4, daily_limit: 12, use_kos: true } })
   })

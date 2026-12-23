@@ -16,6 +16,8 @@ interface OverflowMenuProps {
   label?: string
   align?: 'start' | 'end'
   width?: number
+  /** 同 Popmenu 的 maxHeight：超过默认的 288px 会在菜单里滚动，常用项多时放高。 */
+  maxHeight?: number
   /** 默认 portal 到 body，免得被滚动容器裁掉。放在弹窗或抽屉里时传 false：portal 档的层级比它们低。 */
   portal?: boolean
   /** 加在按钮上。 */
@@ -29,6 +31,7 @@ export function OverflowMenu({
   label,
   align = 'end',
   width = 220,
+  maxHeight,
   portal = true,
   className,
   triggerRef: externalRef
@@ -77,6 +80,7 @@ export function OverflowMenu({
         triggerRef={triggerRef}
         align={align}
         width={width}
+        maxHeight={maxHeight}
         portal={portal}
       />
     </span>

@@ -20,20 +20,15 @@
 // fully shown).
 
 import { useEffect, useState } from 'react'
-import { Bot, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { Button } from '@shared/components/ui/button'
 import type { ReportAgentConfig } from '@shared/api/types'
 import { buildToolA2UIPayload, type CustomAgentApprovalCardProps } from '../a2ui'
-import {
-  ApprovalActions,
-  CardFrame,
-  TerminalBanner,
-  ToolRunFailure
-} from '../_cardShell'
+import { ApprovalActions, CardFrame, CardParams, TerminalBanner, ToolRunFailure, type CardParam } from '../_cardShell'
 import { FailureInline } from '@shared/components/feedback/FailureInline'
-import { deriveCardPhase } from '../_cardShell.lib'
+import { CARD_BUTTON, deriveCardPhase } from '../_cardShell.lib'
 import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 import { formatList } from '@shared/lib/formatList'
 
@@ -255,34 +250,86 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
     .map(([cid, ceiling]) => `${cid}=${ceiling}`)
 
   const permRow = (
+    id: string,
     label: string,
     beforeText: string,
     afterText: string,
     changed: boolean,
     escalated: boolean
-  ): React.JSX.Element => (
-    <div className="flex items-baseline gap-2">
-      <span className="w-24 shrink-0 text-aux text-ink-fg-3">{label}</span>
-      {isUpdate && changed ? (
-        <span className="text-aux">
-          <span className="text-ink-fg-3 line-through">{beforeText}</span>
-          <span className="text-ink-fg-3">{' → '}</span>
-          <span className={escalated ? 'font-medium text-fail' : 'text-ink-fg'}>{afterText}</span>
-        </span>
-      ) : (
-        <span className={escalated ? 'font-medium text-fail' : 'text-aux text-ink-fg'}>
-          {afterText}
-        </span>
-      )}
-    </div>
-  )
+  ): CardParam => ({
+    id,
+    label,
+    value: (
+      <>
+        {isUpdate && changed ? (
+          <span className="text-ink-fg-3">
+            <span className="line-through">{beforeText}</span>
+            {' → '}
+          </span>
+        ) : null}
+        <span className={escalated ? 'font-medium text-fail' : undefined}>{afterText}</span>
+      </>
+    )
+  })
+
+  const specRows: CardParam[] = []
+  if (data.title !== undefined || !isUpdate) {
+    specRows.push({
+      id: 'name',
+      label: t('chat.customAgentCard.name'),
+      value: agentName,
+      accent: true
+    })
+  }
+  if (data.model !== undefined) {
+    specRows.push({ id: 'model', label: t('chat.customAgentCard.model'), value: data.model })
+  }
+  if (data.enabled !== undefined) {
+    specRows.push({
+      id: 'enabled',
+      label: t('chat.customAgentCard.enabled'),
+      value: onOffLabel(data.enabled)
+    })
+  }
+  if (data.triggerSummary !== undefined) {
+    specRows.push({
+      id: 'trigger',
+      label: t('chat.customAgentCard.trigger'),
+      value: data.triggerSummary ?? t('chat.customAgentCard.triggerCleared'),
+      mono: data.triggerSummary !== null
+    })
+  }
+  if (data.capabilities !== undefined) {
+    specRows.push({
+      id: 'capabilities',
+      label: t('chat.customAgentCard.capabilities'),
+      value: (['email', 'calendar', 'knowledge', 'reports', 'web', 'files'] as const)
+        .filter((id) => data.capabilities?.[id] !== undefined)
+        .map((id) =>
+          t('common.labelValue', {
+            label: t(`agents.custom.capabilityCards.${id}.title`),
+            value: t(`agents.custom.capabilityCards.${id}.tier.${data.capabilities?.[id]}`)
+          })
+        )
+        .join(' · ')
+    })
+  }
+  if (data.allowedTools !== undefined) {
+    specRows.push({
+      id: 'allowedTools',
+      label: t('chat.customAgentCard.allowedTools'),
+      value:
+        data.allowedTools.length > 0 ? data.allowedTools.join(' ') : t('chat.approvalField.empty'),
+      mono: data.allowedTools.length > 0
+    })
+  }
 
   // update + permission patch + no server baseline → reject-only (fail-closed review floor)
   const permsUnreviewable = isUpdate && touchesPerms && factsError != null
 
   if (phase === 'pending') {
     return (
-      <CardFrame icon={<Bot size={13} strokeWidth={2} />} title={title} phase={phase}>
+      <CardFrame title={title} phase={phase}>
         <div className="text-aux text-ink-fg-2">
           {isUpdate
             ? t('chat.customAgentCard.leadUpdate', { id: currentName })
@@ -290,74 +337,23 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
         </div>
 
         {/* identity / spec summary (the model's proposal) */}
-        <div className="mt-1.5 space-y-0.5">
-          {(data.title !== undefined || !isUpdate) && (
-            <div className="text-aux text-ink-fg">
-              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.name')}</span>
-              <span className="font-medium">{agentName}</span>
-            </div>
-          )}
-          {data.model !== undefined && (
-            <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.model')}</span>
-              {data.model}
-            </div>
-          )}
-          {data.enabled !== undefined && (
-            <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.enabled')}</span>
-              {onOffLabel(data.enabled)}
-            </div>
-          )}
-          {data.triggerSummary !== undefined && (
-            <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.trigger')}</span>
-              {data.triggerSummary === null ? (
-                t('chat.customAgentCard.triggerCleared')
-              ) : (
-                <span className="font-mono text-meta">{data.triggerSummary}</span>
-              )}
-            </div>
-          )}
-          {data.capabilities !== undefined && (
-            <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.capabilities')}</span>
-              <span>
-                {(['email', 'calendar', 'knowledge', 'reports', 'web', 'files'] as const)
-                  .filter((id) => data.capabilities?.[id] !== undefined)
-                  .map((id) => {
-                    const tier = data.capabilities?.[id]
-                    return `${t(`agents.custom.capabilityCards.${id}.title`)}=${t(
-                      `agents.custom.capabilityCards.${id}.tier.${tier}`
-                    )}`
-                  })
-                  .join(' · ')}
-              </span>
-            </div>
-          )}
-          {data.allowedTools !== undefined && (
-            <div className="text-aux text-ink-fg-2">
-              <span className="text-ink-fg-3">{fieldLabel('chat.customAgentCard.allowedTools')}</span>
-              <span className="font-mono text-meta">
-                {data.allowedTools.length > 0 ? data.allowedTools.join(' ') : '[]'}
-              </span>
-            </div>
-          )}
+        <div className="mt-2">
+          <CardParams items={specRows} />
         </div>
 
         {/* purpose (steering prompt) — full text, scrollable; never truncated (review surface) */}
         {data.prompt !== undefined && data.prompt !== null && data.prompt !== '' && (
           <>
             <div className="mt-1.5 text-aux text-ink-fg-3">{fieldLabel('chat.customAgentCard.purpose')}</div>
-            <div className="mt-0.5 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1.5 text-meta text-ink-fg-2">
+            <div className="scrollbar-thin mt-0.5 max-h-40 overflow-y-auto whitespace-pre-wrap text-aux text-ink-fg-1">
               {data.prompt}
             </div>
           </>
         )}
 
         {/* ── permission summary（恒渲染，update 为服务端 before → after diff）── */}
-        <div className="mt-2 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-2">
-          <div className="mb-1 text-aux font-medium text-ink-fg">
+        <div className="mt-3">
+          <div className="mb-1.5 text-aux font-medium text-ink-fg">
             {t('chat.customAgentCard.permissions')}
           </div>
           {isUpdate && facts == null && factsError == null ? (
@@ -377,41 +373,50 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
                   className="text-aux text-ink-fg-3"
                 />
               )}
-              {permRow(
-                t('chat.customAgentCard.grantExec'),
-                onOffLabel(before.exec),
-                onOffLabel(after.exec),
-                before.exec !== after.exec,
-                execEscalated || (!isUpdate && after.exec)
-              )}
-              {permRow(
-                t('chat.customAgentCard.grantWeb'),
-                webLabel(before.web),
-                webLabel(after.web),
-                before.web !== after.web,
-                (webEscalated || !isUpdate) && after.web === 'open'
-              )}
-              {permRow(
-                t('chat.customAgentCard.skills'),
-                skillsLabel(before.skills),
-                skillsLabel(after.skills),
-                skillsLabel(before.skills) !== skillsLabel(after.skills),
-                false
-              )}
-              {permRow(
-                t('chat.customAgentCard.connectors'),
-                connectorsLabel(before.connectors),
-                connectorsLabel(after.connectors),
-                connectorsLabel(before.connectors) !== connectorsLabel(after.connectors),
-                escalatedConnectors.length > 0
-              )}
-              {permRow(
-                t('chat.customAgentCard.grantComputerUse'),
-                computerUseLabel(before.computerUse),
-                computerUseLabel(after.computerUse),
-                computerUseLabel(before.computerUse) !== computerUseLabel(after.computerUse),
-                computerUseEscalated || (!isUpdate && after.computerUse !== null)
-              )}
+              <CardParams
+                items={[
+                  permRow(
+                    'exec',
+                    t('chat.customAgentCard.grantExec'),
+                    onOffLabel(before.exec),
+                    onOffLabel(after.exec),
+                    before.exec !== after.exec,
+                    execEscalated || (!isUpdate && after.exec)
+                  ),
+                  permRow(
+                    'web',
+                    t('chat.customAgentCard.grantWeb'),
+                    webLabel(before.web),
+                    webLabel(after.web),
+                    before.web !== after.web,
+                    (webEscalated || !isUpdate) && after.web === 'open'
+                  ),
+                  permRow(
+                    'skills',
+                    t('chat.customAgentCard.skills'),
+                    skillsLabel(before.skills),
+                    skillsLabel(after.skills),
+                    skillsLabel(before.skills) !== skillsLabel(after.skills),
+                    false
+                  ),
+                  permRow(
+                    'connectors',
+                    t('chat.customAgentCard.connectors'),
+                    connectorsLabel(before.connectors),
+                    connectorsLabel(after.connectors),
+                    connectorsLabel(before.connectors) !== connectorsLabel(after.connectors),
+                    escalatedConnectors.length > 0
+                  ),
+                  permRow(
+                    'computerUse',
+                    t('chat.customAgentCard.grantComputerUse'),
+                    computerUseLabel(before.computerUse),
+                    computerUseLabel(after.computerUse),
+                    computerUseLabel(before.computerUse) !== computerUseLabel(after.computerUse),
+                    computerUseEscalated || (!isUpdate && after.computerUse !== null)
+                  )
+                ]}
+              />
               {after.computerUse && (computerUseEscalated || !isUpdate) && (
                 <div className="text-aux text-fail">{t('chat.customAgentCard.computerUseWarn')}</div>
               )}
@@ -443,15 +448,15 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
         </div>
 
         {permsUnreviewable ? (
-          <div className="mt-2.5 flex items-center justify-end">
-            <button
-              type="button"
-              onClick={() => respondToApproval({ approved: false })}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-ink-border-soft bg-ink-2 px-2.5 text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-3"
-            >
-              <X size={12} strokeWidth={2.5} />
-              {t('chat.customAgentCard.reject')}
-            </button>
+          <div className="mt-3">
+            <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => respondToApproval({ approved: false })}
+                className={CARD_BUTTON}
+              >
+                {t('chat.customAgentCard.reject')}
+              </Button>
           </div>
         ) : (
           <ApprovalActions
@@ -471,7 +476,7 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
   }
 
   return (
-    <CardFrame icon={<Bot size={13} strokeWidth={2} />} title={title} phase={phase}>
+    <CardFrame title={title} phase={phase}>
       {phase === 'done' ? (
         <div className="text-aux text-ink-fg-2">
           {t(isUpdate ? 'chat.customAgentCard.updatedDone' : 'chat.customAgentCard.createdDone', {
@@ -482,8 +487,8 @@ export function CustomAgentApprovalCard(props: ToolCallMessagePartProps): React.
         <ToolRunFailure title={t('chat.customAgentCard.failed')} action={title} result={result} />
       ) : (
         <>
-          <div className="break-all text-meta text-ink-fg">{agentName}</div>
-          <TerminalBanner phase={phase} />
+          <div className="break-all text-aux text-ink-fg">{agentName}</div>
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>

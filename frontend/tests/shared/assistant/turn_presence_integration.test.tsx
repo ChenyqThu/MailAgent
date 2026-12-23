@@ -105,8 +105,8 @@ const USER = { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hi' }] }
 describe('集成冒烟 — message.tsx（邮件面板 assistant 气泡）', () => {
   const components = { UserMessage, AssistantMessage }
 
-  test('回合进行中（0 parts）→ TurnPresence 在场，空气泡壳不画', async () => {
-    const { container } = render(
+  test('回合进行中（0 parts）→ TurnPresence 在场', async () => {
+    render(
       <Harness
         status="streaming"
         messages={[USER, { id: 'a1', role: 'assistant', parts: [] }]}
@@ -115,12 +115,10 @@ describe('集成冒烟 — message.tsx（邮件面板 assistant 气泡）', () =
     )
     await waitFor(() => expect(screen.getByTestId('turn-presence')).toBeTruthy())
     expect(screen.getByTestId('turn-presence').dataset.botState).toBe('checking')
-    // hasBubbleContent 门：pre-first-token 不画空的描边药丸（气泡壳的独有圆角类作判据）。
-    expect(container.querySelector('.rounded-bl-md')).toBeNull()
   })
 
-  test('回合结束（ready + 正文）→ TurnPresence 消失，气泡照常', async () => {
-    const { container } = render(
+  test('回合结束（ready + 正文）→ TurnPresence 消失，正文照常', async () => {
+    render(
       <Harness
         status="ready"
         messages={[
@@ -132,7 +130,6 @@ describe('集成冒烟 — message.tsx（邮件面板 assistant 气泡）', () =
     )
     await waitFor(() => expect(screen.getByText('answer text')).toBeTruthy())
     expect(screen.queryByTestId('turn-presence')).toBeNull()
-    expect(container.querySelector('.rounded-bl-md')).toBeTruthy()
   })
 })
 

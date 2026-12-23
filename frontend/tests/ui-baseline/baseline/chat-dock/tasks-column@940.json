@@ -1,0 +1,53 @@
+{
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "任务": [
+    "textbox「写一件事，回车交给助手」",
+    "button「换谁来做：交给助手」",
+    "button「分组方式：按状态」",
+    "button「需要我 22」",
+    "button「做完：〈任务〉」",
+    "button「〈任务〉」",
+    "button「事项将在 2 天后到期」",
+    "button「〈任务行〉」",
+    "button「〈事项内容行〉」",
+    "button「做完：〈事项内容〉」",
+    "button「〈事项内容〉」",
+    "button「待解问题 〈事项内容〉」",
+    "link「〈事项〉」",
+    "button「等你回答 展开步骤」",
+    "button「执行历史 1 次」",
+    "button「我来做」",
+    "button「更多」",
+    "textbox「和它说一句」",
+    "button「发给助手」 [不可用]"
+  ],
+  "任务 / Which send time should I use?": [
+    "button「Tuesday morning」",
+    "button「Thursday afternoon」",
+    "button「放一边」 快捷键 S",
+    "textbox「自由输入」"
+  ],
+  "任务 / 筛选": [
+    "tab「全部」",
+    "tab「我的」",
+    "tab「助手的」"
+  ],
+  "问 AI": [
+    "separator「拖动调整面板宽度」",
+    "button「历史对话」",
+    "button「新建对话」 快捷键 Alt+Meta+N",
+    "button「关闭」 快捷键 Meta+J",
+    "button「总结邮件」",
+    "button「起草回复」",
+    "button「搜索邮件」",
+    "button「本周待办」",
+    "button「写一封」",
+    "textbox「给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）」",
+    "button「添加」",
+    "button「授权模式」",
+    "button「切换模型」",
+    "button「发送」 [不可用]"
+  ]
+}

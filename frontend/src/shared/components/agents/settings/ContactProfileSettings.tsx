@@ -31,7 +31,6 @@ import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
 import { DailyHourSchedule, ModelGroup, NumberInput, SettingRow, SwitchCard } from './controls'
 import { INPUT_STYLE } from './inputStyle'
 import { useSettingsForm } from './settingsDraft'
-import { useAgentEnabled } from './useAgentEnabled'
 import { useFieldError } from './useFieldError'
 
 const FOLLOW_GLOBAL_MODEL = '__follow_global__'
@@ -87,7 +86,6 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
     avatar: cfg.avatar ?? null
   })
   const { values, dirty } = form
-  const enable = useAgentEnabled(cfg, form.isDirty)
   const fieldError = useFieldError<'fireHour' | 'dailyLimit'>()
   const [defaultOpen, setDefaultOpen] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -158,7 +156,6 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
       title={cfg.title}
       subtitle={t('agentSettings.role.builtin')}
       error={err}
-      enable={enable}
       save={{ state: saveState, onSave: () => void onSave(), disabled: busy }}
       draft={form}
       sections={{

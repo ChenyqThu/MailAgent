@@ -134,6 +134,12 @@ const POPULATED_SNAPSHOT: SessionWorkspaceSnapshot = {
   totalItems: 6
 }
 
+/** 产物预览的「更多」菜单里选一项。 */
+async function pickMore(name: string | RegExp): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name }))
+}
+
 const SAMPLE_USAGE = buildContextUsageView(64_000, 200_000)
 
 function SeedInspector({
@@ -260,7 +266,7 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     expect(screen.getByTestId('session-inspector-pane')).toBeTruthy()
   })
 
-  test('opens 280px floating overview, switches to 520px artifact preview, toggles icon-only connector mute, and supports Cmd+.', async () => {
+  test('opens 280px overview, switches to 540px artifact preview, pauses a connector, and supports Cmd+.', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -312,18 +318,18 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     expect(screen.getByText('Notion')).toBeTruthy()
     fireEvent.change(filterInput, { target: { value: '' } })
 
-    // Icon-only connector mute toggle flips aria-label cleanly
-    const muteBtn = screen.getByRole('button', { name: 'Pause in this chat' })
-    expect(muteBtn.textContent).toBe('')
-    fireEvent.click(muteBtn)
-    expect(screen.getByRole('button', { name: 'Resume in this chat' })).toBeTruthy()
+    // Connector switch pauses it for this chat only
+    const connector = screen.getByRole('switch', { name: 'Notion' })
+    expect(connector.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(connector)
+    expect(screen.getByRole('switch', { name: 'Notion' }).getAttribute('aria-checked')).toBe('false')
 
     // Click HTML Artifact -> widens to 540px and renders sandboxed iframe with Source toggle
     fireEvent.click(screen.getByText('diagram.html'))
     expect(pane.className).toContain('w-[540px]')
     const iframe = screen.getByTitle('diagram.html')
     expect(iframe.tagName).toBe('IFRAME')
-    fireEvent.click(screen.getByRole('button', { name: 'Source' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Source' }))
     expect(screen.getByText('<html><body><h1>Arch</h1></body></html>')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
 
@@ -335,13 +341,13 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     })
 
     // Copy button copies preview content
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
+    await pickMore('Copy')
     await waitFor(() => {
       expect(writeTextMock).toHaveBeenCalledWith('# Live Server Text\n\nUpdated content')
     })
 
     // Open original navigates to /library with file id
-    fireEvent.click(screen.getByRole('button', { name: 'Open original' }))
+    await pickMore('Open original')
     expect(navigateMock).toHaveBeenCalledWith({ to: '/library', search: { file: 77 } })
 
     // Back returns to 280px overview
@@ -379,7 +385,7 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     expect(screen.getByTestId('session-inspector-pane')).toBeTruthy()
   })
 
-  test('renders persisted HTML via libpreview:// in Electron, supports versions, mobile viewport, and studio expand', () => {
+  test('renders persisted HTML via libpreview:// in Electron, supports versions, mobile viewport, and studio expand', async () => {
     ;(window as unknown as { electron?: unknown }).electron = { ipcRenderer: {} }
     const studioSnapshot: SessionWorkspaceSnapshot = {
       ...POPULATED_SNAPSHOT,
@@ -419,7 +425,7 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
 
     renderHarness(studioSnapshot)
     fireEvent.click(screen.getByTestId('inspector-toggle-pill'))
-    expect(screen.getByText('v2')).toBeTruthy()
+    expect(screen.getByText('Dashboard · v2')).toBeTruthy()
 
     fireEvent.click(screen.getByText('Q4 Board'))
     const pane = screen.getByTestId('session-inspector-pane')
@@ -433,14 +439,15 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     expect(iframeV2.hasAttribute('srcdoc')).toBe(false)
 
     // Switch back to v1
-    fireEvent.click(screen.getByRole('button', { name: 'v1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Version 2' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Version 1' }))
     const iframeV1 = screen.getByTitle('Q4 Board') as HTMLIFrameElement
     expect(iframeV1.getAttribute('src')).toBe(
       'libpreview://library/agent-docs/artifacts/q4-board/v1/index.html'
     )
 
     // Toggle mobile viewport
-    fireEvent.click(screen.getByRole('button', { name: 'Mobile viewport' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Mobile viewport' }))
     expect(screen.getByTitle('Q4 Board').className).toContain('w-[390px]')
 
     // Toggle expand studio width
@@ -472,10 +479,7 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     fireEvent.click(screen.getByText('q4-board.html'))
 
     // Disconnected -> Cloud shortcut jumps to self-hosted preset in Settings
-    const setupBtn = await screen.findByRole('button', {
-      name: 'Configure Artifact Server in Connectors to share'
-    })
-    fireEvent.click(setupBtn)
+    await pickMore(/Configure Artifact Server in Connectors to share/)
     expect(navigateMock).toHaveBeenCalledWith({
       to: '/settings',
       search: { tab: 'connectors', item: 'preset:artifact_server' }
@@ -504,8 +508,8 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     fireEvent.click(screen.getByTestId('inspector-toggle-pill'))
     fireEvent.click(screen.getByText('q4-board.html'))
 
-    const publishBtn = await screen.findByRole('button', { name: 'Publish' })
-    fireEvent.click(publishBtn)
+    await waitFor(() => expect(connectorListMock).toHaveBeenCalled())
+    await pickMore('Publish')
 
     await waitFor(() =>
       expect(connectorInvokeToolMock).toHaveBeenCalledWith(
@@ -524,7 +528,7 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     expect(screen.getByRole('button', { name: 'Copy share link' })).toBeTruthy()
   })
 
-  test('prefers libraryApi.publishArtifactBundle for versioned artifacts and opens browser preview token via Globe button', async () => {
+  test('prefers libraryApi.publishArtifactBundle for versioned artifacts and opens browser preview token from the more menu', async () => {
     connectorListMock.mockResolvedValue([
       { connector_id: 'artifact_server', enabled: true, status: 'connected' }
     ])
@@ -583,8 +587,7 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     fireEvent.click(screen.getByTestId('inspector-toggle-pill'))
     fireEvent.click(screen.getByText('Omada AP Monitor'))
 
-    const browserBtn = await screen.findByRole('button', { name: 'Open in system browser' })
-    fireEvent.click(browserBtn)
+    await pickMore('Open in system browser')
     await waitFor(() =>
       expect(libraryIssueArtifactPreviewTokenMock).toHaveBeenCalledWith({
         slug: 'omada-ap-board',
@@ -598,8 +601,8 @@ describe('SessionInspectorPane & InspectorTogglePill', () => {
     )
     winOpenSpy.mockRestore()
 
-    const publishBtn = await screen.findByRole('button', { name: 'Publish' })
-    fireEvent.click(publishBtn)
+    await waitFor(() => expect(connectorListMock).toHaveBeenCalled())
+    await pickMore('Publish')
 
     await waitFor(() =>
       expect(libraryPublishArtifactBundleMock).toHaveBeenCalledWith({

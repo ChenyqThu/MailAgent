@@ -1,0 +1,38 @@
+{
+  "AI 对话": [
+    "button「已完成 1 步 · 搜索邮件」",
+    "button「下载」",
+    "button「复制」",
+    "button「重新生成」",
+    "button「复制」 [不可用]",
+    "button「答复用时」",
+    "textbox「输入消息」",
+    "button「添加」",
+    "button「授权模式」",
+    "button「切换模型」",
+    "button「发送」 [不可用]"
+  ],
+  "AI 对话 / banner": [
+    "button「内置浏览器」",
+    "button「工作区 (0)」 快捷键 Meta+.",
+    "button「更多」"
+  ],
+  "AI 对话 / complementary": [
+    "button「筛选对话」",
+    "button「新建对话」 快捷键 Alt+Meta+N",
+    "searchbox「搜索对话…」",
+    "button「置顶 1」",
+    "button「〈对话行〉」",
+    "button「更多」",
+    "button「今天 2」",
+    "button「更早 1」"
+  ],
+  "AI 对话 / 更新邮件标记": [
+    "button「〈邮件主题行〉」",
+    "button「批准」",
+    "button「拒绝」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ]
+}

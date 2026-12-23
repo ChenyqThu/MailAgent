@@ -5,7 +5,7 @@
 // 也要先问范围，不能直接改写整个系列。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { CalendarEventOccurrence } from '../../src/shared/api/types'
@@ -305,5 +305,20 @@ describe('改了与会者', () => {
     const only = await screen.findByRole('button', { name: '只改 {date} 这一场' })
     await waitFor(() => expect(document.activeElement).toBe(only))
     expect(screen.queryByText(/只能用于整个系列/)).toBeNull()
+  })
+
+  test('刚打开就点保存：表单稍后的「焦点放到标题」不抢走范围选择里的焦点', async () => {
+    vi.useFakeTimers()
+    try {
+      renderModal(instance())
+      setTitle('周会（改）')
+      fireEvent.click(screen.getByText('保存'))
+      const only = screen.getByRole('button', { name: '只改 {date} 这一场' })
+      only.focus()
+      act(() => void vi.advanceTimersByTime(100))
+      expect(document.activeElement).toBe(only)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

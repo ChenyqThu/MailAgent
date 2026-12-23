@@ -26,12 +26,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { listStatusOf } from '@shared/lib/listStatus'
 import { qk } from '@shared/lib/queryKeys'
-import { ChevronsRight, ExternalLink, Minus, PenSquare, SlidersHorizontal } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { gsap, useGSAP, DUR } from '@shared/lib/gsap'
-import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { useKeymapAction, useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -43,21 +41,17 @@ import {
   useAIChatPanel,
   hideChatModal,
   requestArchivedSessions,
-  requestOpenAgentSession,
-  type AssistantMode
+  requestOpenAgentSession
 } from '@shared/state/ai-chat-panel'
 import { AgentConversation } from '@shared/components/agents/AgentConversation'
 import { titleOf } from '@shared/components/agents/sessionTitle'
 import { ChatPanelBoundary } from '@shared/components/chat/ChatPanelBoundary'
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
-import { HoverTip } from '@shared/components/ui/HoverTip'
-import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { Columns2, ExternalLink, Minus, PictureInPicture2, X } from '@shared/components/icons'
 import { ChatSurfaceVisibleContext } from '@shared/assistant/chatSurfaceVisible'
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
-import { InspectorTogglePill } from '@shared/assistant/inspector/InspectorTogglePill'
 import { SessionInspectorPane } from '@shared/assistant/inspector/SessionInspectorPane'
-import { AssistantMark } from '@shared/agent-activity'
-import { ChatModalHistoryDropdown } from './ChatModalHistoryDropdown'
+import { ChatHeaderButton, ChatSurfaceHeader } from './ChatSurfaceHeader'
 import { bindDockSession, getDockAnchor, teamsAnchorId, useDockAnchor } from './dockAnchor'
 import { openDockForTab } from './dockForTab'
 import { useActiveSessionItem } from './useActiveSessionItem'
@@ -97,11 +91,6 @@ function pinnedWidth(preferred: number): string {
   return `min(${preferred}px, max(${SIDEBAR_WIDTH_MIN}px, calc(100vw - var(--app-nav-w) - var(--app-second-w) - 560px)))`
 }
 
-const HEADER_BTN = cn(
-  'grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2',
-  'transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg'
-)
-
 function AssistantChatModalInner({
   forceSidebar,
   pinned
@@ -137,14 +126,12 @@ function AssistantChatModalInner({
     }
     return null
   })()
-  const [menuOpen, setMenuOpen] = useState(false)
-  const modeButtonRef = useRef<HTMLButtonElement>(null)
   const sidebar = pinned !== undefined || forceSidebar || mode === 'sidebar'
 
   // harness-chat lane A（07-15 owner 需求「切出回来原样呈现」）— 唤出（⌘J，最小化→展开）
   // **恢复上次活跃会话**，不再在 visible 上升沿强开新会话（旧行为把最小化→展开也当"新对话"，
   // 正在后台输出/待审批的会话被丢在视野外）。body 是 mount-once + CSS 隐藏，useGeneralChat 状态
-  // 跨最小化存活 → 什么都不做就是"原样恢复"。显式「新对话」入口保留（header PenSquare 按钮 →
+  // 跨最小化存活 → 什么都不做就是"原样恢复"。显式「新对话」入口保留（标题栏的新建按钮 →
   // chat.newSession）。首次打开天然是空会话；AgentConversation 的 email-context effect 仍只在
   // 空会话上 seed 当前 activeEmailId（chatIsEmpty 门未变）。
   // 09-02 —— 「问 AI」唤出多一层：按激活对象标签的 `chatSessionId` 绑定递请求（见下方 pendingTabSession
@@ -423,41 +410,6 @@ function AssistantChatModalInner({
     chatNewSession()
   }, [pinned, clearMatterChat, clearTeamsChat, retargetOwner, chatNewSession])
   useKeymapAction('chatNew', onNewSession, { enabled: visible, allowInEditable: true })
-  const modeRow = (id: AssistantMode, label: string): PopmenuItem => ({
-    kind: 'radio',
-    id,
-    label,
-    checked: mode === id,
-    closeOnSelect: true,
-    onSelect: () => setMode(id)
-  })
-  const modeItems: PopmenuItem[] = [
-    ...(pinned === undefined
-      ? [
-          modeRow('floating', t('chat.modal.modeFloating')),
-          modeRow('sidebar', t('chat.modal.modeSidebar')),
-          { kind: 'separator' as const, id: 'windows' }
-        ]
-      : []),
-    {
-      kind: 'action',
-      id: 'fullscreen',
-      label: t('chat.modal.modeFullscreen'),
-      onSelect: onFullscreen
-    },
-    ...(popoutEmailId === null
-      ? []
-      : [
-          {
-            kind: 'action' as const,
-            id: 'popout',
-            label: t('chat.modal.modePopout'),
-            shortcut: shortcutDisplay('chatPopout'),
-            onSelect: onPopout
-          }
-        ])
-  ]
-
   // GSAP 入场（替代 CSS animate-in，用户反馈：浮窗/抽屉打开动效统一走 GSAP）：floating 缩放+上浮+淡入，
   // sidebar 右滑+淡入。§8 standard ease + base 时长。只依赖 visible → 仅开窗（最小化→展开）时播；floating↔
   // sidebar 切换（visible 不变）不重播，保持顺滑换 className（不重挂 body）。clearProps 复原 inline transform，
@@ -519,7 +471,7 @@ function AssistantChatModalInner({
     ? 'hidden'
     : cn(
         pinned === 'overlay'
-          ? 'absolute inset-y-0 right-0 z-30 flex max-w-full flex-col rounded-l-[var(--r-card)] border-l border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]'
+          ? 'absolute inset-y-0 right-0 z-30 flex max-w-full flex-col border-l border-[var(--hairline)] bg-ink-1 [box-shadow:var(--pop-shadow)]'
           : sidebar
             ? 'relative flex h-full min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]'
             : cn(
@@ -540,7 +492,7 @@ function AssistantChatModalInner({
         <div
           ref={rootRef}
           role="dialog"
-          aria-label={t('chat.modal.title')}
+          aria-label={t('titleBar.askAi.label')}
           className={cn('overflow-hidden', wrapperClass)}
           style={
             sidebar && isShown
@@ -564,100 +516,55 @@ function AssistantChatModalInner({
               className="absolute bottom-0 left-0 top-0 z-50 w-1 cursor-col-resize hover:bg-coral/30 focus:outline-none focus-visible:bg-coral/50"
             />
           )}
-          {/* header: 左 标题（P4 下拉切 history session）· 右 三键（新开会话 / switch-mode 菜单 / 最小化或 >>）。 */}
-          <div
-            className={cn(
-              'flex h-11 shrink-0 items-center justify-between gap-2 px-3',
-              pinned === undefined && 'border-b border-[var(--hairline)]'
-            )}
+          <ChatSurfaceHeader
+            title={activeItem ? titleOf(activeItem, t) : null}
+            onNew={onNewSession}
+            history={{
+              items: items.filter((s) => !pendingDelete.has(String(s.id))),
+              status: listStatusOf(sessionsQ),
+              onRetry: () => void sessionsQ.refetch(),
+              activeSessionId: chat.activeSessionId,
+              onSelect: (id) => {
+                // 显式换会话 = 不再跟着上一次的事项种子走（选中的会话若本身锚在某件事上，
+                // AgentConversation 会从它自己的 anchor 认出来）。这场对话从此属于当前锚标签。
+                clearMatterChat()
+                clearTeamsChat()
+                retargetOwner()
+                void chat.selectSession(id)
+              },
+              onViewArchived: () => {
+                requestArchivedSessions()
+                void navigate({ to: '/sessions' })
+                if (pinned === undefined) hideChatModal()
+              },
+              onOpenPage: onFullscreen
+            }}
           >
-            {/* P4 标题状态机：新会话→"新对话"；有 activeItem→titleOf（首条输入概览 first_user_message →
-            AI 摘要 title，优先级同 AgentThreadList）。点击展开 history 下拉切会话（去 archived）。 */}
-            {/* 0812 —— 事项对话不再有自己的 header 分支（那是"第二套 UI"的最后一块）：事项身份
-            由 composer 上方的 context chip 承载，标题/历史下拉一视同仁。 */}
-            {pinned === undefined ? null : (
-              <span aria-hidden className="grid size-6 shrink-0 place-items-center">
-                <AssistantMark state="resting" size={24} still />
-              </span>
-            )}
-            <div className="relative min-w-0 flex-1">
-              <ChatModalHistoryDropdown
-                title={activeItem ? titleOf(activeItem, t) : t('chat.modal.newChat')}
-                items={items.filter((s) => !pendingDelete.has(String(s.id)))}
-                status={listStatusOf(sessionsQ)}
-                onRetry={() => void sessionsQ.refetch()}
-                activeSessionId={chat.activeSessionId}
-                onSelect={(id) => {
-                  // 显式换会话 = 不再跟着上一次的事项种子走（选中的会话若本身锚在某件事上，
-                  // AgentConversation 会从它自己的 anchor 认出来）。这场对话从此属于当前锚标签。
-                  clearMatterChat()
-                  clearTeamsChat()
-                  retargetOwner()
-                  void chat.selectSession(id)
-                }}
-                onViewArchived={() => {
-                  requestArchivedSessions()
-                  void navigate({ to: '/sessions' })
-                  if (pinned === undefined) hideChatModal()
-                }}
-              />
-            </div>
-            <div className="flex shrink-0 items-center gap-0.5">
-              <InspectorTogglePill compact />
-              <HoverTip text={t('chat.modal.newSession')} shortcut="chatNew" side="bottom" portal>
-                <button
-                  type="button"
-                  onClick={onNewSession}
-                  aria-label={t('chat.modal.newSession')}
-                  className={HEADER_BTN}
-                >
-                  <PenSquare size={15} strokeWidth={2} />
-                </button>
-              </HoverTip>
-              <HoverTip text={t('chat.modal.switchMode')} side="bottom" portal>
-                <button
-                  ref={modeButtonRef}
-                  type="button"
-                  onClick={() => setMenuOpen((o) => !o)}
-                  aria-label={t('chat.modal.switchMode')}
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen}
-                  className={cn(HEADER_BTN, menuOpen && 'bg-ink-3 text-ink-fg')}
-                >
-                  <SlidersHorizontal size={15} strokeWidth={2} />
-                </button>
-              </HoverTip>
-              <Popmenu
-                open={menuOpen}
-                onClose={() => setMenuOpen(false)}
-                ariaLabel={t('chat.modal.switchMode')}
-                // 前三项是换形态和它下面的分隔线。
-                items={forceSidebar ? modeItems.slice(3) : modeItems}
-                triggerRef={modeButtonRef}
-                portal
-                width={224}
-              />
-              <HoverTip
-                text={sidebar ? t('chat.modal.collapse') : t('chat.modal.minimize')}
-                shortcut="openAiPanel"
-                side="bottom"
-                portal
+            {pinned === undefined && !forceSidebar && (
+              <ChatHeaderButton
+                label={t(sidebar ? 'chat.modal.toFloating' : 'chat.modal.toSidebar')}
+                onClick={() => setMode(sidebar ? 'floating' : 'sidebar')}
               >
-                <button
-                  type="button"
-                  onClick={hideChatModal}
-                  aria-label={sidebar ? t('chat.modal.collapse') : t('chat.modal.minimize')}
-                  className={HEADER_BTN}
-                >
-                  {sidebar ? (
-                    <ChevronsRight size={16} strokeWidth={2} />
-                  ) : (
-                    <Minus size={16} strokeWidth={2} />
-                  )}
-                </button>
-              </HoverTip>
-            </div>
-          </div>
+                {sidebar ? <PictureInPicture2 aria-hidden /> : <Columns2 aria-hidden />}
+              </ChatHeaderButton>
+            )}
+            {popoutEmailId !== null && (
+              <ChatHeaderButton
+                label={t('chat.modal.modePopout')}
+                shortcut="chatPopout"
+                onClick={onPopout}
+              >
+                <ExternalLink aria-hidden />
+              </ChatHeaderButton>
+            )}
+            <ChatHeaderButton
+              label={t(sidebar ? 'common.close' : 'chat.modal.minimize')}
+              shortcut="openAiPanel"
+              onClick={hideChatModal}
+            >
+              {sidebar ? <X aria-hidden /> : <Minus aria-hidden />}
+            </ChatHeaderButton>
+          </ChatSurfaceHeader>
           {/* body: ONE conversation component. 事项只是它身上的一枚 context chip（+ 一组事项控件）。 */}
           <div className="relative flex min-h-0 flex-1 flex-col">
             {/* P2-9 — local boundary: a streaming-render crash resets in place

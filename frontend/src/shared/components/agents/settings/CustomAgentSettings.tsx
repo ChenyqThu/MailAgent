@@ -39,7 +39,6 @@ import {
   type AgentCreatePrefill
 } from '../navigation'
 import { useDeferredDeleteAgent } from '../useDeferredDeleteAgent'
-import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
 import { exportAgentConfig } from '../exportAgentConfig'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { Field } from '../drawers/Field'
@@ -71,7 +70,6 @@ import {
 } from './customTriggerForm'
 import { INPUT_STYLE } from './inputStyle'
 import { CREATE_DRAFT_KEY, clearSettingsDraft, useSettingsForm } from './settingsDraft'
-import { useAgentEnabled } from './useAgentEnabled'
 import { useFieldError } from './useFieldError'
 
 // budget 默认 + 上限（与 src/agents/trigger.py DEFAULT_*/CEILING 对齐；浅校验用）。
@@ -211,7 +209,6 @@ export function CustomAgentSettings({
   const { save, isSaving } = useSetConfig()
   const { create: createAgent, isCreating } = useCreateAgent()
   const deleteAgent = useDeferredDeleteAgent()
-  const { start, isRunning } = useRunNowWithFeedback(cfg)
   const { models: enabledModels } = useEnabledModels()
   const triggerV2Enabled = useTriggerV2Enabled()
   const calendarTriggerEnabled = useCalendarTriggerEnabled()
@@ -232,10 +229,6 @@ export function CustomAgentSettings({
     FORM_RULES
   )
   const { values, dirty } = form
-  const agentEnabled = useAgentEnabled(
-    cfg ?? { id: CREATE_DRAFT_KEY, title: '', enabled: false },
-    form.isDirty
-  )
   const fieldError = useFieldError<
     TriggerField | 'title' | 'computerUse' | 'maxRunsPerDay' | 'maxRunSeconds'
   >()
@@ -267,7 +260,6 @@ export function CustomAgentSettings({
   // 已存的就是多条格式时，即使读不到开关也按多条处理。
   const multiTrigger = triggerV2Enabled || cfg?.trigger?.v === 2
   const agentOn = cfg ? cfg.enabled : values.enabled
-  const manual = whenMode(values.trigger) === 'manual'
 
   const busy = isSaving || isCreating
   const saveState: StatefulButtonState = busy
@@ -506,26 +498,7 @@ export function CustomAgentSettings({
         )
       }
       error={err}
-      enable={
-        cfg
-          ? agentEnabled
-          : { on: values.enabled, onChange: (enabled) => edit({ enabled }), onSave: true }
-      }
-      // 「不定时」档没有可试的定时行为 → 页头不出现「立即运行」；新建时 agent 尚不存在。
-      tryRun={
-        cfg && !manual
-          ? {
-              onRun: start,
-              running: isRunning,
-              runningLabel: t('agentSettings.header.starting'),
-              blockedReason: !cfg.enabled
-                ? t('agents.custom.runNeedsEnable')
-                : form.isDirty
-                  ? t('agents.custom.runNeedsSave')
-                  : undefined
-            }
-          : undefined
-      }
+      enable={cfg ? undefined : { on: values.enabled, onChange: (enabled) => edit({ enabled }) }}
       save={{
         state: saveState,
         onSave,

@@ -22,19 +22,21 @@
 // mono / English-only), everything CJK-capable is `text-aux`.
 
 import { useState } from 'react'
-import { Image as ImageIcon } from 'lucide-react'
 import { ThreadPrimitive } from '@assistant-ui/react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
+import { DownloadIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { ImageLightbox } from '@shared/components/email/EmailBodyFrame'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { describeError, type DescribedError } from '@shared/lib/describeError'
 import { useChatComposerControls } from '../../components/composerControlsContext'
 import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import { deriveCardPhase, describeToolError } from '../_cardShell.lib'
+import { CARD_BUTTON, deriveCardPhase, describeToolError } from '../_cardShell.lib'
 import {
   absoluteImageUrl,
   buildRetryPrompt,
@@ -65,7 +67,7 @@ async function downloadImage(url: string, fileName: string): Promise<void> {
 function ResolutionBadge({ label }: { label: string | null }): React.JSX.Element | null {
   if (!label) return null
   return (
-    <span className="pointer-events-none absolute right-1.5 top-1.5 rounded-md bg-ink-1/80 px-1.5 py-0.5 font-mono text-meta tabular-nums text-ink-fg-2">
+    <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-[var(--r-tag)] bg-ink-1/80 px-1.5 py-0.5 font-mono text-meta tabular-nums text-ink-fg-2">
       {label}
     </span>
   )
@@ -94,7 +96,7 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
     ) : null
 
   return (
-    <CardFrame icon={<ImageIcon size={13} strokeWidth={2} />} title={title} phase={phase}>
+    <CardFrame title={title} phase={phase}>
       {phase === 'pending' ? (
         <>
           <div className="text-aux text-ink-fg-2">
@@ -115,7 +117,7 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
             role="status"
             aria-label={t(editing ? 'chat.imageGenCard.editing' : 'chat.imageGenCard.generating')}
             className={cn(
-              'relative w-full max-w-[280px] overflow-hidden rounded-lg border border-ink-border-soft bg-ink-3',
+              'relative w-full max-w-[280px] overflow-hidden rounded-[var(--r-ctl)] bg-ink-3',
               !reduce && 'animate-pulse'
             )}
             style={{ aspectRatio: placeholderAspect(input.size) }}
@@ -161,24 +163,26 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
                           setPreviewSrc(src)
                         }
                       }}
-                      className="max-h-72 max-w-full cursor-zoom-in rounded-lg border border-ink-border bg-ink-3"
+                      className="max-h-72 max-w-full cursor-zoom-in rounded-[var(--r-ctl)] bg-ink-3"
                     />
                     <ResolutionBadge label={dims} />
+                    <HoverTip asChild text={t('chat.imageGenCard.download')}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t('chat.imageGenCard.download')}
+                        onClick={() => {
+                          setDownloadError(null)
+                          void downloadImage(src, image.fileId).catch((e: unknown) =>
+                            setDownloadError(describeError(e, t))
+                          )
+                        }}
+                        className="absolute right-1.5 top-1.5 bg-ink-1/80 hover:bg-ink-1"
+                      >
+                        <DownloadIcon size={14} />
+                      </Button>
+                    </HoverTip>
                   </div>
-                  <figcaption className="flex items-center justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDownloadError(null)
-                        void downloadImage(src, image.fileId).catch((e: unknown) =>
-                          setDownloadError(describeError(e, t))
-                        )
-                      }}
-                      className="rounded-md px-1.5 py-0.5 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-                    >
-                      {t('chat.imageGenCard.download')}
-                    </button>
-                  </figcaption>
                 </figure>
               )
             })}
@@ -215,14 +219,15 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
           ) : null}
           {promptLine}
           {controls && input.prompt.length > 0 ? (
-            <div className="mt-2 flex justify-end">
+            <div className="mt-2">
               <ThreadPrimitive.Suggestion
                 prompt={buildRetryPrompt(t, input.prompt)}
                 autoSend
                 disabled={controls.sendDisabled === true}
                 className={cn(
-                  'inline-flex h-7 items-center rounded-md border border-ink-border-soft bg-ink-2 px-2.5 text-aux leading-none text-ink-fg',
-                  'transition-colors duration-fast hover:bg-ink-3 disabled:opacity-40'
+                  'inline-flex h-7 items-center rounded-[var(--r-ctl)] px-2.5 text-aux leading-none text-ink-fg',
+                  'transition-colors duration-fast disabled:opacity-40',
+                  CARD_BUTTON
                 )}
               >
                 {t('chat.imageGenCard.retry')}
@@ -236,7 +241,9 @@ export function ImageGenCard(props: ToolCallMessagePartProps): React.JSX.Element
         onApprove={() => respondToApproval({ approved: true })}
         onReject={() => respondToApproval({ approved: false })}
       />
-      {phase === 'rejected' || phase === 'expired' ? <TerminalBanner phase={phase} /> : null}
+      {phase === 'rejected' || phase === 'expired' ? (
+        <TerminalBanner phase={phase} reason={props.approval?.reason} />
+      ) : null}
       {previewSrc !== null ? (
         <ImageLightbox src={previewSrc} onClose={() => setPreviewSrc(null)} />
       ) : null}

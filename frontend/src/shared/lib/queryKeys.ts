@@ -269,6 +269,7 @@ export const qk = {
   // P4a 团队页 — AI 邮件预处理的「最近被分类的邮件」清单（listEnriched 投影，
   // llm_processing 无 per-run 概念，执行面按邮件逐封列）。
   team: {
+    preprocessAll: () => ['team', 'preprocess-recent'] as const,
     preprocessRecent: (limit: number) => ['team', 'preprocess-recent', limit] as const
   },
 

@@ -24,11 +24,13 @@ const VIEW_TOAST_MS = 8_000
 
 type RunTarget = Pick<ReportAgentConfig, 'id' | 'title' | 'type'>
 
-interface StartOptions {
+export interface StartOptions {
   /** 只对报告类有用，默认按 Agent 自己的周期。 */
   cadence?: ReportCadence
   /** 报告生成好了。返回 true 表示已经把人带到那一份，提示里就不再放「查看报告」。 */
   onReady?: (reportId: string) => boolean
+  /** 自定义 Agent 的这次运行已经开始。返回 true 表示已经打开它，提示里就不再放「查看执行记录」。 */
+  onStarted?: (jobId: number) => boolean
 }
 
 /** 按行启动。自定义 Agent 有没保存的修改时不运行：跑的会是保存过的旧设置。
@@ -74,13 +76,14 @@ export function useRunAgent(): { start: (agent: RunTarget, opts?: StartOptions) 
         })
         return
       }
+      const opened = jobId != null && (opts.onStarted?.(jobId) ?? false)
       push({
         variant: 'success',
         title: t('agentSettings.header.runStarted', { name }),
         ttlMs: VIEW_TOAST_MS,
         // 独立窗口里没有团队页可跳。
         action:
-          jobId == null || useDetachedMode.getState().isDetached
+          opened || jobId == null || useDetachedMode.getState().isDetached
             ? undefined
             : {
                 label: t('agents.custom.runs.viewRecord'),

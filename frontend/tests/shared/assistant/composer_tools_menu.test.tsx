@@ -69,6 +69,14 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ connector: connectorApi, chat: chatApi })
 }))
 
+// 「＋」那一面要读线程能不能加附件；这里不搭 runtime，直接给。
+const { thread } = vi.hoisted(() => ({ thread: { attachments: true } }))
+vi.mock('@assistant-ui/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAuiState: (select: (s: unknown) => unknown) =>
+    select({ thread: { capabilities: { attachments: thread.attachments } } })
+}))
+
 import { ComposerToolsMenu } from '../../../src/shared/assistant/components/ComposerToolsMenu'
 import {
   TOOLS_FLYOUT_LEFT,
@@ -426,8 +434,46 @@ describe('ComposerToolsMenu — 响应式二级形态（方案 C）', () => {
   })
 })
 
+describe('ComposerToolsMenu — AI 对话输入框的「＋」', () => {
+  const PLUS = 'chat.composer.plus'
+  const open = async (): Promise<string[]> => {
+    renderMenu('chip')
+    fireEvent.click(await screen.findByRole('button', { name: PLUS }))
+    await screen.findByRole('menuitem', { name: 'chat.connectors.label' })
+    return screen
+      .getAllByRole('menuitem')
+      .map((el) => el.getAttribute('aria-label') ?? el.textContent ?? '')
+  }
+  afterEach(() => {
+    thread.attachments = true
+  })
+
+  test('四行：加文件、外部连接、技能、管理工具和技能', async () => {
+    expect(await open()).toEqual([
+      'chat.tools.attach',
+      'chat.connectors.label',
+      SKILLS_ITEM,
+      'chat.tools.settingsLink'
+    ])
+  })
+
+  test('这个线程加不了附件 → 没有第一行，其余照旧', async () => {
+    thread.attachments = false
+    expect(await open()).toEqual(['chat.connectors.label', SKILLS_ITEM, 'chat.tools.settingsLink'])
+  })
+
+  test('窄面：进二级再返回，仍是同一个「＋」菜单', async () => {
+    stubWidth(320)
+    await open()
+    fireEvent.click(screen.getByRole('menuitem', { name: SKILLS_ITEM }))
+    expect(await screen.findByRole('dialog', { name: SKILLS_ITEM })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'chat.composer.back' }))
+    expect(screen.getByRole('menu', { name: PLUS })).toBeTruthy()
+  })
+})
+
 describe('ComposerToolsMenu — 深链', () => {
-  test('「AI 设置…」跳到设置的技能页并收起菜单', async () => {
+  test('「管理工具和技能」跳到设置的技能页并收起菜单', async () => {
     renderMenu()
     await openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'chat.tools.settingsLink' }))

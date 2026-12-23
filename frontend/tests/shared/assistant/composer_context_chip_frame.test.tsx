@@ -116,7 +116,7 @@ function contextChipOf(container: HTMLElement): HTMLElement {
     (s) => s.textContent === CHIP_LABEL
   )
   expect(label, 'context chip 没渲染出来').toBeTruthy()
-  return label!.parentElement!
+  return label!.closest<HTMLElement>('[class*="--r-tag"]')!
 }
 
 /** 生产里 AgentConversation 传下来的是 **fragment**（不是再包一层容器）—— 这里逐样复刻，
@@ -219,21 +219,21 @@ describe('会话上下文 chip 与输入区同框（owner 0813 · Notion 形态�
     const frame = frameOf(container)
     // 框里只剩「输入 + 工具条」两层。
     expect(frame.children.length).toBe(2)
-    expect(Array.from(container.querySelectorAll('span')).some((s) => s.textContent === CHIP_LABEL))
-      .toBe(false)
+    expect(
+      Array.from(container.querySelectorAll('span')).some((s) => s.textContent === CHIP_LABEL)
+    ).toBe(false)
   })
 
-  test('chip 皮肤与附件 chip 同档：bg-ink-3 实心（框是 ink-2，同档会只剩描边）', async () => {
+  test('chip 和附件 chip 同一副样子：比框深一档的灰底，不描边', async () => {
     const { container } = await mount(['a.png'])
     const chipCls = contextChipOf(container).getAttribute('class') ?? ''
     const attachmentCls =
       container.querySelector('img[alt=""]')!.closest('span')!.getAttribute('class') ?? ''
-    for (const cls of ['bg-ink-3', 'border-ink-border', 'rounded-md', 'text-meta']) {
+    for (const cls of ['bg-ink-fg/[0.06]', 'rounded-[var(--r-tag)]', 'text-aux']) {
       expect(chipCls, `context chip 缺 ${cls}`).toContain(cls)
       expect(attachmentCls, `attachment chip 缺 ${cls}`).toContain(cls)
     }
-    // 框是 ink-2 —— chip 若也是 ink-2 就没有填充差（批 AB 在反方向修过的同一个坑）。
-    expect(chipCls).not.toMatch(/(^|\s)bg-ink-2(\s|$)/)
+    for (const cls of [chipCls, attachmentCls]) expect(cls).not.toMatch(/(^|\s)border(\s|$)/)
   })
 })
 
@@ -258,7 +258,9 @@ describe('contextChip 只有一个渲染出口（composer 框内）', () => {
   test('AgentConversation 传的是平铺 chips 而不是再包一层 flex 容器', () => {
     const src = read('shared/components/agents/AgentConversation.tsx')
     // 包一层就会自成换行上下文（见上面那条同父断言）。
-    expect(src).not.toMatch(/<div className="flex flex-wrap items-center gap-1\.5">\s*\{matter\.chip\}/)
+    expect(src).not.toMatch(
+      /<div className="flex flex-wrap items-center gap-1\.5">\s*\{matter\.chip\}/
+    )
     expect(src).toMatch(/contextChips\s*=/)
   })
 })

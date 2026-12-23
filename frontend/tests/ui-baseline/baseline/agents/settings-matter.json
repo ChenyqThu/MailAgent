@@ -1,0 +1,39 @@
+{
+  "banner / 视图档": [
+    "tab「事项对话」",
+    "tab「设置」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "团队": [
+    "button「新建 Agent」",
+    "button「内置 9」",
+    "button「通用 Agent 默认助手」",
+    "button「事项跟进 按事项规则」",
+    "button「邮件日报 已启用」",
+    "button「邮件周报 已启用」",
+    "button「邮件搜索 已启用」",
+    "button「AI 邮件预处理 已停用」",
+    "button「项目周报同步 总开关未开」",
+    "button「联系人画像 已启用」",
+    "button「通讯录治理 已启用」",
+    "button「自定义 4」",
+    "button「Invoice sorter 已停用」",
+    "button「〈成员〉 工作中」",
+    "button「Release helper 待你批准 1」",
+    "button「〈成员行〉」",
+    "textbox「任务契约（system prompt）」",
+    "button「恢复默认」",
+    "combobox「不设默认（用系统全局模型）」",
+    "combobox「不设默认」 [不可用]",
+    "combobox「不设默认（用系统全局兜底链）」",
+    "radio「全给（默认） 能搜索，也能打开网页读全文。」 [已选]",
+    "radio「仅搜索 只能看搜索结果的标题和摘要，打不开网页。」",
+    "radio「关闭 完全不上网。」"
+  ],
+  "团队 / banner": [
+    "button「更多」",
+    "button「保存」 快捷键 Meta+S"
+  ]
+}

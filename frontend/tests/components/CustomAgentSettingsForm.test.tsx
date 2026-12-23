@@ -18,6 +18,7 @@ const { api, createAgent, run, TOOL_OPTIONS, runtime } = vi.hoisted(() => ({
   }
 }))
 
+vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => api }))
 vi.mock('../../src/shared/components/agents/hooks', async (importOriginal) => ({
   useSetConfig: (await importOriginal<typeof import('../../src/shared/components/agents/hooks')>())
@@ -53,6 +54,12 @@ import type {
   ScheduleRuleWire
 } from '@shared/api/types'
 import { CustomAgentSettings } from '../../src/shared/components/agents/settings/CustomAgentSettings'
+import {
+  deriveTeamMembers,
+  type TeamMember
+} from '../../src/shared/components/agents/team/teamMembers'
+import { TeamMemberBar } from '../../src/shared/components/agents/team/TeamMemberBar'
+import { useMemberActions } from '../../src/shared/components/agents/team/useMemberActions'
 import { threadFollowupPrefill } from '../../src/shared/components/agents/navigation'
 import {
   clearSettingsDraft,
@@ -127,6 +134,20 @@ function makeCfg(over: Partial<ReportAgentConfig> = {}): ReportAgentConfig {
 let server: ReportAgentConfig
 let client: QueryClient
 
+/** 启用和立即运行在成员的顶部条上，和设置表单同屏。 */
+function Bar({ member }: { member: TeamMember }): React.ReactElement {
+  return (
+    <TeamMemberBar
+      member={member}
+      title="审批助手"
+      tab="settings"
+      actions={useMemberActions(member)}
+      onTab={() => {}}
+      onRun={(start) => start()}
+    />
+  )
+}
+
 function Page(): React.ReactElement {
   const [open, setOpen] = useState(true)
   const unsaved = useHasUnsaved('helper')
@@ -137,6 +158,7 @@ function Page(): React.ReactElement {
         切换成员
       </button>
       <output data-testid="row-mark">{unsaved ? '有改动' : ''}</output>
+      {data?.[0] && <Bar member={deriveTeamMembers(data).find((m) => m.group === 'custom')!} />}
       {open && data?.[0] && <CustomAgentSettings cfg={data[0]} />}
     </>
   )

@@ -21,6 +21,13 @@ export type CardPhase =
   | 'expired' // the approval was cancelled / expired without a decision
   | 'error' // output-error
 
+/** 待批准的卡片自己能拿到焦点，样子和按钮的聚焦一致。 */
+export const CARD_FOCUS =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+
+/** 灰底上的次要按钮，配 `<Button variant="ghost" size="sm">`。 */
+export const CARD_BUTTON = 'bg-ink-fg/[0.07] hover:bg-ink-fg/10'
+
 /** Derive the card phase from the assistant-ui tool part props. The `approval` gate (approved
  *  undefined + no resolution) is the pending signal; `result`/`isError`/`status` cover the
  *  terminal states. Robust to a reloaded part that carries only a result (no live approval). */
@@ -28,11 +35,12 @@ export function deriveCardPhase(
   props: Pick<ToolCallMessagePartProps, 'approval' | 'result' | 'isError' | 'status'>
 ): CardPhase {
   const { approval, result, isError, status } = props
+  // 拒绝也以 isError 加一句英文结果的形式到达，要先于失败判断。
+  if (approval?.approved === false) return 'rejected'
   if (isError === true || (status?.type === 'incomplete' && status.reason === 'error')) {
     return 'error'
   }
   if (isResolutionWithoutDecision(approval?.resolution)) return 'expired'
-  if (approval && approval.approved === false) return 'rejected'
   if (result !== undefined && result !== null) return 'done'
   // approval gate still open (approved === undefined, no resolution) → ask the user.
   if (approval && approval.approved === undefined) return 'pending'
@@ -124,6 +132,22 @@ export function toolErrorDetail(result: unknown): string | null {
   return clampDetail(text)
 }
 
+/** 有的工具把整个 JSON 当报错交上来：取里面给人看的那一句，取不出来返回 null。 */
+function messageInJson(text: string): string | null {
+  try {
+    let value: unknown = JSON.parse(text)
+    for (let depth = 0; depth < 3; depth += 1) {
+      if (typeof value === 'string') return value.trim() === '' ? null : clampDetail(value)
+      if (value === null || typeof value !== 'object') return null
+      const row = value as Record<string, unknown>
+      value = row.message ?? row.error ?? row.detail
+    }
+  } catch {
+    /* 截断过的 JSON 也读不出一句话 */
+  }
+  return null
+}
+
 /** 外部服务（MCP / 连接器）和工具本身的错误码 → chat.toolError.* 的人话。其余码交给 describeError。 */
 const TOOL_ERROR_KEY_BY_CODE: Readonly<Record<string, string>> = {
   E_KOS_NETWORK: 'connectorUnreachable',
@@ -153,7 +177,12 @@ export function describeToolError(result: unknown, t: TFunction): DescribedError
   const coded = CODED_ERROR.exec(raw)
   const code = coded?.[1]
   const base = describeError({ code, message: coded?.[2] ?? raw }, t)
-  if (code === undefined) return base.kind === 'generic' ? { ...base, message: summary } : base
+  if (code === undefined) {
+    if (base.kind !== 'generic') return base
+    // 原始 JSON 不给人看，留在「复制详情」里。
+    const message = /^(\{|\[\s*[{"])/.test(raw) ? messageInJson(raw) : summary
+    return message === null ? { ...base, details: base.details || raw } : { ...base, message }
+  }
   if (code === 'E_KOS_RATE_LIMIT') {
     return { ...base, kind: 'rateLimited', message: t('errors.rateLimited') }
   }

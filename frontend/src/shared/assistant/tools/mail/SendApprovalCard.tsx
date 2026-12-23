@@ -12,7 +12,6 @@
 // Renders from the SHARED a2ui mapper so card + audit can't diverge.
 
 import { useEffect, useMemo, useState } from 'react'
-import { Send, ShieldAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
@@ -20,6 +19,7 @@ import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 import type { ScheduledSend } from '@shared/api/types'
 import { cn } from '@shared/lib/cn'
 import { plaintextToHtml } from '@shared/lib/plaintext_html'
+import { Button } from '@shared/components/ui/button'
 import { toastInfo } from '@shared/state/toast'
 import {
   trackScheduledSend,
@@ -31,13 +31,18 @@ import { buildToolA2UIPayload, type SendApprovalCardProps } from '../a2ui'
 import { detectExternalRecipients, detectSensitiveTerms } from '../security/hashOutboundPayload'
 import {
   ApprovalActions,
+  CardCheck,
+  CardFields,
   CardFrame,
+  CardTextArea,
+  CardTextField,
   TerminalBanner,
   ToolRunFailure,
-  type CardPill
+  type CardStatus
 } from '../_cardShell'
-import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { CARD_BUTTON, deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 import { ApprovalExpiry } from '../ApprovalExpiry'
+import { ChatNotice } from '../../components/ChatNotice'
 import { useChatComposerControls } from '../../components/composerControlsContext'
 import { ruleDecisionOf } from '../../rules/decision'
 import { mergeRecipients } from '../../rules/recipients'
@@ -64,14 +69,14 @@ function propsOf(args: unknown, result: unknown): SendApprovalCardProps {
   }) as unknown as SendApprovalCardProps
 }
 
-const QUEUE_PILL = {
-  queued: { labelKey: 'chat.approvalShell.phase.queued', klass: 'bg-ink-3 text-ink-fg-2' },
-  sending: { labelKey: 'chat.approvalShell.phase.sending', klass: 'bg-info/15 text-info' },
-  sent: { labelKey: 'chat.approvalShell.phase.sent', klass: 'bg-ok/15 text-ok' },
-  cancelled: { labelKey: 'chat.approvalShell.phase.cancelled', klass: 'bg-ink-3 text-ink-fg-2' },
-  notSent: { labelKey: 'chat.approvalShell.phase.notSent', klass: 'bg-fail/15 text-fail' },
-  unknown: { labelKey: 'chat.approvalShell.phase.sendUnknown', klass: 'bg-warn/15 text-warn' }
-} satisfies Record<string, CardPill>
+const QUEUE_STATUS = {
+  queued: { labelKey: 'chat.approvalShell.phase.queued' },
+  sending: { labelKey: 'chat.approvalShell.phase.sending' },
+  sent: { labelKey: 'chat.approvalShell.phase.sent' },
+  cancelled: { labelKey: 'chat.approvalShell.phase.cancelled' },
+  notSent: { labelKey: 'chat.approvalShell.phase.notSent', tone: 'fail' },
+  unknown: { labelKey: 'chat.approvalShell.phase.sendUnknown', tone: 'warn' }
+} satisfies Record<string, CardStatus>
 
 /** 后台撤回（规则或授权被撤销、重启、退出、过点）的原因；人自己撤销或没有原因时为 null。 */
 function systemCancelReasonOf(row: ScheduledSend | undefined): SystemCancelReason | null {
@@ -79,24 +84,24 @@ function systemCancelReasonOf(row: ScheduledSend | undefined): SystemCancelReaso
   return asSystemCancelReason((row as { cancel_reason?: unknown }).cancel_reason)
 }
 
-/** 进了发送队列的代发：工具本身「完成」只代表排上队了，胶囊要跟着这封信实际的结果走。 */
-function queuedSendPill(
+/** 进了发送队列的代发：工具本身「完成」只代表排上队了，状态要跟着这封信实际的结果走。 */
+function queuedSendStatus(
   row: ScheduledSend | undefined,
   lookupFailed: boolean,
   counting: boolean
-): CardPill {
+): CardStatus {
   const status = row?.status
-  if (status === 'sent') return QUEUE_PILL.sent
+  if (status === 'sent') return QUEUE_STATUS.sent
   if (status === 'cancelled') {
-    return systemCancelReasonOf(row) === null ? QUEUE_PILL.cancelled : QUEUE_PILL.notSent
+    return systemCancelReasonOf(row) === null ? QUEUE_STATUS.cancelled : QUEUE_STATUS.notSent
   }
   if (status === 'failed') {
-    return row?.error_code === 'E_SEND_RESULT_UNKNOWN' ? QUEUE_PILL.unknown : QUEUE_PILL.notSent
+    return row?.error_code === 'E_SEND_RESULT_UNKNOWN' ? QUEUE_STATUS.unknown : QUEUE_STATUS.notSent
   }
-  if (status === 'sending') return QUEUE_PILL.sending
-  // 倒计时里查不到状态时正文仍写「N 秒后发出」，胶囊跟正文一致。
-  if (status === undefined && lookupFailed && !counting) return QUEUE_PILL.unknown
-  return QUEUE_PILL.queued
+  if (status === 'sending') return QUEUE_STATUS.sending
+  // 倒计时里查不到状态时正文仍写「N 秒后发出」，状态跟正文一致。
+  if (status === undefined && lookupFailed && !counting) return QUEUE_STATUS.unknown
+  return QUEUE_STATUS.queued
 }
 
 /** Parse a recipients text field (comma / semicolon / newline separated) into a clean list. */
@@ -217,61 +222,54 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
 
   return (
     <CardFrame
-      icon={<Send size={13} strokeWidth={2} />}
       title={t('chat.sendApprovalCard.title')}
       phase={phase}
     >
       {phase === 'pending' ? (
         <div className="space-y-2">
-          <SendField
-            label={t('chat.sendApprovalCard.to')}
-            value={toText}
-            onChange={editing(setToText)}
-            placeholder={t('chat.sendApprovalCard.toPlaceholder')}
-          />
-          <SendField
-            label={t('chat.sendApprovalCard.cc')}
-            value={ccText}
-            onChange={editing(setCcText)}
-            placeholder={t('chat.sendApprovalCard.optionalPlaceholder')}
-          />
-          <SendField
-            label={t('chat.sendApprovalCard.bcc')}
-            value={bccText}
-            onChange={editing(setBccText)}
-            placeholder={t('chat.sendApprovalCard.optionalPlaceholder')}
-          />
-          <SendField
-            label={t('chat.sendApprovalCard.subject')}
-            value={subject}
-            onChange={editing(setSubject)}
-          />
-          <div>
-            <FieldLabel>{t('chat.sendApprovalCard.body')}</FieldLabel>
-            <textarea
-              value={body}
-              onChange={(e) => {
-                setEdited(true)
-                setBody(e.target.value)
-              }}
-              rows={6}
-              className="scrollbar-thin w-full resize-y rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-aux leading-relaxed text-ink-fg outline-none focus:border-coral/50"
-              aria-label={t('chat.sendApprovalCard.bodyAria')}
+          <CardFields>
+            <CardTextField
+              label={t('chat.sendApprovalCard.to')}
+              value={toText}
+              onChange={editing(setToText)}
+              placeholder={t('chat.sendApprovalCard.toPlaceholder')}
             />
-          </div>
+            <CardTextField
+              label={t('chat.sendApprovalCard.cc')}
+              value={ccText}
+              onChange={editing(setCcText)}
+              placeholder={t('chat.sendApprovalCard.optionalPlaceholder')}
+            />
+            <CardTextField
+              label={t('chat.sendApprovalCard.bcc')}
+              value={bccText}
+              onChange={editing(setBccText)}
+              placeholder={t('chat.sendApprovalCard.optionalPlaceholder')}
+            />
+            <CardTextField
+              label={t('chat.sendApprovalCard.subject')}
+              value={subject}
+              onChange={editing(setSubject)}
+            />
+          </CardFields>
+          <CardTextArea
+            value={body}
+            onChange={(e) => {
+              setEdited(true)
+              setBody(e.target.value)
+            }}
+            rows={6}
+            aria-label={t('chat.sendApprovalCard.bodyAria')}
+          />
 
           <SendWarnings externals={externals} sensitive={sensitive} />
 
           {grantable && (
-            <label className="flex cursor-pointer items-start gap-1.5 text-aux text-ink-fg-2">
-              <input
-                type="checkbox"
-                checked={grantChecked}
-                onChange={(e) => setGrantChecked(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>{t('chat.standingRules.taskGrant.checkbox')}</span>
-            </label>
+            <CardCheck
+              checked={grantChecked}
+              onChange={setGrantChecked}
+              label={t('chat.standingRules.taskGrant.checkbox')}
+            />
           )}
           {intentRejected && !grantChecked && (
             <p className="text-aux text-ink-fg-2">
@@ -279,13 +277,13 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
             </p>
           )}
 
-          <div className="flex items-center justify-between pt-0.5">
+          <div className="flex items-center justify-between gap-2 empty:hidden">
             <ApprovalExpiry
               remainingMs={remainingMs}
               expiredText={t('chat.sendApprovalCard.expired')}
             />
             {noRecipients && (
-              <span className="text-meta text-fail">{t('chat.sendApprovalCard.noRecipients')}</span>
+              <span className="text-aux text-fail">{t('chat.sendApprovalCard.noRecipients')}</span>
             )}
           </div>
 
@@ -299,15 +297,12 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
         </div>
       ) : phase === 'done' ? (
         <div className="space-y-1.5">
-          <div className="flex items-center gap-1.5 text-aux text-ink-fg">
-            <Send size={13} strokeWidth={2} className="shrink-0 text-ok" />
-            <span>
-              {data.archivedToSent
-                ? t('chat.sendApprovalCard.sentArchived')
-                : t('chat.sendApprovalCard.sent')}
-            </span>
+          <div className="text-aux text-ink-fg">
+            {data.archivedToSent
+              ? t('chat.sendApprovalCard.sentArchived')
+              : t('chat.sendApprovalCard.sent')}
           </div>
-          <div className="text-meta text-ink-fg-2">
+          <div className="text-aux text-ink-fg-2">
             {t('chat.sendApprovalCard.sentTo', { to: data.to.join('，') || '—' })}
           </div>
           {grantLine}
@@ -326,7 +321,7 @@ export function SendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
               subject: data.subject || t('chat.sendApprovalCard.noSubject')
             })}
           </div>
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
       {ruleEntry}
@@ -460,36 +455,22 @@ function QueuedSendStatus({
 
   return (
     <CardFrame
-      icon={<Send size={13} strokeWidth={2} />}
       title={t('chat.sendApprovalCard.title')}
       phase="done"
-      pill={queuedSendPill(row, isError, counting)}
+      status={queuedSendStatus(row, isError, counting)}
     >
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-aux text-ink-fg">
-          <Send
-            size={13}
-            strokeWidth={2}
-            className={cn(
-              'shrink-0',
-              status === 'sent'
-                ? 'text-ok'
-                : status === 'failed'
-                  ? row?.error_code === 'E_SEND_RESULT_UNKNOWN'
-                    ? 'text-warn'
-                    : 'text-fail'
-                  : 'text-ink-fg-3'
-            )}
-          />
           <span aria-live={counting ? 'off' : 'polite'}>{line}</span>
           {releasedBy !== null && (
-            <span className="shrink-0 rounded-md bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
+            <span className="shrink-0 text-ink-fg-3">
               {t(`chat.standingRules.releasedBy.${releasedBy}`)}
             </span>
           )}
           {undoable && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 if (undoScheduledSend(scheduleId)) setUndoRequested(true)
                 else if (releasedBy !== null) {
@@ -503,47 +484,17 @@ function QueuedSendStatus({
                   )
                 } else toastInfo(t('chat.sendApprovalCard.undoGone'))
               }}
-              className="ml-auto rounded-md px-1.5 py-0.5 text-aux font-medium text-coral hover:bg-coral/10"
+              className={cn('ml-auto', CARD_BUTTON)}
             >
               {t('common.undo')}
-            </button>
+            </Button>
           )}
         </div>
-        <div className="text-meta text-ink-fg-2">{to}</div>
+        <div className="text-aux text-ink-fg-2">{to}</div>
         {grantLine}
       </div>
       {ruleEntry}
     </CardFrame>
-  )
-}
-
-function FieldLabel({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="mb-0.5 text-meta font-medium text-ink-fg-2">{children}</div>
-}
-
-function SendField({
-  label,
-  value,
-  onChange,
-  placeholder
-}: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  placeholder?: string
-}): React.JSX.Element {
-  return (
-    <div>
-      <FieldLabel>{label}</FieldLabel>
-      <input
-        type="text"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus:border-coral/50"
-        aria-label={label}
-      />
-    </div>
   )
 }
 
@@ -558,20 +509,16 @@ function SendWarnings({
   const { t } = useTranslation()
   if (externals.length === 0 && sensitive.length === 0) return null
   return (
-    <div className="space-y-1 rounded-lg border border-warn/30 bg-warn/10 px-2.5 py-1.5">
+    <div className="space-y-1">
       {externals.length > 0 && (
-        <div className="flex items-start gap-1.5 text-meta text-warn">
-          <ShieldAlert size={12} strokeWidth={2} className="mt-0.5 shrink-0" />
-          <span>
-            {t('chat.sendApprovalCard.externalWarn', { recipients: externals.join('，') })}
-          </span>
-        </div>
+        <ChatNotice tone="warn">
+          {t('chat.sendApprovalCard.externalWarn', { recipients: externals.join('，') })}
+        </ChatNotice>
       )}
       {sensitive.length > 0 && (
-        <div className="flex items-start gap-1.5 text-meta text-warn">
-          <ShieldAlert size={12} strokeWidth={2} className="mt-0.5 shrink-0" />
-          <span>{t('chat.sendApprovalCard.sensitiveWarn', { terms: sensitive.join('、') })}</span>
-        </div>
+        <ChatNotice tone="warn">
+          {t('chat.sendApprovalCard.sensitiveWarn', { terms: sensitive.join('、') })}
+        </ChatNotice>
       )}
     </div>
   )

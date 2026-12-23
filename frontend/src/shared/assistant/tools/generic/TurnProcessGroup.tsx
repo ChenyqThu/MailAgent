@@ -7,12 +7,16 @@ import { cn } from '@shared/lib/cn'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { DUR, EASE_OUT_CSS, MOTION_TOKENS } from '@shared/lib/motion-tokens'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
-import { deriveToolPhase, isToolPhaseSettled } from '@shared/assistant/runtime/toolPhase'
+import {
+  deriveToolPhase,
+  isToolPhaseSettled,
+  isToolStopped
+} from '@shared/assistant/runtime/toolPhase'
 import { extractReasoningHeading } from '@shared/assistant/runtime/reasoningSummary'
 import type { TurnStagePart } from '@shared/assistant/runtime/useTurnStage'
 import { narrateToolCall, summarizeToolActions } from '@shared/assistant/tools/toolNarration'
 import { ProcessTimelineContext } from './processTimelineContext'
-import { formatToolDuration, useToolElapsed } from './useToolElapsed'
+import { settledDuration, useToolElapsed } from './useToolElapsed'
 
 const MAX_LIVE_VISIBLE_STEPS = 3
 /** 滚动窗口的滑动和幽灵层都取 base 档；WAAPI 跑不了弹簧，曲线取 EASE_OUT。 */
@@ -110,18 +114,21 @@ function TurnProcessElapsed({
   live: boolean
   title: string
 }): React.JSX.Element | null {
+  const { t, i18n } = useTranslation()
   const elapsed = useToolElapsed(live)
   if (live || elapsed === null) return null
   return (
-    <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3" title={title}>
-      {formatToolDuration(elapsed)}
+    <span className="ml-1 shrink-0 text-aux tabular-nums text-ink-fg-3" title={title}>
+      {t('chat.processTimeline.elapsed', { duration: settledDuration(elapsed, i18n.language) })}
     </span>
   )
 }
 
 function isPartRunning(part: TurnStagePart): boolean {
   if (part.type === 'reasoning') return part.status?.type === 'running'
-  if (part.type === 'tool-call') return !isToolPhaseSettled(deriveToolPhase(part))
+  if (part.type === 'tool-call') {
+    return !isToolStopped(part) && !isToolPhaseSettled(deriveToolPhase(part))
+  }
   return false
 }
 
@@ -154,7 +161,7 @@ export interface TurnProcessGroupProps {
 
 /**
  * Borderless pre-answer process timeline combining interleaved reasoning, brief pre-tool
- * narration, superseded plan updates, and silent read/search tools along a single vertical rail.
+ * narration, superseded plan updates, and silent read/search tools as one indented list.
  * Expands while active (capped to latest 3 steps with FLIP rolling eviction) and auto-collapses
  * to a concise 1-line summary once final prose starts or the turn ends.
  *
@@ -209,7 +216,10 @@ export function TurnProcessGroup({
   const liveSummary = deriveLiveSummary(groupParts, t)
 
   const settledSummary = useMemo(() => {
-    const base = t('chat.processTimeline.settledSummary', { count: foldableIndices.length })
+    const stopped = groupParts.some((part) => part.type === 'tool-call' && isToolStopped(part))
+    const base = stopped
+      ? t('chat.toolStep.statusStopped')
+      : t('chat.processTimeline.settledSummary', { count: foldableIndices.length })
     const tools = summarizeToolActions(groupParts, t)
     return tools ? `${base} · ${tools}` : base
   }, [foldableIndices.length, groupParts, t])
@@ -249,7 +259,7 @@ export function TurnProcessGroup({
         }}
         aria-expanded={open}
         aria-controls={contentId}
-        className="inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left transition-colors duration-fast hover:bg-ink-3/60"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-[var(--r-tag)] py-1 text-left text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg"
       >
         <ChevronRight
           size={13}
@@ -263,7 +273,7 @@ export function TurnProcessGroup({
             {liveSummary}
           </span>
         ) : (
-          <span className="min-w-0 truncate text-aux text-ink-fg-2" title={settledSummary}>
+          <span className="min-w-0 truncate text-aux" title={settledSummary}>
             {settledSummary}
           </span>
         )}
@@ -274,7 +284,7 @@ export function TurnProcessGroup({
         <CollapsibleRegion
           expanded={open}
           id={contentId}
-          bodyClassName="ml-2 border-l border-ink-border-soft pl-3 py-1 space-y-1"
+          bodyClassName="space-y-0.5 pb-1 pl-[19px]"
         >
           {hideOlderLiveSteps && (
             <button
@@ -301,7 +311,7 @@ export function TurnProcessGroup({
                 ))}
               </div>
             )}
-            <div ref={glideRef} className="space-y-1">
+            <div ref={glideRef} className="space-y-0.5">
               {visibleIndices.map((idx, i) => (
                 <div
                   key={`proc-${idx}`}

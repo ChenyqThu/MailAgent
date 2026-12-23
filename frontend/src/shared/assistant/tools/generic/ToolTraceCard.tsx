@@ -60,7 +60,8 @@ import {
   deriveToolPhase,
   isToolCancelled,
   isToolDenied,
-  isToolPhaseSettled
+  isToolPhaseSettled,
+  isToolStopped
 } from '@shared/assistant/runtime/toolPhase'
 import { RollSwap } from './RollSwap'
 import { formatToolDuration, useToolElapsed } from './useToolElapsed'
@@ -85,15 +86,6 @@ function toolKindIconEl(kind: ToolKind, size = 13): React.ReactElement {
   }
 }
 
-const TOOL_KIND_COLOR: Record<ToolKind, string> = {
-  search: 'text-ink-fg-1',
-  read: 'text-info',
-  task: 'text-coral',
-  write: 'text-coral',
-  cmd: 'text-ai',
-  link: 'text-ok'
-}
-
 /** G6 — the row-level outcome. `denied` (the user refused the call) is deliberately separate from
  *  `error` (the tool ran and failed): they look the same in the raw part (both carry isError +
  *  an `{error}` result) but mean opposite things to the reader.
@@ -102,15 +94,7 @@ const TOOL_KIND_COLOR: Record<ToolKind, string> = {
  *  means NOBODY decided. Calling the second one「已拒绝」names a person who never acted. The repo
  *  already draws this line one layer over (`_cardShell.lib.ts` → `rejected` vs `expired`); this row
  *  was the outlier that flattened them. Judge: `runtime/toolPhase.ts::isToolCancelled`. */
-type RowTone = 'live' | 'ok' | 'error' | 'denied' | 'cancelled'
-
-const TONE_CHIP: Record<RowTone, string> = {
-  live: 'bg-ink-1',
-  ok: 'bg-ink-1',
-  error: 'bg-fail/10 text-fail',
-  denied: 'bg-ink-3 text-ink-fg-3',
-  cancelled: 'bg-ink-3 text-ink-fg-3'
-}
+type RowTone = 'live' | 'ok' | 'error' | 'denied' | 'cancelled' | 'stopped'
 
 const TONE_STATUS_KEY: Record<RowTone, string> = {
   live: 'chat.toolStep.statusRunning',
@@ -123,13 +107,14 @@ const TONE_STATUS_KEY: Record<RowTone, string> = {
   // 0805 收尾③ 起两个面已完全对齐：审批卡的 `approvalShell.phase.rejected` 也叫「已拒绝 /
   // Denied」（与本表的 `denied` 同词），「取消 / Cancelled」这个词被彻底让给上游 `resolution`
   // 那个「没人决定」的终态，不再一词两义。
-  cancelled: 'chat.toolStep.statusExpired'
+  cancelled: 'chat.toolStep.statusExpired',
+  stopped: 'chat.toolStep.statusStopped'
 }
 
-/** Tones whose row reads as "nothing happened here" — muted title, muted chip. */
-const TONE_MUTED: ReadonlySet<RowTone> = new Set<RowTone>(['denied', 'cancelled'])
+/** Tones whose row reads as "nothing happened here" — muted title. */
+const TONE_MUTED: ReadonlySet<RowTone> = new Set<RowTone>(['denied', 'cancelled', 'stopped'])
 
-/** 状态槽的图标家族：进行中、成功、出错是同一个 `StepIcon` 原地变形（转环 → 勾 / 方块），
+/** 状态槽的图标家族：进行中、成功、出错、已停止是同一个 `StepIcon` 原地变形（转环 → 勾 / 方块），
  *  不换层；「已拒绝」「已过期」没有对应的步骤图标态，继续用各自的图标，换过去时才 roll。
  *  🔴 不能把这两态塞进 `StepIcon` 的 stopped：那会抹掉 R5 的区分。 */
 function statusSlotKey(tone: RowTone): 'step' | 'denied' | 'cancelled' {
@@ -144,6 +129,8 @@ function statusIconEl(tone: RowTone): React.ReactElement {
       return <StepIcon state="done" className="h-3.5 w-3.5" />
     case 'error':
       return <StepIcon state="failed" className="h-3.5 w-3.5" />
+    case 'stopped':
+      return <StepIcon state="stopped" className="h-3.5 w-3.5" />
     case 'denied':
       // Ban (⃠ prohibited) stays with the ACTIVE refusal…
       return <Ban size={13} strokeWidth={2} className="text-ink-fg-3" />
@@ -188,7 +175,7 @@ function ToolElapsedLabel({
   const elapsed = useToolElapsed(live)
   if (elapsed === null) return null
   return (
-    <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3" title={title}>
+    <span className="shrink-0 text-aux tabular-nums text-ink-fg-3" title={title}>
       {formatToolDuration(elapsed)}
     </span>
   )
@@ -218,7 +205,8 @@ export function ToolTraceCard({
 
   const part = { argsText, result, isError, approval, status }
   const phase = deriveToolPhase(part)
-  const settled = isToolPhaseSettled(phase)
+  const stopped = isToolStopped(part)
+  const settled = stopped || isToolPhaseSettled(phase)
 
   // R1 —「完成即自动折叠」(beui `collapseOnComplete`). Adjust-on-prop-change (react.dev), the same
   // shape `ToolGroupCard` uses one level up: running → settled 收起, settled → running 再展开.
@@ -233,13 +221,15 @@ export function ToolTraceCard({
 
   const tone: RowTone = !settled
     ? 'live'
-    : isToolCancelled(part)
-      ? 'cancelled'
-      : isToolDenied(part)
-        ? 'denied'
-        : phase === 'error'
-          ? 'error'
-          : 'ok'
+    : stopped
+      ? 'stopped'
+      : isToolCancelled(part)
+        ? 'cancelled'
+        : isToolDenied(part)
+          ? 'denied'
+          : phase === 'error'
+            ? 'error'
+            : 'ok'
   const kind = classifyTool(toolName)
   const title = formatToolDisplayTitle(toolName, t)
   const text = argsText ?? ''
@@ -313,26 +303,19 @@ export function ToolTraceCard({
   }
 
   return (
-    <div className="my-1.5 min-w-0">
+    <div className="my-1 min-w-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className="group flex w-full items-center gap-2.5 py-1 text-left"
+        className="group flex w-full items-center gap-1.5 rounded-[var(--r-tag)] py-1 text-left"
         aria-expanded={open}
         aria-controls={contentId}
       >
-        <span
-          className={cn(
-            'grid h-5 w-5 shrink-0 place-items-center rounded-md',
-            TONE_CHIP[tone],
-            tone === 'live' || tone === 'ok' ? TOOL_KIND_COLOR[kind] : undefined
-          )}
-        >
+        <span className="grid size-[13px] shrink-0 place-items-center text-ink-fg-3">
           {/* 同 slot 双图标 cross-fade 走 index.css 的 `.icon-swap` 原语（120ms fast + standard 曲线、
-              零 filter，与 copy→check / Eye↔EyeOff 同一份）。🔴 TONE_CHIP 的底色留在外层 chip 上 ——
-              变形只换 glyph，live/ok/error/denied/cancelled 五态语义不受影响。 */}
+              零 filter，与 copy→check / Eye↔EyeOff 同一份）。 */}
           <span className="icon-swap">
             <span className="icon-swap-item" data-active={showChevron ? 'false' : 'true'}>
               {toolKindIconEl(kind)}
@@ -349,17 +332,13 @@ export function ToolTraceCard({
         <span
           className={cn(
             'min-w-0 flex-1 truncate text-aux',
-            TONE_MUTED.has(tone) ? 'text-ink-fg-3' : 'text-ink-fg'
+            TONE_MUTED.has(tone) ? 'text-ink-fg-3' : 'text-ink-fg-1'
           )}
         >
           {title}
           {preview ? (
-            // W2-① arg code chip —— 参数预览从裸 mono 文本升成有底的 code chip（hover 随行加深），
-            // 与骨架分支互斥（骨架恒是「参数还没到」的占位，不是 chip）。
-            <span
-              className="ml-1.5 rounded bg-ink-3 px-1 py-0.5 font-mono text-meta text-ink-fg-2 transition-colors duration-fast group-hover:bg-ink-4 group-hover:text-ink-fg-1"
-              title={preview}
-            >
+            // 参数预览，与骨架分支互斥（骨架恒是「参数还没到」的占位）。
+            <span className="ml-2 text-ink-fg-3" title={preview}>
               {preview}
             </span>
           ) : phase === 'streaming-args' ? (
@@ -390,8 +369,8 @@ export function ToolTraceCard({
         </span>
       </button>
       {failure !== null && (
-        <div className="flex items-center gap-1 pl-[30px]">
-          <p className="min-w-0 flex-1 truncate text-meta text-fail" title={failure}>
+        <div className="flex items-center gap-1 pl-[19px]">
+          <p className="min-w-0 flex-1 truncate text-aux text-fail" title={failure}>
             {failure}
           </p>
           {failureReason !== null && failureReason.details !== '' && (
@@ -402,20 +381,14 @@ export function ToolTraceCard({
 
       {/* ①/④ Progressive disclosure — request args + result JSON. Open WHILE running too, so the
           arguments can be watched as they stream in.
-          W2-③ 结构：两张独立圆角卡 → 一条自图标 chip 中心（ml-2.5 = 20px chip 的半宽）垂下的
-          border-l 串起的详情行。小标题保留 i18n（视觉降为行级小节，不再是卡片抬头）。
+          请求和结果在同一块浅灰底里，和标题文字左对齐。
           R1 —— 折叠从 `display: block/hidden` 硬切换成全仓统一的 `CollapsibleRegion`
           （grid-rows 0fr↔1fr 纯 CSS 高度过渡 + opacity，duration-base + standard，
           `motion-reduce:transition-none` 自带）。与 `ToolGroupCard` / `ReasoningText` 同源，
           DESIGN §4.1「能 grid-rows 解决不上 GSAP」；顺带白得 `inert`（折叠态子树退出 tab 序，
           原来的 `aria-hidden` 只管 AT、管不了焦点）。padding 走 bodyClassName 落到最内层 ——
           挂在被 0fr 收缩的那层会留残高（collapsible.tsx 里有实测记录）。 */}
-      <CollapsibleRegion
-        expanded={open}
-        id={contentId}
-        className="ml-2.5"
-        bodyClassName="border-l border-ink-border-soft pl-3.5"
-      >
+      <CollapsibleRegion expanded={open} id={contentId} bodyClassName="pb-1.5 pl-[19px] pt-0.5">
         {/* R4 —— 输出视口：高度上限 + `role="log"` / `aria-live="polite"`。
             上限盖住**整个**详情区（请求 + 结果）而不只是结果：在这张卡上，running 期真正在长的是
             流入的参数，而它此前完全没有上限（一坨大 args 能把整条消息顶开）。结果 `<pre>` 原有的
@@ -428,20 +401,18 @@ export function ToolTraceCard({
           onScroll={handleViewportScroll}
           onWheel={handleViewportWheel}
           onTouchMove={handleViewportTouchMove}
-          className="scrollbar-thin overflow-y-auto"
+          className="scrollbar-thin overflow-y-auto rounded-[var(--r-ctl)] bg-[var(--surface-card)] px-3 py-2"
           style={{ maxHeight: OUTPUT_MAX_HEIGHT }}
         >
           {resultSummary && (
-            <div className="mb-2 rounded border border-[var(--hairline)] bg-ink-2/60 px-2 py-1 text-aux text-ink-fg-1">
+            <div className="mb-2 text-aux text-ink-fg-1">
               <span>{t('chat.processTimeline.resultCount', { count: resultSummary.count })}</span>
               {resultSummary.samples.length > 0 && (
                 <span className="text-ink-fg-3"> · {resultSummary.samples.join(' / ')}</span>
               )}
             </div>
           )}
-          <div className="mb-1 text-meta font-medium text-ink-fg-1">
-            {t('chat.toolStep.request')}
-          </div>
+          <div className="mb-1 text-aux text-ink-fg-3">{t('chat.toolStep.request')}</div>
           {hasArgs ? (
             // R6 — `args` is the partial-JSON PARSE of the stream, so it is always well-formed;
             // `argsText` is a truncated prefix mid-stream and only serves as a fallback.
@@ -463,9 +434,7 @@ export function ToolTraceCard({
           )}
           {hasResult && (
             <>
-              <div className="mb-1 mt-2 text-meta font-medium text-ink-fg-1">
-                {t('chat.toolStep.result')}
-              </div>
+              <div className="mb-1 mt-2 text-aux text-ink-fg-3">{t('chat.toolStep.result')}</div>
               <pre className="scrollbar-thin overflow-x-auto whitespace-pre-wrap break-words text-micro font-mono leading-relaxed text-ink-fg-1">
                 {prettyJson(result)}
               </pre>

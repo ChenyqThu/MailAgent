@@ -1,9 +1,9 @@
 {
-  "dialog": [
-    "button「重命名」 快捷键 F2",
-    "button「取消星标」",
-    "button「取消置顶」 快捷键 P",
-    "button「归档」 快捷键 E",
-    "button「删除对话」 快捷键 ⌘⌫"
+  "〈对话〉": [
+    "menuitem「重命名」 快捷键 F2",
+    "menuitem「取消置顶」 快捷键 P",
+    "menuitem「取消星标」",
+    "menuitem「归档」 快捷键 E",
+    "menuitem「删除对话」 快捷键 Meta+Backspace"
   ]
 }

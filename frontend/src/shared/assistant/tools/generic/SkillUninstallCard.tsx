@@ -7,7 +7,6 @@
 // stated either way).
 
 import { useEffect, useState } from 'react'
-import { PackageX } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
@@ -75,18 +74,14 @@ export function SkillUninstallCard(props: ToolCallMessagePartProps): React.JSX.E
   }, [phase, data.skillName])
 
   return (
-    <CardFrame
-      icon={<PackageX size={13} strokeWidth={2} />}
-      title={t('chat.skillUninstallCard.title')}
-      phase={phase}
-    >
+    <CardFrame title={t('chat.skillUninstallCard.title')} phase={phase}>
       {phase === 'pending' ? (
         <>
           <div className="text-aux text-ink-fg-2">{t('chat.skillUninstallCard.lead')}</div>
-          <div className="mt-1 font-mono text-meta text-ink-fg">
+          <div className="mt-1 font-mono text-aux text-ink-fg">
             {data.skillName || t('chat.skillUninstallCard.unspecified')}
           </div>
-          <div className="mt-1.5 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1.5 text-aux text-ink-fg-3">
+          <div className="mt-1.5 text-aux text-ink-fg-3">
             {t('chat.skillUninstallCard.scope')}
             {secretNames === null ? (
               secretsError ? (
@@ -95,7 +90,7 @@ export function SkillUninstallCard(props: ToolCallMessagePartProps): React.JSX.E
                 <span>{t('chat.skillUninstallCard.secretsLoading')}</span>
               )
             ) : secretNames.length > 0 ? (
-              <span className="font-mono text-meta">
+              <span className="font-mono">
                 {t('chat.skillUninstallCard.secretsList', { names: secretNames.join(' / ') })}
               </span>
             ) : (
@@ -128,8 +123,8 @@ export function SkillUninstallCard(props: ToolCallMessagePartProps): React.JSX.E
         />
       ) : (
         <>
-          <div className="font-mono text-meta text-ink-fg">{data.skillName}</div>
-          <TerminalBanner phase={phase} />
+          <div className="font-mono text-aux text-ink-fg">{data.skillName}</div>
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>
