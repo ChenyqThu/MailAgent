@@ -1,0 +1,56 @@
+/* 首页和使用指南共用：字体、墨色、按钮、图标，以及助手的身体。 */
+@import '@fontsource-variable/host-grotesk/wght.css';
+@import '@fontsource-variable/noto-sans-sc/wght.css';
+
+:root {
+  --ink: #22130c;
+  --paper: #fff;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --font: 'Host Grotesk Variable', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+}
+
+/* 素材画布 316，身体 195，画布四周多出来的部分放光环和绒毛 */
+.fit {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.45s var(--ease-out);
+}
+.fit > svg {
+  position: absolute;
+  left: -31.03%;
+  top: -31.03%;
+  width: 162.05%;
+  height: 162.05%;
+  overflow: visible;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.25s var(--ease-out);
+}
+.pill:hover {
+  transform: translateY(-2px);
+}
+.pill:active {
+  transform: scale(0.97);
+}
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

@@ -119,10 +119,12 @@ describe('matter_item_report — identity is stamped, never taken from the model
     expect(Object.keys(calls[0][2]).sort()).toEqual(['changes', 'summary'])
   })
 
-  test('reply_draft carries only the text: recipients and subject are unrepresentable', () => {
+  test('reply_draft carries the text and attachment ids: recipients and subject are unrepresentable', () => {
     const report = (reply_draft: unknown): boolean =>
       matterItemReportSchema.safeParse({ summary: '回信写好了', reply_draft }).success
     expect(report({ body: '周四上午到货。' })).toBe(true)
+    expect(report({ body: '清单见附件。', attachment_ids: [7, 8] })).toBe(true)
+    expect(report({ body: '清单见附件。', attachment_ids: ['清单.xlsx'] })).toBe(false)
     for (const extra of [{ to: ['a@example.com'] }, { cc: [] }, { subject: 'Re: x' }]) {
       expect(report({ body: '周四上午到货。', ...extra })).toBe(false)
     }

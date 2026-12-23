@@ -1267,6 +1267,8 @@ ORCHESTRATION_INDEX_DDLS = (
 #                     写的时候抄下来的, 卡片直接用, 不再跨库去读。都是别人写的文字, 不可信。
 #   send_ref          排进发送队列之后的编号: 邮件是 schedule_id, Teams 是 outbound_id。
 #   error_message     最近一次没发成的原因, 重新按发送时清掉。
+#   attachments_json  (v87 加列) 带哪些邮件附件: [{attachment_id, filename, size_bytes}],
+#                     文件名和大小是写的时候抄下来的。
 # 全部时间列是 epoch 毫秒。
 #
 # 🔴 独立成组, 不进任何老组, 本组只从 v86 块执行 —— 理由同 AGENT_RUN_LOG_TABLE_DDLS 头注

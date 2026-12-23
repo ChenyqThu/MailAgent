@@ -1,0 +1,119 @@
+---
+/** 22:00，免打扰。助手盖着设置里的那张「免打扰」卡片睡觉；设置页换新样式时改 .quiet 这一块。 */
+import type { CollectionEntry } from 'astro:content'
+import Clock from './Clock.astro'
+import Icon from './Icon.astro'
+import Perch from './Perch.astro'
+
+interface Props {
+  night: CollectionEntry<'landing'>['data']['night']
+}
+const { night } = Astro.props
+---
+
+<section class="scene night" data-scene="night" data-ground="night">
+  <div class="wrap columns">
+    <div class="column">
+      <Perch asleep />
+      <div class="card quiet" data-panel>
+        <Icon name="moon" />
+        <div>
+          <h3>{night.quiet.label}</h3>
+          <p>{night.quiet.helper}</p>
+        </div>
+        <p class="hours"><span>{night.quiet.from}</span>–<span>{night.quiet.to}</span></p>
+      </div>
+    </div>
+    <div data-copy data-depth="0.12">
+      <Clock time={night.time} after="17:30" />
+      <h2>{night.title.map((line) => <span>{line}</span>)}</h2>
+      <p class="lead">{night.body}</p>
+      <p class="lead honest">{night.honest}</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  import './night'
+</script>
+
+<style>
+  .night {
+    color: #fff;
+    padding-block: clamp(110px, 14vw, 200px);
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  .column {
+    position: relative;
+    padding-top: 330px;
+  }
+  .column :global(.perch) {
+    top: 0;
+    left: calc(50% - 205px);
+    width: 410px;
+  }
+  .quiet {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 16px;
+    padding: 24px 26px;
+    box-shadow: 0 -10px 34px -6px rgb(0 0 0 / 0.55);
+  }
+  .quiet > div {
+    flex: 1 1 200px;
+  }
+  .quiet > :global(.icon) {
+    width: 24px;
+    height: 24px;
+    color: var(--ui-fg-2);
+  }
+  h3 {
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .quiet p {
+    color: var(--ui-fg-2);
+  }
+  .hours {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hours span {
+    padding: 7px 14px;
+    border-radius: 9px;
+    background: var(--ui-fill);
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--ui-fg);
+  }
+  .honest {
+    padding-top: 22px;
+    border-top: 1px solid rgb(255 255 255 / 0.24);
+  }
+  @media (max-width: 1000px) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    [data-copy] {
+      order: -1;
+    }
+  }
+  @media (max-width: 640px) {
+    .column {
+      margin-inline: -8px;
+      padding-top: 214px;
+    }
+    .column :global(.perch) {
+      left: calc(50% - 140px);
+      width: 280px;
+    }
+    .quiet {
+      padding: 20px 18px;
+    }
+  }
+</style>

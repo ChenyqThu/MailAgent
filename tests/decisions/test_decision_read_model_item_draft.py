@@ -23,7 +23,10 @@ def _sql(world, statement: str, *args) -> None:
 def test_card_carries_everything_needed_to_send(world):
     mid, pid = world.matter(version=6)
     item = world.item(mid, "回复报价")
-    draft = world.item_draft(mid, item)
+    draft = world.item_draft(
+        mid, item,
+        attachments_json='[{"attachment_id": 7, "filename": "报价单.pdf", "size_bytes": 2048}]',
+    )
 
     data = run(world)
 
@@ -45,6 +48,7 @@ def test_card_carries_everything_needed_to_send(world):
         "subject": "Re: 报价",
         "conversation_name": None,
         "body": "可以，周三见。",
+        "attachments": [{"attachment_id": 7, "filename": "报价单.pdf", "size_bytes": 2048}],
         "source_ref": "email:42",
         "source_sender": "Amy",
         "source_excerpt": "周三能给报价吗？",

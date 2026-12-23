@@ -1,0 +1,797 @@
+{
+ "mails": [
+  {
+   "internal_id": 1001,
+   "thread_id": "demo-m4",
+   "subject": "Re: 供应商合同修改意见",
+   "sender": "me@example.com",
+   "sender_name": "我",
+   "date_received": "@D-4T10:00",
+   "mailbox": "发件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "第 7 条的赔偿上限建议改成合同金额的一倍，付款周期改成 45 天。",
+   "hidden": true,
+   "attach_count": 0
+  },
+  {
+   "internal_id": 1002,
+   "thread_id": "demo-m4",
+   "subject": "Re: 供应商合同修改意见",
+   "sender": "dev.rao@example.com",
+   "sender_name": "Dev Rao",
+   "date_received": "@D-3T10:00",
+   "mailbox": "收件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "收到，两条我都拿去和法务、财务确认。",
+   "hidden": true,
+   "attach_count": 0
+  },
+  {
+   "internal_id": 1003,
+   "thread_id": "demo-m4",
+   "subject": "Re: 供应商合同修改意见",
+   "sender": "me@example.com",
+   "sender_name": "我",
+   "date_received": "@D-1T15:20",
+   "mailbox": "发件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "有结果了吗？我们想赶在月底前签。",
+   "hidden": true,
+   "attach_count": 0
+  },
+  {
+   "internal_id": 1010,
+   "thread_id": "demo-m4",
+   "subject": "Re: 供应商合同修改意见",
+   "sender": "dev.rao@example.com",
+   "sender_name": "Dev Rao",
+   "date_received": "@D0T06:52",
+   "mailbox": "收件箱",
+   "is_read": false,
+   "is_flagged": false,
+   "snippet": "赔偿上限已谈拢，付款周期对方想维持 30 天。",
+   "ai_priority": "🔴 紧急",
+   "ai_action": "需要回复",
+   "attach_count": 1,
+   "is_important": true
+  },
+  {
+   "internal_id": 1020,
+   "thread_id": "demo-m8",
+   "subject": "Rate limit on the sync API",
+   "sender": "hiro.tanaka@example.com",
+   "sender_name": "Hiro Tanaka",
+   "date_received": "@D0T03:47",
+   "mailbox": "收件箱",
+   "is_read": false,
+   "is_flagged": false,
+   "snippet": "压测每分钟 600 次触发限流，想确认是不是预期。",
+   "ai_priority": "🔴 紧急",
+   "ai_action": "需要回复",
+   "attach_count": 0,
+   "is_important": true
+  },
+  {
+   "internal_id": 1021,
+   "thread_id": "demo-m1",
+   "subject": "Q1 发布清单，周四前请确认",
+   "sender": "me@example.com",
+   "sender_name": "我",
+   "date_received": "@D-4T10:00",
+   "mailbox": "发件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "发布清单这周能给我一版吗？",
+   "hidden": true,
+   "attach_count": 0
+  },
+  {
+   "internal_id": 1022,
+   "thread_id": "demo-m1",
+   "subject": "Q1 发布清单，周四前请确认",
+   "sender": "ada.lin@example.com",
+   "sender_name": "Ada Lin",
+   "date_received": "@D-4T10:00",
+   "mailbox": "收件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "可以，周二早上之前发你。",
+   "hidden": true,
+   "attach_count": 0
+  },
+  {
+   "internal_id": 1030,
+   "thread_id": "demo-m1",
+   "subject": "Q1 发布清单，周四前请确认",
+   "sender": "ada.lin@example.com",
+   "sender_name": "Ada Lin",
+   "date_received": "@D0T01:20",
+   "mailbox": "收件箱",
+   "is_read": false,
+   "is_flagged": false,
+   "snippet": "剩两处要你定：引导是否晚一周，英文版是否等法务。",
+   "ai_priority": "🟡 重要",
+   "ai_action": "需要决策",
+   "attach_count": 1,
+   "is_important": true
+  },
+  {
+   "internal_id": 1040,
+   "thread_id": "demo-m3",
+   "subject": "设计稿第二版反馈",
+   "sender": "chloe.park@example.com",
+   "sender_name": "Chloe Park",
+   "date_received": "@D0T00:36",
+   "mailbox": "收件箱",
+   "is_read": false,
+   "is_flagged": false,
+   "snippet": "首页留白合适，按钮层级还要再收。",
+   "ai_priority": "🟢 一般",
+   "ai_action": "仅供参考",
+   "attach_count": 0,
+   "is_important": false
+  },
+  {
+   "internal_id": 1050,
+   "thread_id": "demo-m2",
+   "subject": "演示间预算，第二版",
+   "sender": "ben.ortiz@example.com",
+   "sender_name": "Ben Ortiz",
+   "date_received": "@D-1T18:40",
+   "mailbox": "收件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "投影换成显示屏，总价降到 8.4 万，等你确认。",
+   "ai_priority": "🟡 重要",
+   "ai_action": "需要Review",
+   "attach_count": 1,
+   "is_important": true
+  },
+  {
+   "internal_id": 1060,
+   "thread_id": "demo-m7",
+   "subject": "客户访谈时间",
+   "sender": "grace.osei@example.com",
+   "sender_name": "Grace Osei",
+   "date_received": "@D-1T17:05",
+   "mailbox": "收件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "客户下周一下午 3:30 可以，等你确认。",
+   "ai_priority": "🟢 一般",
+   "ai_action": "需要会议",
+   "attach_count": 0,
+   "is_important": false
+  },
+  {
+   "internal_id": 1070,
+   "thread_id": "demo-m5",
+   "subject": "周会纪要",
+   "sender": "emma.novak@example.com",
+   "sender_name": "Emma Novak",
+   "date_received": "@D-1T16:10",
+   "mailbox": "收件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "三个结论、两个待办，下次周会改到周三。",
+   "ai_priority": "🟢 一般",
+   "ai_action": "已完结",
+   "attach_count": 0,
+   "is_important": false
+  },
+  {
+   "internal_id": 1080,
+   "thread_id": "demo-m6",
+   "subject": "新版首页文案",
+   "sender": "felix.braun@example.com",
+   "sender_name": "Felix Braun",
+   "date_received": "@D-1T11:22",
+   "mailbox": "收件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "主标题两个方向，对方偏向直接说结果。",
+   "ai_priority": "⚪ 低",
+   "ai_action": "仅供参考",
+   "attach_count": 0,
+   "is_important": false
+  },
+  {
+   "internal_id": 1090,
+   "thread_id": "demo-o1",
+   "subject": "预览环境已更新",
+   "sender": "notice@example.com",
+   "sender_name": "构建通知",
+   "date_received": "@D-1T09:30",
+   "mailbox": "收件箱",
+   "is_read": true,
+   "is_flagged": false,
+   "snippet": "预览环境更新成功，没有失败项。",
+   "ai_priority": "⚪ 低",
+   "ai_action": "仅供参考",
+   "attach_count": 0,
+   "is_important": false
+  }
+ ],
+ "bodies": {
+  "1001": "<p>第 7 条的赔偿上限建议改成合同金额的一倍，付款周期改成 45 天。</p>",
+  "1002": "<p>收到，两条我都拿去和法务、财务确认。</p>",
+  "1003": "<p>有结果了吗？我们想赶在月底前签。</p>",
+  "1010": "<p>早上好，</p><p>第 7 条的赔偿上限，我们同意按你们的写法改，修订版在附件里。</p><p>付款周期还没有谈拢。财务这边希望维持 30 天，原因是其他客户也是这个周期。如果你们坚持 45 天，我需要今天再去争取一次。</p><p>现有合同月底到期，最好这周能签。</p>",
+  "1020": "<p>Hi,</p><p>We hit the rate limit at 600 requests per minute during load testing. Is this expected?</p><p>If so, could we raise it to 1,200 for our account before the launch?</p>",
+  "1021": "<p>发布清单这周能给我一版吗？</p>",
+  "1022": "<p>可以，周二早上之前发你。</p>",
+  "1030": "<p>附件是整理好的 Q1 发布清单，大部分已经和研发对过，还有两处需要你拍板：</p><p>1. 新手引导是跟首发一起上，还是晚一周单独上。\n2. 价格页的英文版要不要等法务看完再放。</p><p>周四下午要锁定排期，希望在那之前收到你的意见。</p>",
+  "1040": "<p>首页的留白好多了。</p><p>按钮层级还可以再收一点，现在一屏里有三个看起来同样重要的按钮。今天评审时我们过一遍。</p>",
+  "1050": "<p>第二版预算做好了，总价 8.4 万，比上一版低 1.2 万。</p><table width=\"640\" cellpadding=\"8\" style=\"border-collapse:collapse;border:1px solid #ccc;background:#fff\"><tr style=\"background:#f1efe9\"><th align=\"left\">项目</th><th align=\"right\">第一版</th><th align=\"right\">第二版</th><th align=\"left\">变化原因</th></tr><tr><td>展示屏</td><td align=\"right\">42,000</td><td align=\"right\">36,000</td><td>改用现有的两块</td></tr><tr><td>灯光</td><td align=\"right\">18,000</td><td align=\"right\">15,000</td><td>去掉调色灯</td></tr><tr><td>家具</td><td align=\"right\">36,000</td><td align=\"right\">33,000</td><td>桌子改为租用</td></tr></table><p>没问题的话，我周五前提交采购申请。</p>",
+  "1060": "<p>客户那边下周一下午 3:30 可以，线上进行，约 45 分钟。</p><p>你可以的话我就发邀请。</p>",
+  "1070": "<p>三个结论，两个待办，都写在下面了。</p><p>下次周会改到周三上午。</p>",
+  "1080": "<p>主标题给了两个方向，一个直接说功能，一个说结果。我偏向后者。</p>",
+  "1090": "<p>预览环境已更新，全部检查通过。</p>"
+ },
+ "ai": {
+  "1010": "第 7 条的赔偿上限按你的写法改了。只剩付款周期：对方想维持 30 天，你们要的是 45 天。现有合同月底到期。",
+  "1020": "压测时每分钟 600 次请求会被限流。对方想确认这是不是预期，以及能不能提高到 1200 次。",
+  "1030": "清单大部分已经和研发对过。还有两处要你决定：新手引导是否晚一周上线，价格页英文版要不要等法务。周四下午锁排期。",
+  "1040": "首页留白已经合适。按钮层级还要再收，一屏里有三个看起来同样重要的按钮。",
+  "1050": "投影换成了显示屏，总价从 9.6 万降到 8.4 万，安装也更快。你确认后 Ben 就提交申请。",
+  "1060": "客户下周一下午 3:30 可以，线上进行，约 45 分钟。那个时段你没有别的安排。",
+  "1070": "三个结论，两个待办。下次周会改到周三上午 9:30。",
+  "1080": "主标题给了两个方向，一个说功能，一个说结果。Felix 偏向后者。",
+  "1090": "预览环境更新成功。"
+ },
+ "atts": {
+  "1010": [
+   {
+    "id": 901,
+    "filename": "合同修订版.docx",
+    "is_inline": false,
+    "size_bytes": 88064,
+    "content_id": null
+   }
+  ],
+  "1020": [],
+  "1030": [
+   {
+    "id": 902,
+    "filename": "Q1 发布清单.xlsx",
+    "is_inline": false,
+    "size_bytes": 49152,
+    "content_id": null
+   }
+  ],
+  "1040": [],
+  "1050": [
+   {
+    "id": 903,
+    "filename": "预算明细 v2.pdf",
+    "is_inline": false,
+    "size_bytes": 317440,
+    "content_id": null
+   }
+  ],
+  "1060": [],
+  "1070": [],
+  "1080": [],
+  "1090": []
+ },
+ "convs": [
+  {
+   "conversationId": "demo:t2",
+   "chatType": "group",
+   "displayName": "发布小组",
+   "isMuted": false,
+   "isPinned": false,
+   "isUnread": true,
+   "openAttentionCount": 1,
+   "memberCount": 5,
+   "hasExternalMembers": false,
+   "lastMessageAtMs": "@MD-1T19:12",
+   "lastMessagePreview": "@我 价格页我来跟法务，可以吗？",
+   "localSeenThroughId": 5003,
+   "digest": "公告由周报助手先出初稿，Grace 来改。Ben 想接手价格页的法务审阅，在等你点头。"
+  },
+  {
+   "conversationId": "demo:t1",
+   "chatType": "oneOnOne",
+   "displayName": "Ada Lin",
+   "isMuted": false,
+   "isPinned": false,
+   "isUnread": true,
+   "openAttentionCount": 1,
+   "memberCount": 2,
+   "hasExternalMembers": false,
+   "lastMessageAtMs": "@MD-1T21:36",
+   "lastMessagePreview": "引导如果晚一周，公告也要跟着改吗？",
+   "localSeenThroughId": 0,
+   "digest": "Ada 把清单发到了你的邮箱。她担心引导晚一周的话，公告里那段也要跟着改。"
+  },
+  {
+   "conversationId": "demo:t3",
+   "chatType": "channel",
+   "displayName": "产品 / 设计",
+   "isMuted": false,
+   "isPinned": false,
+   "isUnread": false,
+   "openAttentionCount": 0,
+   "memberCount": 3,
+   "hasExternalMembers": false,
+   "lastMessageAtMs": "@MD-1T17:20",
+   "lastMessagePreview": "好，我再改一版",
+   "localSeenThroughId": 5009,
+   "digest": "首页第二版放上来了，Felix 偏向直接说结果的标题，Chloe 会再改一版。"
+  },
+  {
+   "conversationId": "demo:t5",
+   "chatType": "oneOnOne",
+   "displayName": "Hiro Tanaka",
+   "isMuted": false,
+   "isPinned": false,
+   "isUnread": false,
+   "openAttentionCount": 0,
+   "memberCount": 2,
+   "hasExternalMembers": false,
+   "lastMessageAtMs": "@MD-1T16:48",
+   "lastMessagePreview": "Great, thanks.",
+   "localSeenThroughId": 5011,
+   "digest": null
+  },
+  {
+   "conversationId": "demo:t4",
+   "chatType": "oneOnOne",
+   "displayName": "Emma Novak",
+   "isMuted": false,
+   "isPinned": false,
+   "isUnread": false,
+   "openAttentionCount": 0,
+   "memberCount": 2,
+   "hasExternalMembers": false,
+   "lastMessageAtMs": "@MD-1T11:05",
+   "lastMessagePreview": "可以",
+   "localSeenThroughId": 5013,
+   "digest": null
+  }
+ ],
+ "msgs": {
+  "demo:t2": [
+   {
+    "messageId": 5001,
+    "isFromMe": false,
+    "senderName": "Emma Novak",
+    "senderMri": "Emma Novak",
+    "sentAtMs": "@MD-1T18:40",
+    "contentText": "@我 发布公告谁来写初稿？",
+    "kind": "text",
+    "mentionsMe": true,
+    "quotedPreview": null,
+    "attachments": []
+   },
+   {
+    "messageId": 5002,
+    "isFromMe": false,
+    "senderName": "Grace Osei",
+    "senderMri": "Grace Osei",
+    "sentAtMs": "@MD-1T18:46",
+    "contentText": "可以让周报助手先出一版，我来改",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   },
+   {
+    "messageId": 5003,
+    "isFromMe": true,
+    "senderName": "我",
+    "senderMri": "我",
+    "sentAtMs": "@MD-1T18:52",
+    "contentText": "好，周四前给我看一眼",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": "Grace Osei：可以让周报助手先出一版，我来改",
+    "attachments": []
+   },
+   {
+    "messageId": 5004,
+    "isFromMe": false,
+    "senderName": "Ben Ortiz",
+    "senderMri": "Ben Ortiz",
+    "sentAtMs": "@MD-1T19:12",
+    "contentText": "@我 价格页我来跟法务，可以吗？",
+    "kind": "text",
+    "mentionsMe": true,
+    "quotedPreview": null,
+    "attachments": []
+   }
+  ],
+  "demo:t1": [
+   {
+    "messageId": 5005,
+    "isFromMe": false,
+    "senderName": "Ada Lin",
+    "senderMri": "Ada Lin",
+    "sentAtMs": "@MD-1T21:34",
+    "contentText": "清单发你邮箱了，两处等你定",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": [
+     {
+      "id": 905,
+      "kind": "file",
+      "name": "Q1 发布清单.xlsx"
+     }
+    ]
+   },
+   {
+    "messageId": 5006,
+    "isFromMe": false,
+    "senderName": "Ada Lin",
+    "senderMri": "Ada Lin",
+    "sentAtMs": "@MD-1T21:36",
+    "contentText": "引导如果晚一周，公告也要跟着改吗？",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   }
+  ],
+  "demo:t3": [
+   {
+    "messageId": 5007,
+    "isFromMe": false,
+    "senderName": "Chloe Park",
+    "senderMri": "Chloe Park",
+    "sentAtMs": "@MD-1T17:02",
+    "contentText": "首页第二版放上去了，重点看按钮层级",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   },
+   {
+    "messageId": 5008,
+    "isFromMe": false,
+    "senderName": "Felix Braun",
+    "senderMri": "Felix Braun",
+    "sentAtMs": "@MD-1T17:10",
+    "contentText": "标题我偏向后一个",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   },
+   {
+    "messageId": 5009,
+    "isFromMe": false,
+    "senderName": "Chloe Park",
+    "senderMri": "Chloe Park",
+    "sentAtMs": "@MD-1T17:20",
+    "contentText": "好，我再改一版",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   }
+  ],
+  "demo:t5": [
+   {
+    "messageId": 5010,
+    "isFromMe": false,
+    "senderName": "Hiro Tanaka",
+    "senderMri": "Hiro Tanaka",
+    "sentAtMs": "@MD-1T16:45",
+    "contentText": "Load test is done. I will send the numbers by email tonight.",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   },
+   {
+    "messageId": 5011,
+    "isFromMe": true,
+    "senderName": "我",
+    "senderMri": "我",
+    "sentAtMs": "@MD-1T16:48",
+    "contentText": "Great, thanks.",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   }
+  ],
+  "demo:t4": [
+   {
+    "messageId": 5012,
+    "isFromMe": false,
+    "senderName": "Emma Novak",
+    "senderMri": "Emma Novak",
+    "sentAtMs": "@MD-1T10:58",
+    "contentText": "周会改到周三上午，可以吗？",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   },
+   {
+    "messageId": 5013,
+    "isFromMe": true,
+    "senderName": "我",
+    "senderMri": "我",
+    "sentAtMs": "@MD-1T11:05",
+    "contentText": "可以",
+    "kind": "text",
+    "mentionsMe": false,
+    "quotedPreview": null,
+    "attachments": []
+   }
+  ]
+ },
+ "attention": [
+  {
+   "id": 904,
+   "conversationId": "demo:t2",
+   "conversationDisplayName": "发布小组",
+   "chatType": "group",
+   "reason": "mention",
+   "triggerSenderName": "Ben Ortiz",
+   "triggerPreview": "@我 价格页我来跟法务，可以吗？",
+   "triggerSentAtMs": "@MD-1T19:12"
+  },
+  {
+   "id": 906,
+   "conversationId": "demo:t1",
+   "conversationDisplayName": "Ada Lin",
+   "chatType": "oneOnOne",
+   "reason": "direct_question",
+   "triggerSenderName": "Ada Lin",
+   "triggerPreview": "引导如果晚一周，公告也要跟着改吗？",
+   "triggerSentAtMs": "@MD-1T21:36"
+  }
+ ],
+ "events": [
+  {
+   "id": "e0",
+   "source": "mail",
+   "title": "客户访谈",
+   "startIso": "@D-1T15:30",
+   "endIso": "@D-1T16:15",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e1",
+   "source": "mail",
+   "title": "设计评审",
+   "startIso": "@D0T09:30",
+   "endIso": "@D0T10:30",
+   "allDay": false,
+   "calendarName": "3 楼会议室"
+  },
+  {
+   "id": "e2",
+   "source": "mail",
+   "title": "1:1 Ada Lin",
+   "startIso": "@D0T11:00",
+   "endIso": "@D0T11:30",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e3",
+   "source": "mail",
+   "title": "预算评审",
+   "startIso": "@D0T14:00",
+   "endIso": "@D0T15:30",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e4",
+   "source": "mail",
+   "title": "发布同步",
+   "startIso": "@D0T16:30",
+   "endIso": "@D0T17:00",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e5",
+   "source": "mail",
+   "title": "周会",
+   "startIso": "@D1T09:30",
+   "endIso": "@D1T10:30",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e6",
+   "source": "matter",
+   "title": "价格页交法务",
+   "startIso": "@D1T13:00",
+   "endIso": "@D1T13:30",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e7",
+   "source": "mail",
+   "title": "锁定排期",
+   "startIso": "@D2T15:00",
+   "endIso": "@D2T16:00",
+   "allDay": false,
+   "calendarName": "线上"
+  },
+  {
+   "id": "e8",
+   "source": "mail",
+   "title": "圣诞节",
+   "startIso": "@D3TNaN:NaN",
+   "endIso": "@D3TNaN:NaN",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e9",
+   "source": "mail",
+   "title": "候选人二面",
+   "startIso": "@D6T10:00",
+   "endIso": "@D6T11:00",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e10",
+   "source": "mail",
+   "title": "周会",
+   "startIso": "@D8T09:30",
+   "endIso": "@D8T10:30",
+   "allDay": false,
+   "calendarName": ""
+  },
+  {
+   "id": "e11",
+   "source": "mail",
+   "title": "元旦",
+   "startIso": "@D10TNaN:NaN",
+   "endIso": "@D10TNaN:NaN",
+   "allDay": false,
+   "calendarName": ""
+  }
+ ],
+ "decisions": [
+  {
+   "id": "demo-send",
+   "kind": "send",
+   "urgency": "critical",
+   "waiting_since_ms": "@MD0T06:52",
+   "matter": {
+    "public_id": "MAT-1",
+    "title": "供应商合同续签"
+   },
+   "answer_via": {
+    "matter_public_id": null,
+    "dispatch_id": null,
+    "suggestion_id": null,
+    "draft_id": 1
+   },
+   "send": {
+    "item_title": "回复 Dev Rao，争取 45 天付款",
+    "channel": "email",
+    "to": [
+     "dev.rao@example.com"
+    ],
+    "cc": [],
+    "subject": "Re: 供应商合同修改意见",
+    "body": "Dev，\n\n赔偿上限就按修订版走，谢谢。\n\n付款周期我们还是希望 45 天，和其他供应商保持一致。今天下午方便的话，我们通 15 分钟电话定下来？",
+    "source_sender": "Dev Rao",
+    "source_excerpt": "赔偿上限已谈拢，付款周期对方想维持 30 天。"
+   }
+  },
+  {
+   "id": "demo-answer",
+   "kind": "answer",
+   "urgency": "warn",
+   "waiting_since_ms": "@MD0T01:20",
+   "matter": {
+    "public_id": "MAT-2",
+    "title": "Q1 发布"
+   },
+   "answer_via": {
+    "matter_public_id": "MAT-2",
+    "dispatch_id": 1,
+    "suggestion_id": null,
+    "draft_id": null
+   },
+   "answer": {
+    "item_title": "更新发布清单",
+    "question": "新手引导什么时候上线？Ada 周四下午锁排期。",
+    "options": [
+     "晚一周单独上",
+     "跟首发一起上"
+    ]
+   }
+  },
+  {
+   "id": "demo-start",
+   "kind": "start",
+   "urgency": "info",
+   "waiting_since_ms": "@MD-1T17:05",
+   "matter": null,
+   "answer_via": {
+    "matter_public_id": null,
+    "dispatch_id": null,
+    "suggestion_id": 1,
+    "draft_id": null
+   },
+   "start": {
+    "suggestion_kind": "task",
+    "title": "给 Grace 的客户访谈准备提纲",
+    "proposed_owner": "agent",
+    "source_kind": "email",
+    "why": "访谈在周四，Grace 问你想重点聊什么。",
+    "next_step": "从最近三次访谈的记录里整理出没答完的问题。"
+   }
+  }
+ ],
+ "reply": [
+  {
+   "id": "rm8",
+   "title": "Rate limit on the sync API",
+   "action": "需要回复",
+   "meta": "Hiro Tanaka",
+   "atIso": "@D0T03:47",
+   "waitedMs": 18000000,
+   "threadId": "demo-m8",
+   "link": {
+    "internalId": 1020
+   }
+  },
+  {
+   "id": "rm1",
+   "title": "Q1 发布清单，周四前请确认",
+   "action": "需要决策",
+   "meta": "Ada Lin",
+   "atIso": "@D0T01:20",
+   "waitedMs": 18000000,
+   "threadId": "demo-m1",
+   "link": {
+    "internalId": 1030
+   }
+  }
+ ],
+ "answers": {
+  "理一下这件事的来龙去脉": {
+   "step": [
+    "正在读 12 封往来邮件",
+    "正在看事项「供应商合同续签」"
+   ],
+   "out": [
+    "这份合同从 12 月 11 日开始谈，原本有两处分歧，现在只剩一处。",
+    "**已经谈拢：**第 7 条的赔偿上限，改成合同金额的一倍。Dev 今天早上确认，修订版在附件里。",
+    "**还没谈拢：**付款周期。对方要 30 天，你们要 45 天。Dev 说今天还能再争取一次。",
+    "**时间：**现有合同月底到期。留出签字的时间，最晚周四要定下来。"
+   ]
+  },
+  "今天最要紧的是什么": {
+   "step": [
+    "正在看今天的邮件、日程和事项"
+   ],
+   "out": [
+    "供应商合同。Dev 今天还能帮你争取一次付款周期，过了今天就很难在月底前签完。",
+    "回复已经写好，发出去大约一分钟。",
+    "其他的都能等：Ada 的两个问题可以在 11:00 的 1:1 里当面定，Ben 的预算 14:00 会上再确认。"
+   ]
+  },
+  "下午能空出一小时吗": {
+   "step": [
+    "正在看今天下午的日程"
+   ],
+   "out": [
+    "可以，15:30 到 16:30 是空的，前后分别是预算评审和发布同步。",
+    "如果要更早，只能把预算评审往后挪。那场会 Ben 和 Emma 都要参加，不建议动。"
+   ]
+  }
+ }
+}

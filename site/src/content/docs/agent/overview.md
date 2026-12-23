@@ -113,9 +113,9 @@ esac
 - **永远 `jq -e` 做布尔判定**：`jq -e` 在结果为 `false` / `null` 时退出非零，配合 `if !` 很自然。
 - **退出码是契约的一部分**：`case "$rc"` 分支处理 4 / 6 / 7 / 8 / 9 是 agent 自动化的标准姿势，详见 [退出码契约](/agent/exit-codes/)。
 
-## EWS 关停迁移警示
+## EWS 关停的影响
 
-如果你的自动化触达邮件**抓取 / 发送 / 日历**链路：MailAgent 生产主路径走 **DavMail**，它通过 **EWS** 桥接 Exchange，而 **EWS 自 2026-10-01 起默认阻断、2027-04-01 完全退役**。届时需迁移到 Graph API 路线，详见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript fallback 路径始终可用，不受 EWS 影响。
+自动化用到邮件抓取、发送或日历时，先确认 DavMail 走的是哪个接口。桌面 App 内置的 DavMail 走 Microsoft Graph，不受影响。自己另外运行、还在用 EWS 的要换：EWS 自 2026-10-01 起默认阻断，2027-04-01 完全退役。换法见 [EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript 路径不经过 EWS。
 
 ## 深入了解
 

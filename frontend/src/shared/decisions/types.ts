@@ -98,6 +98,8 @@ export interface DecisionDraft {
   /** Teams 的会话名 */
   conversation?: string
   body: string
+  /** 只有邮件有；空数组 = 不带附件 */
+  attachments?: { filename: string; sizeBytes: number | null }[]
 }
 
 /** 审阅卡的字段改动（可选块） */

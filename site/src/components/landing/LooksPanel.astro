@@ -1,0 +1,242 @@
+---
+/** 给助手挑样子：画法、形状、颜色，选项和产品里换 agent 头像的那一页一样。交互在 looks-panel.ts。 */
+import type { CollectionEntry } from 'astro:content'
+import { SHAPES as OUTLINES } from '@meowsora/bloub'
+import { COLORS, DEFAULT_LOOK, SHAPES, type Shape } from './looks'
+
+interface Props {
+  looks: CollectionEntry<'landing'>['data']['looks']
+  invite: string
+}
+const { looks, invite } = Astro.props
+
+/** 按视觉直径换算过大小的轮廓，框在 0 0 100 100 里 */
+function outline(shape: Shape): string {
+  const { radii } = OUTLINES.find(({ id }) => id === shape)!
+  const { diameter, x, y } = SHAPES[shape]
+  const k = 96 / diameter
+  const points = radii.map((r, i) => {
+    const angle = (i / radii.length) * 2 * Math.PI
+    const at = [Math.cos(angle) * r * 97 - x, Math.sin(angle) * r * 97 - y]
+    return at.map((v) => (50 + v * k).toFixed(1)).join()
+  })
+  return `M${points.join('L')}Z`
+}
+const styles = ['plush', 'flat'] as const
+---
+
+<form class="card panel" data-panel data-looks>
+  <p class="invite">{invite}</p>
+  <fieldset class="styles">
+    <legend>{looks.style}</legend>
+    <div>
+      {
+        styles.map((style) => (
+          <label>
+            <input type="radio" name="style" value={style} checked={style === DEFAULT_LOOK.style} />
+            {looks.styles[style]}
+          </label>
+        ))
+      }
+    </div>
+  </fieldset>
+  <fieldset class="shapes">
+    <legend>{looks.shape}</legend>
+    <div>
+      {
+        (Object.keys(SHAPES) as Shape[]).map((shape) => (
+          <label title={looks.shapes[shape]}>
+            <input
+              type="radio"
+              name="shape"
+              value={shape}
+              checked={shape === DEFAULT_LOOK.shape}
+              aria-label={looks.shapes[shape]}
+            />
+            <svg viewBox="0 0 100 100" aria-hidden="true">
+              <path d={outline(shape)} />
+            </svg>
+          </label>
+        ))
+      }
+    </div>
+  </fieldset>
+  <fieldset class="colors">
+    <legend>{looks.color}</legend>
+    <div>
+      {
+        Object.entries(COLORS).map(([color, { ink }]) => (
+          <label title={looks.colors[color as keyof typeof COLORS]} style={`--c:${ink}`}>
+            <input
+              type="radio"
+              name="color"
+              value={color}
+              checked={color === DEFAULT_LOOK.color}
+              aria-label={looks.colors[color as keyof typeof COLORS]}
+            />
+          </label>
+        ))
+      }
+    </div>
+  </fieldset>
+</form>
+
+<script>
+  import './looks-panel'
+</script>
+
+<style>
+  .panel {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: end;
+    gap: 22px clamp(28px, 4vw, 64px);
+    padding: clamp(22px, 2.6vw, 34px) clamp(18px, 3vw, 40px) clamp(24px, 2.8vw, 36px);
+    border-radius: 22px;
+  }
+  .invite {
+    align-self: center;
+    font-size: clamp(19px, 1.7vw, 23px);
+    font-weight: 700;
+    line-height: 1.45;
+  }
+  legend {
+    padding: 0 0 9px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ui-fg-3);
+  }
+  fieldset > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .styles {
+    justify-self: end;
+  }
+  .styles > div {
+    gap: 0;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--ui-fill);
+  }
+  .shapes {
+    grid-column: 1 / -1;
+  }
+  .shapes > div {
+    display: grid;
+    grid-template-columns: repeat(14, 1fr);
+    justify-items: center;
+  }
+  .colors {
+    grid-column: 1 / -1;
+  }
+  .colors > div {
+    gap: 6px;
+  }
+  label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .styles label {
+    min-height: 40px;
+    padding: 0 24px;
+    border-radius: 9px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ui-fg-2);
+  }
+  .styles label:has(:checked) {
+    background: #fff;
+    color: var(--ui-fg);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.14);
+  }
+  .shapes label {
+    width: 62px;
+    height: 62px;
+    border-radius: 14px;
+    transition: background 0.2s;
+  }
+  .shapes label:hover {
+    background: var(--ui-fill);
+  }
+  .shapes svg {
+    width: 42px;
+    height: 42px;
+    fill: rgb(203 205 211);
+    transition: fill 0.2s;
+  }
+  .shapes label:hover svg {
+    fill: rgb(172 175 184);
+  }
+  .shapes label:has(:checked) {
+    background: var(--ui-fill);
+  }
+  .shapes label:has(:checked) svg {
+    fill: var(--worn, #e36f3d);
+  }
+  .colors label {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+  }
+  .colors label::before {
+    content: '';
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--c);
+    transition: scale 0.3s var(--ease-out);
+  }
+  .colors label:hover::before {
+    scale: 1.12;
+  }
+  .colors label:has(:checked) {
+    box-shadow: inset 0 0 0 2.5px var(--c);
+  }
+  label:has(:focus-visible) {
+    outline: 2px solid var(--ui-fg);
+    outline-offset: 2px;
+  }
+  @media (max-width: 1000px) {
+    .shapes > div {
+      grid-template-columns: repeat(7, 1fr);
+    }
+  }
+  @media (max-width: 640px) {
+    .panel {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+    }
+    .styles {
+      justify-self: start;
+    }
+    .shapes > div {
+      gap: 2px;
+    }
+    .shapes label {
+      width: 100%;
+      height: 48px;
+    }
+    .shapes svg {
+      width: 34px;
+      height: 34px;
+    }
+    .colors > div {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+    }
+    .colors label {
+      justify-self: center;
+    }
+  }
+</style>

@@ -1,60 +1,38 @@
-/**
- * Landing UI-chrome i18n — small dictionary for nav labels / buttons that are
- * NOT in the landing YAML (those carry long copy). Long-form section copy comes
- * from src/content/landing/<locale>.yaml; this is only for framework chrome.
- *
- * Locale routing is path-based: zh-CN at `/` (root, no prefix), en at `/en/`.
- */
+/** 语言和路径的对应：中文在 `/`，英文在 `/en/`。首页的长文案在 src/content/landing/，这里只有框架上的短词。 */
 export type Locale = 'zh-CN' | 'en'
 
-export const LOCALES: Locale[] = ['zh-CN', 'en']
-export const DEFAULT_LOCALE: Locale = 'zh-CN'
-
-/** Detect the active locale from the URL (en under /en/, else zh-CN root). */
 export function getLocale(url: URL): Locale {
-  const seg = url.pathname.split('/').filter(Boolean)[0]
-  return seg === 'en' ? 'en' : 'zh-CN'
+  return url.pathname.split('/')[1] === 'en' ? 'en' : 'zh-CN'
 }
 
 /**
- * Map a path to its equivalent in `locale`. zh-CN is unprefixed; en is /en/...
- *   localizePath('en', '/')        → '/en/'
- *   localizePath('zh-CN', '/en/')  → '/'
  *   localizePath('en', '/docs/')   → '/en/docs/'
+ *   localizePath('zh-CN', '/en/')  → '/'
  */
 export function localizePath(locale: Locale, path: string): string {
-  // strip any leading /en prefix to get the canonical (zh) path
-  let base = path.replace(/^\/en(\/|$)/, '/')
-  if (!base.startsWith('/')) base = '/' + base
-  if (locale === 'en') {
-    return base === '/' ? '/en/' : `/en${base}`
-  }
-  return base
+  const base = path.replace(/^\/en(?=\/|$)/, '') || '/'
+  return locale === 'en' ? `/en${base}` : base
 }
 
-type Dict = {
-  docs: string
-  download: string
-  skipToContent: string
-  langName: string
-}
-
-export const UI: Record<Locale, Dict> = {
+const UI = {
   'zh-CN': {
-    docs: '文档',
-    download: '下载',
     skipToContent: '跳到主内容',
-    langName: '中',
+    home: '首页',
+    download: '下载',
+    language: 'English',
+    night: '夜间模式',
+    privacy: '隐私',
+    terms: '条款',
   },
   en: {
-    docs: 'Docs',
-    download: 'Download',
     skipToContent: 'Skip to content',
-    langName: 'EN',
+    home: 'Home',
+    download: 'Download',
+    language: '中文',
+    night: 'Dark mode',
+    privacy: 'Privacy',
+    terms: 'Terms',
   },
 }
 
-/** Convenience: chrome strings for a locale. */
-export function t(locale: Locale): Dict {
-  return UI[locale]
-}
+export const t = (locale: Locale) => UI[locale]

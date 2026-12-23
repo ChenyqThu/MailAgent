@@ -140,7 +140,7 @@ from:alice subject:周报 is:unread after:2026-06-01 has:attachment -from:norepl
 
 ## 接下来
 
-- 想就搜到的邮件继续追问、让 AI 跨邮件帮你梳理？看 **[AI Chat 面板](/101/ai-chat/)**。
+- 想就搜到的邮件继续追问、让 AI 跨邮件帮你梳理？看 **[AI 对话](/101/ai-chat/)**。
 - 处理邮件时常用的快捷键，见 **[邮件](/101/daily-inbox/)**。
 
 ---

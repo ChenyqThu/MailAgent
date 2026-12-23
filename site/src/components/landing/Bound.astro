@@ -1,0 +1,280 @@
+---
+/**
+ * 「哪些它自己做，哪些先问你」。两档的差别照抄产品设置页「放手程度」的规则表
+ * （frontend/src/shared/components/settings/proactive/AutonomySection.tsx），那边改了这里要跟着改。
+ */
+import type { CollectionEntry } from 'astro:content'
+import Clock from './Clock.astro'
+import Perch from './Perch.astro'
+
+interface Props {
+  bound: CollectionEntry<'landing'>['data']['bound']
+}
+const { bound } = Astro.props
+const levels = ['careful', 'proactive'] as const
+---
+
+<section class="scene bound" id="ask" data-bound data-scene="bound" data-ground="deep">
+  <div class="wrap columns">
+    <div data-copy data-depth="0.1">
+      <Clock time={bound.time} after="14:00" />
+      <h2>{bound.title.map((line) => <span>{line}</span>)}</h2>
+      <p class="lead">{bound.body}</p>
+      <fieldset>
+        <legend>{bound.ask}</legend>
+        <div class="switch">
+          {
+            levels.map((level) => (
+              <label>
+                <input
+                  type="radio"
+                  name="autonomy"
+                  value={level}
+                  checked={level === 'proactive'}
+                  data-says={bound[level].says}
+                />
+                {bound[level].name}
+              </label>
+            ))
+          }
+        </div>
+      </fieldset>
+      <p class="try"><span class="mouse">{bound.try}</span><span class="touch">{bound.tryTouch}</span></p>
+    </div>
+
+    <div class="column counter">
+      <p class="says" data-line aria-live="polite">{bound.proactive.says}</p>
+      <Perch />
+      <div class="card tray" data-panel>
+        <div class="lane">
+          <h3>{bound.lanes.do}</h3>
+          <ul data-lane="do">
+            {bound.moves.map((m) => <li class="chip" data-careful={m.careful}>{m.text}</li>)}
+          </ul>
+          <div class="skip" data-skip hidden>
+            <h3>{bound.lanes.skip}</h3>
+            <ul data-lane="skip"></ul>
+          </div>
+        </div>
+        <div class="lane ask">
+          <h3>{bound.lanes.ask}</h3>
+          <ul data-lane="ask">
+            {
+              bound.always.map((a) => (
+                <li data-always>
+                  <button type="button" class="chip" data-says={a.says}>
+                    {a.text}
+                    <svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true">
+                      <path d="M1.5 1.5v0M6.5 1.5v0M1.5 7v0M6.5 7v0M1.5 12.5v0M6.5 12.5v0" />
+                    </svg>
+                  </button>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import './bound'
+</script>
+
+<style>
+  .bound {
+    color: #fff;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
+  }
+  fieldset {
+    margin-top: 30px;
+  }
+  .switch {
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 4px;
+    border-radius: 14px;
+    background: rgb(0 0 0 / 0.24);
+  }
+  legend {
+    padding: 0 0 10px;
+    font-weight: 600;
+  }
+  label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 46px;
+    padding: 0 30px;
+    border-radius: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background 0.2s,
+      color 0.2s;
+  }
+  label:has(:checked) {
+    background: #fff;
+    color: color-mix(in oklab, var(--deep) 72%, #000);
+  }
+  label:has(:focus-visible) {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .try {
+    margin-top: 18px;
+    font-size: 16px;
+  }
+  .touch {
+    display: none;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    .mouse {
+      display: none;
+    }
+    .touch {
+      display: inline;
+    }
+  }
+
+  .counter {
+    position: relative;
+    padding-top: 184px;
+  }
+  .counter :global(.perch) {
+    top: 0;
+    right: 5%;
+    width: 268px;
+  }
+  .says {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 4px;
+    display: flex;
+    align-items: end;
+    width: calc(95% - 268px - 24px);
+    height: 162px;
+    font-size: clamp(19px, 1.7vw, 24px);
+    font-weight: 700;
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+  .tray {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    /* 「谨慎」档右栏最多 8 条，先留够高度，切换时页面不跳 */
+    min-height: 456px;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .lane {
+    padding: 20px 16px 16px;
+    border-radius: 18px 0 0 18px;
+  }
+  .lane.ask {
+    border-radius: 0 18px 18px 0;
+    background: color-mix(in oklab, var(--deep) 13%, #fff);
+  }
+  h3 {
+    margin: 0 4px 12px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  ul {
+    display: grid;
+    gap: 7px;
+  }
+  .skip {
+    margin-top: 20px;
+    opacity: 0.72;
+  }
+  .chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgb(244 243 243);
+    font-weight: 500;
+    text-align: left;
+    text-wrap: balance;
+  }
+  .ask .chip {
+    background: #fff;
+  }
+  .skip .chip {
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--ui-edge);
+  }
+  button.chip {
+    position: relative;
+    touch-action: pan-y;
+    cursor: grab;
+    transition: box-shadow 0.2s;
+  }
+  button.chip:hover {
+    box-shadow: 0 0 0 1.5px var(--deep);
+  }
+  button.chip:focus-visible {
+    outline-color: var(--deep);
+  }
+  button.chip:global([data-dragging]) {
+    z-index: 5;
+    cursor: grabbing;
+    box-shadow: 0 14px 26px -10px rgb(70 20 0 / 0.55);
+  }
+  .chip svg {
+    flex: none;
+    fill: none;
+    stroke: color-mix(in oklab, var(--deep) 45%, #fff);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+  }
+
+  @media (max-width: 1000px) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 640px) {
+    .counter {
+      padding-top: 130px;
+    }
+    .counter :global(.perch) {
+      right: 3%;
+      width: 184px;
+    }
+    .says {
+      width: calc(97% - 184px - 14px);
+      height: 116px;
+      font-size: 18px;
+    }
+    .tray {
+      min-height: 0;
+      font-size: 14px;
+    }
+    .lane {
+      padding: 16px 8px 10px;
+    }
+    .chip {
+      padding: 8px 10px;
+    }
+    .chip svg {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,22 @@
+---
+/** 只有两种语言，直接放另一种的链接，不用下拉框。 */
+import { getLocale, localizePath, t, type Locale } from '../../lib/i18n'
+
+const locale = getLocale(Astro.url)
+const other: Locale = locale === 'en' ? 'zh-CN' : 'en'
+const missing = Astro.locals.starlightRoute.entry.id === '404'
+const href = localizePath(other, missing ? '/' : Astro.url.pathname)
+---
+
+<a {href} hreflang={other} lang={other}>{t(locale).language}</a>
+
+<style>
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+</style>

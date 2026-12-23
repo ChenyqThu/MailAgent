@@ -1,0 +1,225 @@
+/* 首页的底座：颜色、标题，以及每一屏共用的骨架。字体、按钮和助手的身体在 base.css。
+   各时段的底色 --dawn … --night 由 looks.ts 按助手的颜色给出。窗口里的颜色照抄产品浅色主题
+   （frontend/src/electron/renderer/styles/tokens.css 的 [data-theme='light'] 和陶土橙强调色）。 */
+@import './base.css';
+
+:root {
+  color-scheme: light;
+  --gutter: max(20px, 5vw, (100vw - 1240px) / 2);
+
+  --ui-shell: rgb(239 239 241);
+  --ui-board: #fff;
+  --ui-fill: rgb(246 246 247);
+  --ui-line: rgb(232 232 235);
+  --ui-edge: rgb(208 209 214);
+  --ui-fg: rgb(26 29 34);
+  --ui-fg-1: rgb(48 54 66);
+  --ui-fg-2: rgb(68 74 86);
+  --ui-fg-3: rgb(82 88 100);
+  --ui-accent: #be4e18;
+  --ui-accent-hover: #a84313;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--dawn);
+  color: var(--ink);
+  font: 17px/1.75 var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1,
+h2 {
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+:lang(zh) :is(h1, h2) {
+  font-weight: 900;
+}
+h1 span,
+h2 span {
+  display: block;
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+a {
+  color: inherit;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+svg,
+img {
+  display: block;
+}
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+::selection {
+  background: var(--ui-accent);
+  color: #fff;
+}
+
+.wrap {
+  margin-inline: var(--gutter);
+}
+
+/* ── 每一屏 ──
+   层级：底色 0，助手 1，文字 2，面板 3。屏幕本身和里面的分栏都不能建立层叠上下文，
+   否则助手就没法夹在底色和面板中间。 */
+[data-ground='dawn'] {
+  background: var(--dawn);
+}
+[data-ground='morning'] {
+  background: var(--morning);
+}
+[data-ground='noon'] {
+  background: var(--noon);
+}
+[data-ground='afternoon'] {
+  background: var(--afternoon);
+}
+[data-ground='deep'] {
+  background: var(--deep);
+}
+[data-ground='night'] {
+  background: var(--night);
+}
+.pour {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.scene {
+  position: relative;
+  overflow: clip;
+  padding-block: clamp(96px, 12vw, 176px);
+}
+.scene [data-copy] {
+  position: relative;
+  z-index: 2;
+}
+.scene [data-panel] {
+  position: relative;
+  z-index: 3;
+}
+.scene .columns {
+  display: grid;
+  gap: clamp(32px, 6vw, 96px);
+  align-items: center;
+}
+/* 透明的分栏盖在助手上面，得让点击穿过去 */
+.scene :is(.wrap, .columns, .column),
+[data-copy] {
+  pointer-events: none;
+}
+[data-copy] > *,
+.scene [data-panel] {
+  pointer-events: auto;
+}
+.scene [data-copy] time {
+  display: block;
+  font-size: clamp(40px, 5vw, 68px);
+  font-weight: 500;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+.scene [data-copy] h2 {
+  margin-top: 20px;
+  font-size: clamp(36px, 4.3vw, 62px);
+}
+.scene:lang(en) [data-copy] h2 {
+  letter-spacing: -0.03em;
+}
+.scene .lead {
+  max-width: 30em;
+  margin-top: 22px;
+  text-wrap: pretty;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* ── 助手的停靠位 ── */
+.perch {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+}
+.follow .perch {
+  visibility: hidden;
+}
+/* ── 产品面板 ── */
+.card {
+  border-radius: 18px;
+  background: var(--ui-board);
+  color: var(--ui-fg);
+  font-size: 14px;
+  line-height: 1.55;
+  box-shadow: 0 -8px 26px -8px rgb(60 20 0 / 0.26);
+}
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 100;
+  padding: 8px 16px;
+  background: #fff;
+  border-radius: 8px;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

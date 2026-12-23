@@ -1,0 +1,38 @@
+---
+/** 正文面板下面的页脚写在底色上，和首页一样。 */
+import { getEntry } from 'astro:content'
+import Default from '@astrojs/starlight/components/PageFrame.astro'
+import { getLocale, localizePath, t } from '../../lib/i18n'
+import { GITHUB } from '../landing/links'
+
+const locale = getLocale(Astro.url)
+const text = t(locale)
+const { footer } = (await getEntry('landing', locale))!.data
+---
+
+<Default>
+  <slot name="header" slot="header" />
+  <slot name="sidebar" slot="sidebar" />
+  <slot />
+  <footer class="print:hidden">
+    <a href={localizePath(locale, '/')}>{text.home}</a>
+    <a href={GITHUB}>GitHub</a>
+    <a href={localizePath(locale, '/privacy/')}>{text.privacy}</a>
+    <a href={localizePath(locale, '/terms/')}>{text.terms}</a>
+    <span>{footer.license}</span>
+  </footer>
+</Default>
+
+<style>
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    padding: 32px 0 44px;
+    font-size: 15px;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 4px;
+  }
+</style>

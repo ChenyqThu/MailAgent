@@ -586,24 +586,6 @@ export const SETTINGS_SEARCH_ITEMS: readonly SettingsSearchEntry[] = [
     ]
   },
   {
-    id: 'integrations-stats',
-    tab: 'integrations',
-    anchorId: SETTINGS_ANCHORS.statsReport,
-    titleKey: 'settings.integrations.stats.title',
-    title: '运行统计上报',
-    keywords: [
-      'stats',
-      'report',
-      'dashboard',
-      'STATS_REPORT_URL',
-      'STATS_REPORT_TOKEN',
-      'DASHBOARD_PASSWORD',
-      '统计',
-      '上报',
-      '看板密码'
-    ]
-  },
-  {
     id: 'integrations-cli-key',
     tab: 'integrations',
     anchorId: SETTINGS_ANCHORS.cliKey,

@@ -283,14 +283,6 @@ function AdvancedSubsection(): React.ReactElement {
           max={10}
         />
         <EnvField
-          envKey="STATS_REPORT_INTERVAL"
-          control="number"
-          label={t('settings.advanced.stats.interval.label')}
-          helper={t('settings.advanced.stats.interval.helper')}
-          min={10}
-          max={3600}
-        />
-        <EnvField
           envKey="SSE_LOCAL_HOST"
           control="readonly"
           label={t('settings.advanced.sse.host.label')}

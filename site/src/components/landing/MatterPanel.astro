@@ -1,0 +1,139 @@
+---
+/** 事项页。「最近的进展」的三条由 matter.ts 等对应的纸片飞到时填上。 */
+import type { CollectionEntry } from 'astro:content'
+import Icon from './Icon.astro'
+
+interface Props {
+  matter: CollectionEntry<'landing'>['data']['matter']
+}
+const { matter } = Astro.props
+---
+
+<div class="card panel" data-panel>
+  <h3>{matter.name}</h3>
+  <p class="state">{matter.state}</p>
+  <p class="facts">
+    <span>{matter.dueLabel} <b>{matter.due}</b></span>
+    <span class="holder" data-holder>{matter.waitingLabel} <b>{matter.waiting}</b></span>
+  </p>
+  <h4>{matter.groups.mine} <i>1</i></h4>
+  <p class="item"><i class="ring"></i>{matter.mine}</p>
+  <h4>{matter.groups.others} <i>1</i></h4>
+  <p class="item"><i class="ring"></i>{matter.others}</p>
+  <h4>{matter.recent}</h4>
+  <ul>
+    {
+      matter.scraps.map((scrap) => (
+        <li data-slot>
+          <Icon name={scrap.icon} />
+          <span>{scrap.entry}</span>
+          <small>{scrap.when}</small>
+        </li>
+      ))
+    }
+  </ul>
+</div>
+
+<style>
+  .panel {
+    padding: clamp(20px, 2.4vw, 32px) clamp(18px, 2.6vw, 36px) clamp(18px, 2vw, 26px);
+  }
+  h3 {
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+  }
+  .state {
+    margin-top: 4px;
+    font-size: 15px;
+    color: var(--ui-fg-2);
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin-top: 10px;
+    color: var(--ui-fg-3);
+  }
+  .facts b {
+    margin-left: 4px;
+    font-weight: 500;
+    color: var(--ui-fg);
+  }
+  .holder b {
+    padding: 1px 8px;
+    border-radius: 6px;
+    background: #fdf1ea;
+    color: var(--ui-accent-hover);
+  }
+  h4 {
+    margin: 20px 0 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ui-fg-3);
+  }
+  h4 i {
+    font-style: normal;
+    color: var(--ui-accent);
+  }
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 34px;
+    font-size: 15px;
+  }
+  .ring {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    border: 1.5px solid var(--ui-edge);
+    border-radius: 50%;
+  }
+  li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    font-size: 15px;
+  }
+  li :global(.icon) {
+    color: var(--ui-fg-2);
+  }
+  li small {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--ui-fg-3);
+    white-space: nowrap;
+  }
+  li > * {
+    transition:
+      opacity 0.4s,
+      transform 0.5s var(--ease-out);
+  }
+  /* 纸片还没飞到：留一条空位 */
+  li::before {
+    content: '';
+    position: absolute;
+    inset: 8px 34% 8px 0;
+    border-radius: 7px;
+    background: var(--ui-fill);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  li[data-empty]::before {
+    opacity: 1;
+  }
+  li[data-empty] > * {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  @media (max-width: 640px) {
+    li,
+    .item {
+      font-size: 14px;
+    }
+  }
+</style>

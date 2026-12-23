@@ -1,0 +1,5 @@
+// 复制成 Local.xcconfig 后填写。
+// 签名团队的编号，在 Xcode 的账户设置里能看到。
+DEVELOPMENT_TEAM =
+// 远程访问的域名，不带 https:// 和路径。
+MA_SERVER_HOST = mail.example.com

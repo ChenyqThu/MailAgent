@@ -54,7 +54,8 @@ describe('toDecisionCard', () => {
         to: ['林若溪'],
         cc: ['苏蔓'],
         subject: 'Re: 交换机到货时间',
-        body: sendDto.send!.body
+        body: sendDto.send!.body,
+        attachments: []
       }
     ])
   })
@@ -112,6 +113,20 @@ describe('牌面', () => {
     expect(face.getByText('Re: 交换机到货时间')).toBeTruthy()
     const body = face.getByText(/第 12 段说明/)
     expect(body.className).not.toContain('line-clamp')
+  })
+
+  test.each(['full', 'compact'] as const)('%s 牌面写明带哪些附件，没有时也写明', (density) => {
+    const files = [
+      { attachment_id: 7, filename: '到货清单.xlsx', size_bytes: 2048 },
+      { attachment_id: 8, filename: '机柜图.pdf', size_bytes: null }
+    ]
+    const withFiles = renderDeck(withSend({ attachments: files }), density).front()
+    expect(within(withFiles).getByText('附件：到货清单.xlsx（2 KB）、机柜图.pdf')).toBeTruthy()
+    cleanup()
+    expect(within(renderDeck(sendDto, density).front()).getByText('不带附件')).toBeTruthy()
+    cleanup()
+    const teams = renderDeck(withSend({ channel: 'teams', to: [], cc: [], subject: null }), density)
+    expect(teams.front().textContent).not.toContain('附件')
   })
 
   test('紧凑牌面：看得到全文，「改一下」直接在牌面里改', () => {

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>MailAgent 手机原型</title>
+    <meta
+      name="claude:search"
+      content="MailAgent iPhone 版的可点原型。底部是今日、邮件、Teams、日历四个标签加搜索，助手是常驻底部的一根条，可以拖上去变成整页对话。可以左右滑邮件、甩决定卡片、改写并发送回复、回 Teams 消息、看审批、走一遍首次连接电脑的流程、切换浅色和深色。白底，一种强调色，内容都是编造的示例。"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside id="note"></aside>
+    <div id="phone">
+      <div id="status" aria-hidden="true"></div>
+      <div id="root">
+        <section class="view" id="v-today"></section>
+        <section class="view" id="v-mail" hidden></section>
+        <section class="view" id="v-teams" hidden></section>
+        <section class="view" id="v-cal" hidden></section>
+        <section class="view" id="v-search" hidden></section>
+        <div class="edge"></div>
+        <header id="nav"></header>
+        <button id="pill" class="glass" data-a="showNew" hidden></button>
+        <nav id="chrome" aria-label="主导航"></nav>
+      </div>
+      <div id="stack"></div>
+      <div id="dim"></div>
+      <section id="ask" aria-label="助手"></section>
+      <div id="sheets"></div>
+      <div id="toast" role="status"></div>
+      <div id="menu" hidden></div>
+      <div id="lock" hidden></div>
+      <div id="setup" hidden></div>
+    </div>
+    <script src="icons.js"></script>
+    <script src="data.js"></script>
+    <script src="motion.js"></script>
+    <script src="ui.js"></script>
+    <script src="ask.js"></script>
+    <script src="pages.js"></script>
+    <script src="sheets.js"></script>
+    <script src="teams.js"></script>
+    <script src="setup.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -226,10 +226,6 @@ export const MANAGED_ENV_KEYS = [
   // config.py Field 默认 true → EnvField defaultOn; IntegrationsTab 附件处理区。
   // 显式 false = 图片/扫描件回「不支持」现状。
   'MAILAGENT_ATTACHMENT_OCR_ENABLED',
-  'STATS_REPORT_URL',
-  'STATS_REPORT_INTERVAL',
-  'STATS_REPORT_TOKEN',
-  'DASHBOARD_PASSWORD',
   'MAILAGENT_CLI_API_KEY',
 
   // — Realtime & Storage (PR D RealtimeStorageTab + PR F Advanced)
@@ -332,8 +328,6 @@ export const SECRET_ENV_KEYS: Set<string> = new Set<string>([
   'ALERT_FEISHU_WEBHOOK_SECRET',
   'LLM_API_KEY',
   'LLM_TRANSLATE_API_KEY',
-  'STATS_REPORT_TOKEN',
-  'DASHBOARD_PASSWORD',
   'MAILAGENT_CLI_API_KEY',
   'DAVMAIL_POC_CIPHER_KEY',
   'DAVMAIL_CIPHER_KEY',

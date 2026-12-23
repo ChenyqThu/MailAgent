@@ -30,7 +30,7 @@ pip install -e ".[cli,dev]"
 cp .env.example .env
 ```
 
-最后一行 `pip install -e ".[cli,dev]"` 会把 `mailagent` 命令装进虚拟环境，`-e`（可编辑安装）让你 `git pull` 拉到的代码改动立刻生效，不用重装。
+`pip install -e ".[cli,dev]"` 这一行会把 `mailagent` 命令装进虚拟环境，`-e`（可编辑安装）让你 `git pull` 拉到的代码改动立刻生效，不用重装。
 
 验证装好了：
 
@@ -159,7 +159,7 @@ MAILAGENT_BACKEND=applescript   # 代码默认；企业 Exchange 用户建议改
 | **davmail**（推荐） | 通过 DavMail 桥接企业 Exchange（IMAP / SMTP / CalDAV） | 企业 Exchange / Microsoft 365 用户，要更快更稳、富文本回复 + 多文件夹 + 日历直读 | 单封约 236 毫秒 |
 | **applescript** | 直接驱动 macOS 自带 Mail.app | 想零额外组件、随装随用的兜底 | 单封约 1 秒 |
 
-**企业 Exchange / Microsoft 365 用户推荐用 DavMail**——更快更稳，且富文本回复、多文件夹同步、CalDAV 日历直读这些能力都能真正用起来。安装、认证（含伪装 Outlook client_id）、确认运行与守护进程的完整步骤见专页 **[用 DavMail 接入企业邮箱](/101/davmail-setup/)**。
+**企业 Exchange / Microsoft 365 用户推荐用 DavMail**——更快更稳，且富文本回复、多文件夹同步、CalDAV 日历直读这些能力都能真正用起来。从源码运行时 DavMail 要自己另外装，准备、登录、常驻和确认运行的步骤见 **[用 DavMail 接入企业邮箱](/101/davmail-setup/)** 的「自己另外运行 DavMail」一节。
 
 只想最快跑起来、邮箱又已在 Mail.app 里登录好？保持 `applescript` 默认即可，无需任何额外组件，且随时可作兜底。
 

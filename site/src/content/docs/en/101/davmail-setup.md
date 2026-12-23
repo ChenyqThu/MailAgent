@@ -1,225 +1,203 @@
 ---
 title: Connect Your Corporate Mailbox via DavMail (Recommended)
-description: What DavMail is, why we recommend it as the mailbox source, how to install and authenticate it (including the OAuth flow that impersonates the Outlook desktop client_id and the redirect workaround), how to confirm the service is running, and how to daemonize it with PM2.
+description: If your company mailbox is Exchange / Microsoft 365, install DavMail in the App with one click and sign in with your work account; how to recover when the sign-in expires; and how to connect a DavMail you run yourself.
 ---
 
-If your mailbox is **corporate Exchange / Microsoft 365**, we recommend using **DavMail** as MailAgent's mailbox source instead of the default AppleScript backend. It is faster, more stable, and actually unlocks rich-text Reply All, thread folding, multi-folder sync, and direct calendar reads.
+If your mailbox is **corporate Exchange / Microsoft 365**, we recommend **DavMail** as MailAgent's mail source. DavMail is built into the App: click once to install it, sign in once with your work account, and you are done. No commands to type and no config files to edit. The steps are the same on macOS and Windows.
 
-This page covers DavMail from scratch: what it is, why, how to install it, how to authenticate, how to confirm it, and how to daemonize it.
+If your mailbox is already signed in within Mail.app (macOS) or classic Outlook (Windows) and that works for you, skip this page and go to [In-App First-Time Setup](/en/101/onboarding/).
 
-:::note[An extra step for corporate Exchange users]
-After installing the [desktop App](/en/101/install-app/), if your mailbox is corporate Exchange / Microsoft 365, you need to run DavMail separately as a mail source. This page explains how to install, authenticate, and daemonize it. The backend embedded in the App automatically detects and connects to a locally running DavMail. If you use a regular Mail.app mailbox (macOS) or a signed-in classic Outlook (Windows), skip this page and go straight to [In-App First-Time Setup](/en/101/onboarding/). DavMail is configured the same way on macOS and Windows.
+## Install and sign in inside the App
+
+You can do all of this in the setup wizard the first time you open the App. If you already use MailAgent and want to switch to DavMail, go to **Settings → Accounts & Sync → "Mail account & connection"**, set the mail source to "DavMail", and use the "Built-in DavMail" card.
+
+The setup wizard is currently in Chinese only. The button names below are the ones you see in Settings; the wizard has the same buttons in the same order.
+
+### Step 1: Choose DavMail
+
+Pick DavMail as the mail source and enter your work email address. In the wizard, tick the box confirming you have read the requirements, and keep the built-in deployment option selected.
+
+### Step 2: Pick an access method and install
+
+"Microsoft 365 access method" has two options:
+
+| Access method | Who it's for | What to know |
+|---|---|---|
+| **Official Microsoft 365 access** | Long-term use of a company mailbox | Uses the interface Microsoft officially provides. Your company may require an IT admin to approve it first |
+| **Outlook Desktop Simulation (No IT approval)** | A personal trial | No admin approval needed, but it may not meet your company's IT rules |
+
+Then click "One-click install & start". DavMail needs Java 11 or later. If your computer doesn't have it, turn on "Download Java automatically if it's missing" and setup downloads a copy for DavMail to use on its own.
+
+When the status changes to "Running", you can sign in. The App sets the ports and the encryption key for you.
+
+### Step 3: Sign in with your work account
+
+1. Click "Open sign-in page in browser" and sign in with your work account, including any two-step verification.
+2. After you sign in, the browser stops on a blank page or says it can't open the page. This is expected; there is no need to wait for it to load.
+3. Copy the **full address** from the browser's address bar, paste it into "Callback address" in the App, and click "Complete sign-in".
+4. Once the App confirms the sign-in, mail sync can start. If you switched in Settings, restart the background service when the App asks you to.
+
+:::tip[No `code=` in the address bar?]
+Press `F12` to open the browser's developer tools, switch to the Network panel, and sign in again. Then find the last red (failed) request, copy its full Request URL, and paste that into "Callback address".
 :::
 
-## What is DavMail
+The sign-in link is valid for about 10 minutes. If it expires, click "Get a new link" and sign in again.
 
-DavMail is an open-source **email protocol gateway** (a Java program). It translates Microsoft Exchange's proprietary protocols (EWS / Graph) into standard **IMAP / SMTP / CalDAV / LDAP**, exposing a set of local ports on your machine:
+### Step 4: Choose folders to sync
 
-```
-Mail.app / Outlook proprietary path   DavMail path
-─────────────────────────────────    ───────────────────────────────────────
-backend → AppleScript → Mail.app      backend → local IMAP/SMTP → DavMail → Exchange
-(drives the GUI, ~1 s per email)      (standard protocols, ~236 ms per email)
-```
+The inbox and sent items sync by default. You can add other folders you created in Outlook here, or skip this and change it later in **Settings → Accounts & Sync**.
 
-For MailAgent, enabling DavMail means the whole mailbox-access chain **no longer depends on the Mail.app GUI**—the backend fetches over standard IMAP, sends over SMTP, and reads the calendar over CalDAV. DavMail stays resident in the background, maintaining the OAuth session with the Exchange server.
+## Managing it day to day
 
-## Why we recommend it
+Everything is in the "Built-in DavMail" card under **Settings → Accounts & Sync**: check that it is "Running", start, restart, or stop it, or sign in with a different account. DavMail runs while the App is open, and the App restarts it if it quits unexpectedly.
 
-| Dimension | DavMail (recommended) | AppleScript (fallback) |
+"Messages read per folder" defaults to 500, which means only the latest 500 messages in each folder are read. A larger number reaches older mail but makes every sync slower. Mail already stored on your computer is not affected.
+
+## When the sign-in expires
+
+Work account sign-ins expire, and your company's policy decides how soon. The App assumes 30 days by default and reminds you before that.
+
+Once it expires, new mail stops arriving; mail that has already synced is not affected. To recover, sign in again: open "Re-authorize / switch account" under **Settings → Accounts & Sync** and repeat Step 3 above. Mail sync resumes on its own.
+
+If an administrator removes your device from the company, the existing sign-in stops working right away, and you need to sign in again in the same way.
+
+## What DavMail is, and why we recommend it
+
+DavMail is a small open-source program that runs on your computer. It translates Microsoft's mailbox interface into standard mail and calendar protocols. MailAgent sends and receives mail and reads your calendar through it, without relying on the Mail.app window.
+
+| Dimension | DavMail | AppleScript (Mail.app) |
 |---|---|---|
-| **Fetch speed** | ~236 ms per email (IMAP `UID FETCH`) | ~1 s per email (drives Mail.app) |
-| **GUI dependency** | None—Mail.app need not be open/foreground | Requires Mail.app signed in and running |
-| **Rich-text Reply All** | Works properly: `multipart/alternative` + `In-Reply-To`, folds into the original conversation on the Outlook side | GUI injection is limited; rich text / thread folding is unreliable |
-| **Multi-folder sync** | Supported (selected custom Exchange folders join the main pipeline) | Not supported |
-| **Direct CalDAV calendar read** | Supported (reads the Outlook server-side calendar directly) | Not supported |
-| **System permissions** | Almost no macOS Automation / Accessibility permissions needed | Needs the full set: Full Disk Access + Automation + Accessibility, etc. |
-| **Cross-platform** | Standard protocols, paves the way for a future Linux deployment | Locked to macOS + Mail.app |
+| **Fetch speed** | ~236 ms per email | ~1 s per email |
+| **Other apps needed** | Mail.app doesn't need to be open | Mail.app must be signed in and running |
+| **Rich-text Reply All** | Works properly and folds into the original conversation in Outlook | Formatting and threading are unreliable |
+| **Syncing other folders** | Supported | Not supported |
+| **Calendar** | Reads the full calendar in your work mailbox (macOS only) | Only meeting invitations that arrive by email |
+| **System permissions** | Almost none | Needs Full Disk Access and Automation |
 
-In one line: **Exchange users get a clearly better experience with DavMail.** AppleScript remains the zero-extra-component, always-available fallback—change `MAILAGENT_BACKEND` back to `applescript` at any time to switch back.
+You can switch back at any time: on the same settings page, change the mail source to "Mail.app" ("Outlook (this computer)" on Windows) and restart the background service.
 
-## Prerequisites
+## Running DavMail yourself (existing deployments and source installs)
 
-- A **Java runtime** (JRE/JDK 8+). Verify with `java -version`—if it prints a version, you are good. If not, `brew install openjdk` (no sudo needed on macOS), or use DavMail's bundled `davmail azul` to fetch an embedded JRE.
-- **DavMail 6.7.0** (the jar). This repo ships it at `davmail-poc/jar/davmail.jar`; you can also download it from [davmail.sourceforge.net](https://davmail.sourceforge.net/).
-- A **corporate Exchange / Microsoft 365 mailbox**, on a tenant that allows OAuth sign-in (see the broker-check note in Step 2).
+:::caution[Skip this section if you use the built-in DavMail]
+It is only for two cases: you already maintain your own DavMail, or you [run the backend from source](/en/101/install-backend/) without the desktop App.
+:::
 
-## Step 1: Write `davmail.properties`
+### Prepare DavMail
 
-DavMail uses a `.properties` file to describe its listening ports, OAuth mode, and credential path. Write the following into `davmail-poc/config/davmail.properties`:
+Download DavMail from [davmail.sourceforge.net](https://davmail.sourceforge.net/). Use version 6.8 or later; earlier versions only support EWS, which Microsoft now blocks. You also need Java 11 or later.
+
+Pick a directory for the configuration, written as `/absolute/path/davmail` below, and create `config/davmail.properties` in it:
 
 ```properties
-# ===== O365 OAuth2 mode =====
-# O365Manual: on startup, prints an OAuth URL; you go through MFA in the browser
-# and paste the redirect URL back into stdin.
-davmail.mode=O365Manual
-davmail.url=https://outlook.office365.com/EWS/Exchange.asmx
+# Use Microsoft Graph
+davmail.mode=O365Graph
+davmail.authentication=O365Manual
+davmail.graph.deltaSync=false
+davmail.oauth.tokenFilePath=/absolute/path/davmail/token/token.dat
 
-# OAuth token persistence path (use an absolute path)
-davmail.oauth.tokenFilePath=/absolute/path/MailAgent/davmail-poc/token/token.dat
-
-# ===== Impersonate the Outlook for Windows well-known client_id =====
-# Sign in with the Outlook desktop public client_id to get past the
-# "third-party apps need IT approval" hurdle.
+# Public client_id of the Outlook desktop app, for personal trials only
+davmail.enableOidc=false
 davmail.oauth.clientId=d3590ed6-52b3-4102-aeff-aad2292ab01c
 davmail.oauth.redirectUri=urn:ietf:wg:oauth:2.0:oob
 
-# ===== Listening ports (IMAP + SMTP + CalDAV) =====
+# Listen on this computer only
+davmail.bindAddress=127.0.0.1
+davmail.allowRemote=false
 davmail.imapPort=1143
 davmail.smtpPort=1025
 davmail.caldavPort=1080
 davmail.ldapPort=0
 davmail.popPort=0
-
-# ===== Server mode (no tray icon, suited for a background daemon) =====
-davmail.server=true
-davmail.disableUpdateCheck=true
-
-# Local plaintext communication (stays within the host), TLS off
 davmail.smtpStartTls=false
 davmail.imapStartTls=false
+
+davmail.server=true
+davmail.disableUpdateCheck=true
+davmail.logFilePath=/absolute/path/davmail/logs/davmail.log
 ```
 
-:::caution[Java Properties does not support inline comments]
-A `#` must be on **its own line**. Writing `davmail.imapPort=1143  # IMAP` makes `  # IMAP` part of the port value and the port fails to parse.
-:::
+If your company has approved its own app registration, set `davmail.enableOidc` to `true`, replace `clientId` and `redirectUri` with that app's values, and add `davmail.oauth.tenantId`.
 
-Those two `client_id` lines are the key; the next step explains why they are filled in this way.
+Comments must be on their own line. In `davmail.imapPort=1143  # IMAP`, the trailing text becomes part of the port value and the port fails to parse.
 
-## Step 2: First-time OAuth authentication (impersonating the Outlook client_id)
+### Keep DavMail running
 
-### Why impersonate the client_id
-
-DavMail's built-in default client_id is its own self-registered third-party app, which most corporate tenants treat as a standalone third-party app requiring IT approval. The **Outlook for Windows public client_id (`d3590ed6-52b3-4102-aeff-aad2292ab01c`)**, on the other hand, is Microsoft's official desktop client and is usually already trusted in the tenant—signing in with it gets you an EWS token directly, bypassing the approval hurdle.
-
-### The authentication flow
-
-Run DavMail once in the **foreground** and watch the console:
-
-```bash
-cd ~/Documents/MailAgent/davmail-poc/jar
-java -jar davmail.jar ../config/davmail.properties
-```
-
-1. The console prints an **OAuth URL** (you can see `client_id=d3590ed6-...` and your `login_hint` inside it).
-2. Copy the URL → open it in a browser → enter your **corporate account + MFA**.
-3. Microsoft may show a **broker check**: "Are you trying to sign in to Microsoft Office? Only continue if you downloaded the app from a store or website you trust."—click **Continue**.
-   > This happens because the client_id corresponds to Outlook for Windows, but the current process is not real Outlook (it has no Microsoft device signature), triggering an app-authenticity double check. Being able to click "Continue" through it is precisely the sign that your tenant **does not enforce a device-bound check on this client_id**.
-4. After Continue, you land on a **perpetually loading blank page** (`urn:ietf:wg:oauth:2.0:oob` is a redirect style modern browsers no longer support natively, so the page hangs—this is expected).
-5. **Extract the authorization code from the stuck page**: open the browser **DevTools → Network tab** → find the last **failed/pending request** → copy the `code=...` parameter from its Request URL.
-6. **Paste the full `code=...` back into DavMail's console stdin** and press Enter.
-7. DavMail exchanges that code for an access token, establishes a session with Exchange, and writes the credentials to `token/token.dat` (~2 KB). The **refresh token is valid for 90 days by default**, so restarts after that don't need re-authorization.
-
-When the console stops asking for authorization and `token.dat` is created, authentication succeeded. You can `Ctrl-C` to stop this foreground run; Step 5 turns it into a daemon with PM2.
-
-:::note
-DavMail's current sign-in via the Outlook desktop well-known client_id is for evaluation use; for corporate production, go through your company's IT approval or apply for a Graph API app. Also, Microsoft has announced that EWS for O365 will be **blocked by default starting 2026-10-01 and fully retired on 2027-04-01**, at which point you'll need to move to the Graph route. Neither the macOS AppleScript path nor the Windows native-Outlook path is affected by these dates, and both remain available as fallbacks.
-:::
-
-## Step 3: Point MailAgent at DavMail
-
-**Desktop App users**: fill in the DavMail settings (mailbox address, ports, Cipher Key) in the App's **Settings panel**—no need to edit `.env` manually.
-
-**Developers running the backend from source**: back in `~/Documents/MailAgent/.env`, switch the backend to davmail and add a few values (each parameter maps one-to-one to the App's Settings panel):
-
-```bash
-MAILAGENT_BACKEND=davmail
-DAVMAIL_USER=your@company.com          # usually the same as USER_EMAIL
-DAVMAIL_CIPHER_KEY=any-fixed-string     # token encryption key, see warning below
-DAVMAIL_IMAP_PORT=1143                  # must match davmail.properties
-DAVMAIL_SMTP_PORT=1025
-DAVMAIL_ROOT=/absolute/path/MailAgent/davmail-poc   # absolute path required for the packaged App
-```
-
-:::caution[`DAVMAIL_CIPHER_KEY` must be identical across all clients and all restarts]
-DavMail uses the **AUTH password the client provides on connection** as the key to encrypt `token.dat`. MailAgent's components (mail-sync, the CLI, the frontend) all connect to the same DavMail, so **they must use the same cipher key**, or the credentials can't be decrypted—it throws `BadPaddingException` and forces a fresh OAuth round. The key can be any string, but once chosen it must not change across components or restarts.
-:::
-
-When running from source, restart mail-sync to pick up the new backend:
-
-```bash
-pm2 restart mail-sync
-```
-
-## Step 4: Confirm DavMail is running
-
-```bash
-# 1) Are the ports up (IMAP / SMTP)?
-nc -zv localhost 1143      # IMAP, expect succeeded
-nc -zv localhost 1025      # SMTP, expect succeeded
-
-# 2) No auth errors in the DavMail log
-tail -n 30 ~/Documents/MailAgent/davmail-poc/logs/davmail.log
-
-# 3) The token is on disk and recent
-ls -la ~/Documents/MailAgent/davmail-poc/token/token.dat
-
-# 4) Test that IMAP login actually works (replace KEY with your DAVMAIL_CIPHER_KEY)
-python3 - <<'PY'
-import imaplib
-m = imaplib.IMAP4("localhost", 1143)
-m.login("your@company.com", "KEY")   # password is DAVMAIL_CIPHER_KEY
-print(m.list()[0])                    # OK means the auth chain is working
-m.logout()
-PY
-```
-
-Then confirm the MailAgent backend is healthy overall:
-
-```bash
-mailagent admin health -o json | jq .data.healthy   # expect true
-tail -f logs/sync.log                                # there should be no ERROR lines
-```
-
-## Step 5: Daemonize DavMail (PM2)
-
-DavMail needs to stay running in the background for MailAgent to send and receive at any time. Use PM2 to keep it resident, start on boot, and restart on crash. **Daemonize the `java` process directly** (don't rely on a foreground terminal):
+Use PM2 to supervise the `java` process and restart it if it crashes:
 
 ```bash
 pm2 start "$(which java)" --name davmail-poc -- \
-  -Xmx512M -Dsun.net.inetaddr.ttl=60 \
-  -jar ~/Documents/MailAgent/davmail-poc/jar/davmail.jar \
-  ~/Documents/MailAgent/davmail-poc/config/davmail.properties
+  -Xmx512M -jar /absolute/path/davmail/davmail.jar \
+  /absolute/path/davmail/config/davmail.properties
 
-pm2 save        # persist the process list
-pm2 startup     # run the printed command once to enable start-on-boot
+pm2 save        # save the process list
+pm2 startup     # run the printed command once to start on boot
 ```
 
-Common maintenance commands:
+After editing `davmail.properties`, restart it with `pm2 restart davmail-poc`.
+
+### Point MailAgent at it
+
+**Desktop App**: during first-time setup, choose the option to connect to an existing external DavMail. If you already use the App, go to Settings → Accounts & Sync and click "Switch to external DavMail". Then check the address, ports, and encryption key. If DavMail is not in the default location, also add `DAVMAIL_ROOT=/absolute/path/davmail` to the `.env` file in the [data directory](/en/101/updates/) so the App can find its configuration.
+
+**From source**: in the `.env` file at the repository root:
 
 ```bash
-pm2 status                      # check whether davmail-poc is online
-pm2 logs davmail-poc            # tail DavMail output
-pm2 restart davmail-poc         # restart (after editing properties)
+MAILAGENT_BACKEND=davmail
+USER_EMAIL=your@company.com
+DAVMAIL_POC_CIPHER_KEY=any-fixed-string
+DAVMAIL_IMAP_PORT=1143                # all three ports must match davmail.properties
+DAVMAIL_SMTP_PORT=1025
+DAVMAIL_CALDAV_PORT=1080
+DAVMAIL_ROOT=/absolute/path/davmail
 ```
 
-:::tip[Startup order]
-DavMail must come up before mail-sync. Once both are under PM2 and you've run `pm2 save`, PM2 brings them up together on boot—no manual ordering needed.
-:::
+Then run `pm2 restart mail-sync`.
 
-### What to do when the token expires
+The encryption key can be any string, but don't change it once it is set. DavMail uses it to encrypt the stored sign-in. If the key doesn't match, the log shows `BadPaddingException` and you have to sign in again.
 
-The refresh token in `token.dat` is valid for 90 days by default and DavMail renews it automatically, so normally you don't touch it. But if your device is **removed from the tenant** by an administrator, the refresh token is **permanently invalidated** (the log shows `AADSTS700003`)—automatic renewal can't recover it, and you must **redo the interactive authentication from Step 2**: delete the old `token.dat`, run DavMail in the foreground once to re-authorize, then `pm2 restart davmail-poc`.
+### Sign in, and sign in again
 
-> Alternative daemon methods: DavMail 6.7's bundled `davmail` launcher script (`davmail <properties path> -notray`) or the community Docker image also work, but daemonizing the native `java` process with PM2 is the method validated in this project.
+In the desktop App, go to Settings → Accounts & Sync, click "Re-authenticate" on the "Exchange account sign-in" row, and follow Step 3 above.
+
+Without the desktop App, use the command line. The second command writes the sign-in to disk, so `MAILAGENT_CLI_API_KEY` must be set first (see the [auth contract](/agent/auth/)):
+
+```bash
+mailagent -o json davmail auth-start                        # prints a sign-in link to open in your browser
+echo "<callback address>" | mailagent -o json davmail auth-complete   # paste the full address you land on
+```
+
+If the log shows `AADSTS700003`, the device was removed from the company and automatic renewal can't recover it. Sign in again.
+
+### Confirm DavMail is running
+
+```bash
+nc -zv 127.0.0.1 1143                                # incoming mail port, expect succeeded
+nc -zv 127.0.0.1 1025                                # outgoing mail port, expect succeeded
+tail -n 30 /absolute/path/davmail/logs/davmail.log   # there should be no auth errors
+mailagent admin health -o json | jq .data.healthy    # expect true
+```
 
 ## EWS Shutdown and Graph Migration
 
-Microsoft has announced that Exchange Web Services (EWS) for Exchange Online is **blocked by default starting 2026-10-01 and fully retired on 2027-04-01**. The macOS AppleScript path and Windows native-Outlook path do not use EWS and always remain available as fallbacks; DavMail users must migrate to the Graph path (DavMail 6.8+ `O365Graph`).
+EWS is Microsoft's older mailbox interface. On Microsoft's published schedule, Exchange Online blocks EWS by default from 2026-10-01 and retires it completely on 2027-04-01.
 
-- **DavMail 6.8+ configuration split**: Starting in 6.8, protocol (`davmail.mode`) and authentication (`davmail.authentication`) are separate properties. Existing `davmail.mode=O365Manual` configs remain on EWS via legacy fallback when upgrading the jar, but switching `mode` to `O365Graph` requires setting **`davmail.authentication` explicitly**:
-  ```properties
-  davmail.mode=O365Graph
-  davmail.authentication=O365Manual
-  davmail.enableOidc=false
-  ```
-  Keeping `davmail.enableOidc=false` routes through the v1 `/oauth2/authorize` endpoint with `resource=https://graph.microsoft.com`, preserving the Outlook desktop `client_id` + `urn:ietf:wg:oauth:2.0:oob` flow without requiring tenant-wide IT admin consent.
-- **Pre-cutover upstream check**: Before switching production, verify that your DavMail build's `O365Token.java::refreshToken()` sends `Settings.getGraphUrl()` when `enableOidc=false` (unpatched builds hardcoded `Settings.getOutlookUrl()`, which swaps in an EWS token on the first ~1h refresh and causes `setJsonToken` to wipe `token.dat`). Always test candidate builds in a **shadow instance with separate ports and an isolated `tokenFilePath`**.
-- **Migration cost & local data continuity**: EWS and Graph tokens are mutually incompatible, so **both cutting over and rolling back require one interactive OAuth pass** (`mailagent davmail auth-start` / `auth-complete` or foreground login). However, **no full local email resync is needed**: DavMail Graph still maps `imapUid` to MAPI `0x0e23` with `UIDVALIDITY=1`, so existing `email_metadata.imap_uid` values remain valid.
+- **Built-in DavMail**: not affected. It uses the newer interface, Microsoft Graph.
+- **Mail.app or local Outlook**: not affected. These mail sources don't go through DavMail.
+- **A DavMail you run yourself**: check `davmail.properties`. If `davmail.mode` is `O365Manual`, or anything other than `O365Graph`, it still uses EWS and needs to change.
+
+To switch:
+
+1. Upgrade DavMail to 6.8 or later.
+2. Set `davmail.mode`, `davmail.authentication`, and `davmail.enableOidc` as shown above. `davmail.authentication` is required; without it, sign-in fails.
+3. Restart DavMail and sign in again. The two interfaces don't share sign-ins, so switching back also needs a new sign-in.
+
+Mail already on your computer does not need to sync again.
+
+Watch for one thing with `davmail.enableOidc=false`: some DavMail builds fall back to an EWS sign-in when they renew. The sign-in then stops working after about an hour and `token.dat` is emptied. The simplest fix is to use the DavMail built into the App. If you want to test a new build first, give it separate ports and a separate `tokenFilePath`, and leave the one you rely on alone.
 
 ## Next up
 
-Once DavMail is working, the next step is **[In-App First-Time Setup](/en/101/onboarding/)**—fill in your keys, choose an AI backend inside the App, and you're ready for daily use.
+With the mailbox connected, go back to **[In-App First-Time Setup](/en/101/onboarding/)** to add a model provider and turn on the other features you need.
 
 ---
 

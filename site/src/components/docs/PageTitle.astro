@@ -1,0 +1,108 @@
+---
+/** 标题写在底色上，助手从正文面板后面探头。点它换样子，换过的样子和首页共用。 */
+import { getEntry } from 'astro:content'
+import { getLocale } from '../../lib/i18n'
+import Perch from '../landing/Perch.astro'
+
+const { entry, sidebar } = Astro.locals.starlightRoute
+const { agent } = (await getEntry('landing', getLocale(Astro.url)))!.data
+const chapter = sidebar.find((group) => group.type === 'group' && group.entries.some((item) => item.type === 'link' && item.isCurrent))
+---
+
+<div class="title">
+  {chapter && <p>{chapter.label}</p>}
+  <h1 id="_top">{entry.data.title}</h1>
+</div>
+<button type="button" class="helper print:hidden" data-helper aria-label={agent.label} data-pagefind-ignore>
+  <Perch />
+</button>
+<span class="tip" data-helper-tip data-names={JSON.stringify(agent.names)} aria-hidden="true" data-pagefind-ignore>{agent.tip}</span>
+
+<script>
+  import './helper'
+</script>
+
+<style>
+  .title {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 168px;
+    padding: 24px calc(var(--helper) + 48px) 34px 0;
+  }
+  p {
+    margin: 0 0 6px;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+  h1 {
+    margin: 0;
+    color: var(--ink);
+    font-size: clamp(34px, 4vw, 56px);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.12;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  h1:lang(zh) {
+    font-weight: 900;
+  }
+  .helper {
+    position: absolute;
+    right: clamp(20px, 4vw, 56px);
+    bottom: calc(var(--helper) * -0.34);
+    width: var(--helper);
+    height: var(--helper);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .helper :global(.perch) {
+    position: absolute;
+    inset: 0;
+  }
+  /* 毛绒贴图到之前先不露面，免得闪一张扁平的脸 */
+  @media (scripting: enabled) {
+    .helper:not([data-ready]) {
+      visibility: hidden;
+    }
+  }
+  .tip {
+    position: absolute;
+    right: calc(clamp(20px, 4vw, 56px) + var(--helper) / 2);
+    bottom: calc(var(--helper) * 0.7);
+    z-index: 2;
+    translate: 50% 0;
+    margin: 0;
+    padding: 4px 13px 5px;
+    border-radius: 99px;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: 0 8px 20px -8px rgb(40 12 0 / 0.4);
+    pointer-events: none;
+    opacity: 0;
+    scale: 0.86;
+    transition:
+      opacity 0.2s,
+      scale 0.35s var(--ease-out);
+  }
+  .tip[data-on],
+  .helper:focus-visible + .tip {
+    opacity: 1;
+    scale: 1;
+  }
+  @media (hover: hover) {
+    .helper:hover + .tip {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+</style>

@@ -1,0 +1,235 @@
+---
+/** 邮件页：左边是按重要性排好的收件箱，右边是最上面那封。交互在 mail.ts。 */
+import type { CollectionEntry } from 'astro:content'
+import Icon from './Icon.astro'
+
+interface Props {
+  mail: CollectionEntry<'landing'>['data']['mail']
+}
+const { mail } = Astro.props
+const [first] = mail.rows
+---
+
+<div class="card panel" data-panel data-mail>
+  <div class="list">
+    <header>
+      <b>{mail.inbox}</b>
+      <span><span data-sort data-first={mail.sort.date}>{mail.sort.importance}</span><Icon name="down" /></span>
+    </header>
+    <ol data-rows>
+      {
+        mail.rows.map((row, i) => (
+          <li class:list={['row', row.level]} data-row data-at={row.at}>
+            <i class="face" style={`--h:${[28, 210, 150, 260, 85][i]}`} aria-hidden="true">
+              {row.initials}
+            </i>
+            <p class="from">
+              <b>{row.from}</b>
+              <time datetime={row.at}>{row.at}</time>
+            </p>
+            <p class="subject">{row.subject}</p>
+            <p class="text">{row.text}</p>
+            <p class="tag" data-tag>
+              <em>{mail.levels[row.level]}</em> · {row.action}
+            </p>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+  <div class="reader" data-reader>
+    <div class="peek" data-peek hidden><h3></h3><p></p></div>
+    <h3>{first.subject}</h3>
+    <p class="who"><i class="face" style="--h:28" aria-hidden="true">{first.initials}</i>{first.from}<time datetime={first.at}>{first.at}</time></p>
+    <p class="letter">{mail.letter}</p>
+    <div class="analysis">
+      <p><b>{mail.summaryLabel}</b>{mail.summary}</p>
+      <p class="reply"><b>{mail.replyLabel}</b><span>{mail.reply}</span></p>
+    </div>
+  </div>
+</div>
+
+<style>
+  .panel {
+    display: grid;
+    grid-template-columns: minmax(264px, 0.8fr) minmax(0, 1fr);
+    border-radius: 18px 0 0 18px;
+    overflow: hidden;
+  }
+  .list {
+    padding: 16px 0 10px;
+    border-right: 1px solid var(--ui-line);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 18px 12px;
+    font-size: 16px;
+  }
+  header > span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--ui-fg-2);
+  }
+  .face {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: oklch(0.92 0.045 var(--h));
+    color: oklch(0.42 0.09 var(--h));
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 600;
+  }
+  .row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    column-gap: 12px;
+    padding: 11px 18px 12px;
+    background: #fff;
+    box-shadow: inset 0 1px var(--ui-line);
+    line-height: 1.5;
+    transition: background 0.25s;
+  }
+  .row > p {
+    grid-column: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row .face {
+    grid-row: 1 / 5;
+    margin-top: 3px;
+  }
+  .from {
+    display: flex;
+    justify-content: space-between;
+  }
+  .row time,
+  .who time {
+    font-size: 12px;
+    color: var(--ui-fg-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .text {
+    color: var(--ui-fg-3);
+  }
+  .tag {
+    margin-top: 3px;
+    font-size: 13px;
+    color: var(--ui-fg-2);
+  }
+  .tag em {
+    font-style: normal;
+    font-weight: 600;
+  }
+  .tag em::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin: 0 6px 1px 0;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .critical .tag em {
+    color: #b3261e;
+  }
+  .important .tag em {
+    color: #7d5700;
+  }
+  .row:first-child {
+    background: #fdf1ea;
+    box-shadow: inset 3px 0 var(--ui-accent);
+  }
+  /* 还没读的时候：没有标签，也没有哪一封被选中 */
+  .panel[data-fresh] .row {
+    background: #fff;
+    box-shadow: inset 0 1px var(--ui-line);
+  }
+  .panel[data-fresh] .row[data-reading] {
+    background: var(--ui-fill);
+  }
+  .panel[data-fresh] .row:not([data-read]) .tag {
+    visibility: hidden;
+  }
+
+  .reader {
+    padding: 24px clamp(20px, 2.6vw, 40px);
+  }
+  .panel[data-fresh] .reader > :not(.peek) {
+    visibility: hidden;
+  }
+  /* 还没排好的时候，读到哪封就翻开哪封 */
+  .reader {
+    position: relative;
+  }
+  .peek {
+    position: absolute;
+    inset: 24px clamp(20px, 2.6vw, 40px) auto;
+  }
+  .peek p {
+    margin-top: 12px;
+    font-size: 15px;
+    color: var(--ui-fg-2);
+  }
+  h3 {
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.4;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+    font-weight: 500;
+  }
+  .letter {
+    max-width: 30em;
+    margin-top: 16px;
+    font-size: 15px;
+    line-height: 1.75;
+    white-space: pre-line;
+  }
+  .analysis {
+    max-width: 34em;
+    margin-top: 20px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--ui-fill);
+  }
+  .analysis p + p {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--ui-line);
+  }
+  .analysis b {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ui-fg-3);
+  }
+  .reply span {
+    white-space: pre-line;
+  }
+  @media (max-width: 640px) {
+    .panel {
+      grid-template-columns: minmax(0, 1fr);
+      border-radius: 18px;
+    }
+    .list {
+      border-right: 0;
+    }
+    .reader {
+      display: none;
+    }
+  }
+</style>

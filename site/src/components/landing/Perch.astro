@@ -1,0 +1,22 @@
+---
+/**
+ * 助手在这一屏的停靠位，宽度就是它的直径。里面是一张不动的扁平脸，
+ * 没有脚本时看到的就是它；脚本起来后由 agent.ts 接手。
+ */
+import { BloubBot, EXPRESSIONS } from '@meowsora/bloub'
+import { COLORS, DEFAULT_LOOK } from './looks'
+
+interface Props {
+  asleep?: boolean
+}
+const face = EXPRESSIONS.find(({ id }) => id === (Astro.props.asleep ? 'sleepy' : 'neutral'))!
+const svg = BloubBot.renderToString({
+  shape: DEFAULT_LOOK.shape,
+  color: COLORS[DEFAULT_LOOK.color].ink,
+  paper: '#fff',
+  expression: Astro.props.asleep ? face : { ...face, gaze: { yaw: 12, pitch: 9, roll: -9 } },
+  frozenAt: 1,
+})
+---
+
+<span class="perch" data-perch aria-hidden="true"><span class="fit" set:html={svg} /></span>

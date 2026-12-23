@@ -20,7 +20,7 @@ from loguru import logger
 
 from src.events.publisher import safe_publish
 
-from .item_draft import check_body, end_drafts, get_draft
+from .item_draft import attachment_refs, check_body, end_drafts, get_draft
 from .models import MatterItemDraftChannel, MatterItemDraftState
 from .reply_source import newer_inbound, replied_since, split_message_ref, teams_repository
 from .resource_identity import MatterError
@@ -156,6 +156,7 @@ def _queue_email(svc: Any, conn: sqlite3.Connection, draft: Mapping[str, Any], b
             subject=draft["subject"],
             body_text=body,
             quote_original=True,
+            attachments=attachment_refs(draft["attachments"]),
         ),
         actor=HttpActor(kind="http", authenticated=True, label="cf-access"),
         delay_seconds=SEND_UNDO_SECONDS,

@@ -91,7 +91,6 @@ class EventHandlers:
             "feishu_notified": 0,
         }
         # v4 P2-04: rolling latency buffers (last 1000 samples per path) for P99
-        # stats_reporter 通过 get_stats() 一并上报 dashboard
         self._latency_sqlite_ms: list[int] = []
         self._latency_applescript_ms: list[int] = []
         self._latency_search_ms: list[int] = []  # v4 P3-03: FTS5 search latency

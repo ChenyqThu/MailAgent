@@ -1,0 +1,11 @@
+{
+  "pagefind.clear_search": "清空",
+  "pagefind.load_more": "再看一些",
+  "pagefind.search_label": "搜索使用指南",
+  "pagefind.zero_results": "没找到「[SEARCH_TERM]」",
+  "pagefind.many_results": "「[SEARCH_TERM]」找到 [COUNT] 篇",
+  "pagefind.one_result": "「[SEARCH_TERM]」找到 [COUNT] 篇",
+  "pagefind.alt_search": "没找到「[SEARCH_TERM]」，先给你看「[DIFFERENT_TERM]」的结果",
+  "pagefind.search_suggestion": "没找到「[SEARCH_TERM]」，换个词试试：",
+  "pagefind.searching": "正在找「[SEARCH_TERM]」…"
+}
