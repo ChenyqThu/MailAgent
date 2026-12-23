@@ -19,34 +19,13 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { SectionAnchorItem } from '@shared/components/ui/section-anchor-nav'
-import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
+import {
+  AI_TAB_ANCHOR_IDS,
+  LLM_PROVIDER_ANCHOR_PREFIX,
+  SETTINGS_ANCHORS
+} from '@shared/lib/settingsTabs'
 
-import { SYSTEM_CAP_SCROLL_TARGETS } from './custom-ai/scrollTargets'
-
-/** 设置-AI 各区块的锚点 id。值即 DOM id，外裹 wrapper 用它，nav 用它跳转。 */
-export const AI_TAB_ANCHOR_IDS = {
-  modelServices: 'settings-ai-model-services',
-  privacyMask: 'settings-ai-privacy-mask',
-  usage: 'settings-ai-usage',
-  gateway: 'settings-ai-gateway',
-  translate: 'settings-ai-translate',
-  imageGenModel: 'settings-ai-image-gen-model',
-  cache: 'settings-ai-cache',
-  autoTitle: 'settings-ai-auto-title',
-  teamsDigest: 'settings-ai-teams-digest',
-  autoCompact: 'settings-ai-auto-compact',
-  approval: 'settings-ai-approval',
-  skills: 'settings-ai-skills',
-  connectors: 'settings-ai-connectors',
-  imFeishu: 'settings-ai-im-feishu',
-  systemCapabilities: 'settings-ai-system-capabilities',
-  skillPacks: SYSTEM_CAP_SCROLL_TARGETS.skillPacks,
-  memory: 'settings-ai-memory',
-  userMdCompile: 'settings-ai-user-md-compile',
-  memoryCaptureModel: 'settings-ai-memory-capture-model',
-  standingDocs: 'settings-ai-standing-docs',
-  execPolicy: SYSTEM_CAP_SCROLL_TARGETS.exec
-} as const
+export { AI_TAB_ANCHOR_IDS }
 
 /** 固定在顶部的搜索框、重启横幅和锚点条会盖住 scrollIntoView 的落点。它们的总高度由
  *  SettingsShell 量出来写进 `--settings-header-h`，再多留 1rem。 */
@@ -58,7 +37,7 @@ export const AI_TAB_ANCHOR_SCROLL_MT = 'scroll-mt-[calc(var(--settings-header-h,
  *  provider id 允许出现 CSS/id 里合法但选择器不友好的字符，这里只做 id 属性用（走
  *  `getElementById`，不进 querySelector），无需转义。 */
 export function llmProviderAnchorId(providerId: string): string {
-  return `settings-ai-llm-provider-${providerId}`
+  return `${LLM_PROVIDER_ANCHOR_PREFIX}${providerId}`
 }
 
 /** 设置页在**另一条路由**上，AiTab 要等这次导航之后才挂载 —— 所以不是「navigate 完就
