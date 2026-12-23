@@ -1,11 +1,14 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { Loader2, PlusIcon, ShieldCheckIcon, Trash2 } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { Surface } from '@shared/components/ui/Surface'
 import { Switch } from '@shared/components/ui/switch'
 import {
   LLM_PROVIDER_HIDE_SCOPE,
@@ -21,7 +24,6 @@ import {
 } from '@shared/hooks/useLlmProviders'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { caps } from '@shared/lib/caps'
-import { cn } from '@shared/lib/cn'
 import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
@@ -179,7 +181,7 @@ function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.React
           onChange={change(setName)}
           placeholder={t('settings.privacyMask.customRules.namePlaceholder')}
           aria-label={t('settings.privacyMask.customRules.namePlaceholder')}
-          className="h-8 w-[140px] text-aux"
+          className="w-[140px]"
         />
         <Input
           value={tag}
@@ -189,7 +191,7 @@ function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.React
           aria-label={t('settings.privacyMask.customRules.tagLabel')}
           aria-invalid={tagMessage !== null || rejectedField === 'tag' || undefined}
           aria-describedby={`${ids}-tag ${ids}-rejected`}
-          className="h-8 w-[120px] font-mono text-aux"
+          className="w-[120px] font-mono"
         />
         <Input
           value={pattern}
@@ -200,10 +202,10 @@ function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.React
           aria-label={t('settings.privacyMask.customRules.patternLabel')}
           aria-invalid={patternMessage !== null || rejectedField === 'pattern' || undefined}
           aria-describedby={`${ids}-pattern ${ids}-rejected`}
-          className="h-8 min-w-[180px] flex-1 font-mono text-aux"
+          className="min-w-[180px] flex-1 font-mono"
         />
-        <Button type="submit" size="sm" variant="secondary" disabled={!canAdd}>
-          {adding ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+        <Button type="submit" size="sm" variant="secondary" disabled={!canAdd} pending={adding}>
+          <PlusIcon size={14} />
           {t('settings.privacyMask.customRules.add')}
         </Button>
       </div>
@@ -243,7 +245,7 @@ function EffectRow({
         label={t('settings.privacyMask.effectUnknown')}
         helper={<span className="text-aux">{describeError(state.error, t).message}</span>}
       >
-        <Button size="sm" variant="outline" onClick={state.refetch}>
+        <Button size="sm" variant="secondary" onClick={state.refetch}>
           {t('common.reload')}
         </Button>
       </Row>
@@ -255,39 +257,36 @@ function EffectRow({
     new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(items.map(nameOf))
   const active = masked.length > 0 && hasRules
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-2 py-3 text-aux',
-        !active && 'bg-warn/10'
-      )}
-    >
-      <p className={active ? 'text-ink-fg' : 'text-warn'}>
-        {masked.length === 0
-          ? t('settings.privacyMask.noneProtected')
-          : hasRules
-            ? t('settings.privacyMask.protectedBy', { names: list(masked) })
-            : t('settings.privacyMask.noRules')}
-      </p>
-      {masked.length > 0 && unmasked.length > 0 && (
-        <p className="text-ink-fg-2">
-          {t('settings.privacyMask.unprotected', { names: list(unmasked) })}
+    <div className="py-2.5">
+      <Surface className="flex flex-col gap-2 text-aux">
+        <p className={active ? 'text-ink-fg' : 'text-warn'}>
+          {masked.length === 0
+            ? t('settings.privacyMask.noneProtected')
+            : hasRules
+              ? t('settings.privacyMask.protectedBy', { names: list(masked) })
+              : t('settings.privacyMask.noRules')}
         </p>
-      )}
-      {!readOnly && unmasked.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {unmasked.map((p) => (
-            <Button
-              key={p.id}
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => actions.enablePrivacyMask(p)}
-            >
-              {t('settings.privacyMask.enableFor', { name: nameOf(p) })}
-            </Button>
-          ))}
-        </div>
-      )}
+        {masked.length > 0 && unmasked.length > 0 && (
+          <p className="text-ink-fg-2">
+            {t('settings.privacyMask.unprotected', { names: list(unmasked) })}
+          </p>
+        )}
+        {!readOnly && unmasked.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {unmasked.map((p) => (
+              <Button
+                key={p.id}
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => actions.enablePrivacyMask(p)}
+              >
+                {t('settings.privacyMask.enableFor', { name: nameOf(p) })}
+              </Button>
+            ))}
+          </div>
+        )}
+      </Surface>
     </div>
   )
 }
@@ -411,8 +410,12 @@ export function PrivacyMaskSection(): React.ReactElement {
       title={t('settings.privacyMask.title')}
       helper={t('settings.privacyMask.helper')}
       meta={
-        <span className="inline-flex items-center gap-1.5 font-sans text-aux text-ink-fg-2">
-          <ShieldCheck className={cn('size-3.5', protecting ? 'text-ok' : 'text-ink-fg-3')} />
+        <span className="inline-flex items-center gap-1.5 tabular-nums">
+          <ShieldCheckIcon
+            size={14}
+            active={false}
+            className={protecting ? 'text-ink-fg' : 'text-ink-fg-3'}
+          />
           {query.data && t('settings.privacyMask.hitsTotal', { count: hits.total })}
         </span>
       }
@@ -420,14 +423,14 @@ export function PrivacyMaskSection(): React.ReactElement {
       {query.data && <EffectRow hasRules={hasRules} readOnly={isWeb} state={providerState} />}
       {query.isPending ? (
         <Row label={t('settings.privacyMask.loading')}>
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" />
+          <Loader2 className="size-4 animate-spin text-ink-fg-2" />
         </Row>
       ) : query.isError ? (
         <Row
           label={t('settings.privacyMask.loadFailed')}
           helper={<span className="text-aux">{describeError(query.error, t).message}</span>}
         >
-          <Button size="sm" variant="outline" onClick={() => void query.refetch()}>
+          <Button size="sm" variant="secondary" onClick={() => void query.refetch()}>
             {t('common.reload')}
           </Button>
         </Row>
@@ -452,31 +455,24 @@ export function PrivacyMaskSection(): React.ReactElement {
             label={t('settings.privacyMask.customRules.title')}
             helper={t('settings.privacyMask.customRules.helper')}
           >
-            <span className="font-mono text-meta text-ink-fg-2">
-              {visibleRules.length}
-            </span>
+            <span className="text-aux tabular-nums text-ink-fg-2">{visibleRules.length}</span>
           </Row>
 
-          <div className="flex flex-col gap-2.5 py-3">
+          <div className="flex flex-col gap-2.5 py-2.5">
             {visibleRules.length > 0 && (
-              <div className="divide-y divide-ink-border-soft rounded-md border border-ink-border-soft">
+              <div className="divide-y divide-[var(--hairline)] border-b border-[var(--hairline)]">
                 {visibleRules.map((rule) => (
-                  <div
-                    key={rule.id}
-                    className="flex items-center justify-between gap-3 px-3 py-2"
-                  >
+                  <div key={rule.id} className="flex items-center justify-between gap-3 py-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-aux font-medium text-ink-fg">{rule.name}</span>
-                        <span className="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-meta text-ink-fg-2">
-                          {rule.tag}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-body text-ink-fg">{rule.name}</span>
+                        <Chip className="font-mono">{rule.tag}</Chip>
                       </div>
-                      <div className="mt-0.5 truncate font-mono text-meta text-ink-fg-3">
+                      <div className="truncate font-mono text-meta text-ink-fg-2">
                         {rule.pattern}
                       </div>
                       {rule.enabled && !usable(rule, sampleInput) && (
-                        <p className="mt-0.5 text-aux text-fail">
+                        <p className="text-aux text-fail">
                           {t('settings.privacyMask.customRules.blocksSending')}
                         </p>
                       )}
@@ -494,17 +490,25 @@ export function PrivacyMaskSection(): React.ReactElement {
                         aria-label={rule.name}
                       />
                       {!isWeb && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleDeleteCustom(rule)}
-                          aria-label={t('settings.privacyMask.customRules.deleteAria', {
+                        <HoverTip
+                          asChild
+                          text={t('settings.privacyMask.customRules.deleteAria', {
                             name: rule.name
                           })}
                         >
-                          <Trash2 className="size-3.5 text-ink-fg-2 hover:text-fail" />
-                        </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleDeleteCustom(rule)}
+                            aria-label={t('settings.privacyMask.customRules.deleteAria', {
+                              name: rule.name
+                            })}
+                            className="size-7 px-0 text-ink-fg-2 hover:text-fail"
+                          >
+                            <Trash2 aria-hidden />
+                          </Button>
+                        </HoverTip>
                       )}
                     </div>
                   </div>
@@ -519,19 +523,15 @@ export function PrivacyMaskSection(): React.ReactElement {
             )}
           </div>
 
-          <div className="flex flex-col gap-2 py-3">
-            <div className="text-aux font-medium text-ink-fg">
-              {t('settings.privacyMask.preview.title')}
-            </div>
+          <div className="flex flex-col gap-2 py-2.5">
+            <div className="text-body text-ink-fg">{t('settings.privacyMask.preview.title')}</div>
             <Input
               value={sampleInput}
               aria-label={t('settings.privacyMask.preview.title')}
               onChange={(e) => setSampleInput(e.target.value)}
-              className="h-8 font-mono text-aux"
+              className="font-mono"
             />
-            <div className="rounded-md border border-ink-border-soft bg-ink-2 px-3 py-2 font-mono text-aux text-ink-fg-1 break-all">
-              {previewOutput}
-            </div>
+            <Surface className="break-all font-mono text-aux text-ink-fg-1">{previewOutput}</Surface>
           </div>
 
           <Row
@@ -552,7 +552,7 @@ export function PrivacyMaskSection(): React.ReactElement {
           >
             <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={isWeb || hits.total === 0}
               onClick={handleClearHits}
             >

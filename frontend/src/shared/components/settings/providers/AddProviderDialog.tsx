@@ -1,11 +1,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Eye, EyeOff, Loader2, Plug } from 'lucide-react'
 
+import { Eye, EyeOff, PlugIcon, Check } from '@shared/components/icons'
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Button } from '@shared/components/ui/button'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import {
   Dialog,
   DialogContent,
@@ -15,6 +16,7 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { Input } from '@shared/components/ui/input'
+import { StatusText } from '@shared/components/ui/StatusText'
 import {
   Select,
   SelectContent,
@@ -274,26 +276,27 @@ export function AddProviderDialog({
             void handleSubmit()
           }}
         >
-          <div className="flex flex-wrap items-center gap-1">
-            {CATEGORY_TABS.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                aria-pressed={category === cat}
-                onClick={() => setCategory(cat)}
-                className={cn(
-                  'rounded px-2.5 py-1 text-aux transition-colors',
-                  category === cat
-                    ? 'bg-coral/15 text-coral font-medium'
-                    : 'text-ink-fg-2 hover:bg-ink-3'
-                )}
-              >
-                {t(`settings.providers.categories.${cat}`)}
-              </button>
-            ))}
+          {/* 外层 div 让分段条按内容收窄，不被表单的网格拉满。 */}
+          <div>
+            <div className="seg flex-wrap">
+              {CATEGORY_TABS.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  aria-pressed={category === cat}
+                  onClick={() => setCategory(cat)}
+                  className={cn(
+                    'h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                    category === cat && 'on'
+                  )}
+                >
+                  {t(`settings.providers.categories.${cat}`)}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="scrollbar-thin grid max-h-[180px] grid-cols-2 gap-1.5 overflow-y-auto rounded-md border border-ink-border-soft bg-ink-1 p-2 sm:grid-cols-3">
+          <div className="scrollbar-thin grid max-h-[180px] grid-cols-2 gap-1.5 overflow-y-auto rounded-[var(--r-card)] bg-[var(--surface-card)] p-1.5 sm:grid-cols-3">
             {visibleTemplates.map((tpl) => {
               const active = tpl.key === templateKey
               return (
@@ -303,10 +306,9 @@ export function AddProviderDialog({
                   aria-pressed={active}
                   onClick={() => applyTemplate(tpl)}
                   className={cn(
-                    'flex items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors',
-                    active
-                      ? 'border-coral/50 bg-coral/10 text-ink-fg'
-                      : 'border-transparent bg-ink-2/60 text-ink-fg-1 hover:bg-ink-3'
+                    'flex items-center gap-2 rounded-[var(--r-ctl)] px-2.5 py-2 text-left transition-colors',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                    active ? 'bg-ink-fg/10 text-ink-fg' : 'text-ink-fg-1 hover:bg-ink-fg/[0.06]'
                   )}
                 >
                   <ProviderBrandIcon
@@ -316,10 +318,8 @@ export function AddProviderDialog({
                     className="size-4 shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-aux font-medium">{templateLabel(tpl)}</div>
-                    <div className="truncate font-mono text-micro text-ink-fg-3">
-                      {tpl.protocol}
-                    </div>
+                    <div className="truncate text-aux">{templateLabel(tpl)}</div>
+                    <div className="truncate font-mono text-meta text-ink-fg-2">{tpl.protocol}</div>
                   </div>
                 </button>
               )
@@ -355,7 +355,7 @@ export function AddProviderDialog({
                     ? t('settings.providers.add.baseUrlRequired')
                     : t('settings.providers.baseUrlPlaceholder')
                 }
-                className="h-8 flex-1 font-mono text-[12px]"
+                className="h-8 flex-1 font-mono"
                 aria-label={t('settings.providers.baseUrl')}
               />
             </div>
@@ -385,23 +385,25 @@ export function AddProviderDialog({
                         : t('settings.providers.apiKey.showAria')
                     }
                   >
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setShowKey((v) => !v)}
                       aria-label={
                         showKey
                           ? t('settings.providers.apiKey.hideAria')
                           : t('settings.providers.apiKey.showAria')
                       }
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-fg-3 hover:text-ink-fg"
+                      className="absolute inset-y-0 right-1 my-auto size-6 px-0 text-ink-fg-2"
                     >
-                      {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                    </button>
+                      {showKey ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                    </Button>
                   </HoverTip>
                 </div>
               </div>
               {template.keyOptional && (
-                <span className="pl-[108px] text-aux text-ink-fg-3">
+                <span className="pl-[108px] text-aux text-ink-fg-2">
                   {t('settings.providers.add.keyOptionalHint')}
                 </span>
               )}
@@ -412,17 +414,15 @@ export function AddProviderDialog({
                 type="button"
                 aria-expanded={showAdvanced}
                 onClick={() => setShowAdvanced((v) => !v)}
-                className="inline-flex items-center gap-1 text-aux text-ink-fg-2 hover:text-ink-fg"
+                className="inline-flex min-h-6 items-center gap-1 rounded-[var(--r-ctl)] text-aux text-ink-fg-2 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
-                <ChevronDown
-                  className={cn('size-3.5 transition-transform', !showAdvanced && '-rotate-90')}
-                />
+                <CollapseChevron expanded={showAdvanced} size={14} />
                 {t('settings.providers.add.advancedToggle')}
-                <span className="ml-1 font-mono text-meta text-ink-fg-3">({id || '…'})</span>
+                <span className="ml-1 font-mono text-meta text-ink-fg-2">({id || '…'})</span>
               </button>
 
               {showAdvanced && (
-                <div className="mt-2 flex flex-col gap-2 rounded-md border border-ink-border-soft bg-ink-1 p-2.5">
+                <div className="mt-2 flex flex-col gap-2 rounded-[var(--r-card)] bg-[var(--surface-card)] p-2.5">
                   <div className="flex items-center gap-3">
                     <span className="w-[84px] shrink-0 text-aux text-ink-fg-1">
                       {t('settings.providers.add.id')}
@@ -431,7 +431,7 @@ export function AddProviderDialog({
                       value={id}
                       onChange={(e) => setId(e.target.value)}
                       placeholder={t('settings.providers.add.idPlaceholder')}
-                      className="h-7 flex-1 font-mono text-[12px]"
+                      className="h-7 flex-1 font-mono"
                       aria-label={t('settings.providers.add.id')}
                     />
                     {id.length > 0 && idError !== null && (
@@ -451,12 +451,12 @@ export function AddProviderDialog({
                         resetProbe()
                       }}
                     >
-                      <SelectTrigger className="h-7 flex-1 font-mono text-[12px]">
+                      <SelectTrigger className="h-7 flex-1 font-mono">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         {PROTOCOLS.map((p) => (
-                          <SelectItem key={p} value={p} className="font-mono text-[12px]">
+                          <SelectItem key={p} value={p} className="font-mono">
                             {p}
                           </SelectItem>
                         ))}
@@ -479,24 +479,17 @@ export function AddProviderDialog({
                 variant="secondary"
                 size="sm"
                 disabled={!canProbe}
+                pending={probing}
+                pendingLabel={t('settings.providers.add.probing')}
                 onClick={() => void handleProbe()}
               >
-                {probing ? (
-                  <>
-                    <Loader2 className="size-3.5 animate-spin" />
-                    {t('settings.providers.add.probing')}
-                  </>
-                ) : (
-                  <>
-                    <Plug className="size-3.5" />
-                    {t('settings.providers.add.probe')}
-                  </>
-                )}
+                <PlugIcon size={14} />
+                {t('settings.providers.add.probe')}
               </Button>
               {probeResult?.ok && (
-                <span className="rounded bg-ok/15 px-2 py-0.5 text-aux text-ok">
+                <StatusText icon={<Check />}>
                   {t('settings.providers.add.probeOk', { ms: probeResult.latencyMs })}
-                </span>
+                </StatusText>
               )}
             </div>
 
@@ -520,13 +513,10 @@ export function AddProviderDialog({
                 variant="default"
                 size="sm"
                 disabled={!canSubmit}
+                pending={submitting}
                 aria-describedby={idError !== null && !showAdvanced ? idHintId : undefined}
               >
-                {submitting ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  t('settings.providers.add.submit')
-                )}
+                {t('settings.providers.add.submit')}
               </Button>
             </div>
           </DialogFooter>
