@@ -68,7 +68,7 @@
     "radio「Chrome 扩展桥接模式 通过浏览器扩展接管当前标签页，不需要手动开启调试端口。」",
     "switch「在后台运行，不显示窗口」 [已选]",
     "button「打开专属浏览器窗口」",
-    "combobox「Chrome 配置文件」 选项 Default",
+    "combobox「Chrome 配置文件」",
     "textbox「可选：限定域名（如 dms.company.com, oa.internal）」",
     "button「一键导入 Chrome 登录态」",
     "button「按域名勾选导入 / 管理登录态」",

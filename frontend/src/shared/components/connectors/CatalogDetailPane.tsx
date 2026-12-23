@@ -11,7 +11,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { caps } from '@shared/lib/caps'
@@ -22,6 +21,7 @@ import { toastSuccess } from '@shared/state/toast'
 import type { ComposioKeyStatus, ConnectorCatalogEntry } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
+import { Surface } from '@shared/components/ui/Surface'
 import {
   Dialog,
   DialogContent,
@@ -34,7 +34,6 @@ import {
 import {
   COMPOSIO_KEY_CLEAR_ID,
   COMPOSIO_KEY_CLEAR_SCOPE,
-  PILL_BASE,
   formatEpoch,
   openExternal,
   readComposioNoticeAck,
@@ -145,7 +144,7 @@ export function CatalogDetailPane({
   const webBlocked = (track === 'direct' || isManagedLocal) && isWeb
   const gateBlocked = track === 'composio' && !keyConfigured
   const platformBlocked = isManagedLocal && entry.platform_supported === false
-  const disabled = entry.configured || connecting || webBlocked || gateBlocked || platformBlocked
+  const disabled = entry.configured || webBlocked || gateBlocked || platformBlocked
 
   return (
     <div>
@@ -153,59 +152,45 @@ export function CatalogDetailPane({
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <CatalogLogo entry={entry} />
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lead font-medium text-ink-fg">{entry.display_name}</h2>
-              <span
-                className={cn(
-                  PILL_BASE,
-                  isManagedLocal ? 'text-aux bg-ink-4 text-ink-fg-2' : 'bg-ink-4 text-ink-fg-3'
-                )}
-              >
+            <h2 className="text-lead font-semibold text-ink-fg">{entry.display_name}</h2>
+            <div className="flex flex-wrap items-center gap-x-1.5 text-aux text-ink-fg-2">
+              <span>
                 {track === 'composio'
                   ? t('settings.connectors.viaComposio')
                   : isManagedLocal
                     ? t('settings.connectors.viaManagedLocal')
                     : t('settings.connectors.viaDirect')}
               </span>
+              <span aria-hidden="true">·</span>
               {/* 🔴 direct 轨 tool_count 恒 null：清单来自官方端点 tools/list，连上之前
                   拿不到数量 —— 渲染成「0 个工具」是说谎，如实说「连接后获取」。 */}
-              {typeof entry.tool_count === 'number' ? (
-                <span className={cn(PILL_BASE, 'bg-ink-4 text-ink-fg-3')}>
-                  {t('settings.connectors.catalog.toolCount', { count: entry.tool_count })}
-                </span>
-              ) : (
-                <span className={cn(PILL_BASE, 'bg-ink-4 text-ink-fg-3')}>
-                  {t('connectorsConsole.toolCountUnknown')}
-                </span>
-              )}
+              <span className="tabular-nums">
+                {typeof entry.tool_count === 'number'
+                  ? t('settings.connectors.catalog.toolCount', { count: entry.tool_count })
+                  : t('connectorsConsole.toolCountUnknown')}
+              </span>
             </div>
-            <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">
-              {t(entry.description_key)}
-            </p>
+            <p className="mt-1 text-aux text-ink-fg-2">{t(entry.description_key)}</p>
             {track === 'direct' && entry.server_url ? (
-              <div className="mt-1 truncate font-mono text-meta text-ink-fg-2">
+              <div className="mt-1 truncate font-mono text-aux text-ink-fg-2">
                 {entry.server_url}
               </div>
             ) : null}
             {/* 出站告知①：composio 轨的常驻声明；managed_local 明示本机运行。 */}
-            {track === 'composio' ? (
-              <p className="mt-1 text-meta text-ink-fg-3">{t(outboundNoticeKey())}</p>
-            ) : isManagedLocal ? (
-              <p className="mt-1 text-aux text-ink-fg-2">
-                {t('connectorsConsole.managedLocalTrackNote')}
-              </p>
-            ) : (
-              <p className="mt-1 text-meta text-ink-fg-3">
-                {t('connectorsConsole.directTrackNote')}
-              </p>
-            )}
+            <p className="mt-1 text-aux text-ink-fg-2">
+              {track === 'composio'
+                ? t(outboundNoticeKey())
+                : isManagedLocal
+                  ? t('connectorsConsole.managedLocalTrackNote')
+                  : t('connectorsConsole.directTrackNote')}
+            </p>
             {entry.superseded ? (
-              <p className="mt-1 text-micro text-warn">
+              <p className="mt-1 text-aux text-warn">
                 {t('settings.connectors.catalog.supersedes')}
               </p>
             ) : null}
             {webBlocked ? (
-              <p className={cn('mt-1 text-ink-fg-3', isManagedLocal ? 'text-aux' : 'text-micro')}>
+              <p className="mt-1 text-aux text-ink-fg-2">
                 {isManagedLocal
                   ? t('settings.connectors.managed.webDisabled')
                   : t('settings.connectors.connectWeb')}
@@ -222,10 +207,10 @@ export function CatalogDetailPane({
           <Button
             size="sm"
             variant={entry.configured ? 'ghost' : 'default'}
+            pending={connecting}
             disabled={disabled}
             onClick={handleConnect}
           >
-            {connecting ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {entry.configured
               ? t('settings.connectors.catalog.alreadyAdded')
               : isManagedLocal
@@ -239,11 +224,11 @@ export function CatalogDetailPane({
 
       {/* BYOK gate（composio 轨 · 没配 key）：三步引导 + 跳「Composio 账户」面。 */}
       {gateBlocked && !entry.configured ? (
-        <div className="mt-3 rounded-[var(--r-card)] border border-ink-border bg-ink-4/40 p-3">
-          <div className="text-aux font-medium text-ink-fg">
+        <Surface className="mt-3">
+          <div className="text-aux font-semibold text-ink-fg">
             {t('settings.connectors.catalog.gateTitle')}
           </div>
-          <div className="mt-0.5 whitespace-pre-line text-meta text-ink-fg-2">
+          <div className="mt-0.5 whitespace-pre-line text-aux text-ink-fg-2">
             {t('settings.connectors.catalog.gateBody')}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -258,7 +243,7 @@ export function CatalogDetailPane({
               {t('settings.connectors.catalog.gateSignup')}
             </Button>
           </div>
-        </div>
+        </Surface>
       ) : null}
 
       {/* 出站告知②：一次性 confirm —— 数据过境 / token 托管 / 去 dashboard 关日志留存。 */}
@@ -352,10 +337,10 @@ export function ComposioAccountPane({
 
   return (
     <div>
-      <h2 className="text-lead font-medium text-ink-fg">
+      <h2 className="text-lead font-semibold text-ink-fg">
         {t('connectorsConsole.composioAccount')}
       </h2>
-      <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">{t(outboundNoticeKey())}</p>
+      <p className="mt-1 text-aux text-ink-fg-2">{t(outboundNoticeKey())}</p>
 
       <form
         className="mt-3 flex flex-wrap items-center gap-2"
@@ -371,21 +356,26 @@ export function ComposioAccountPane({
           spellCheck={false}
           placeholder={t('settings.connectors.catalog.keyPlaceholder')}
           aria-label={t('settings.connectors.catalog.keyLabel')}
-          className="h-8 max-w-xs flex-1 text-aux"
+          className="max-w-xs flex-1"
           onChange={(e) => setKeyDraft(e.target.value)}
         />
-        <Button type="submit" size="sm" disabled={savingKey || keyDraft.trim() === ''}>
-          {savingKey ? <Loader2 className="size-3.5 animate-spin" /> : null}
+        <Button type="submit" size="sm" pending={savingKey} disabled={keyDraft.trim() === ''}>
           {t('settings.connectors.catalog.keySave')}
         </Button>
         {configured ? (
           <>
-            <span className="text-micro text-ink-fg-3">
+            <span className="text-aux tabular-nums text-ink-fg-2">
               {t('settings.connectors.catalog.keyConfigured', {
                 time: formatEpoch(status?.updated_at) ?? '—'
               })}
             </span>
-            <Button type="button" size="sm" variant="ghost" onClick={clearKey}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-fail hover:text-fail"
+              onClick={clearKey}
+            >
               {t('settings.connectors.catalog.keyClear')}
             </Button>
           </>
@@ -393,11 +383,11 @@ export function ComposioAccountPane({
       </form>
 
       {!configured ? (
-        <div className="mt-3 rounded-[var(--r-card)] border border-ink-border bg-ink-4/40 p-3">
-          <div className="text-aux font-medium text-ink-fg">
+        <Surface className="mt-3">
+          <div className="text-aux font-semibold text-ink-fg">
             {t('settings.connectors.catalog.gateTitle')}
           </div>
-          <div className="mt-0.5 whitespace-pre-line text-meta text-ink-fg-2">
+          <div className="mt-0.5 whitespace-pre-line text-aux text-ink-fg-2">
             {t('settings.connectors.catalog.gateBody')}
           </div>
           <div className="mt-2">
@@ -409,7 +399,7 @@ export function ComposioAccountPane({
               {t('settings.connectors.catalog.gateSignup')}
             </Button>
           </div>
-        </div>
+        </Surface>
       ) : null}
     </div>
   )

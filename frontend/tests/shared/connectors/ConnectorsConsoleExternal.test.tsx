@@ -1175,7 +1175,7 @@ describe('ConnectorsConsole — 已配置目录条目不给第二个入口（补
     const sseBtn = within(dialog).getByRole('button', {
       name: 'settings.connectors.custom.transportSse'
     })
-    expect(sseBtn.className).toContain('text-coral')
+    expect(sseBtn.getAttribute('aria-pressed')).toBe('true')
   })
 })
 

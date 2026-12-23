@@ -2,7 +2,6 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, Copy, Loader2 } from 'lucide-react'
 
 import type {
   McpApiKey,
@@ -11,6 +10,8 @@ import type {
   McpKeyWithPlaintext,
   McpWriteClientConfigResult
 } from '@shared/api/types'
+import { Check, Copy } from '@shared/components/icons'
+import { SettingSelect } from '@shared/components/settings/parts/SettingSelect'
 import { Button } from '@shared/components/ui/button'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import {
@@ -22,6 +23,7 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { Input } from '@shared/components/ui/input'
+import { Surface } from '@shared/components/ui/Surface'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { caps } from '@shared/lib/caps'
@@ -35,6 +37,13 @@ import {
   buildSseClientConfigText,
   type KeyAction
 } from './mcpServiceUtils'
+
+const CLIENT_TARGETS: readonly { value: McpClientTarget; label: string }[] = [
+  { value: 'claude_desktop', label: 'Claude Desktop' },
+  { value: 'claude_code', label: 'Claude Code' },
+  { value: 'cursor', label: 'Cursor' },
+  { value: 'antigravity', label: 'Antigravity' }
+]
 
 export function KeyRevealedDialog({
   revealed,
@@ -119,12 +128,12 @@ export function KeyRevealedDialog({
 
         {revealed ? (
           <div className="flex flex-col gap-3">
-            <div
+            <Surface
               ref={plaintextRef}
-              className="rounded-md border border-ink-border-soft input-surface px-3 py-2 text-aux font-mono text-ink-fg break-all select-all"
+              className="select-all break-all px-3 py-2 font-mono text-aux text-ink-fg"
             >
               {plaintext}
-            </div>
+            </Surface>
             <div className="text-aux text-warn">{t('settings.mcp.revealed.warning')}</div>
             {failed !== null ? (
               <div role="alert" className="text-aux text-fail">
@@ -152,35 +161,35 @@ export function KeyRevealedDialog({
         <DialogFooter className="flex-wrap">
           <Button
             ref={copyKeyRef}
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => copyWithKey(plaintext, 'key')}
           >
-            {copied === 'key' ? <CheckCircle2 className="text-ok" /> : <Copy />}
+            {copied === 'key' ? <Check /> : <Copy />}
             {t('settings.mcp.revealed.copyKey')}
           </Button>
-          <Button variant="outline" size="sm" onClick={handleCopyNotion}>
-            {copied === 'notion' ? <CheckCircle2 className="text-ok" /> : <Copy />}
+          <Button variant="secondary" size="sm" onClick={handleCopyNotion}>
+            {copied === 'notion' ? <Check /> : <Copy />}
             {t('settings.mcp.revealed.copyNotion')}
           </Button>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => copyWithKey(buildHttpClientConfigText(localUrl, plaintext), 'http')}
           >
-            {copied === 'http' ? <CheckCircle2 className="text-ok" /> : <Copy />}
+            {copied === 'http' ? <Check /> : <Copy />}
             {t('settings.mcp.revealed.copyHttp')}
           </Button>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             onClick={() => copyWithKey(buildSseClientConfigText(sseUrl, plaintext), 'sse')}
           >
-            {copied === 'sse' ? <CheckCircle2 className="text-ok" /> : <Copy />}
+            {copied === 'sse' ? <Check /> : <Copy />}
             {t('settings.mcp.revealed.copySse')}
           </Button>
           {!isWeb && api.mcpService.writeClientConfig != null ? (
-            <Button variant="outline" size="sm" onClick={() => onOpenClientInstaller(plaintext)}>
+            <Button variant="secondary" size="sm" onClick={() => onOpenClientInstaller(plaintext)}>
               {t('settings.mcp.clientConfig.openButton')}
             </Button>
           ) : null}
@@ -261,27 +270,24 @@ export function ClientConfigDialog({
             <label htmlFor="mcp-client-target" className="mb-1 block text-aux text-ink-fg">
               {t('settings.mcp.clientConfig.targetLabel')}
             </label>
-            <select
+            <SettingSelect
               id="mcp-client-target"
+              ariaLabel={t('settings.mcp.clientConfig.targetLabel')}
               value={target}
-              onChange={(e) => {
-                setTarget(e.target.value as McpClientTarget)
+              options={CLIENT_TARGETS}
+              onChange={(next) => {
+                setTarget(next)
                 setPreview(null)
               }}
-              className="h-9 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 text-aux text-ink-fg outline-none focus:border-coral"
-            >
-              <option value="claude_desktop">Claude Desktop</option>
-              <option value="claude_code">Claude Code</option>
-              <option value="cursor">Cursor</option>
-              <option value="antigravity">Antigravity</option>
-            </select>
+              className="w-full max-w-none"
+            />
           </div>
 
           <div>
             <div className="mb-1 text-aux text-ink-fg">
               {t('settings.mcp.clientConfig.modeLabel')}
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-[var(--r-ctl)] bg-ink-1/70 p-1">
+            <div className="seg w-fit">
               {(['streamable_http', 'sse', 'stdio'] as const).map((m) => (
                 <button
                   key={m}
@@ -291,10 +297,8 @@ export function ClientConfigDialog({
                     setPreview(null)
                   }}
                   className={cn(
-                    'rounded-md border px-2.5 py-1 text-aux font-medium transition-colors duration-fast',
-                    mode === m
-                      ? 'border-coral/50 bg-coral/12 text-coral'
-                      : 'border-transparent text-ink-fg-2 hover:text-ink-fg'
+                    'h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                    mode === m && 'on'
                   )}
                 >
                   {m === 'streamable_http'
@@ -321,23 +325,23 @@ export function ClientConfigDialog({
               }}
               placeholder="mak_..."
             />
-            <p className="mt-1 text-aux text-ink-fg-3">
+            <p className="mt-1 text-aux text-ink-fg-2">
               {t('settings.mcp.clientConfig.apiKeyHint')}
             </p>
           </div>
 
           {preview ? (
-            <div className="space-y-1.5 rounded-md border border-ink-border-soft bg-ink-1/60 p-2.5">
-              <div className="break-all font-mono text-meta text-ink-fg-2">{preview.path}</div>
+            <Surface className="space-y-1.5">
+              <div className="break-all font-mono text-aux text-ink-fg-2">{preview.path}</div>
               {preview.backup_path ? (
-                <div className="text-aux text-ok">
+                <div className="text-aux text-ink-fg-2">
                   {t('settings.mcp.clientConfig.backupCreated', { path: preview.backup_path })}
                 </div>
               ) : null}
-              <pre className="max-h-44 overflow-auto rounded bg-ink-1 p-2 font-mono text-meta text-ink-fg">
+              <pre className="max-h-44 overflow-auto rounded-[var(--r-ctl)] bg-ink-fg/[0.04] p-2 font-mono text-aux text-ink-fg">
                 {preview.preview}
               </pre>
-            </div>
+            </Surface>
           ) : null}
         </div>
 
@@ -346,15 +350,14 @@ export function ClientConfigDialog({
             {t('settings.mcp.cancel')}
           </Button>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             disabled={busy}
             onClick={() => void runConfigAction(true)}
           >
             {t('settings.mcp.clientConfig.previewButton')}
           </Button>
-          <Button size="sm" disabled={busy} onClick={() => void runConfigAction(false)}>
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
+          <Button size="sm" pending={busy} onClick={() => void runConfigAction(false)}>
             {t('settings.mcp.clientConfig.writeButton')}
           </Button>
         </DialogFooter>

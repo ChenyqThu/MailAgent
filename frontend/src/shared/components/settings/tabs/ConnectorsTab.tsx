@@ -39,7 +39,7 @@ export function ConnectorsTab({
     >
       <TabsList
         aria-label={t('settings.tabs.connectors')}
-        className="flex shrink-0 gap-1.5 border-b border-ink-border-soft bg-ink-1/60 px-4 py-2"
+        className="flex shrink-0 gap-1.5 border-b border-[var(--hairline)] px-4 py-2"
       >
         <TabsTrigger value="connectors">{t('settings.connectorsTab.connectors')}</TabsTrigger>
         <TabsTrigger value="mcp">{t('settings.connectorsTab.mcp')}</TabsTrigger>
@@ -51,7 +51,7 @@ export function ConnectorsTab({
       <TabsContent value="mcp" className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
         <div
           id="settings-connectors-mcp"
-          className="mx-auto w-full max-w-full md:max-w-[760px] px-4 sm:px-6 md:px-10 pt-6 md:pt-8 pb-24"
+          className="mx-auto w-full max-w-[var(--page-w-text)] px-4 pb-24 pt-6 sm:px-6 md:px-8"
         >
           <McpServiceTab />
         </div>

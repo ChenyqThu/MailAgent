@@ -334,7 +334,7 @@ describe('新建密钥', () => {
     expect(extraCheckbox(dialog, 'future:write')).toBeTruthy()
   })
 
-  test('高风险项（日历写、发信）用警示色，发信说明提示邮件可能夹带指令', async () => {
+  test('高风险项（日历写、发信）的说明用警示色，发信说明提示邮件可能夹带指令', async () => {
     setEnv({})
     renderTab()
     const dialog = await openCreateDialog()
@@ -343,12 +343,12 @@ describe('新建密钥', () => {
     for (const name of ['日历写', '发信']) {
       const row = riskOf(name)
       expect(row.getAttribute('data-risk')).toBe('high')
-      expect(within(row).getByText(name).className).toContain('text-warn')
+      expect(row.querySelector('[id$="-desc"]')?.className).toContain('text-warn')
     }
     for (const name of ['起草回复', '邮件整理', '事项写']) {
       const row = riskOf(name)
       expect(row.getAttribute('data-risk')).toBe('low')
-      expect(within(row).getByText(name).className).not.toContain('text-warn')
+      expect(row.querySelector('[id$="-desc"]')?.className).not.toContain('text-warn')
     }
     expect(within(riskOf('发信')).getByText(/邮件可能夹带指令.*需批准/)).toBeTruthy()
   })
@@ -410,13 +410,15 @@ describe('修改权限', () => {
       fireEvent.click(await screen.findByRole('button', { name: '修改权限' }))
       const dialog = await screen.findByRole('dialog')
       fireEvent.click(await within(dialog).findByRole('button', { name: /高级权限细分/ }))
-      const ttl = within(dialog).getByLabelText('密钥有效期') as HTMLSelectElement
-      expect(ttl.selectedOptions[0].textContent).toContain('保持当前')
-      expect(ttl.selectedOptions[0].textContent).toContain(
-        new Date(expiresAt * 1000).toLocaleString()
-      )
-      fireEvent.change(ttl, { target: { value: 'never' } })
-      fireEvent.change(ttl, { target: { value: 'keep' } })
+      const ttl = within(dialog).getByRole('combobox', { name: '密钥有效期' })
+      expect(ttl.textContent).toContain('保持当前')
+      expect(ttl.textContent).toContain(new Date(expiresAt * 1000).toLocaleString())
+      const chooseTtl = (name: RegExp): void => {
+        fireEvent.keyDown(ttl, { key: 'ArrowDown' })
+        fireEvent.click(screen.getByRole('option', { name }))
+      }
+      chooseTtl(/永不过期/)
+      chooseTtl(/保持当前/)
       fireEvent.click(within(dialog).getByRole('button', { name: '保存' }))
       await waitFor(() => expect(mcpApi.updateKeyScopes).toHaveBeenCalled())
       expect(updateKeyPolicy).not.toHaveBeenCalled()

@@ -12,8 +12,8 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown } from 'lucide-react'
 
+import { ChevronDown } from '@shared/components/icons'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
@@ -21,6 +21,7 @@ import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu } from '@shared/components/ui/Popmenu'
+import { Surface } from '@shared/components/ui/Surface'
 
 import { connectorErrorText } from './consoleShared'
 
@@ -58,6 +59,7 @@ export function SegIconSelect<T extends string>({
                 if (opt.value !== value) onChange(opt.value)
               }}
               className={cn(
+                'h-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
                 value === opt.value && 'on',
                 disabled && 'cursor-not-allowed opacity-50 hover:text-ink-fg-2'
               )}
@@ -91,18 +93,19 @@ export function BulkMenu({
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   return (
     <>
-      <button
+      <Button
         ref={triggerRef}
-        type="button"
+        size="sm"
+        variant="ghost"
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+        className="h-6 gap-1 px-1.5 font-normal text-ink-fg-2"
       >
         {t('settings.connectors.tools.bulk.label')}
-        <ChevronDown className="size-3" aria-hidden="true" />
-      </button>
+        <ChevronDown aria-hidden="true" />
+      </Button>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}
@@ -136,16 +139,16 @@ export function LoadFailure({
   const { t } = useTranslation()
   const { message, details } = describeError(error, t)
   return (
-    <div role="alert" className="text-aux text-ink-fg-2">
-      <p>{title}</p>
-      <p className="mt-0.5 text-ink-fg-3">{connectorErrorText(error, t) ?? message}</p>
-      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+    <Surface role="alert" className="min-w-0 px-2 py-2 text-aux text-fail">
+      <p className="font-semibold">{title}</p>
+      <p>{connectorErrorText(error, t) ?? message}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <Button size="sm" variant="secondary" onClick={onReload}>
           {t('common.reload')}
         </Button>
         {details !== '' ? <CopyDetailsButton details={details} /> : null}
       </div>
-    </div>
+    </Surface>
   )
 }
 
@@ -154,27 +157,24 @@ export function SubmitError({ error }: { error: unknown }): React.ReactElement {
   const { t } = useTranslation()
   const { message, details } = describeError(error, t)
   return (
-    <div
-      role="alert"
-      className="rounded-md border border-fail/40 bg-fail/10 px-3 py-2 text-aux text-fail"
-    >
+    <Surface role="alert" className="text-aux text-fail">
       <p>{connectorErrorText(error, t) ?? message}</p>
       {details !== '' ? (
         <div className="mt-1">
           <CopyDetailsButton details={details} />
         </div>
       ) : null}
-    </div>
+    </Surface>
   )
 }
 
-/** 可折叠工具类别组：组头 = 折叠开关（chevron + 类别药丸 + 数量徽标）+ 右侧批量下拉。
+/** 可折叠工具类别组：组头 = 折叠开关（chevron + 类别名 + 数量）+ 右侧批量下拉。
  *  批量下拉是组头的**兄弟**而不是孩子 —— 嵌套 button 是非法 DOM，也会让点批量误触折叠。 */
 export function ToolCategoryGroup({
   id,
   expanded,
   onToggle,
-  labelPill,
+  label,
   count,
   bulk,
   children
@@ -182,24 +182,24 @@ export function ToolCategoryGroup({
   id: string
   expanded: boolean
   onToggle(): void
-  labelPill: React.ReactNode
+  label: string
   count: number
   bulk?: React.ReactNode
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <div className="pt-1">
-      <div className="flex items-center justify-between gap-3 border-b border-ink-border-soft pb-1">
+    <div className="pt-2">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--hairline)] pb-1">
         <button
           type="button"
           aria-expanded={expanded}
           aria-controls={id}
           onClick={onToggle}
-          className="-mx-1 flex min-w-0 flex-1 items-center gap-1.5 rounded-[var(--r-ctl)] px-1 py-0.5 text-left transition-colors duration-fast hover:bg-ink-fg/[0.025]"
+          className="-mx-1 flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-[var(--r-ctl)] px-1 text-left transition-colors duration-fast hover:bg-ink-fg/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         >
           <CollapseChevron expanded={expanded} size={14} className="text-ink-fg-2" />
-          {labelPill}
-          <span className="text-micro text-ink-fg-3">{count}</span>
+          <span className="text-aux font-semibold text-ink-fg">{label}</span>
+          <span className="text-aux tabular-nums text-ink-fg-2">{count}</span>
         </button>
         {bulk}
       </div>

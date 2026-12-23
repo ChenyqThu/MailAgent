@@ -143,8 +143,8 @@ describe('CustomMcpDialog — SSE 传输支持', () => {
 
     const sseButton = screen.getByRole('button', { name: 'HTTP + SSE' })
     const httpButton = screen.getByRole('button', { name: 'Streamable HTTP' })
-    expect(sseButton.className).toContain('text-coral')
-    expect(httpButton.className).not.toContain('text-coral')
+    expect(sseButton.getAttribute('aria-pressed')).toBe('true')
+    expect(httpButton.getAttribute('aria-pressed')).toBe('false')
 
     const urlInput = screen.getByPlaceholderText('https://mcp.example.com/sse') as HTMLInputElement
     expect(urlInput.value).toBe('https://legacy.example.test/sse')

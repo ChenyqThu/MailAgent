@@ -1,28 +1,30 @@
 // Wave 3 `managed_local` 连接器 UI 子面板（浏览器 3 模式选择器 / macOS TCC 权限诊断 / 像素脱敏告知）。
-// 仅依赖 Design v3 语义色 token，零硬编码 hex；所有含中文文本均 >= 14px（`text-aux` / `text-body`），
-// 仅纯 ASCII URL 使用 `text-meta font-mono`。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AppWindow,
+  AppWindowIcon,
   Check,
   Copy,
-  Download,
+  DownloadIcon,
   ExternalLink,
-  KeyRound,
-  Loader2,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck
-} from 'lucide-react'
+  KeyRoundIcon,
+  RefreshCwIcon,
+  ShieldCheckIcon
+} from '@shared/components/icons'
 
 import { BrowserCookieManagerPanel } from '@shared/components/browser/BrowserCookieManagerPanel'
 
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import { Input } from '@shared/components/ui/input'
+import { RadioGroup, RadioGroupItem } from '@shared/components/ui/radio-group'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { Switch } from '@shared/components/ui/switch'
+import { Row } from '@shared/components/settings/parts/Row'
+import { SettingSelect } from '@shared/components/settings/parts/SettingSelect'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { cn } from '@shared/lib/cn'
@@ -44,7 +46,6 @@ import {
   CHROME_REMOTE_DEBUGGING_URL,
   MANAGED_BROWSER_MODES,
   MANAGED_DESKTOP_MODES,
-  PILL_BASE,
   connectorErrorText,
   copyTextToClipboard,
   fetchSystemPermissions,
@@ -71,22 +72,70 @@ export function ManagedPixelPrivacyNotice({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div
+    <Surface className={className}>
+      <div className="text-aux font-semibold text-warn">
+        {t('settings.connectors.managed.pixelPrivacyTitle')}
+      </div>
+      <p className="mt-0.5 text-aux text-ink-fg-2">
+        {t('settings.connectors.managed.pixelPrivacyBody')}
+      </p>
+    </Surface>
+  )
+}
+
+/** 浏览器连接模式和桌面控制驱动的单选项：整行可点，标题、推荐标签、说明。 */
+function ModeOption({
+  value,
+  active,
+  tabStop,
+  isWeb,
+  title,
+  description,
+  recommended
+}: {
+  value: string
+  active: boolean
+  tabStop: boolean
+  isWeb: boolean
+  title: string
+  description: string
+  recommended: boolean
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const id = React.useId()
+  return (
+    <label
       className={cn(
-        'flex items-start gap-3 rounded-[var(--r-card)] border border-warn/30 bg-warn/[0.06] px-3 py-2.5',
-        className
+        'flex cursor-pointer items-start gap-2.5 py-2',
+        isWeb && 'cursor-not-allowed',
+        isWeb && !active && 'opacity-60'
       )}
     >
-      <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <div className="text-aux font-medium text-ink-fg">
-          {t('settings.connectors.managed.pixelPrivacyTitle')}
-        </div>
-        <p className="mt-0.5 text-aux leading-relaxed text-ink-fg-2">
-          {t('settings.connectors.managed.pixelPrivacyBody')}
-        </p>
-      </div>
-    </div>
+      <RadioGroupItem
+        value={value}
+        // 还没有任何一项获得过焦点时，Radix 让每一项都是 -1、靠组容器转交；这里让 Tab 直接停在选中项。
+        tabIndex={tabStop ? 0 : -1}
+        disabled={isWeb}
+        // 读屏名字要带上推荐标签和说明。
+        aria-labelledby={`${id}-title ${id}-badge ${id}-desc`}
+        className="mt-[3px] shrink-0"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span id={`${id}-title`} className="text-body text-ink-fg">
+            {title}
+          </span>
+          {recommended ? (
+            <span id={`${id}-badge`} className="flex">
+              <Chip>{t('settings.connectors.managed.recommendedBadge')}</Chip>
+            </span>
+          ) : null}
+        </span>
+        <span id={`${id}-desc`} className="block text-aux text-ink-fg-2">
+          {description}
+        </span>
+      </span>
+    </label>
   )
 }
 
@@ -259,114 +308,65 @@ export function ManagedBrowserModeSection({
   }
 
   return (
-    <section
-      aria-label={t('settings.connectors.managed.browserModeTitle')}
-      className="mt-3 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/50 p-3"
-    >
+    <section aria-label={t('settings.connectors.managed.browserModeTitle')} className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-aux font-medium text-ink-fg">
+          <h3 className="text-body font-semibold text-ink-fg">
             {t('settings.connectors.managed.browserModeTitle')}
           </h3>
-          <p className="mt-0.5 text-aux text-ink-fg-2">
+          <p className="text-aux text-ink-fg-2">
             {t('settings.connectors.managed.browserModeHelper')}
           </p>
         </div>
         {isWeb ? (
-          <span className="text-aux text-ink-fg-3">
+          <span className="text-aux text-ink-fg-2">
             {t('settings.connectors.managed.webDisabledShort')}
           </span>
         ) : null}
       </div>
 
-      <div
-        className="mt-2.5 grid gap-2"
-        role="radiogroup"
+      <RadioGroup
+        className="mt-1 gap-0 divide-y divide-[var(--hairline)]"
         aria-label={t('settings.connectors.managed.browserModeTitle')}
-        onKeyDown={(e) => {
-          const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-          if (step === undefined || isWeb) return
-          e.preventDefault()
-          const index = (modes.indexOf(currentMode) + step + modes.length) % modes.length
-          handleSelectMode(modes[index])
-          e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus()
-        }}
+        value={currentMode}
+        onValueChange={(mode) => handleSelectMode(mode as ManagedBrowserMode)}
       >
-        {modes.map((mode) => {
-          const active = currentMode === mode
-          return (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              tabIndex={active || !modes.includes(currentMode) ? 0 : -1}
-              disabled={isWeb}
-              onClick={() => handleSelectMode(mode)}
-              className={cn(
-                'flex w-full items-start gap-3 rounded-[var(--r-ctl)] border px-3 py-2.5 text-left transition-colors duration-fast',
-                active
-                  ? 'border-coral/60 bg-coral/[0.06] text-ink-fg'
-                  : 'border-ink-border-soft bg-ink-1 hover:bg-ink-3 text-ink-fg-1',
-                isWeb && !active && 'opacity-60'
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full border',
-                  active ? 'border-coral bg-coral/15 text-coral' : 'border-ink-border bg-transparent'
-                )}
-              >
-                {active ? <Check className="size-3" /> : null}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-aux font-medium text-ink-fg">
-                    {t(`settings.connectors.managed.modes.${mode}.title`)}
-                  </span>
-                  {mode === 'isolated_profile' ? (
-                    <span className={cn(PILL_BASE, 'text-aux border-ok/30 bg-ok/15 text-ok')}>
-                      {t('settings.connectors.managed.recommendedBadge')}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="mt-0.5 block text-aux leading-relaxed text-ink-fg-2">
-                  {t(`settings.connectors.managed.modes.${mode}.desc`)}
-                </span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
+        {modes.map((mode) => (
+          <ModeOption
+            key={mode}
+            value={mode}
+            active={currentMode === mode}
+            tabStop={currentMode === mode || !modes.includes(currentMode)}
+            isWeb={isWeb}
+            title={t(`settings.connectors.managed.modes.${mode}.title`)}
+            description={t(`settings.connectors.managed.modes.${mode}.desc`)}
+            recommended={mode === 'isolated_profile'}
+          />
+        ))}
+      </RadioGroup>
 
       {currentMode === 'isolated_profile' ? (
-        <div className="mt-2.5 space-y-3 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-1 px-3 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-aux font-medium text-ink-fg">
-                {t('settings.connectors.managed.headlessTitle')}
-              </div>
-              <p className="mt-0.5 text-aux leading-relaxed text-ink-fg-2">
-                {t('settings.connectors.managed.headlessDesc')}
-              </p>
-            </div>
+        <Surface padding="none" className="mt-2 divide-y divide-[var(--hairline)] px-3">
+          <Row
+            label={t('settings.connectors.managed.headlessTitle')}
+            helper={t('settings.connectors.managed.headlessDesc')}
+          >
             <Switch
               checked={headless}
               disabled={isWeb || !api.connector.setRuntimeOptions}
               aria-label={t('settings.connectors.managed.headlessTitle')}
               onCheckedChange={handleToggleHeadless}
             />
-          </div>
+          </Row>
 
           {!isWeb && runtimeInstalled ? (
-            <div className="border-t border-ink-border-soft pt-3">
+            <div className="py-2.5">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="text-aux font-medium text-ink-fg">
+                <div className="min-w-0 flex-1">
+                  <div className="text-body text-ink-fg">
                     {t('settings.connectors.managed.importChromeTitle')}
                   </div>
-                  <p className="mt-0.5 text-aux leading-relaxed text-ink-fg-2">
+                  <p className="text-aux text-ink-fg-2">
                     {t('settings.connectors.managed.importChromeDesc')}
                   </p>
                 </div>
@@ -375,68 +375,55 @@ export function ManagedBrowserModeSection({
                     size="sm"
                     variant="secondary"
                     type="button"
-                    disabled={launchingWindow}
+                    pending={launchingWindow}
                     onClick={() => void handleLaunchManagedWindow()}
                   >
-                    {launchingWindow ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <AppWindow className="size-3.5" />
-                    )}
+                    <AppWindowIcon size={14} />
                     {t('settings.connectors.managed.launchWindowButton')}
                   </Button>
                 ) : null}
               </div>
 
               {typeof api.connector.importChromeCookies === 'function' ? (
-                <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                  <select
-                    aria-label={t('settings.connectors.managed.chromeProfileLabel')}
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <SettingSelect
+                    ariaLabel={t('settings.connectors.managed.chromeProfileLabel')}
                     value={effectiveProfileId}
                     disabled={importingCookies || chromeProfilesQuery.isFetching}
-                    onChange={(e) => setSelectedProfile(e.target.value)}
-                    className="h-9 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 text-aux text-ink-fg"
-                  >
-                    {chromeProfiles.length > 0 ? (
-                      chromeProfiles.map((prof) => (
-                        <option key={prof.profile_id} value={prof.profile_id}>
-                          {prof.user_name
-                            ? `${prof.name} (${prof.user_name})`
-                            : `${prof.name} (${prof.profile_id})`}
-                        </option>
-                      ))
-                    ) : (
-                      <option value="Default">Default</option>
-                    )}
-                  </select>
+                    onChange={setSelectedProfile}
+                    options={
+                      chromeProfiles.length > 0
+                        ? chromeProfiles.map((prof) => ({
+                            value: prof.profile_id,
+                            label: prof.user_name
+                              ? `${prof.name} (${prof.user_name})`
+                              : `${prof.name} (${prof.profile_id})`
+                          }))
+                        : [{ value: 'Default', label: 'Default' }]
+                    }
+                  />
                   <Input
                     value={domainFilterText}
                     onChange={(e) => setDomainFilterText(e.target.value)}
                     placeholder={t('settings.connectors.managed.domainFilterPlaceholder')}
                     aria-label={t('settings.connectors.managed.domainFilterPlaceholder')}
-                    className="min-w-[200px] flex-1 text-aux"
+                    className="min-w-[200px] flex-1"
                   />
                   <Button
                     size="sm"
-                    variant="default"
                     type="button"
-                    disabled={importingCookies}
+                    pending={importingCookies}
+                    pendingLabel={t('settings.connectors.managed.importingChromeButton')}
                     onClick={() => void handleImportChromeCookies()}
                   >
-                    {importingCookies ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Download className="size-3.5" />
-                    )}
-                    {importingCookies
-                      ? t('settings.connectors.managed.importingChromeButton')
-                      : t('settings.connectors.managed.importChromeButton')}
+                    <DownloadIcon size={14} />
+                    {t('settings.connectors.managed.importChromeButton')}
                   </Button>
                 </div>
               ) : null}
 
               {lastImportedProfile != null && lastImportedCount != null ? (
-                <p className="mt-1.5 text-aux text-ink-fg-2">
+                <p className="mt-1.5 text-aux tabular-nums text-ink-fg-2">
                   {t('settings.connectors.managed.lastImportedSummary', {
                     profile: lastImportedProfile,
                     count: lastImportedCount,
@@ -445,21 +432,20 @@ export function ManagedBrowserModeSection({
                 </p>
               ) : null}
 
-              <p className="mt-1 text-aux text-ink-fg-3">
+              <p className="mt-1 text-aux text-ink-fg-2">
                 {t('settings.connectors.managed.launchWindowHint')}
               </p>
 
               {typeof api.connector.chromeCookieDomains === 'function' ||
               typeof api.connector.managedCookieDomains === 'function' ? (
-                <div className="mt-2.5">
+                <div className="mt-2">
                   <Button
-                    size="default"
+                    size="sm"
                     variant="secondary"
                     type="button"
-                    className="text-aux"
                     onClick={() => setShowDomainPicker((prev) => !prev)}
                   >
-                    <KeyRound className="size-3.5" />
+                    <KeyRoundIcon size={14} />
                     {showDomainPicker
                       ? t('settings.connectors.managed.hideDomainsButton')
                       : t('settings.connectors.managed.selectDomainsButton')}
@@ -483,19 +469,19 @@ export function ManagedBrowserModeSection({
               ) : null}
             </div>
           ) : null}
-        </div>
+        </Surface>
       ) : null}
 
       {currentMode === 'cdp_chrome' ? (
-        <div className="mt-2.5 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-1 px-3 py-2.5">
-          <div className="text-aux font-medium text-ink-fg">
+        <Surface className="mt-2">
+          <div className="text-body text-ink-fg">
             {t('settings.connectors.managed.cdpGuideTitle')}
           </div>
-          <p className="mt-0.5 text-aux leading-relaxed text-ink-fg-2">
+          <p className="text-aux text-ink-fg-2">
             {t('settings.connectors.managed.cdpGuideBody')}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <code className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-3 px-2 py-1 font-mono text-meta text-ink-fg">
+            <code className="rounded-[var(--r-tag)] bg-ink-fg/[0.06] px-2 py-1 font-mono text-aux text-ink-fg">
               {CHROME_REMOTE_DEBUGGING_URL}
             </code>
             <Button
@@ -504,23 +490,23 @@ export function ManagedBrowserModeSection({
               type="button"
               onClick={() => void handleCopyCdpUrl()}
             >
-              {copiedCdp ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              {copiedCdp ? <Check /> : <Copy />}
               {copiedCdp
                 ? t('settings.connectors.managed.copiedCdpUrl')
                 : t('settings.connectors.managed.copyCdpUrl')}
             </Button>
           </div>
-        </div>
+        </Surface>
       ) : null}
     </section>
   )
 }
 
-const TCC_BADGE_CLASS: Record<SystemPermissionState, string> = {
-  granted: 'border-ok/30 bg-ok/15 text-ok',
-  denied: 'border-fail/30 bg-fail/15 text-fail',
-  unknown: 'border-warn/30 bg-warn/15 text-warn',
-  unsupported: 'bg-ink-4 text-ink-fg-3'
+const TCC_TONE: Record<SystemPermissionState, StatusTextTone> = {
+  granted: 'neutral',
+  denied: 'fail',
+  unknown: 'warn',
+  unsupported: 'neutral'
 }
 
 function normalizePermissionState(raw: string | undefined): SystemPermissionState {
@@ -604,88 +590,42 @@ export function ManagedDesktopModeSection({
   }
 
   return (
-    <section
-      aria-label={t('settings.connectors.managed.desktopModeTitle')}
-      className="mt-3 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/50 p-3"
-    >
+    <section aria-label={t('settings.connectors.managed.desktopModeTitle')} className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-aux font-medium text-ink-fg">
+          <h3 className="text-body font-semibold text-ink-fg">
             {t('settings.connectors.managed.desktopModeTitle')}
           </h3>
-          <p className="mt-0.5 text-aux text-ink-fg-2">
+          <p className="text-aux text-ink-fg-2">
             {t('settings.connectors.managed.desktopModeHelper')}
           </p>
         </div>
         {isWeb ? (
-          <span className="text-aux text-ink-fg-3">
+          <span className="text-aux text-ink-fg-2">
             {t('settings.connectors.managed.webDisabledShort')}
           </span>
         ) : null}
       </div>
 
-      <div
-        className="mt-2.5 grid gap-2"
-        role="radiogroup"
+      <RadioGroup
+        className="mt-1 gap-0 divide-y divide-[var(--hairline)]"
         aria-label={t('settings.connectors.managed.desktopModeTitle')}
-        onKeyDown={(e) => {
-          const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
-          if (step === undefined || isWeb) return
-          e.preventDefault()
-          const index = (modes.indexOf(currentMode) + step + modes.length) % modes.length
-          handleSelectMode(modes[index])
-          e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[index]?.focus()
-        }}
+        value={currentMode}
+        onValueChange={(mode) => handleSelectMode(mode as ManagedDesktopMode)}
       >
-        {modes.map((mode) => {
-          const active = currentMode === mode
-          return (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              tabIndex={active || !modes.includes(currentMode) ? 0 : -1}
-              disabled={isWeb}
-              onClick={() => handleSelectMode(mode)}
-              className={cn(
-                'flex w-full items-start gap-3 rounded-[var(--r-ctl)] border px-3 py-2.5 text-left transition-colors duration-fast',
-                active
-                  ? 'border-coral/60 bg-coral/[0.06] text-ink-fg'
-                  : 'border-ink-border-soft bg-ink-1 hover:bg-ink-3 text-ink-fg-1',
-                isWeb && !active && 'opacity-60'
-              )}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full border',
-                  active
-                    ? 'border-coral bg-coral/15 text-coral'
-                    : 'border-ink-border bg-transparent'
-                )}
-              >
-                {active ? <Check className="size-3" /> : null}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="text-aux font-medium text-ink-fg">
-                    {t(`settings.connectors.managed.desktopModes.${mode}.title`)}
-                  </span>
-                  {mode === 'cua_driver' ? (
-                    <span className={cn(PILL_BASE, 'text-aux border-ok/30 bg-ok/15 text-ok')}>
-                      {t('settings.connectors.managed.recommendedBadge')}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="mt-0.5 block text-aux leading-relaxed text-ink-fg-2">
-                  {t(`settings.connectors.managed.desktopModes.${mode}.desc`)}
-                </span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
+        {modes.map((mode) => (
+          <ModeOption
+            key={mode}
+            value={mode}
+            active={currentMode === mode}
+            tabStop={currentMode === mode || !modes.includes(currentMode)}
+            isWeb={isWeb}
+            title={t(`settings.connectors.managed.desktopModes.${mode}.title`)}
+            description={t(`settings.connectors.managed.desktopModes.${mode}.desc`)}
+            recommended={mode === 'cua_driver'}
+          />
+        ))}
+      </RadioGroup>
     </section>
   )
 }
@@ -757,37 +697,29 @@ export function ManagedSystemPermissionsSection({
   ]
 
   return (
-    <section
-      aria-label={t('settings.connectors.managed.tccTitle')}
-      className="mt-3 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/50 p-3"
-    >
+    <section aria-label={t('settings.connectors.managed.tccTitle')} className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-aux font-medium text-ink-fg">
+          <h3 className="text-body font-semibold text-ink-fg">
             {t('settings.connectors.managed.tccTitle')}
           </h3>
-          <p className="mt-0.5 text-aux text-ink-fg-2">
-            {t('settings.connectors.managed.tccSubtitle')}
-          </p>
+          <p className="text-aux text-ink-fg-2">{t('settings.connectors.managed.tccSubtitle')}</p>
         </div>
         <Button
           size="sm"
           variant="ghost"
           type="button"
-          disabled={isWeb || permsQuery.isFetching}
+          pending={permsQuery.isFetching}
+          disabled={isWeb}
           onClick={() => void permsQuery.refetch()}
         >
-          {permsQuery.isFetching ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <RefreshCw className="size-3.5" />
-          )}
+          <RefreshCwIcon size={14} />
           {t('settings.connectors.managed.tccRefresh')}
         </Button>
       </div>
 
       {isWeb ? (
-        <p className="mt-2 text-aux text-ink-fg-3">
+        <p className="mt-2 text-aux text-ink-fg-2">
           {t('settings.connectors.managed.tccWebDisabled')}
         </p>
       ) : permsQuery.isError ? (
@@ -799,59 +731,59 @@ export function ManagedSystemPermissionsSection({
           />
         </div>
       ) : (
-        <div className="mt-2.5 divide-y divide-ink-border-soft rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-1">
-          {rows.map((row) => (
-            <div
-              key={row.kind}
-              className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-aux font-medium text-ink-fg">{t(row.titleKey)}</span>
-                  <span className={cn(PILL_BASE, 'text-aux', TCC_BADGE_CLASS[row.state])}>
-                    {permsQuery.isLoading && !permsQuery.data
-                      ? t('settings.connectors.managed.tccChecking')
-                      : t(`settings.connectors.managed.tccState.${row.state}`)}
-                  </span>
+        <div className="mt-1 divide-y divide-[var(--hairline)]">
+          {rows.map((row) => {
+            const checking = permsQuery.isLoading && !permsQuery.data
+            const busy = openingKind !== null || requestingKind !== null
+            const requesting = requestingKind === row.kind
+            const opening = openingKind === row.kind
+            return (
+              <div
+                key={row.kind}
+                className="flex flex-wrap items-center justify-between gap-3 py-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-body text-ink-fg">{t(row.titleKey)}</span>
+                    <StatusText tone={checking ? 'neutral' : TCC_TONE[row.state]}>
+                      {checking
+                        ? t('settings.connectors.managed.tccChecking')
+                        : t(`settings.connectors.managed.tccState.${row.state}`)}
+                    </StatusText>
+                  </div>
+                  <p className="text-aux text-ink-fg-2">{t(row.descKey)}</p>
                 </div>
-                <p className="mt-0.5 text-aux text-ink-fg-2">{t(row.descKey)}</p>
-              </div>
-              {row.state !== 'unsupported' ? (
-                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                  {row.state !== 'granted' ? (
+                {row.state !== 'unsupported' ? (
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {row.state !== 'granted' ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        type="button"
+                        pending={requesting}
+                        disabled={busy && !requesting}
+                        onClick={() => void handleRequestPermission(row.kind)}
+                      >
+                        <ShieldCheckIcon size={14} />
+                        {t('settings.connectors.managed.tccRequestPrompt')}
+                      </Button>
+                    ) : null}
                     <Button
                       size="sm"
-                      variant="default"
+                      variant="ghost"
                       type="button"
-                      disabled={openingKind !== null || requestingKind !== null}
-                      onClick={() => void handleRequestPermission(row.kind)}
+                      pending={opening}
+                      disabled={busy && !opening}
+                      onClick={() => void handleOpenPane(row.kind)}
                     >
-                      {requestingKind === row.kind ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <ShieldCheck className="size-3.5" />
-                      )}
-                      {t('settings.connectors.managed.tccRequestPrompt')}
+                      <ExternalLink />
+                      {t('settings.connectors.managed.tccOpenSettings')}
                     </Button>
-                  ) : null}
-                  <Button
-                    size="sm"
-                    variant={row.state === 'granted' ? 'ghost' : 'secondary'}
-                    type="button"
-                    disabled={openingKind !== null || requestingKind !== null}
-                    onClick={() => void handleOpenPane(row.kind)}
-                  >
-                    {openingKind === row.kind ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <ExternalLink className="size-3.5" />
-                    )}
-                    {t('settings.connectors.managed.tccOpenSettings')}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ))}
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
         </div>
       )}
     </section>

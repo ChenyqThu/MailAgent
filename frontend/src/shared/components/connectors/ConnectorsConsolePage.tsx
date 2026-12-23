@@ -27,18 +27,17 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle,
   Check,
-  KeyRound,
+  CircleAlert,
+  KeyRoundIcon,
   Loader2,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Plus,
-  RefreshCw
-} from 'lucide-react'
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  PlusIcon,
+  RefreshCwIcon
+} from '@shared/components/icons'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
@@ -49,6 +48,7 @@ import { toastSuccess } from '@shared/state/toast'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { fetchConnectorToolsEnabled } from '@shared/components/settings/custom-ai/shared'
 import { EnvField } from '@shared/components/settings/parts/EnvField'
 import type {
@@ -107,6 +107,7 @@ function MasterRow({
       className={cn(
         'row relative flex w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 py-1.5',
         'text-left text-aux transition-colors duration-fast',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70',
         selected
           ? 'row-selected acc-select font-medium text-ink-fg'
           : 'text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg active:bg-ink-4'
@@ -142,12 +143,7 @@ function ConnectorsOffNotice(): React.ReactElement {
 }
 
 function SectionHeader({ children }: { children: React.ReactNode }): React.ReactElement {
-  // 英文保持等宽小号大写；中文换成正文字体（11px 等宽字放中文发虚）。
-  const labelClass = useCjkMonoSwap(
-    'font-mono text-micro uppercase tracking-[0.08em]',
-    'text-aux font-medium'
-  )
-  return <h2 className={cn('px-2 pb-1 pt-3 text-ink-fg-2', labelClass)}>{children}</h2>
+  return <h2 className="px-4 pb-1 pt-3 text-aux font-semibold text-ink-fg-2">{children}</h2>
 }
 
 /** ↑ / ↓ / Home / End 在左栏的行之间移动并选中，跨「内置工具」和「外部连接」两段。 */
@@ -165,19 +161,22 @@ function moveSelection(event: React.KeyboardEvent<HTMLElement>): void {
   next.click()
 }
 
-/** 已连行的状态点：connected 绿勾 / error 红色感叹号 / needs_reauth 钥匙 / 其余灰点。
+/** 已连行的状态点：connected 灰勾 / error 红色感叹号 / needs_reauth 红色钥匙 / 其余灰点。
  *  出问题的两种带悬停说明和读屏文字，不用点开也分得清是去重新授权还是去排查。 */
 function StatusDot({ status }: { status: ConnectorSummary['status'] }): React.ReactElement {
   const { t } = useTranslation()
   if (status === 'connected') {
-    return <Check className="size-3.5 shrink-0 text-ok" aria-hidden="true" />
+    return <Check className="size-3.5 shrink-0 text-ink-fg-2" aria-hidden="true" />
   }
   if (status === 'error' || status === 'needs_reauth') {
     const label = t(STATUS_LABEL_KEYS[status])
-    const Icon = status === 'error' ? AlertCircle : KeyRound
     return (
-      <HoverTip text={label} side="right" portal className="shrink-0">
-        <Icon className="size-3.5 shrink-0 text-fail" aria-hidden="true" />
+      <HoverTip text={label} side="right" portal className="shrink-0 text-fail">
+        {status === 'error' ? (
+          <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+        ) : (
+          <KeyRoundIcon size={14} active={false} className="shrink-0" />
+        )}
         <span className="sr-only">{label}</span>
       </HoverTip>
     )
@@ -539,7 +538,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
     <>
       <SectionHeader>{t('connectorsConsole.sectionExternal')}</SectionHeader>
       {flagQuery.isError ? (
-        <div className="px-4 py-1">
+        <div className="px-2 py-1">
           <LoadFailure
             title={t('connectorsConsole.externalOff.loadError')}
             error={flagQuery.error}
@@ -548,7 +547,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
         </div>
       ) : flagQuery.isPending ? (
         <div className="px-4 py-1" data-testid="external-flag-loading">
-          <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-3" />
+          <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-2" />
         </div>
       ) : (
         <ConnectorsOffNotice />
@@ -558,7 +557,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
     <>
       <SectionHeader>{t('connectorsConsole.sectionExternal')}</SectionHeader>
       {list.isError ? (
-        <div className="px-4 py-1">
+        <div className="px-2 py-1">
           <LoadFailure
             title={t('settings.connectors.loadError')}
             error={list.error}
@@ -567,11 +566,11 @@ export function ConnectorsConsolePage(): React.ReactElement {
         </div>
       ) : list.isPending ? (
         <div className="px-4 py-1" data-testid="external-list-loading">
-          <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-3" />
+          <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-2" />
         </div>
       ) : null}
       {catalog.isError && catalog.data === undefined && !list.isError ? (
-        <div className="px-4 py-1">
+        <div className="px-2 py-1">
           <LoadFailure
             title={t('settings.connectors.catalogLoadError')}
             error={catalog.error}
@@ -595,7 +594,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
                   side="left"
                   portal
                 >
-                  <span className="text-aux text-ink-fg-3">
+                  <span className="text-aux text-ink-fg-2">
                     {t(
                       c.transport === 'stdio'
                         ? 'settings.connectors.custom.rowLocal'
@@ -604,7 +603,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
                   </span>
                 </HoverTip>
               ) : (
-                <span className="text-aux text-ink-fg-3">
+                <span className="text-aux text-ink-fg-2">
                   {c.source === 'composio'
                     ? t('settings.connectors.viaComposio')
                     : c.source === 'managed_local'
@@ -617,11 +616,10 @@ export function ConnectorsConsolePage(): React.ReactElement {
             <StatusDot status={c.status} />
             <span className="min-w-0 flex-1 truncate">{c.display_name}</span>
             {updateById.get(c.connector_id)?.updateAvailable ? (
-              <span
-                className="size-1.5 shrink-0 rounded-full bg-warn"
-                title={t('connectorsConsole.updates.badge')}
-                aria-label={t('connectorsConsole.updates.badge')}
-              />
+              <HoverTip text={t('connectorsConsole.updates.badge')} portal className="shrink-0">
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warn" />
+                <span className="sr-only">{t('connectorsConsole.updates.badge')}</span>
+              </HoverTip>
             ) : null}
           </MasterRow>
         ))}
@@ -629,7 +627,9 @@ export function ConnectorsConsolePage(): React.ReactElement {
           <MasterRow
             key={entry.connector_id}
             {...rowProps({ kind: 'catalog', id: entry.connector_id })}
-            right={<span className="text-aux text-coral">{t('settings.connectors.connect')}</span>}
+            right={
+              <span className="text-aux text-ink-fg-2">{t('settings.connectors.connect')}</span>
+            }
           >
             <CatalogLogo entry={entry} size="sm" />
             <span className="min-w-0 flex-1 truncate">{entry.display_name}</span>
@@ -646,7 +646,9 @@ export function ConnectorsConsolePage(): React.ReactElement {
           <MasterRow
             key={preset.connector_id}
             {...rowProps({ kind: 'preset', id: preset.connector_id })}
-            right={<span className="text-aux text-coral">{t('settings.connectors.connect')}</span>}
+            right={
+              <span className="text-aux text-ink-fg-2">{t('settings.connectors.connect')}</span>
+            }
           >
             <CatalogLogo entry={preset} size="sm" />
             <span className="min-w-0 flex-1 truncate">{preset.display_name}</span>
@@ -655,7 +657,9 @@ export function ConnectorsConsolePage(): React.ReactElement {
         <MasterRow
           {...rowProps({ kind: 'composio' })}
           right={
-            keyConfigured ? <Check className="size-3.5 text-ok" aria-hidden="true" /> : undefined
+            keyConfigured ? (
+              <Check className="size-3.5 text-ink-fg-2" aria-hidden="true" />
+            ) : undefined
           }
         >
           <span aria-hidden="true" className="mx-1 size-1.5 shrink-0 rounded-full bg-ink-fg-3" />
@@ -663,21 +667,21 @@ export function ConnectorsConsolePage(): React.ReactElement {
         </MasterRow>
       </div>
       {catalog.isFetching && !catalog.data ? (
-        <div className="flex items-center gap-2 px-4 py-1 text-aux text-ink-fg-3">
+        <div className="flex items-center gap-2 px-4 py-1 text-aux text-ink-fg-2">
           <Loader2 className="size-3 shrink-0 animate-spin" />
           {t('settings.connectors.loading')}
         </div>
       ) : null}
       {!isWeb && (
         <div className="px-2">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             onClick={() => setCustomDialogOpen(true)}
-            className="mt-1.5 flex w-full items-center gap-2 rounded-[var(--r-ctl)] border border-dashed border-ink-border px-2 py-1.5 text-aux text-ink-fg-2 transition-colors duration-fast hover:border-coral/50 hover:text-coral"
+            className="mt-1.5 w-full justify-start px-2 font-normal text-ink-fg-2 [&_svg]:size-3.5"
           >
-            <Plus className="size-3.5 shrink-0" aria-hidden="true" />
+            <PlusIcon size={14} className="shrink-0" />
             <span className="truncate">{t('connectorsConsole.addCustomMcp')}</span>
-          </button>
+          </Button>
         </div>
       )}
     </>
@@ -692,18 +696,15 @@ export function ConnectorsConsolePage(): React.ReactElement {
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <HoverTip asChild text={t('settings.connectorsTab.toggleMasterAria')}>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setCollapsedMaster((prev) => !prev)}
               aria-label={t('settings.connectorsTab.toggleMasterAria')}
-              className="inline-flex size-6 shrink-0 items-center justify-center rounded text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
+              className="size-7 shrink-0 px-0 text-ink-fg-2"
             >
-              {collapsedMaster ? (
-                <PanelLeftOpen className="size-3.5" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="size-3.5" aria-hidden="true" />
-              )}
-            </button>
+              {collapsedMaster ? <PanelLeftOpenIcon size={14} /> : <PanelLeftCloseIcon size={14} />}
+            </Button>
           </HoverTip>
           <h1 className="shrink-0 text-body font-semibold text-ink-fg">
             {t('connectorsConsole.title')}
@@ -715,26 +716,21 @@ export function ConnectorsConsolePage(): React.ReactElement {
           {externalEnabled && api.connector.checkUpdates != null && (
             <>
               {updatesCount > 0 && (
-                <span className="inline-flex items-center rounded-full border border-warn/40 bg-warn/10 px-2 py-0.5 text-aux text-warn">
+                <StatusText tone="warn" className="shrink-0">
                   {t('connectorsConsole.updates.availableCount', { count: updatesCount })}
-                </span>
+                </StatusText>
               )}
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={checkingUpdates}
+                pending={checkingUpdates}
+                pendingLabel={t('connectorsConsole.updates.checking')}
                 onClick={() => void handleCheckUpdates()}
-                className="shrink-0 text-aux text-ink-fg-2 hover:text-ink-fg"
+                className="shrink-0 text-ink-fg-2"
               >
-                {checkingUpdates ? (
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="mr-1.5 size-3.5" />
-                )}
-                {checkingUpdates
-                  ? t('connectorsConsole.updates.checking')
-                  : t('connectorsConsole.updates.checkButton')}
+                <RefreshCwIcon size={14} />
+                {t('connectorsConsole.updates.checkButton')}
               </Button>
             </>
           )}
@@ -744,7 +740,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
               variant="ghost"
               size="sm"
               onClick={() => useNavShell.getState().setCollapsed('settings', true)}
-              className="shrink-0 text-aux text-ink-fg-2 hover:text-ink-fg"
+              className="shrink-0 text-ink-fg-2"
             >
               {t('settings.connectorsTab.expandWorkspace')}
             </Button>
@@ -786,7 +782,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
                     onReload={() => void prefsQuery.refetch()}
                   />
                 ) : (
-                  <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-3" />
+                  <Loader2 className="size-3 shrink-0 animate-spin text-ink-fg-2" />
                 )}
               </div>
             ) : null}
@@ -799,9 +795,7 @@ export function ConnectorsConsolePage(): React.ReactElement {
                 <MasterRow
                   key={group}
                   {...rowProps({ kind: 'builtin', group })}
-                  right={
-                    <span className="font-mono text-micro tabular-nums text-ink-fg-3">{count}</span>
-                  }
+                  right={<span className="text-aux tabular-nums text-ink-fg-2">{count}</span>}
                 >
                   <span className="min-w-0 flex-1 truncate">
                     {t(`settings.ai.toolPrefs.group.${group}`)}
