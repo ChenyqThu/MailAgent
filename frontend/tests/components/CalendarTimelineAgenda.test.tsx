@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 //
 // task 08-27 P5 — 日/周时间轴的三源聚合接线: ① 三源条目按形态渲染 (mail 定时
-// → .evt 块 / hot 源色, matter·agent 时间点 → .evt-mark 时刻标记不撑假时长,
+// → 按时长画高的卡片 / hot 源色, matter·agent 时间点 → 同一种卡片, 一行高,
 // 全天 → 置顶 .m-band 色带); ② 点击分流 (mail → onSelect 上抛缓存 occurrence,
 // matter / agent → 投影槽位开详情抽屉, P4d 起不再直接跳域); ③ 勾选接线 —— 三个视图都把 calendar-view
 // store 的组开关与成员排除集传进 useCalendarAgenda。
 
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 
 import type { AgendaEntry, CalendarEventOccurrence } from '../../src/shared/api/types'
@@ -92,6 +92,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
 import { DayView } from '../../src/shared/components/calendar/views/DayView'
 import { MonthView } from '../../src/shared/components/calendar/views/MonthView'
 import { WeekView } from '../../src/shared/components/calendar/views/WeekView'
+import { CARD_MIN_HEIGHT_PX } from '../../src/shared/components/calendar/lib/dayColumns'
+import { occurrenceKey } from '../../src/shared/components/calendar/lib/key-nav'
 import { HOUR_PX } from '../../src/shared/components/calendar/lib/timeGrid'
 import { useAgendaDetail } from '../../src/shared/state/calendar-agenda-detail'
 import {
@@ -162,7 +164,7 @@ afterEach(() => {
 })
 
 describe('WeekView 三源渲染 (P5)', () => {
-  test('mail 定时块 (含 hot 源色) + matter/agent 时刻标记 + 全天置顶色带', () => {
+  test('mail 定时块 (含 hot 源色) + matter/agent 一行高的卡片 + 全天置顶色带', () => {
     eventsState.data = [mkOcc()]
     agendaState.data = [
       mkEntry({
@@ -204,18 +206,20 @@ describe('WeekView 三源渲染 (P5)', () => {
     const { container } = render(<WeekView onSelect={vi.fn()} />)
 
     const blocks = container.querySelectorAll('.evt')
-    expect(blocks).toHaveLength(2)
-    expect(Array.from(blocks).map((b) => b.getAttribute('data-src'))).toEqual(
-      expect.arrayContaining(['mail', 'hot'])
-    )
+    // 按时间先后画，键盘 Tab 的顺序和看到的一致
+    expect(Array.from(blocks).map((b) => b.getAttribute('data-src'))).toEqual([
+      'agent',
+      'mail',
+      'hot',
+      'matter'
+    ])
 
-    // 时刻标记: 源色 + 时间文本 + top 按时刻换算 (不撑假时长 — 高度固定薄条)
-    const matterMark = container.querySelector('.evt-mark[data-src="matter"]') as HTMLElement
-    expect(matterMark).toBeTruthy()
-    expect(matterMark.textContent).toContain('交付截止')
-    expect(matterMark.textContent).toContain('15:00')
-    expect(matterMark.style.top).toBe(`${15 * HOUR_PX}px`)
-    expect(container.querySelector('.evt-mark[data-src="agent"]')).toBeTruthy()
+    // 只有时刻的条目: 源色 + 标题 + 时间, top 按时刻换算, 不撑假时长
+    const matterCard = container.querySelector('.evt[data-src="matter"]') as HTMLElement
+    expect(matterCard.textContent).toContain('交付截止')
+    expect(matterCard.textContent).toContain('15:00')
+    expect(matterCard.style.top).toBe(`${15 * HOUR_PX}px`)
+    expect(matterCard.style.height).toBe(`${CARD_MIN_HEIGHT_PX}px`)
 
     // 全天条目 → 置顶色带
     const band = container.querySelector('.m-band') as HTMLElement
@@ -251,21 +255,117 @@ describe('WeekView 三源渲染 (P5)', () => {
     ]
     const { container } = render(<WeekView onSelect={onSelect} />)
 
-    fireEvent.click(container.querySelector('.evt-mark[data-src="matter"]')!)
+    fireEvent.click(container.querySelector('.evt[data-src="matter"]')!)
     expect(useAgendaDetail.getState().entry?.matterId).toBe('MAT-9')
     expect(openSpy).not.toHaveBeenCalled()
     expect(navSpy).not.toHaveBeenCalled()
 
-    fireEvent.click(container.querySelector('.evt-mark[data-src="agent"]')!)
+    fireEvent.click(container.querySelector('.evt[data-src="agent"]')!)
     expect(useAgendaDetail.getState().entry?.agentId).toBe('agent-1')
     expect(navSpy).not.toHaveBeenCalled()
 
     // 时间轴上的定时块直接走 onSelect (不经点击分流) —— 投影让位由抽屉那一层做,
     // 见 EventDetailDrawerProjection.test.tsx 的「occurrence 换了才让位」。
-    fireEvent.click(container.querySelector('.evt')!)
+    fireEvent.click(container.querySelector('.evt[data-src="mail"]')!)
     expect(onSelect).toHaveBeenCalledTimes(1)
     // 缓存命中 → 上抛的是同一个 occurrence 对象 (drawer 拿到全量字段)
     expect(onSelect.mock.calls[0][0]).toBe(occ)
+  })
+})
+
+describe('WeekView 一天里日程很多', () => {
+  // happy-dom 不排版, 给日列一个宽度: 140px 放得下两列。
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(140)
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  const meeting = (id: number, title: string, minute = 0): CalendarEventOccurrence =>
+    mkOcc({
+      id,
+      ical_uid: `uid-${id}`,
+      summary: title,
+      occurrence_start_iso: todayAt(10, minute).toISOString(),
+      occurrence_end_iso: todayAt(11).toISOString()
+    })
+  const entryOf = (occ: CalendarEventOccurrence): AgendaEntry =>
+    mkEntry({
+      title: occ.summary,
+      eventId: occ.id,
+      icalUid: occ.ical_uid,
+      startIso: occ.occurrence_start_iso,
+      endIso: occ.occurrence_end_iso
+    })
+
+  test('放不下的合成「+N」, 点开列出这一组全部条目, 点一条就打开它', () => {
+    const occs = [meeting(1, '甲'), meeting(2, '乙', 10), meeting(3, '丙', 20)]
+    eventsState.data = occs
+    agendaState.data = [
+      ...occs.map(entryOf),
+      mkEntry({
+        source: 'matter',
+        title: '同刻截止',
+        matterId: 'MAT-3',
+        startIso: todayAt(10, 20).toISOString(),
+        endIso: null
+      }),
+      mkEntry({ title: '下午另一场', startIso: todayAt(15).toISOString(), endIso: null })
+    ]
+    const onSelect = vi.fn()
+    const { container, getByRole } = render(<WeekView onSelect={onSelect} />)
+
+    expect(container.querySelectorAll('.evt')).toHaveLength(3)
+    const fold = getByRole('button', { name: '还有 3 项' })
+    expect(fold.textContent).toBe('+3')
+
+    fireEvent.click(fold)
+    const rows = Array.from(getByRole('dialog').querySelectorAll('.m-evt'))
+    expect(rows.map((r) => r.querySelector('.m-evt-title')?.textContent)).toEqual([
+      '甲',
+      '乙',
+      '丙',
+      '同刻截止'
+    ])
+    fireEvent.click(rows[2])
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(occs[2])
+  })
+
+  test('选中的那条收在「+N」里: 「+N」和浮层里那一行都标出来', () => {
+    const occs = [meeting(1, '甲'), meeting(2, '乙', 10), meeting(3, '丙', 20)]
+    eventsState.data = occs
+    agendaState.data = occs.map(entryOf)
+    const { container, getByRole } = render(
+      <WeekView onSelect={vi.fn()} selectedKey={occurrenceKey(occs[2])} />
+    )
+    const selected = container.querySelectorAll('.is-selected')
+    expect(Array.from(selected).map((el) => el.textContent)).toEqual(['+2'])
+    fireEvent.click(selected[0])
+    expect(getByRole('dialog').querySelector('.is-selected')?.textContent).toContain('丙')
+  })
+
+  test('全天行超过三行收起, 点「还有 N 项」展开, 再收起', () => {
+    const today = new Date()
+    const utcDay = (offset: number): string =>
+      new Date(
+        Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() + offset)
+      ).toISOString()
+    agendaState.data = Array.from({ length: 5 }, (_, i) =>
+      mkEntry({ title: `全天 ${i}`, allDay: true, startIso: utcDay(0), endIso: utcDay(1) })
+    )
+    const { container, getByRole, queryByRole } = render(<WeekView onSelect={vi.fn()} />)
+    const count = (): number => container.querySelectorAll('.m-band').length
+
+    expect(count()).toBe(2)
+    fireEvent.click(getByRole('button', { name: '还有 3 项' }))
+    expect(count()).toBe(5)
+    fireEvent.click(getByRole('button', { name: '收起' }))
+    expect(count()).toBe(2)
+
+    agendaState.data = agendaState.data.slice(0, 3)
+    cleanup()
+    const three = render(<WeekView onSelect={vi.fn()} />)
+    expect(three.container.querySelectorAll('.m-band')).toHaveLength(3)
+    expect(queryByRole('button', { name: /还有/ })).toBeNull()
   })
 })
 

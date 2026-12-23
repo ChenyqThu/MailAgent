@@ -239,7 +239,7 @@ describe('日视图时间轴事件块的冲突标识', () => {
     ]
     const { container } = render(<DayView onSelect={vi.fn()} />)
 
-    expect(container.querySelectorAll('.evt-mark')).toHaveLength(1) // 事项时刻标记在场
+    expect(container.querySelectorAll('.evt[data-src="matter"]')).toHaveLength(1)
     expect(container.querySelectorAll('.cal-conflict')).toHaveLength(0)
   })
 

@@ -33,10 +33,10 @@ describe('.evt 家族（日/周时间轴事件块）不得出现真实 border', 
     return css.slice(start, end)
   }
 
-  test('.evt 基础态 border:0，radius 与 .m-evt 同档 (5px)', () => {
+  test('.evt 基础态 border:0，radius 取变量', () => {
     const block = extractEvtFamilyBlock()
     expect(block).toMatch(/\.evt\s*\{[^}]*border:\s*0;/s)
-    expect(block).toMatch(/\.evt\s*\{[^}]*border-radius:\s*5px;/s)
+    expect(block).toMatch(/\.evt\s*\{[^}]*border-radius:\s*var\(--r-tag\);/s)
   })
 
   test('.evt 家族（含状态形态化）不含任何真实 border 声明', () => {
@@ -60,10 +60,9 @@ describe('.evt 家族（日/周时间轴事件块）不得出现真实 border', 
 
   test('状态形态化用 inset box-shadow / 渐变底纹承载，不用真实描边', () => {
     const block = extractEvtFamilyBlock()
-    // NEEDS-ACTION：inset 环 + wash 底（不是透明底 —— 透明底正是「白底粗框」的来源）。
-    expect(block).toMatch(/\[data-resp='NEEDS-ACTION'\]\s*\{[^}]*box-shadow:\s*inset/s)
+    // NEEDS-ACTION：画布底加 1px 内描边，底色不透明，格线不会从字底下穿过去。
     expect(block).toMatch(
-      /\[data-resp='NEEDS-ACTION'\]\s*\{[^}]*background:\s*rgb\(var\(--src\)\s*\/\s*0\.15\);/s
+      /\[data-resp='NEEDS-ACTION'\]\s*\{[^}]*background:\s*rgb\(var\(--ink-1\)\);[^}]*box-shadow:\s*inset 0 0 0 1px/s
     )
   })
 })

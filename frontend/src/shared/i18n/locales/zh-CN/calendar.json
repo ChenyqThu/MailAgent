@@ -483,6 +483,9 @@
         "tagAgent": "Agent",
         "gapDay": "{d} 无日程",
         "gapRange": "{from} – {to} 无日程"
+      },
+      "allDay": {
+        "collapse": "收起"
       }
     },
     "palette": {

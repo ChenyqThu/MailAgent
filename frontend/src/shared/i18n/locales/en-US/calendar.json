@@ -483,6 +483,9 @@
         "tagAgent": "Agent",
         "gapDay": "Nothing on {d}",
         "gapRange": "Nothing from {from} to {to}"
+      },
+      "allDay": {
+        "collapse": "Show less"
       }
     },
     "palette": {

@@ -108,6 +108,45 @@ const EXTRAS: Extra[] = [
   { uid: 'x-hot', title: 'Contract call', start: at(18, 17, 30), end: at(18, 18, 30), hot: true }
 ]
 
+/** 挤在一起的一周：周一到周三依次是同一时段 2、3、5 条，周四有长短混排、日程和事项同一时刻，
+ *  周五是首尾相接的半小时日程，各种状态都有；周三的全天条目叠了五行。 */
+const CROWD: Extra[] = [
+  { uid: 'c-1', title: 'Standup', start: at(16, 9), end: at(16, 9, 30) },
+  { uid: 'c-2', title: 'Data sync', start: at(16, 9, 30), end: at(16, 10) },
+  { uid: 'c-3', title: 'Interview loop', start: at(16, 10), end: at(16, 11, 30), mine: true },
+  { uid: 'c-4', title: 'Copy check', start: at(16, 10, 30), end: at(16, 11), reply: 'TENTATIVE' },
+  { uid: 'c-5', title: 'Press brief', start: at(17, 10), end: at(17, 11), location: 'Room 5' },
+  { uid: 'c-6', title: 'Partner call', start: at(17, 10, 15), end: at(17, 11), url: TEAMS_URL },
+  { uid: 'c-7', title: '周报讨论', start: at(17, 10, 30), end: at(17, 11, 30) },
+  { uid: 'c-8', title: 'Focus block', start: at(18, 11), end: at(18, 13), mine: true },
+  { uid: 'c-9', title: 'Press brief', start: at(18, 11), end: at(18, 12), location: '三楼会议室' },
+  { uid: 'c-10', title: 'Partner call', start: at(18, 11), end: at(18, 11, 30), url: TEAMS_URL },
+  { uid: 'c-11', title: '预算对齐', start: at(18, 11), end: at(18, 12), hot: true },
+  { uid: 'c-12', title: 'Support rota', start: at(18, 11, 30), end: at(18, 12, 30) },
+  { uid: 'c-13', title: 'Focus block', start: at(19, 9), end: at(19, 13), mine: true },
+  { uid: 'c-14', title: 'Standup', start: at(19, 9), end: at(19, 9, 15) },
+  { uid: 'c-15', title: 'Copy check', start: at(19, 10), end: at(19, 10, 30) },
+  { uid: 'c-16', title: 'Data sync', start: at(19, 11), end: at(19, 11, 30) },
+  { uid: 'c-17', title: 'Interview loop', start: at(19, 14), end: at(19, 15) },
+  { uid: 'c-18', title: 'Standup', start: at(20, 10), end: at(20, 10, 30), mine: true },
+  { uid: 'c-19', title: '周报讨论', start: at(20, 10, 30), end: at(20, 11), url: TEAMS_URL },
+  { uid: 'c-20', title: 'Copy check', start: at(20, 11), end: at(20, 11, 30), reply: 'TENTATIVE' },
+  {
+    uid: 'c-21',
+    title: 'Partner call',
+    start: at(20, 11, 30),
+    end: at(20, 12),
+    reply: 'NEEDS-ACTION'
+  },
+  { uid: 'c-22', title: 'Data sync', start: at(20, 12), end: at(20, 12, 30), reply: 'DECLINED' },
+  { uid: 'c-23', title: 'Support rota', start: at(20, 12, 30), end: at(20, 13), hot: true },
+  { uid: 'c-24', title: 'Design sprint', start: date(17), end: date(20), allDay: true },
+  { uid: 'c-25', title: 'Partner visit', start: at(18, 13), end: at(20, 12), reply: 'TENTATIVE' },
+  { uid: 'c-26', title: 'Release day', start: date(18), end: date(19), allDay: true, mine: true },
+  { uid: 'c-27', title: 'Town hall', start: date(18), end: date(19), allDay: true },
+  { uid: 'c-28', title: 'Vendor demo', start: date(18), end: date(20), allDay: true }
+]
+
 const person = (name: string, i: number): { email: string; name: string; response: string } => ({
   name,
   email: `${name.toLowerCase().replace(' ', '.')}@example.com`,
@@ -221,6 +260,35 @@ export async function withBusyCalendar(page: Page): Promise<void> {
     return route.fulfill({
       json: { status: 'success', schema_version: 1, data, error: null, meta: {} }
     })
+  })
+}
+
+const matterDue = (id: string, title: string, start: string): AgendaEntry => ({
+  id: `matter:${id}`,
+  source: 'matter',
+  hot: false,
+  title,
+  startIso: start,
+  endIso: null,
+  allDay: false,
+  multiDay: false,
+  matterId: id
+})
+
+/** 只留挤在一起的那一周，见 CROWD。 */
+export async function withCrowdedCalendar(page: Page): Promise<void> {
+  const inView = (url: URL): number[] =>
+    CROWD.map((_, i) => i).filter((i) => inWindow(url, CROWD[i].start, CROWD[i].end))
+  await patch(page, EVENTS, (data: CalendarEventOccurrence[], url) => {
+    data.splice(0, data.length, ...inView(url).map((i) => occurrence(CROWD[i], i)))
+  })
+  await patch(page, AGENDA, (data: AgendaEntry[], url) => {
+    const kept = [
+      ...inView(url).map((i) => entry(CROWD[i], i)),
+      matterDue('MAT-1', 'Approve the cover image', at(19, 14)),
+      { ...agentRun(19), startIso: at(19, 14) }
+    ].sort((a, b) => Date.parse(a.startIso) - Date.parse(b.startIso))
+    data.splice(0, data.length, ...kept)
   })
 }
 

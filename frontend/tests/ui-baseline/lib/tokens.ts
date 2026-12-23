@@ -105,7 +105,17 @@ const DATA: Record<string, string[]> = {
     'Vendor demo',
     'Pricing review',
     'Town hall',
-    'Contract call'
+    'Contract call',
+    'Standup',
+    'Data sync',
+    'Interview loop',
+    'Copy check',
+    'Press brief',
+    'Partner call',
+    '周报讨论',
+    'Focus block',
+    '预算对齐',
+    'Support rota'
   ],
   会话: [
     'Launch crew',

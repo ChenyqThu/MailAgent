@@ -62,16 +62,21 @@ const occOf = (e: AgendaEntry): CalendarEventOccurrence =>
     is_all_day: e.allDay
   }) as CalendarEventOccurrence
 
-/** 月视图里某条日程出现在哪些日期（格内条目与色带合起来）。 */
+/** 月视图里某条日程出现在哪些日期：格内画出来的与色带合起来，并核对和「还有 N 项」列的一致。 */
 function monthDays(entries: AgendaEntry[], monday: string, id: string): string[] {
   const out: string[] = []
+  const listed: string[] = []
   for (const week of layoutMonthWeeks(entries, localDate(monday), 2)) {
-    for (const day of week.days) if (day.items.some((e) => e.id === id)) out.push(day.key)
+    for (const day of week.days) {
+      if (day.items.some((e) => e.id === id)) listed.push(day.key)
+      if (day.visible.some((e) => e.id === id)) out.push(day.key)
+    }
     for (const band of week.bands) {
       if (band.entry.id !== id) continue
       for (let i = 0; i < band.span; i++) out.push(week.days[band.startCol + i].key)
     }
   }
+  expect(listed).toEqual(out)
   return out
 }
 

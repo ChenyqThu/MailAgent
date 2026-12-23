@@ -3,13 +3,14 @@ import type { Locator } from '@playwright/test'
 import {
   RECURRING,
   withBusyCalendar,
+  withCrowdedCalendar,
   withEmptyCalendar,
   withInvite,
   withRecurring,
   withSync
 } from '../lib/calendar'
 import { fail } from '../lib/patch'
-import { test, type App } from '../lib/test'
+import { expect, test, type App } from '../lib/test'
 
 const week = async (app: App): Promise<void> => app.open('admin/calendar?view=week')
 
@@ -66,6 +67,31 @@ const openEvent = async (app: App, name: string, state: string, view = 'week'): 
   await app.pop(state, event(app, name))
 }
 
+/** 日、周视图里任何两张卡片都不重叠；页面里量真实的矩形。 */
+const expectNoOverlap = async (app: App): Promise<void> => {
+  const overlaps = await app.page.evaluate(() =>
+    Array.from(document.querySelectorAll('.day-col')).flatMap((col) => {
+      const cards = Array.from(col.querySelectorAll('.evt'), (el) => ({
+        name: el.getAttribute('aria-label'),
+        box: el.getBoundingClientRect()
+      }))
+      return cards.flatMap((a, i) =>
+        cards
+          .slice(i + 1)
+          .filter(
+            (b) =>
+              a.box.left < b.box.right - 0.5 &&
+              b.box.left < a.box.right - 0.5 &&
+              a.box.top < b.box.bottom - 0.5 &&
+              b.box.top < a.box.bottom - 0.5
+          )
+          .map((b) => `${a.name} × ${b.name}`)
+      )
+    })
+  )
+  expect(overlaps).toEqual([])
+}
+
 /** 提示条停留时长不固定，截图前先关掉。 */
 const clearToasts = async (app: App): Promise<void> => {
   const close = app.page.locator('[data-toast-id]').getByRole('button', { name: '关闭提示' })
@@ -84,6 +110,7 @@ for (const [name, view] of [
     await withBusyCalendar(app.page)
     await withSync(app.page, null)
     await app.open(`admin/calendar?view=${view}`)
+    await expectNoOverlap(app)
     await app.capture(name, { narrow: true })
   })
 }
@@ -101,6 +128,39 @@ test('month-more', async ({ app }) => {
   await withBusyCalendar(app.page)
   await app.open('admin/calendar?view=month')
   await app.pop('month-more', app.page.getByRole('button', { name: /^还有 \d+ 项$/ }))
+})
+
+for (const [name, view] of [
+  ['crowd-day', 'today'],
+  ['crowd-week', 'week'],
+  ['crowd-month', 'month']
+]) {
+  test(name, async ({ app }) => {
+    await withCrowdedCalendar(app.page)
+    await app.open(`admin/calendar?view=${view}`)
+    await expectNoOverlap(app)
+    await app.capture(name, { narrow: true })
+    await app.page.setViewportSize({ width: 940, height: 900 })
+    await app.settle()
+    await expectNoOverlap(app)
+  })
+}
+
+test('crowd-more', async ({ app }) => {
+  const { page } = app
+  await withCrowdedCalendar(page)
+  await week(app)
+  await app.click(page.getByRole('main').getByRole('button', { name: '还有 3 项' }))
+  await app.capture('crowd-all-day')
+  await app.click(page.getByRole('button', { name: '收起' }))
+  // 11 点开始的五场里最先结束的那场收在「+4」里，选中它，色条画在「+4」上。
+  await page.keyboard.press('j')
+  await app.capture('crowd-selected')
+  await app.pop('crowd-more', page.locator('.evt.is-fold.is-selected'))
+  // 点一条：浮层收起，详情打开。
+  await app.click(page.locator('.more-pop').getByRole('button', { name: /Support rota/ }))
+  await expect(page.locator('.more-pop')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Support rota' })).toBeVisible()
 })
 
 test('legend', async ({ app }) => {
@@ -197,8 +257,7 @@ for (const [state, name] of [
 }
 
 test('event-needs-reply', async ({ app }) => {
-  // 周视图里这场被同时段的事项标记盖住，点不到。
-  await openEvent(app, 'Launch sync', 'event-needs-reply', 'agenda')
+  await openEvent(app, 'Launch sync', 'event-needs-reply')
   await app.sub(
     'event-details',
     app.page.getByRole('dialog').getByRole('button', { name: '技术详情' })

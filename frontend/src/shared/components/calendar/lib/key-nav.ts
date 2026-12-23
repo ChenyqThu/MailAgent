@@ -65,8 +65,8 @@ export function keyNavWindow(view: CalendarView, currentDate: Date): KeyNavWindo
 }
 
 /** 当前视图「可见事件有序序列」.
- *  day/week/month — 时间序 (start, end 次序), 与 layoutDay 主排序一致; month
- *  的 "+n more" 折叠 chips 也计入 (选中可能落在 more-pop 内, 近似可接受).
+ *  day/week/month — 时间序 (start, end 次序); 日、周的「+N」和月视图「还有
+ *  N 项」收起来的也计入。
  *  agenda — 与其展开序一致: 日 (YYYY-MM-DD 升序, 按窗口 [start, end) 过滤)
  *  → 日内 all-day 前 + segStartMs 升序; 跨天事件按首个出现日去重 (选中 key
  *  不区分日段, 后续日 continuation 行同 key 同步高亮). */
