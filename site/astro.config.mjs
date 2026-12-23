@@ -16,6 +16,8 @@ export default defineConfig({
   // SSG: per-locale static HTML, served by any static host (Cloudflare Pages).
   output: 'static',
   devToolbar: { enabled: false },
+  // bloub 的贴图按 import.meta.url 找，预打包会把路径弄错
+  vite: { optimizeDeps: { exclude: ['@meowsora/bloub', '@meowsora/bloub-core', '@meowsora/bloub-plush'] } },
   integrations: [
     react(),
     sitemap(),

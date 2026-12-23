@@ -3,10 +3,16 @@
 import { getEntry } from 'astro:content'
 import Landing from '../../layouts/Landing.astro'
 import type { Locale } from '../../lib/i18n'
+import Agent from './Agent.astro'
 import Bound from './Bound.astro'
 import Footer from './Footer.astro'
 import Hero from './Hero.astro'
+import Mail from './Mail.astro'
+import Matter from './Matter.astro'
+import Morning from './Morning.astro'
 import Nav from './Nav.astro'
+import Night from './Night.astro'
+import Task from './Task.astro'
 
 interface Props {
   locale: Locale
@@ -17,9 +23,15 @@ const { data } = (await getEntry('landing', locale))!
 
 <Landing title={data.seo.title} description={data.seo.description}>
   <Nav locale={locale} nav={data.nav} />
+  <Agent agent={data.agent} />
   <main id="main">
     <Hero hero={data.hero} deck={data.deck} />
+    <Mail mail={data.mail} />
+    <Matter matter={data.matter} />
+    <Task task={data.task} />
     <Bound bound={data.bound} />
+    <Night night={data.night} />
+    <Morning morning={data.morning} hero={data.hero} looks={data.looks} />
   </main>
   <Footer locale={locale} nav={data.nav} footer={data.footer} />
 </Landing>

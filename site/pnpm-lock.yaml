@@ -35,6 +35,9 @@ importers:
       '@fontsource/space-grotesk':
         specifier: ^5.2.10
         version: 5.2.10
+      '@meowsora/bloub':
+        specifier: 3.0.0-rc.2
+        version: 3.0.0-rc.2
       '@nanostores/persistent':
         specifier: ^1.3.4
         version: 1.3.4(nanostores@1.3.0)
@@ -630,6 +633,15 @@ packages:
 
   '@mdx-js/mdx@3.1.1':
     resolution: {integrity: sha512-f6ZO2ifpwAQIpzGWaBQT2TXxPv6z3RBzQKpVftEWN78Vl/YweF1uwussDx8ECAXVtr3Rs89fKyG9YlzUs9DyGQ==}
+
+  '@meowsora/bloub-core@3.0.0-rc.2':
+    resolution: {integrity: sha512-ktnCWM4demMLGYHrjiv7L9jdPqjCFPk/FyEPUGx0JOhVnCXX7l/mVGHYO8/j4SFMgYZCLAhAeXM3Mvnf3U835g==}
+
+  '@meowsora/bloub-plush@3.0.0-rc.2':
+    resolution: {integrity: sha512-ZhLGo94Sdr4OV+8O9eCb4PmQtpu/iDtYI/bggjnfTnNSaRpZxzmdZq49Y1GqiBZpCx08VHIne7oXDUWPFGujlw==}
+
+  '@meowsora/bloub@3.0.0-rc.2':
+    resolution: {integrity: sha512-aI47Qg3/9gbsrBPoeXzhS3GaPcfraz3vhtMPIZOOwqUxR7HuAt5wfBWROvidd3aBhTk5VWiSR6C1FFVSs3haRw==}
 
   '@nanostores/persistent@1.3.4':
     resolution: {integrity: sha512-fZ42MOredSkqt450XrPxmQ94pSRPTas/rBUVCvEEMCR+rIp8bdo/xoaFFcG2cwpqAzA164PdD6p3D+MXLJYumw==}
@@ -3240,6 +3252,17 @@ snapshots:
       vfile: 6.0.3
     transitivePeerDependencies:
       - supports-color
+
+  '@meowsora/bloub-core@3.0.0-rc.2': {}
+
+  '@meowsora/bloub-plush@3.0.0-rc.2':
+    dependencies:
+      '@meowsora/bloub-core': 3.0.0-rc.2
+
+  '@meowsora/bloub@3.0.0-rc.2':
+    dependencies:
+      '@meowsora/bloub-core': 3.0.0-rc.2
+      '@meowsora/bloub-plush': 3.0.0-rc.2
 
   '@nanostores/persistent@1.3.4(nanostores@1.3.0)':
     dependencies:

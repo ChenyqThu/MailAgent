@@ -4,7 +4,8 @@
  * （frontend/src/shared/components/settings/proactive/AutonomySection.tsx），那边改了这里要跟着改。
  */
 import type { CollectionEntry } from 'astro:content'
-import Bot from './Bot.astro'
+import Clock from './Clock.astro'
+import Perch from './Perch.astro'
 
 interface Props {
   bound: CollectionEntry<'landing'>['data']['bound']
@@ -13,12 +14,12 @@ const { bound } = Astro.props
 const levels = ['careful', 'proactive'] as const
 ---
 
-<section class="bound" id="ask" data-bound>
-  <div class="wrap">
-    <div class="copy">
-      <time datetime={bound.time}>{bound.time}</time>
+<section class="scene bound" id="ask" data-bound data-scene="bound" data-ground="deep">
+  <div class="wrap columns">
+    <div data-copy data-depth="0.1">
+      <Clock time={bound.time} after="14:00" />
       <h2>{bound.title.map((line) => <span>{line}</span>)}</h2>
-      <p>{bound.body}</p>
+      <p class="lead">{bound.body}</p>
       <fieldset>
         <legend>{bound.ask}</legend>
         <div class="switch">
@@ -41,10 +42,10 @@ const levels = ['careful', 'proactive'] as const
       <p class="try"><span class="mouse">{bound.try}</span><span class="touch">{bound.tryTouch}</span></p>
     </div>
 
-    <div class="counter">
+    <div class="column counter">
       <p class="says" data-line aria-live="polite">{bound.proactive.says}</p>
-      <Bot id="bound" class="bound-bot" />
-      <div class="tray">
+      <Perch />
+      <div class="card tray" data-panel>
         <div class="lane">
           <h3>{bound.lanes.do}</h3>
           <ul data-lane="do">
@@ -83,39 +84,10 @@ const levels = ['careful', 'proactive'] as const
 
 <style>
   .bound {
-    --bot-top: #fffdf8;
-    --bot-bottom: #f3e3d2;
-    --bot-eye: #a94212;
-    padding-block: clamp(72px, 9vw, 128px);
-    background: var(--terracotta);
     color: #fff;
-    overflow: hidden;
   }
-  .wrap {
-    display: grid;
+  .columns {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr);
-    gap: clamp(32px, 6vw, 96px);
-    align-items: center;
-  }
-  time {
-    display: block;
-    font-size: clamp(40px, 5vw, 68px);
-    font-weight: 500;
-    letter-spacing: -0.05em;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.78;
-  }
-  h2 {
-    margin-top: 20px;
-    font-size: clamp(36px, 4.3vw, 62px);
-  }
-  :lang(en) h2 {
-    letter-spacing: -0.03em;
-  }
-  .copy p {
-    max-width: 30em;
-    margin-top: 22px;
   }
   fieldset {
     margin-top: 30px;
@@ -125,7 +97,7 @@ const levels = ['careful', 'proactive'] as const
     grid-template-columns: 1fr 1fr;
     padding: 4px;
     border-radius: 14px;
-    background: rgb(70 22 0 / 0.32);
+    background: rgb(0 0 0 / 0.24);
   }
   legend {
     padding: 0 0 10px;
@@ -146,7 +118,7 @@ const levels = ['careful', 'proactive'] as const
   }
   label:has(:checked) {
     background: #fff;
-    color: #7d2f0b;
+    color: color-mix(in oklab, var(--deep) 72%, #000);
   }
   label:has(:focus-visible) {
     outline: 2px solid #fff;
@@ -159,7 +131,7 @@ const levels = ['careful', 'proactive'] as const
     opacity: 0;
     cursor: pointer;
   }
-  .copy .try {
+  .try {
     margin-top: 18px;
     font-size: 16px;
   }
@@ -177,39 +149,34 @@ const levels = ['careful', 'proactive'] as const
 
   .counter {
     position: relative;
-    padding-top: 168px;
+    padding-top: 184px;
   }
-  .counter :global(.bound-bot) {
-    position: absolute;
+  .counter :global(.perch) {
     top: 0;
     right: 5%;
     width: 268px;
   }
   .says {
     position: absolute;
+    z-index: 2;
     top: 0;
     left: 4px;
     display: flex;
     align-items: end;
     width: calc(95% - 268px - 24px);
-    height: 146px;
+    height: 162px;
     font-size: clamp(19px, 1.7vw, 24px);
     font-weight: 700;
     line-height: 1.45;
     text-wrap: balance;
   }
   .tray {
-    position: relative;
     display: grid;
     grid-template-columns: 1fr 1fr;
     /* 「谨慎」档右栏最多 8 条，先留够高度，切换时页面不跳 */
     min-height: 456px;
-    border-radius: 18px;
-    background: #fff;
-    color: var(--ui-fg);
     font-size: 15px;
     line-height: 1.4;
-    box-shadow: 0 -8px 26px -6px rgb(70 20 0 / 0.35);
   }
   .lane {
     padding: 20px 16px 16px;
@@ -217,7 +184,7 @@ const levels = ['careful', 'proactive'] as const
   }
   .lane.ask {
     border-radius: 0 18px 18px 0;
-    background: #fde6d8;
+    background: color-mix(in oklab, var(--deep) 13%, #fff);
   }
   h3 {
     margin: 0 4px 12px;
@@ -260,10 +227,10 @@ const levels = ['careful', 'proactive'] as const
     transition: box-shadow 0.2s;
   }
   button.chip:hover {
-    box-shadow: 0 0 0 1.5px var(--terracotta);
+    box-shadow: 0 0 0 1.5px var(--deep);
   }
   button.chip:focus-visible {
-    outline-color: var(--terracotta);
+    outline-color: var(--deep);
   }
   button.chip:global([data-dragging]) {
     z-index: 5;
@@ -273,27 +240,27 @@ const levels = ['careful', 'proactive'] as const
   .chip svg {
     flex: none;
     fill: none;
-    stroke: #c98b69;
+    stroke: color-mix(in oklab, var(--deep) 45%, #fff);
     stroke-width: 2.6;
     stroke-linecap: round;
   }
 
   @media (max-width: 1000px) {
-    .wrap {
+    .columns {
       grid-template-columns: minmax(0, 1fr);
     }
   }
   @media (max-width: 640px) {
     .counter {
-      padding-top: 118px;
+      padding-top: 130px;
     }
-    .counter :global(.bound-bot) {
+    .counter :global(.perch) {
       right: 3%;
       width: 184px;
     }
     .says {
       width: calc(97% - 184px - 14px);
-      height: 104px;
+      height: 116px;
       font-size: 18px;
     }
     .tray {

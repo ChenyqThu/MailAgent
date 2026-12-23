@@ -1,11 +1,12 @@
-import { createBot } from './bot'
+import { cast } from './agent'
 import { calm, draggable, EASE_OUT, springBack } from './motion'
 
 const root = document.querySelector<HTMLElement>('[data-bound]')!
 const line = root.querySelector<HTMLElement>('[data-line]')!
 const skip = root.querySelector<HTMLElement>('[data-skip]')!
+const bot = cast('bound')
 // 平时看着正在说的那句话
-const bot = createBot(root.querySelector('.bound-bot')!, line)
+bot.look(line)
 const lane = (name: string) => root.querySelector<HTMLElement>(`[data-lane="${name}"]`)!
 const moves = [...root.querySelectorAll<HTMLElement>('[data-careful]')]
 const always = [...root.querySelectorAll<HTMLElement>('[data-always]')]
@@ -55,7 +56,7 @@ root.addEventListener('change', (e) => {
   setLevel(careful)
   say(input.dataset.says!)
   bot.look(moves[2])
-  if (careful) bot.squint(0.6, 900)
+  if (careful) bot.squint(900)
   else bot.smile()
   setTimeout(() => bot.look(line), 1400)
 })

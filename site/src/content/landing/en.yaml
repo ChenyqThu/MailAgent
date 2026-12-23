@@ -10,6 +10,21 @@ nav:
   download: Download
   language: 中文
 
+# The assistant that follows the scroll. names are the product's ready-made looks
+agent:
+  label: The assistant. Click to change its look
+  tip: Click me, I'll change
+  names:
+    orangeCircle: Orange circle
+    purpleGhost: Purple ghost
+    tealCloud: Teal cloud
+    yellowHexagon: Yellow hexagon
+    pinkOctopus: Pink octopus
+    greenSquare: Green square
+    redTriangle: Red triangle
+    blueCircle: Blue circle
+    orangePebble: Orange pebble
+
 hero:
   title: [Morning., I started, without you.]
   sub: While you were getting coffee, MailAgent went through your mail, your Teams chats and today's calendar. That pricing email has a reply written and just needs you to hit send. Two other things it wasn't sure about, so it kept them for you.
@@ -20,7 +35,6 @@ hero:
   copyLink: Copy download link
   copied: Copied. Open it on your computer
   phoneExtra: It won't run on a phone, sorry.
-  bot: A round orange assistant peeking out from behind an envelope
   notes:
     - { from: Mail · Nora Pike, text: "What's the final unit price?" }
     - { from: Teams · Design, text: "Can we move the review to Thursday?" }
@@ -81,17 +95,79 @@ deck:
         - { icon: calendar, text: Thursday 3 PM · Checkup }
       options: [Move to Friday, Keep Thursday]
 
-# The rest of the day. Not built yet
-day:
-  - time: '09:20'
-    title: [Nora's chasing that quote., I moved her to the top.]
-    body: It reads every message as it comes in and works out what they want, how soon, and whether you even need to reply. The industry newsletter? It read that too. You didn't miss anything.
-  - time: '11:00'
-    title: [That contract was everywhere., I put it on one page.]
-    body: Half of it was in email, the other half in Teams, and the call isn't until two. It pulls everything onto one page and notes who's holding things up.
-  - time: '14:00'
-    title: ["Three quotes to compare?", Leave it with me.]
-    body: That one line is all it needs. It digs through the emails and attachments, and you can look in or stop it any time. You get a document back that says which email each number came from.
+mail:
+  time: '09:20'
+  title: [Nora's chasing that quote., I moved her to the top.]
+  body: It reads every message as it comes in and works out what they want, how soon, and whether you even need to reply. The industry newsletter? It read that too. You didn't miss anything.
+  inbox: Inbox
+  sort: { date: Date, importance: Importance }
+  levels: { critical: Critical, important: Important, normal: Normal, low: Low }
+  letter: |-
+    The contract looks fine on my side. The price is the only thing left.
+    What's the final unit price? Can you get back to me today? My boss wants it first thing tomorrow.
+  summaryLabel: Summary
+  summary: Nora needs the final unit price before the end of today. You last quoted $18.
+  replyLabel: Suggested reply
+  reply: |-
+    Hi Nora,
+    It's still $18 a unit, four weeks lead time. I'll send the signed copy this afternoon.
+  rows:
+    - { from: Nora Pike, initials: NP, subject: Spring quote, text: What's the final unit price?, at: '08:47', level: critical, action: Reply needed }
+    - { from: Theo Marsh, initials: TM, subject: Homepage v2, text: 'Moved the button down, like you said', at: '08:31', level: important, action: Review needed }
+    - { from: HR, initials: HR, subject: Checkup on Thursday, text: 'No breakfast, and be there by 8:30', at: '09:05', level: normal, action: FYI }
+    - { from: Packaging Weekly, initials: PW, subject: 'Issue 51: paper is up again', text: Plus freight rates and two trade shows, at: '09:12', level: low, action: FYI }
+    - { from: Cloud Drive, initials: CD, subject: 3 files expire soon, text: Sign in to keep them longer, at: '08:20', level: low, action: FYI }
+
+matter:
+  time: '11:00'
+  title: [That contract was everywhere., I put it on one page.]
+  body: Half of it was in email, the other half in Teams, and the call isn't until two. It pulls everything onto one page and notes who's holding things up.
+  name: Spring supplier contract
+  state: Price is settled. Payment terms are the last piece.
+  dueLabel: Due
+  due: December 26
+  waitingLabel: Waiting on
+  waiting: Nora, 3 days
+  groups: { mine: Needs me, others: Waiting on others }
+  mine: 'Reply to Nora: price and lead time'
+  others: Nora to confirm payment terms
+  recent: Recent progress
+  scraps:
+    - { icon: mail, source: Mail · Nora Pike, text: I have to ask finance about payment terms. Let's pick this up next time., entry: Nora is asking finance about payment terms, when: Friday }
+    - { icon: teams, source: Teams · Legal, text: 'Use last year''s penalty clause, I checked it.', entry: 'Legal: use last year''s penalty clause', when: Yesterday }
+    - { icon: calendar, source: Calendar · 2 PM, text: 'Contract call with Nora, online, 45 min', entry: Contract call with Nora, when: 2 PM }
+
+task:
+  time: '14:00'
+  title: ["Three quotes to compare?", Leave it with me.]
+  body: That one line is all it needs. It digs through the emails and attachments, and you can look in or stop it any time. You get a document back that says which email each number came from.
+  placeholder: Write a task, press Enter to hand it over
+  hand: Hand over
+  name: Compare the three box quotes
+  byAgent: With the assistant
+  running: In progress
+  done: Done
+  groups:
+    - name: Needs me
+      items:
+        - { text: Tell Theo if homepage v2 works, note: Website refresh }
+    - name: Waiting on others
+      items:
+        - { text: Nora to confirm payment terms, note: Spring supplier contract · Waiting on Nora }
+        - { text: Box measurements from design, note: Spring launch · Waiting on Theo }
+  steps: Steps
+  stop: Stop
+  stopped: Stopped.
+  resume: Continue
+  plan: [Find the three quote emails, Open the attachments and note price and lead time, Put them in one table, Mark where each number came from]
+  doc:
+    title: Box quotes, side by side
+    head: [Supplier, Price, Lead time, Source]
+    rows:
+      - [Northgate, $0.46, 12 days, 'Email, December 16']
+      - [Greenleaf, $0.41, 20 days, 'quote.pdf, page 2']
+      - [Bayside, $0.43, 15 days, 'Email, December 17']
+    note: Greenleaf is cheapest, but takes 8 days longer than Northgate.
 
 bound:
   time: '17:30'
@@ -122,12 +198,36 @@ night:
   title: [It's ten., I'll leave you alone.]
   body: During quiet hours it stops sending you notifications. Your mail and attachments stay on this computer. We don't have a copy.
   honest: 'One thing you should know: it needs an AI model to read a message, and at that moment the text goes to the provider you picked. Which provider, and whose key, is up to you.'
+  quiet: { label: Quiet hours, helper: No proactive notifications in this window., from: '22:00', to: '08:00' }
 
 morning:
   time: '08:00'
   title: [So…, "see you tomorrow?"]
   body: Install it, connect your mailbox, and it starts with whatever you haven't answered in the last seven days.
-  icons: Oh, and there are twelve icons. Pick me an outfit?
+  icons: Oh, and I can change my look. Pick me an outfit?
+
+# Same options as the agent avatar picker in the product
+looks:
+  style: Style
+  styles: { plush: Plush, flat: Flat }
+  shape: Shape
+  shapes:
+    circle: Circle
+    pebble: Pebble
+    squircle: Rounded square
+    capsule: Capsule
+    triangle: Triangle
+    hexagon: Hexagon
+    cloud: Cloud
+    droplet: Droplet
+    square: Square
+    diamond: Diamond
+    pentagon: Pentagon
+    ghost: Ghost
+    jellyfish: Jellyfish
+    octopus: Octopus
+  color: Color
+  colors: { orange: Orange, red: Red, pink: Pink, purple: Purple, blue: Blue, teal: Teal, green: Green, yellow: Yellow, brown: Brown, gray: Gray, white: Cream }
 
 footer:
   license: Open source, GPL-3.0

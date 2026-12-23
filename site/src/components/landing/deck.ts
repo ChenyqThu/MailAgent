@@ -1,4 +1,4 @@
-import type { Bot } from './bot'
+import type { Bot } from './agent'
 import { calm, clamp, draggable, springBack } from './motion'
 
 /** 与产品一致：点了发送先排队，这么多秒内可以撤销 */
@@ -123,12 +123,12 @@ export function initDeck(root: HTMLElement, bot: Bot, letter: Letter) {
       return queueSend(card)
     }
     leave(out)
-    bot.blink()
+    bot.wink()
     showAnswered(card, strings.chose.replace('{label}', label(card, n)))
   }
   function setAside() {
     const card = leave('left')
-    bot.blink()
+    bot.wink()
     showAnswered(card, strings.setAside)
   }
 

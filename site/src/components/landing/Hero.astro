@@ -4,9 +4,9 @@
  * HTML 直接就是演完的样子，没有脚本或关掉动效时看到的是最后一帧。
  */
 import type { CollectionEntry } from 'astro:content'
-import Bot from './Bot.astro'
+import Download from './Download.astro'
+import Perch from './Perch.astro'
 import Window from './Window.astro'
-import { RELEASES } from './links'
 
 interface Props {
   hero: CollectionEntry<'landing'>['data']['hero']
@@ -15,29 +15,15 @@ interface Props {
 const { hero, deck } = Astro.props
 ---
 
-<header class="hero" data-hero>
-  <div class="copy">
+<header class="hero" data-hero data-scene="hero" data-ground="dawn">
+  <div class="copy" data-copy data-depth="-0.34">
     <h1>{hero.title.map((line) => <span>{line}</span>)}</h1>
     <p class="sub">{hero.sub}</p>
-    <div class="cta">
-      <a class="pill desktop" href={RELEASES}>
-        <span class="on-mac">{hero.mac}</span><span class="on-windows">{hero.win}</span>
-      </a>
-      <button type="button" class="pill phone" data-copy={RELEASES} data-copied={hero.copied}>
-        {hero.copyLink}
-      </button>
-      <p>
-        <span class="desktop"
-          ><span class="on-mac">{hero.macExtra}</span><span class="on-windows">{hero.winExtra}</span
-          ></span
-        >
-        <span class="phone">{hero.phoneExtra}</span>
-      </p>
-    </div>
+    <Download hero={hero} />
   </div>
 
   <div class="stage" data-stage>
-    <Bot id="hero" label={hero.bot} class="hero-bot" />
+    <Perch />
     {
       hero.notes.map((note) => (
         <p class="note" data-note aria-hidden="true">
@@ -50,7 +36,7 @@ const { hero, deck } = Astro.props
       <rect width="132" height="88" rx="10"></rect>
       <path d="M4 8 58 48q8 6 16 0L128 8"></path>
     </svg>
-    <div class="shadow">
+    <div class="shadow" data-panel>
       <div class="face" data-face>
         <Window deck={deck} />
       </div>
@@ -64,24 +50,16 @@ const { hero, deck } = Astro.props
 
 <style>
   .hero {
-    --bot-top: #e8793f;
-    --bot-bottom: #c24f1b;
-    --bot-eye: #fff;
     --cx: 73%;
     --bot-size: clamp(300px, min(41vw, 72svh), 580px);
     position: relative;
-    overflow: hidden;
+    overflow: clip;
     padding-top: clamp(92px, 13svh, 128px);
-    background: var(--dawn);
   }
   .copy {
     position: relative;
-    z-index: 4;
+    z-index: 2;
     margin-inline: var(--gutter);
-    pointer-events: none;
-  }
-  .copy > * {
-    pointer-events: auto;
   }
   h1 {
     width: fit-content;
@@ -102,37 +80,18 @@ const { hero, deck } = Astro.props
     font-weight: 500;
     line-height: 1.7;
   }
-  .cta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 18px;
-  }
-  .cta p {
-    max-width: min(17em, 22vw);
-    font-size: 15px;
-    line-height: 1.5;
-  }
-  .on-windows,
-  .phone,
-  :global(.windows) .on-mac {
-    display: none;
-  }
-  :global(.windows) .on-windows {
-    display: inline;
-  }
 
   .stage {
     position: relative;
     z-index: 3;
     margin: 30px calc(var(--gutter) - 8px) 0;
+    pointer-events: none;
   }
-  .stage :global(.hero-bot) {
-    position: absolute;
+  .stage :global(.perch) {
     left: var(--cx);
     bottom: 100%;
     width: var(--bot-size);
-    translate: -50% 38%;
+    translate: -50% 34%;
   }
   .note {
     position: absolute;
@@ -179,6 +138,7 @@ const { hero, deck } = Astro.props
   .shadow {
     position: relative;
     z-index: 2;
+    pointer-events: auto;
     filter: drop-shadow(0 -6px 18px rgb(110 40 5 / 0.22));
   }
   .face {
@@ -195,10 +155,15 @@ const { hero, deck } = Astro.props
   :global(.intro) .face :global(.ui) {
     opacity: 0;
   }
-  :global(.intro) .stage :global(.hero-bot) {
+  :global(.intro [data-body]) {
     transform: translateY(64%);
   }
 
+  @media (min-width: 1400px) {
+    .hero {
+      --cx: 75%;
+    }
+  }
   @media (max-width: 1000px) {
     .hero {
       --cx: 76%;
@@ -207,17 +172,17 @@ const { hero, deck } = Astro.props
     .sub {
       max-width: min(24em, 48vw);
     }
-    .cta {
+    .copy :global(.cta) {
       flex-direction: column;
       align-items: flex-start;
     }
-    .cta p {
+    .copy :global(.cta p) {
       max-width: 15em;
     }
     .stage {
       margin-top: 56px;
     }
-    .stage :global(.hero-bot) {
+    .stage :global(.perch) {
       translate: -50% 34%;
     }
   }
@@ -231,27 +196,15 @@ const { hero, deck } = Astro.props
     :lang(en) h1 {
       font-size: clamp(44px, 13.4vw, 60px);
     }
-    .cta p {
-      max-width: none;
-    }
     .sub {
       max-width: none;
       margin: 16px 0 18px;
     }
     .stage {
-      margin: 144px 10px 0;
+      margin: 152px 10px 0;
     }
-    .stage :global(.hero-bot) {
-      translate: -50% 40%;
-    }
-  }
-  /* 手机上装不了桌面应用，给个能带走的链接 */
-  @media (hover: none) and (pointer: coarse) and (max-width: 640px) {
-    .cta .desktop {
-      display: none;
-    }
-    .cta .phone {
-      display: inline-flex;
+    .stage :global(.perch) {
+      translate: -50% 34%;
     }
   }
 </style>

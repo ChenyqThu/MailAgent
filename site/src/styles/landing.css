@@ -1,4 +1,5 @@
-/* 首页的底座：字体、颜色、标题和按钮。窗口里的颜色照抄产品浅色主题
+/* 首页的底座：字体、颜色、标题、按钮，以及每一屏共用的骨架。
+   各时段的底色 --dawn … --night 由 looks.ts 按助手的颜色给出。窗口里的颜色照抄产品浅色主题
    （frontend/src/electron/renderer/styles/tokens.css 的 [data-theme='light'] 和陶土橙强调色）。 */
 @import '@fontsource-variable/host-grotesk/wght.css';
 @import '@fontsource-variable/noto-sans-sc/wght.css';
@@ -6,8 +7,6 @@
 :root {
   color-scheme: light;
   --ink: #22130c;
-  --dawn: #f6c4a4;
-  --terracotta: #b9480f;
   --gutter: max(20px, 5vw, (100vw - 1240px) / 2);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --font: 'Host Grotesk Variable', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei',
@@ -71,6 +70,7 @@ h2 {
 h1 span,
 h2 span {
   display: block;
+  text-wrap: balance;
 }
 p {
   text-wrap: pretty;
@@ -101,6 +101,123 @@ img {
 
 .wrap {
   margin-inline: var(--gutter);
+}
+
+/* ── 每一屏 ──
+   层级：底色 0，助手 1，文字 2，面板 3。屏幕本身和里面的分栏都不能建立层叠上下文，
+   否则助手就没法夹在底色和面板中间。 */
+[data-ground='dawn'] {
+  background: var(--dawn);
+}
+[data-ground='morning'] {
+  background: var(--morning);
+}
+[data-ground='noon'] {
+  background: var(--noon);
+}
+[data-ground='afternoon'] {
+  background: var(--afternoon);
+}
+[data-ground='deep'] {
+  background: var(--deep);
+}
+[data-ground='night'] {
+  background: var(--night);
+}
+.pour {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.scene {
+  position: relative;
+  overflow: clip;
+  padding-block: clamp(96px, 12vw, 176px);
+}
+.scene [data-copy] {
+  position: relative;
+  z-index: 2;
+}
+.scene [data-panel] {
+  position: relative;
+  z-index: 3;
+}
+.scene .columns {
+  display: grid;
+  gap: clamp(32px, 6vw, 96px);
+  align-items: center;
+}
+/* 透明的分栏盖在助手上面，得让点击穿过去 */
+.scene :is(.wrap, .columns, .column),
+[data-copy] {
+  pointer-events: none;
+}
+[data-copy] > *,
+.scene [data-panel] {
+  pointer-events: auto;
+}
+.scene [data-copy] time {
+  display: block;
+  font-size: clamp(40px, 5vw, 68px);
+  font-weight: 500;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+.scene [data-copy] h2 {
+  margin-top: 20px;
+  font-size: clamp(36px, 4.3vw, 62px);
+}
+.scene:lang(en) [data-copy] h2 {
+  letter-spacing: -0.03em;
+}
+.scene .lead {
+  max-width: 30em;
+  margin-top: 22px;
+  text-wrap: pretty;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* ── 助手的停靠位和身体 ── 素材画布 316，身体 195，画布四周多出来的部分放光环和绒毛 */
+.perch {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+}
+.follow .perch {
+  visibility: hidden;
+}
+.fit {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.45s var(--ease-out);
+}
+.fit > svg {
+  position: absolute;
+  left: -31.03%;
+  top: -31.03%;
+  width: 162.05%;
+  height: 162.05%;
+  overflow: visible;
+}
+
+/* ── 产品面板 ── */
+.card {
+  border-radius: 18px;
+  background: var(--ui-board);
+  color: var(--ui-fg);
+  font-size: 14px;
+  line-height: 1.55;
+  box-shadow: 0 -8px 26px -8px rgb(60 20 0 / 0.26);
 }
 .pill {
   display: inline-flex;

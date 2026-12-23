@@ -6,6 +6,7 @@ import { z } from 'astro/zod'
 import { docsLoader } from '@astrojs/starlight/loaders'
 import { docsSchema } from '@astrojs/starlight/schema'
 import { glob } from 'astro/loaders'
+import { COLORS, PRESETS, SHAPES, type Color, type Shape } from './components/landing/looks'
 
 /**
  * Content collections (Astro 6 + Starlight 0.40).
@@ -29,6 +30,7 @@ const landingSchema = z.object({
     download: z.string(),
     language: z.string(),
   }),
+  agent: z.object({ label: z.string(), tip: z.string(), names: z.record(z.enum(PRESETS.map((p) => p.id)), z.string()) }),
   hero: z.object({
     title: lines,
     sub: z.string(),
@@ -39,7 +41,6 @@ const landingSchema = z.object({
     copyLink: z.string(),
     copied: z.string(),
     phoneExtra: z.string(),
-    bot: z.string(),
     notes: z.array(z.object({ from: z.string(), text: z.string() })).length(3),
   }),
   deck: z.object({
@@ -83,7 +84,76 @@ const landingSchema = z.object({
       })
     ),
   }),
-  day: z.array(scene),
+  mail: scene.extend({
+    inbox: z.string(),
+    sort: z.object({ date: z.string(), importance: z.string() }),
+    levels: z.object({
+      critical: z.string(),
+      important: z.string(),
+      normal: z.string(),
+      low: z.string(),
+    }),
+    letter: z.string(),
+    summaryLabel: z.string(),
+    summary: z.string(),
+    replyLabel: z.string(),
+    reply: z.string(),
+    // 按重要性排好的顺序；at 决定动画开始前谁在上面
+    rows: z
+      .array(
+        z.object({
+          from: z.string(),
+          initials: z.string(),
+          subject: z.string(),
+          text: z.string(),
+          at: z.string(),
+          level: z.enum(['critical', 'important', 'normal', 'low']),
+          action: z.string(),
+        })
+      )
+      .length(5),
+  }),
+  matter: scene.extend({
+    name: z.string(),
+    state: z.string(),
+    dueLabel: z.string(),
+    due: z.string(),
+    waitingLabel: z.string(),
+    waiting: z.string(),
+    groups: z.object({ mine: z.string(), others: z.string() }),
+    mine: z.string(),
+    others: z.string(),
+    recent: z.string(),
+    // 纸片上的原话，和归到事项页以后的那一条
+    scraps: z
+      .array(
+        z.object({
+          icon: z.enum(['mail', 'teams', 'calendar']),
+          source: z.string(),
+          text: z.string(),
+          entry: z.string(),
+          when: z.string(),
+        })
+      )
+      .length(3),
+  }),
+  task: scene.extend({
+    placeholder: z.string(),
+    hand: z.string(),
+    name: z.string(),
+    byAgent: z.string(),
+    running: z.string(),
+    done: z.string(),
+    groups: z.array(
+      z.object({ name: z.string(), items: z.array(z.object({ text: z.string(), note: z.string() })) })
+    ),
+    steps: z.string(),
+    stop: z.string(),
+    stopped: z.string(),
+    resume: z.string(),
+    plan: lines.length(4),
+    doc: z.object({ title: z.string(), head: lines.length(4), rows: z.array(lines.length(4)), note: z.string() }),
+  }),
   bound: scene.extend({
     ask: z.string(),
     careful: says,
@@ -95,8 +165,19 @@ const landingSchema = z.object({
     moves: z.array(z.object({ text: z.string(), careful: z.enum(['do', 'ask', 'skip']) })),
     always: z.array(z.object({ text: z.string(), says: z.string() })),
   }),
-  night: scene.extend({ honest: z.string() }),
+  night: scene.extend({
+    honest: z.string(),
+    quiet: z.object({ label: z.string(), helper: z.string(), from: z.string(), to: z.string() }),
+  }),
   morning: scene.extend({ icons: z.string() }),
+  looks: z.object({
+    style: z.string(),
+    styles: z.object({ plush: z.string(), flat: z.string() }),
+    shape: z.string(),
+    shapes: z.record(z.enum(Object.keys(SHAPES) as [Shape, ...Shape[]]), z.string()),
+    color: z.string(),
+    colors: z.record(z.enum(Object.keys(COLORS) as [Color, ...Color[]]), z.string()),
+  }),
   footer: z.object({ license: z.string(), sample: z.string() }),
 })
 

@@ -1,0 +1,94 @@
+---
+/** 第二天 08:00，下载，顺便给助手挑样子。和首屏同一个颜色、同样的构图，一天转回到开头。 */
+import type { CollectionEntry } from 'astro:content'
+import Clock from './Clock.astro'
+import Download from './Download.astro'
+import LooksPanel from './LooksPanel.astro'
+import Perch from './Perch.astro'
+
+interface Props {
+  morning: CollectionEntry<'landing'>['data']['morning']
+  hero: CollectionEntry<'landing'>['data']['hero']
+  looks: CollectionEntry<'landing'>['data']['looks']
+}
+const { morning, hero, looks } = Astro.props
+---
+
+<section class="scene morning" id="look" data-scene="morning" data-ground="dawn" data-rest="0.5">
+  <div class="wrap">
+    <div class="intro" data-copy>
+      <div data-depth="0.07">
+        <Clock time={morning.time} after="22:00" />
+        <h2>{morning.title.map((line) => <span>{line}</span>)}</h2>
+      </div>
+      <div class="get" data-depth="0.14">
+        <p>{morning.body}</p>
+        <Download hero={hero} />
+      </div>
+    </div>
+    <div class="column">
+      <Perch />
+      <LooksPanel looks={looks} invite={morning.icons} />
+    </div>
+  </div>
+</section>
+
+<style>
+  .morning {
+    padding-bottom: 48px;
+  }
+  .intro {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 440px;
+    align-items: end;
+  }
+  .scene.morning [data-copy] h2 {
+    font-size: clamp(44px, 6vw, 88px);
+  }
+  .get > p {
+    margin-bottom: 20px;
+    text-wrap: balance;
+  }
+  .column {
+    position: relative;
+    margin-top: -190px;
+    padding-top: 300px;
+  }
+  .column :global(.perch) {
+    top: 0;
+    left: calc(50% - 200px);
+    width: 400px;
+  }
+  @media (max-width: 1240px) {
+    .intro {
+      column-gap: 64px;
+    }
+    .column {
+      margin-top: 16px;
+    }
+  }
+  @media (max-width: 1000px) {
+    .intro {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 24px;
+    }
+    .column {
+      padding-top: 240px;
+    }
+    .column :global(.perch) {
+      left: calc(50% - 160px);
+      width: 320px;
+    }
+  }
+  @media (max-width: 640px) {
+    .column {
+      margin-inline: -8px;
+      padding-top: 214px;
+    }
+    .column :global(.perch) {
+      left: calc(50% - 140px);
+      width: 280px;
+    }
+  }
+</style>

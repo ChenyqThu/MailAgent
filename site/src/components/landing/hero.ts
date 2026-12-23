@@ -1,6 +1,7 @@
-import { createBot } from './bot'
+import { agent, cast } from './agent'
 import { initDeck, type Letter } from './deck'
 import { calm, EASE_OUT, wait } from './motion'
+import { dressed } from './wardrobe'
 
 const hero = document.querySelector<HTMLElement>('[data-hero]')!
 const stage = hero.querySelector<HTMLElement>('[data-stage]')!
@@ -8,7 +9,7 @@ const face = hero.querySelector<HTMLElement>('[data-face]')!
 const ui = hero.querySelector<HTMLElement>('[data-deck]')!
 const notes = [...hero.querySelectorAll<HTMLElement>('[data-note]')]
 const letterEl = hero.querySelector<SVGElement>('[data-letter]')!
-const bot = createBot(hero.querySelector('.hero-bot')!)
+const bot = cast('hero')
 
 /** 助手在窗口上沿的横向位置，和样式里的 --cx 是同一个值 */
 const centre = () => parseFloat(getComputedStyle(stage).getPropertyValue('--cx')) / 100
@@ -92,11 +93,12 @@ const deck = initDeck(ui, bot, letter)
 // ── 开场，约 3 秒 ──
 async function intro() {
   const card = ui.querySelector<HTMLElement>('[data-card]')!
+  await dressed
   outline(1)
   face.style.background = '#fff'
   ui.style.opacity = '0'
   document.documentElement.classList.remove('intro')
-  bot.svg.animate(
+  agent.button.querySelector('[data-body]')!.animate(
     [
       { transform: 'translateY(64%)' },
       { transform: 'translateY(-4%)', offset: 0.7 },
@@ -129,7 +131,6 @@ async function intro() {
   )
 
   bot.look(card)
-  bot.squint(0.06, 220)
   await wait(160)
   void morph(0, 820, (value) => {
     if (value < 0.5) face.style.background = ''
@@ -153,10 +154,4 @@ hero.addEventListener('pointermove', (e) => {
   bot.look({ x: e.clientX, y: e.clientY })
   clearTimeout(idle)
   idle = window.setTimeout(() => bot.look(deck.front()), 1600)
-})
-
-const copy = hero.querySelector<HTMLButtonElement>('[data-copy]')!
-copy.addEventListener('click', async () => {
-  await navigator.clipboard.writeText(copy.dataset.copy!)
-  copy.textContent = copy.dataset.copied!
 })

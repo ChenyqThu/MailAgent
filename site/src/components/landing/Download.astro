@@ -1,0 +1,73 @@
+---
+/** 下载按钮和下面那行说明，首屏和最后一屏共用。手机上装不了桌面应用，换成复制链接。 */
+import type { CollectionEntry } from 'astro:content'
+import { RELEASES } from './links'
+
+interface Props {
+  hero: CollectionEntry<'landing'>['data']['hero']
+}
+const { hero } = Astro.props
+---
+
+<div class="cta">
+  <a class="pill desktop" href={RELEASES}>
+    <span class="on-mac">{hero.mac}</span><span class="on-windows">{hero.win}</span>
+  </a>
+  <button type="button" class="pill phone" data-link={RELEASES} data-copied={hero.copied}>
+    {hero.copyLink}
+  </button>
+  <p>
+    <span class="desktop"
+      ><span class="on-mac">{hero.macExtra}</span><span class="on-windows">{hero.winExtra}</span></span
+    >
+    <span class="phone">{hero.phoneExtra}</span>
+  </p>
+</div>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-link]')) {
+    button.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(button.dataset.link!)
+      button.textContent = button.dataset.copied!
+    })
+  }
+</script>
+
+<style>
+  .cta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+  }
+  .cta p {
+    max-width: min(17em, 22vw);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .on-windows,
+  .phone,
+  :global(.windows) .on-mac {
+    display: none;
+  }
+  :global(.windows) .on-windows {
+    display: inline;
+  }
+  @media (max-width: 640px) {
+    .cta p {
+      max-width: none;
+    }
+  }
+  @media (hover: none) and (pointer: coarse) and (max-width: 640px) {
+    .cta .desktop {
+      display: none;
+    }
+    .cta .phone {
+      display: inline-flex;
+    }
+    /* 说明单独一行：按钮点完文字变长，下面的内容不用挪 */
+    .cta p {
+      width: 100%;
+    }
+  }
+</style>

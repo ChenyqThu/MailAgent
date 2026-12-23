@@ -12,7 +12,7 @@ const { locale, nav, footer } = Astro.props
 const en = locale === 'en'
 ---
 
-<footer class="wrap">
+<footer data-ground="dawn">
   <a href={localizePath(locale, '/101/overview/')}>{nav.guide}</a>
   <a href={GITHUB}>GitHub</a>
   <a href={localizePath(locale, '/privacy/')}>{en ? 'Privacy' : '隐私'}</a>
@@ -26,8 +26,15 @@ const en = locale === 'en'
     display: flex;
     flex-wrap: wrap;
     gap: 8px 24px;
-    padding-block: 32px 40px;
+    position: relative;
+    padding: 32px var(--gutter) 40px;
     font-size: 15px;
+  }
+  a,
+  span,
+  p {
+    position: relative;
+    z-index: 2;
   }
   p {
     margin-left: auto;

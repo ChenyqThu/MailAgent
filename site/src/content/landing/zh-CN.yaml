@@ -10,6 +10,21 @@ nav:
   download: 下载
   language: English
 
+# 跟着滚动走的助手。names 是点它换装时报的名字，照抄产品「现成的形象」
+agent:
+  label: 助手。点一下，给它换个样子
+  tip: 点我，换一身
+  names:
+    orangeCircle: 橙圆
+    purpleGhost: 紫幽灵
+    tealCloud: 青云
+    yellowHexagon: 黄六边
+    pinkOctopus: 粉章鱼
+    greenSquare: 绿方
+    redTriangle: 红三角
+    blueCircle: 蓝圆
+    orangePebble: 橙石
+
 hero:
   title: [早，, 信我都看过了。]
   sub: 你倒杯水的工夫，MailAgent 已经把邮件、Teams 和今天的日程过了一遍。催报价的那封，回信写好了，就差你点发送。还有两件事它拿不准，等你来定。
@@ -20,7 +35,6 @@ hero:
   copyLink: 复制下载链接
   copied: 复制好了，去电脑上打开
   phoneExtra: 手机上装不了，得用电脑。
-  bot: 圆圆的橙色助手，从信封后面探出头来
   notes:
     - { from: 邮件 · 周岚, text: 单价最后是多少？ }
     - { from: Teams · 设计组, text: 评审挪到周四下午行吗 }
@@ -81,17 +95,79 @@ deck:
         - { icon: calendar, text: 周四 15:00 · 体检 }
       options: [改到周五上午, 照常参加]
 
-# 一天里剩下的几屏，还没有做成页面
-day:
-  - time: '09:20'
-    title: [周岚催报价呢，, 我给你放最上面了。]
-    body: 每封信进来它都先读一遍，看对方想要什么、急不急、用不用你回，读完再排先后。至于那份行业周报，它也替你看了，没什么事。
-  - time: '11:00'
-    title: [合同的事太散了，, 我给你归到一页。]
-    body: 邮件里说了一半，Teams 里说了一半，会还约在下午两点。它把这些凑到一页上，顺便写清楚现在卡在谁手里。
-  - time: '14:00'
-    title: [三家报价？, 行，我来比。]
-    body: 你就说这么一句，剩下的它自己去翻邮件和附件。做到哪儿了随时能看，不对劲就叫它停。比完给你一份文档，数字从哪封信里来的都写着。
+mail:
+  time: '09:20'
+  title: [周岚催报价呢，, 给你放最上面了。]
+  body: 每封信进来它都先读一遍，看对方想要什么、急不急、用不用你回，读完再排先后。行业周报它也看了，没什么事。
+  inbox: 收件箱
+  sort: { date: 日期, importance: 重要性 }
+  levels: { critical: 紧急, important: 重要, normal: 一般, low: 低 }
+  letter: |-
+    合同我这边基本没问题了，就差个价格。
+    单价最后是多少？今天下班前能回我吗？老板明天一早要看。
+  summaryLabel: 摘要
+  summary: 周岚要最终单价，今天下班前得回。上次报的是 128 元。
+  replyLabel: 建议回复
+  reply: |-
+    周岚你好，
+    单价还是上次说的 128 元，交期四周。盖章版今天下午发你。
+  rows:
+    - { from: 周岚, initials: 岚, subject: 春季报价单, text: 单价最后是多少？今天下班前能回我吗？, at: '08:47', level: critical, action: 需要回复 }
+    - { from: 陶然, initials: 陶, subject: 首页第二版, text: 按你说的把按钮挪下来了，再看看？, at: '08:31', level: important, action: 需要审阅 }
+    - { from: 行政部, initials: 行, subject: 周四体检提醒, text: 记得空腹，早上八点半之前到, at: '09:05', level: normal, action: 仅供参考 }
+    - { from: 包装周报, initials: 报, subject: 第 51 期：纸价又涨了, text: 本期还有运费走势和两场展会, at: '09:12', level: low, action: 仅供参考 }
+    - { from: 网盘, initials: 盘, subject: 3 个文件即将过期, text: 登录后可以延长保存时间, at: '08:20', level: low, action: 仅供参考 }
+
+matter:
+  time: '11:00'
+  title: [合同的事太散了，, 我给你归到一页。]
+  body: 邮件里说了一半，Teams 里说了一半，会还约在下午两点。它把这些凑到一页上，顺便写清楚现在卡在谁手里。
+  name: 春季供应商合同
+  state: 价格谈妥了，就差付款节点。
+  dueLabel: 截止
+  due: 12 月 26 日
+  waitingLabel: 在等
+  waiting: 周岚，3 天了
+  groups: { mine: 需要我, others: 等别人 }
+  mine: 回周岚：单价和交期
+  others: 周岚确认付款节点
+  recent: 最近的进展
+  scraps:
+    - { icon: mail, source: 邮件 · 周岚, text: 付款节点我还得问一下财务，咱们下次再说。, entry: 周岚：付款节点要先问财务, when: 周五 }
+    - { icon: teams, source: Teams · 法务, text: 违约条款照去年的写就行，我看过了。, entry: 法务：违约条款照去年的写, when: 昨天 }
+    - { icon: calendar, source: 日程 · 14:00, text: 和周岚过合同，线上，45 分钟, entry: 今天和周岚过合同, when: '14:00' }
+
+task:
+  time: '14:00'
+  title: [三家报价？, 行，我来比。]
+  body: 你就说这么一句，剩下的它自己去翻邮件和附件。做到哪儿了随时能看，不对劲就叫它停。比完给你一份文档，数字从哪封信里来的都写着。
+  placeholder: 写一件事，回车交给助手
+  hand: 交给助手
+  name: 比一下三家包装盒的报价
+  byAgent: 助手来做
+  running: 正在做
+  done: 已完成
+  groups:
+    - name: 需要我
+      items:
+        - { text: 回陶然：首页第二版行不行, note: 官网改版 }
+    - name: 等别人
+      items:
+        - { text: 周岚确认付款节点, note: 春季供应商合同 · 在等 周岚 }
+        - { text: 设计给包装盒的尺寸, note: 春季新品 · 在等 陶然 }
+  steps: 步骤
+  stop: 停下
+  stopped: 已停下。
+  resume: 继续
+  plan: [找到三家的报价邮件, 打开附件，抄下单价和交期, 列成一张表, 标上每个数字的出处]
+  doc:
+    title: 三家包装盒报价对比
+    head: [供应商, 单价, 交期, 出处]
+    rows:
+      - [北桥包装, 3.2 元, 12 天, 12 月 16 日的邮件]
+      - [青禾印刷, 2.9 元, 20 天, 报价单.pdf 第 2 页]
+      - [山海纸品, 3.0 元, 15 天, 12 月 17 日的邮件]
+    note: 青禾最便宜，但要比北桥多等 8 天。
 
 bound:
   time: '17:30'
@@ -122,12 +198,36 @@ night:
   title: [十点了，, 我不吵你了。]
   body: 到了免打扰时间，它不会再给你弹通知。邮件和附件一直就在你这台电脑上，我们这儿没有。
   honest: 有件事得先说清楚：它读信要靠大模型，那一刻信的内容会发给你选的那家模型服务商。用哪家、用谁的密钥，你自己定。
+  quiet: { label: 免打扰, helper: 这段时间内不发主动通知。, from: '22:00', to: '08:00' }
 
 morning:
   time: '08:00'
   title: [那，, 明早见？]
   body: 装好以后连上邮箱，它会先翻翻最近七天里你还没回的信。
-  icons: 对了，图标有十二款。你给我挑一身？
+  icons: 对了，我还能换样子。你给我挑一身？
+
+# 和产品里换 agent 头像的选项一样
+looks:
+  style: 画法
+  styles: { plush: 毛绒, flat: 扁平 }
+  shape: 形状
+  shapes:
+    circle: 圆形
+    pebble: 鹅卵石
+    squircle: 圆角方
+    capsule: 胶囊
+    triangle: 三角
+    hexagon: 六边形
+    cloud: 云朵
+    droplet: 水滴
+    square: 方形
+    diamond: 菱形
+    pentagon: 五边形
+    ghost: 幽灵
+    jellyfish: 水母
+    octopus: 章鱼
+  color: 颜色
+  colors: { orange: 橙, red: 红, pink: 粉, purple: 紫, blue: 蓝, teal: 青, green: 绿, yellow: 黄, brown: 棕, gray: 灰, white: 米白 }
 
 footer:
   license: GPL-3.0 开源

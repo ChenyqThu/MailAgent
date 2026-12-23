@@ -3,6 +3,7 @@
  * 首页的 HTML 骨架：字体和底色、SEO、跳到正文。文档站走 Starlight，不经过这里。
  */
 import '../styles/landing.css'
+import { DEFAULT_LOOK, LOOK_KEY, paletteCss } from '../components/landing/looks'
 import { getLocale, localizePath, t } from '../lib/i18n'
 
 interface Props {
@@ -22,7 +23,6 @@ const canonical = absolute(path)
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f6c4a4" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -36,6 +36,14 @@ const canonical = absolute(path)
     <meta property="og:url" content={canonical} />
     <meta property="og:site_name" content="MailAgent" />
     <meta name="twitter:card" content="summary" />
+    <style is:inline set:html={paletteCss()} />
+    {/* 换过装的人回来时，底色要在首次绘制前就位 */}
+    <script is:inline define:vars={{ LOOK_KEY, color: DEFAULT_LOOK.color }}>
+      try {
+        color = JSON.parse(localStorage.getItem(LOOK_KEY)).color || color
+      } catch {}
+      document.documentElement.dataset.color = color
+    </script>
     {/* 开场从信封开始，所以首次绘制前就要藏好窗口内容；脚本没跑起来时 3 秒后放出来 */}
     <script is:inline>
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !location.hash) {
