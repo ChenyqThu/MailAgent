@@ -9,6 +9,8 @@
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
+import { Button } from '@shared/components/ui/button'
+
 interface ErrorBoundaryProps {
   children: ReactNode
 }
@@ -47,31 +49,24 @@ export class OnboardingErrorBoundary extends Component<ErrorBoundaryProps, Error
           className="ob-body flex flex-col items-center justify-center text-center"
           style={{ padding: '40px 28px', gap: 14 }}
         >
-          <div className="eyebrow" style={{ color: 'rgb(var(--c-fail))' }}>
-            异常
-          </div>
+          <div className="eyebrow text-fail">异常</div>
           <h1 className="wiz-h1">设置向导遇到问题</h1>
           <p className="wiz-lede" style={{ textAlign: 'center', maxWidth: 420 }}>
             向导渲染时出错，已停在安全状态。你可以重新加载窗口重试 —— 已填写但未提交的内容会重置。
           </p>
           <pre
-            className="font-mono text-[11px] text-ink-fg-2"
+            className="font-mono text-meta text-ink-fg-2"
             style={{
               maxWidth: 440,
               whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              opacity: 0.75
+              wordBreak: 'break-word'
             }}
           >
             {error.message}
           </pre>
-          <button
-            className="btn-primary mt-2"
-            style={{ padding: '10px 22px' }}
-            onClick={this.reload}
-          >
+          <Button size="lg" className="mt-2" onClick={this.reload}>
             重新加载窗口
-          </button>
+          </Button>
         </div>
       </div>
     )

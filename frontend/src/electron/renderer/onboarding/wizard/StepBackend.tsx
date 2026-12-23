@@ -3,6 +3,8 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
+import { Button } from '@shared/components/ui/button'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { detectUiPlatform } from '@shared/lib/mailBackend'
 
 import { Banner, Icon, moveRadio, radioProps, WizFooter } from '../components'
@@ -64,19 +66,14 @@ export function StepBackend({
     >
       <div className="flex items-start gap-3">
         <span className="opt-radio mt-0.5" />
-        <span
-          className="text-ink-fg-1 mt-0.5"
-          style={{ color: backend === 'davmail' ? 'rgb(var(--c-accent))' : undefined }}
-        >
-          <Icon name="server" size={18} />
-        </span>
+        <Icon name="server" size={18} className="mt-0.5 text-ink-fg-1" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-[15px] font-semibold text-ink-fg">DavMail</span>
-            <span className="pill pill-info">Microsoft 365</span>
-            <span className="pill pill-warn">Beta</span>
+            <span className="text-lead font-semibold text-ink-fg">DavMail</span>
+            <StatusText>Microsoft 365</StatusText>
+            <StatusText>Beta</StatusText>
           </div>
-          <div className="text-[13px] text-ink-fg-1 mt-1 leading-snug">
+          <div className="text-aux text-ink-fg-1 mt-1 leading-snug">
             适合公司或学校的 Microsoft 365 邮箱。下一步可以一键安装 DavMail，并按提示登录账号。
           </div>
         </div>
@@ -109,22 +106,14 @@ export function StepBackend({
             >
               <div className="flex items-start gap-3">
                 <span className="opt-radio mt-0.5" />
-                <span
-                  className="text-ink-fg-1 mt-0.5"
-                  style={{
-                    color: backend === 'outlook_com' ? 'rgb(var(--c-accent))' : undefined
-                  }}
-                >
-                  <Icon name="mail" size={18} />
-                </span>
+                <Icon name="mail" size={18} className="mt-0.5 text-ink-fg-1" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-[15px] font-semibold text-ink-fg">Outlook（本机）</span>
-                    <span className="pill pill-ok">推荐</span>
+                    <span className="text-lead font-semibold text-ink-fg">Outlook（本机）</span>
+                    <StatusText>推荐</StatusText>
                   </div>
-                  <div className="text-[13px] text-ink-fg-1 mt-1 leading-snug">
-                    使用本机 Outlook 里已登录的账户读写邮件。需要已安装并登录经典版
-                    Outlook。
+                  <div className="text-aux text-ink-fg-1 mt-1 leading-snug">
+                    使用本机 Outlook 里已登录的账户读写邮件。需要已安装并登录经典版 Outlook。
                   </div>
                 </div>
               </div>
@@ -137,21 +126,15 @@ export function StepBackend({
             >
               <div className="flex items-start gap-3">
                 <span className="opt-radio mt-0.5" />
-                <span
-                  className="text-ink-fg-1 mt-0.5"
-                  style={{
-                    color: backend === 'applescript' ? 'rgb(var(--c-accent))' : undefined
-                  }}
-                >
-                  <Icon name="mail" size={18} />
-                </span>
+                <Icon name="mail" size={18} className="mt-0.5 text-ink-fg-1" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-[15px] font-semibold text-ink-fg">AppleScript</span>
-                    <span className="pill pill-ok">推荐</span>
+                    <span className="text-lead font-semibold text-ink-fg">AppleScript</span>
+                    <StatusText>推荐</StatusText>
                   </div>
-                  <div className="text-[13px] text-ink-fg-1 mt-1 leading-snug">
-                    使用你在 Mail.app 里已登录的账户读写邮件。需要「完全磁盘访问」权限，下一步会检查。
+                  <div className="text-aux text-ink-fg-1 mt-1 leading-snug">
+                    使用你在 Mail.app
+                    里已登录的账户读写邮件。需要「完全磁盘访问」权限，下一步会检查。
                   </div>
                 </div>
               </div>
@@ -164,9 +147,9 @@ export function StepBackend({
         {backend === 'outlook_com' && (
           <div className="mt-3 step-enter">
             <Banner kind="info">
-              <div className="font-semibold text-[13px] mb-1.5">使用前请确认</div>
+              <div className="font-semibold text-aux mb-1.5">使用前请确认</div>
               <ul
-                className="text-[12.5px] text-ink-fg-1 leading-relaxed space-y-1.5"
+                className="text-aux text-ink-fg-1 leading-relaxed space-y-1.5"
                 style={{ listStyle: 'disc', paddingLeft: 16 }}
               >
                 <li>
@@ -189,7 +172,7 @@ export function StepBackend({
                 aria-checked={comAck}
               >
                 <span className={`cb ${comAck ? 'cb-on' : ''}`} />
-                <span className="text-[13px] text-ink-fg">
+                <span className="text-aux text-ink-fg">
                   我已确认本机安装的是经典版 Outlook，并了解上面的使用条件
                 </span>
               </button>
@@ -199,18 +182,21 @@ export function StepBackend({
 
         {backend === 'davmail' && (
           <div className="mt-3 step-enter">
-            <button
+            <Button
               type="button"
-              className="flex items-center gap-1.5 text-[13px] text-ink-fg-2 hover:text-ink-fg transition"
+              variant="ghost"
+              size="sm"
+              className="-ml-2.5"
+              aria-expanded={advOpen}
               onClick={() => setAdvOpen(!advOpen)}
             >
-              <Icon name={advOpen ? 'x' : 'alert'} size={13} />{' '}
+              <Icon name="chevron" className={advOpen ? 'rotate-90' : undefined} />
               {advOpen ? '收起说明' : '查看接入方式与合规说明'}
-            </button>
+            </Button>
             {advOpen && (
               <div className="mt-3">
                 <Banner kind="warn">
-                  <div className="font-semibold text-[13px] mb-1.5">接入方式与合规说明</div>
+                  <div className="font-semibold text-aux mb-1.5">接入方式与合规说明</div>
                   <ul
                     className="text-aux text-ink-fg-1 leading-relaxed space-y-1.5"
                     style={{ listStyle: 'disc', paddingLeft: 16 }}
@@ -224,7 +210,8 @@ export function StepBackend({
                       ：不需要管理员批准，但可能不符合公司的 IT 规定，只适合个人试用。
                     </li>
                     <li>
-                      DavMail 需要 Java 11 或更高版本。这台电脑上没有时，下一步可以自动下载一份给它单独使用。
+                      DavMail 需要 Java 11
+                      或更高版本。这台电脑上没有时，下一步可以自动下载一份给它单独使用。
                     </li>
                   </ul>
                   {/* 整行单 button: 点方块或文字都能勾 (原 label+span 只有 14px 方块
@@ -238,7 +225,7 @@ export function StepBackend({
                     aria-checked={davAck}
                   >
                     <span className={`cb ${davAck ? 'cb-on' : ''}`} />
-                    <span className="text-[13px] text-ink-fg">
+                    <span className="text-aux text-ink-fg">
                       我已了解这两种接入方式的前提与合规要求
                     </span>
                   </button>

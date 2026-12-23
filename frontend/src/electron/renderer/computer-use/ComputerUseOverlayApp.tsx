@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Square } from 'lucide-react'
 
+import { Button } from '@shared/components/ui/button'
 import {
   COMPUTER_USE_IPC,
   IDLE_COMPUTER_USE_ACTIVITY,
@@ -110,8 +111,7 @@ export default function ComputerUseOverlayApp(): React.ReactElement | null {
     <div
       className="pointer-events-none fixed inset-0 select-none overflow-hidden"
       style={{
-        boxShadow:
-          'inset 0 0 0 3px rgb(var(--c-accent) / 0.85), inset 0 0 28px 6px rgb(var(--c-accent) / 0.30)'
+        boxShadow: 'inset 0 0 0 2px rgb(var(--c-accent))'
       }}
     >
       <div className="flex justify-center pt-3">
@@ -120,9 +120,9 @@ export default function ComputerUseOverlayApp(): React.ReactElement | null {
           aria-live="polite"
           onMouseEnter={() => getIpcRenderer()?.send(COMPUTER_USE_IPC.overlaySetInteractive, true)}
           onMouseLeave={() => getIpcRenderer()?.send(COMPUTER_USE_IPC.overlaySetInteractive, false)}
-          className="pointer-events-auto flex max-w-[90vw] items-center gap-3 rounded-full border border-coral/50 bg-ink-1/95 px-4 py-2 text-ink-fg shadow-sm backdrop-blur-md"
+          className="pointer-events-auto flex max-w-[90vw] items-center glass-pop gap-3 py-2 pl-4 pr-2 text-ink-fg"
         >
-          <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-coral/100" />
+          <span className="size-2 shrink-0 animate-pulse rounded-full bg-coral/100 motion-reduce:animate-none" />
           <span className="shrink-0 text-aux font-medium text-ink-fg">
             {t('computerUseOverlay.activeTitle')}
           </span>
@@ -131,17 +131,10 @@ export default function ComputerUseOverlayApp(): React.ReactElement | null {
               {detailParts.join(' · ')}
             </span>
           )}
-          <button
-            type="button"
-            disabled={stopping}
-            onClick={handleStop}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-coral/100 px-3 py-1 text-aux font-medium text-accent-fg transition-opacity duration-fast hover:opacity-90 disabled:opacity-60"
-          >
-            <Square size={12} fill="currentColor" strokeWidth={2} />
-            <span>
-              {stopping ? t('computerUseOverlay.stopping') : t('computerUseOverlay.stopTakeover')}
-            </span>
-          </button>
+          <Button size="sm" className="shrink-0" disabled={stopping} onClick={handleStop}>
+            <Square fill="currentColor" />
+            {stopping ? t('computerUseOverlay.stopping') : t('computerUseOverlay.stopTakeover')}
+          </Button>
         </div>
       </div>
     </div>

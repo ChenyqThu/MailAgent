@@ -7,7 +7,9 @@
   // 用例给的回应（lib/desktop.ts）：值直接返回，函数按参数算。
   const custom = (window.__uibIpc = window.__uibIpc ?? {})
   const listeners = {}
-  window.__uibEmit = (channel, ...args) => (listeners[channel] ?? []).forEach((fn) => fn(...args))
+  // 第一个参数是事件对象，和 Electron 一致。
+  window.__uibEmit = (channel, ...args) =>
+    (listeners[channel] ?? []).forEach((fn) => fn({}, ...args))
   window.electron = {
     process: { platform: 'darwin', versions: {} },
     ipcRenderer: {

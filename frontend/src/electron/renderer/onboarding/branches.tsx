@@ -13,8 +13,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-import { Banner, Icon, ProgressBar, type IconName } from './components'
+import { Button } from '@shared/components/ui/button'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { errorMessage } from '@shared/lib/ipcErrors'
+
+import { Banner, HeroIcon, Icon, ProgressBar, type IconName } from './components'
 import * as ipc from './ipc'
 import type { CompleteConfig, DetectLegacyResult, VerifyCheck } from './ipc'
 
@@ -52,10 +55,11 @@ function BackfillCommand({ name, command }: { name: string; command: string }): 
   const [copied, setCopied] = useState(false)
   return (
     <div className="mt-2 flex items-center gap-2">
-      <code className="mono min-w-0 flex-1 truncate text-[12px] text-ink-fg-1">{command}</code>
-      <button
+      <code className="font-mono min-w-0 flex-1 truncate text-aux text-ink-fg-1">{command}</code>
+      <Button
         type="button"
-        className="btn-link shrink-0"
+        variant="ghost"
+        className="shrink-0"
         aria-label={`复制补全${name}的命令`}
         onClick={() => {
           void navigator.clipboard.writeText(command).then(
@@ -65,7 +69,7 @@ function BackfillCommand({ name, command }: { name: string; command: string }): 
         }}
       >
         {copied ? '已复制' : '复制'}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -347,14 +351,14 @@ export function LegacyFlow({
             <p className="wiz-lede">
               在旧文件夹里找到了历史数据。导入时会先复制一份，再升级成新版格式，原来的数据不会被修改。
             </p>
-            <div className="ds-card ds-card-pad mt-6">
-              <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-[13px]">
+            <div className="mt-6">
+              <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-aux">
                 <div className="text-ink-fg-2">旧数据位置</div>
-                <div className="font-mono text-[12px] text-ink-fg text-right">
+                <div className="font-mono text-aux text-ink-fg text-right">
                   {detect?.oldDataPath ?? '~/Documents/MailAgent'}
                 </div>
                 <div className="text-ink-fg-2">历史邮件</div>
-                <div className="text-[12px] text-ink-fg text-right tabular-nums">
+                <div className="text-aux text-ink-fg text-right tabular-nums">
                   {(detect?.emailCount ?? 0).toLocaleString()} 封
                 </div>
               </div>
@@ -362,7 +366,7 @@ export function LegacyFlow({
             {doubleWriter ? (
               <div className="mt-4">
                 <Banner kind="fail" icon="alert">
-                  <div className="font-semibold text-[13px] mb-1">旧版 MailAgent 可能还在运行</div>
+                  <div className="font-semibold text-aux mb-1">旧版 MailAgent 可能还在运行</div>
                   {error ?? '旧数据刚刚还在被写入。请先退出旧版 MailAgent，再重试。'}
                 </Banner>
               </div>
@@ -388,17 +392,13 @@ export function LegacyFlow({
                 ? '正在把旧数据复制到新位置。原来的数据不会被修改。'
                 : '正在把旧数据升级到新版格式。数据较多时可能需要几分钟，期间请不要关闭 MailAgent。'}
             </p>
-            <div className="ds-card ds-card-pad mt-6">
+            <div className="mt-6">
               <div className="flex items-center justify-between mb-2.5">
-                <span className="text-[14px] font-semibold text-ink-fg flex items-center gap-2">
-                  <Icon
-                    name={phase === 'copy' ? 'archive' : 'layers'}
-                    size={16}
-                    style={{ color: 'rgb(var(--c-accent))' }}
-                  />
+                <span className="text-body font-semibold text-ink-fg flex items-center gap-2">
+                  <Icon name={phase === 'copy' ? 'archive' : 'layers'} className="text-ink-fg-2" />
                   {phase === 'copy' ? '正在复制' : '正在升级'}
                 </span>
-                <span className="text-[12px] text-ink-fg-2">请稍候…</span>
+                <span className="text-aux text-ink-fg-2">请稍候…</span>
               </div>
               <ProgressBar indeterminate />
             </div>
@@ -431,25 +431,17 @@ export function LegacyFlow({
         {phase === 'verify' && (
           <>
             <p className="wiz-lede">升级完成，正在检查数据是否完整。</p>
-            <div className="flex flex-col gap-2 mt-6">
+            <div className="rows mt-6">
               {(checks.length > 0
                 ? checks
                 : [{ key: 'pending', label: '正在检查…', pass: false }]
               ).map((c) => (
                 <div key={c.key} className="chk-row">
-                  <span className={`chk-icon ${c.pass ? 'chk-pass' : 'chk-pending'}`}>
-                    {c.pass ? (
-                      <Icon name="check" size={13} sw={3} style={{ color: 'rgb(var(--c-ok))' }} />
-                    ) : (
-                      <Icon
-                        name="refresh"
-                        size={13}
-                        cls="spin"
-                        style={{ color: 'rgb(var(--ink-fg-2))' }}
-                      />
-                    )}
-                  </span>
-                  <span className="text-[13.5px] text-ink-fg flex-1">{c.label}</span>
+                  <Icon
+                    name={c.pass ? 'check' : 'loader'}
+                    className={c.pass ? 'text-ink-fg-1' : 'text-ink-fg-2'}
+                  />
+                  <span className="text-body text-ink-fg flex-1">{c.label}</span>
                 </div>
               ))}
             </div>
@@ -480,15 +472,15 @@ export function LegacyFlow({
             <p className="wiz-lede">
               不补全也能正常使用，新邮件会照常同步。旧版导入的历史邮件可能缺少下面这些内容。
             </p>
-            <ul className="flex flex-col gap-2.5 mt-6">
+            <ul className="rows mt-6">
               {BACKFILL_TASKS.map((b) => (
-                <li key={b.name} className="ds-card" style={{ padding: '12px 14px' }}>
-                  <div className="text-[14px] text-ink-fg">{b.name}</div>
-                  <div className="text-[12px] text-ink-fg-2 mt-0.5">{b.sub}</div>
+                <li key={b.name} className="py-3">
+                  <div className="text-body text-ink-fg">{b.name}</div>
+                  <div className="text-aux text-ink-fg-2 mt-0.5">{b.sub}</div>
                   {b.command ? (
                     <BackfillCommand name={b.name} command={b.command} />
                   ) : (
-                    <div className="text-[12px] text-ink-fg-3 mt-2">
+                    <div className="text-aux text-ink-fg-3 mt-2">
                       还没有现成的命令，暂时只能保留旧数据里的这部分内容。
                     </div>
                   )}
@@ -516,13 +508,13 @@ export function LegacyFlow({
       <div className="wiz-footer">
         {phase === 'detect' && (
           <>
-            <button className="btn-link" onClick={onBack}>
-              <Icon name="arrowLeft" size={13} /> 返回
-            </button>
+            <Button variant="ghost" onClick={onBack}>
+              <Icon name="arrowLeft" /> 返回
+            </Button>
             <div className="ml-auto">
-              <button className="btn-primary" onClick={startCopy} disabled={busy}>
-                安全复制并迁移 <Icon name="arrowRight" size={14} />
-              </button>
+              <Button onClick={startCopy} disabled={busy}>
+                安全复制并迁移 <Icon name="arrowRight" />
+              </Button>
             </div>
           </>
         )}
@@ -533,43 +525,41 @@ export function LegacyFlow({
                 window elapses (or on E_NOT_READY), a 返回 link routes back to
                 detect for a retry. */}
             {(stuck || migrating) && (
-              <button className="btn-link" onClick={bailToDetect}>
-                <Icon name="arrowLeft" size={13} /> 返回（重试）
-              </button>
+              <Button variant="ghost" onClick={bailToDetect}>
+                <Icon name="arrowLeft" /> 返回（重试）
+              </Button>
             )}
             <div className="ml-auto">
               {migrating && migrateFailed ? (
                 // E_BACKEND_FAILED: 后端崩 (davmail 桥没开 / 配置错)。recheck(verify) 无意义,
                 // 给「重试迁移」重跑 startMigrate (用户修配置后重启后端, 不重新复制)。绝不 rollback。
-                <button className="btn-primary" onClick={startMigrate} disabled={busy}>
+                <Button onClick={startMigrate} disabled={busy}>
                   {busy ? (
                     <>
-                      <Icon name="refresh" size={14} cls="spin" /> 重试中…
+                      <Icon name="loader" /> 重试中…
                     </>
                   ) : (
                     <>
-                      <Icon name="refresh" size={14} /> 重试迁移
+                      <Icon name="refresh" /> 重试迁移
                     </>
                   )}
-                </button>
+                </Button>
               ) : migrating ? (
                 // E_NOT_READY: 后端仍在升级。给一个可点的「重新检查」走 recheck
                 // (legacyVerify); 通过即进 verify 流程, 否则继续等。绝不自动 rollback。
-                <button className="btn-primary" onClick={recheck} disabled={busy}>
+                <Button onClick={recheck} disabled={busy}>
                   {busy ? (
                     <>
-                      <Icon name="refresh" size={14} cls="spin" /> 检查中…
+                      <Icon name="loader" /> 检查中…
                     </>
                   ) : (
                     <>
-                      <Icon name="refresh" size={14} /> 重新检查
+                      <Icon name="refresh" /> 重新检查
                     </>
                   )}
-                </button>
+                </Button>
               ) : (
-                <button className="btn-primary" disabled>
-                  {phase === 'copy' ? '复制中…' : '迁移中…'}
-                </button>
+                <Button disabled>{phase === 'copy' ? '复制中…' : '迁移中…'}</Button>
               )}
             </div>
           </>
@@ -579,17 +569,13 @@ export function LegacyFlow({
             {/* Escape hatch so the verify screen is never a one-disabled-button
                 trap: works for both a backend/UI verified disagreement (button
                 keyed off backend-authoritative verifiedOk now) and a hung verify. */}
-            <button className="btn-link" onClick={bailToDetect}>
-              <Icon name="arrowLeft" size={13} /> 返回（重试迁移）
-            </button>
+            <Button variant="ghost" onClick={bailToDetect}>
+              <Icon name="arrowLeft" /> 返回（重试迁移）
+            </Button>
             <div className="ml-auto">
-              <button
-                className="btn-primary"
-                disabled={busy || !verifiedOk}
-                onClick={() => setPhase('backfill')}
-              >
-                查看补全建议 <Icon name="arrowRight" size={14} />
-              </button>
+              <Button disabled={busy || !verifiedOk} onClick={() => setPhase('backfill')}>
+                查看补全建议 <Icon name="arrowRight" />
+              </Button>
             </div>
           </>
         )}
@@ -599,21 +585,17 @@ export function LegacyFlow({
                 instead of re-arming bootBackend — boot is best-effort here, so a
                 wedged spawn can never re-trap the user in another busy cycle. */}
             <div className="ml-auto">
-              <button
-                className="btn-primary"
-                onClick={bootHung ? goEnterApp : finish}
-                disabled={busy}
-              >
+              <Button onClick={bootHung ? goEnterApp : finish} disabled={busy}>
                 {busy ? (
                   <>
-                    <Icon name="refresh" size={14} cls="spin" /> 启动中…
+                    <Icon name="loader" /> 启动中…
                   </>
                 ) : (
                   <>
-                    进入主窗口 <Icon name="arrowRight" size={14} />
+                    进入主窗口 <Icon name="arrowRight" />
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -692,20 +674,7 @@ export function HalfFlow({ onComplete }: HalfFlowProps): React.JSX.Element {
         className="wiz-body scrollbar-thin step-enter flex flex-col items-center justify-center text-center"
         style={{ minHeight: '100%' }}
       >
-        <span
-          className="grid place-items-center w-16 h-16 rounded-2xl mb-5"
-          style={{
-            background: 'rgb(var(--c-accent)/0.12)',
-            border: '1px solid rgb(var(--c-accent)/0.3)',
-            color: 'rgb(var(--c-accent))'
-          }}
-        >
-          <Icon
-            name={state === 'done' ? 'check' : 'server'}
-            size={28}
-            sw={state === 'done' ? 3 : 2}
-          />
-        </span>
+        <HeroIcon name={state === 'done' ? 'check' : 'server'} />
         <div className="eyebrow">继续安装</div>
         <h1 className="wiz-h1">{state === 'done' ? '后台服务已启动' : '检测到未完成的安装'}</h1>
         <p className="wiz-lede" style={{ textAlign: 'center' }}>
@@ -715,9 +684,9 @@ export function HalfFlow({ onComplete }: HalfFlowProps): React.JSX.Element {
         </p>
         {state === 'booting' && (
           <div className="w-full mt-7" style={{ maxWidth: 360 }}>
-            <div className="flex items-center justify-between mb-2 text-[12px] text-ink-fg-2">
+            <div className="flex items-center justify-between mb-2 text-aux text-ink-fg-2">
               <span className="flex items-center gap-2">
-                <Icon name="refresh" size={13} cls="spin" /> 正在启动后台服务…
+                <Icon name="loader" size={13} /> 正在启动后台服务…
               </span>
             </div>
             <ProgressBar indeterminate />
@@ -728,34 +697,29 @@ export function HalfFlow({ onComplete }: HalfFlowProps): React.JSX.Element {
             <Banner kind="fail">{error}</Banner>
           </div>
         )}
-        <button
-          className="btn-primary mt-7"
-          style={{ padding: '10px 22px' }}
-          onClick={primary}
-          disabled={state === 'booting'}
-        >
+        <Button size="lg" className="mt-7" onClick={primary} disabled={state === 'booting'}>
           {state === 'done' ? (
             <>
-              进入收件箱 <Icon name="arrowRight" size={15} />
+              进入收件箱 <Icon name="arrowRight" />
             </>
           ) : state === 'booting' ? (
             <>
-              <Icon name="refresh" size={15} cls="spin" /> 启动中…
+              <Icon name="loader" /> 启动中…
             </>
           ) : (
             <>
-              {state === 'error' ? '重试启动' : '启动同步'} <Icon name="arrowRight" size={15} />
+              {state === 'error' ? '重试启动' : '启动同步'} <Icon name="arrowRight" />
             </>
           )}
-        </button>
+        </Button>
         {/* Always-available escape so this single-button screen is never a
             one-disabled-button trap — even mid-boot the user can fall back to
             the main window (which can start the backend manually). Hidden once
             done since the primary button already enters the inbox. */}
         {state !== 'done' && (
-          <button className="btn-link mt-3" onClick={onComplete}>
+          <Button variant="ghost" className="mt-3" onClick={onComplete}>
             稍后再启动（进入主窗口）
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -768,27 +732,16 @@ export interface DBCorruptScreenProps {
 }
 
 export function DBCorruptScreen({ onRetry }: DBCorruptScreenProps): React.JSX.Element {
-  const options: { ic: IconName; t: string; d: string; primary?: boolean }[] = [
-    { ic: 'archive', t: '从最近备份恢复', d: '使用最近一次自动备份的数据', primary: true },
+  const options: { ic: IconName; t: string; d: string }[] = [
+    { ic: 'archive', t: '从最近备份恢复', d: '使用最近一次自动备份的数据' },
     { ic: 'refresh', t: '重新初始化（清空重建）', d: '本机的历史数据会丢失，需要重新同步' },
     { ic: 'download', t: '导出损坏文件供排查', d: '复制到桌面，并附上日志' }
   ]
   return (
     <div className="wiz-content">
       <div className="wiz-body scrollbar-thin step-enter">
-        <span
-          className="grid place-items-center w-14 h-14 rounded-2xl mb-4"
-          style={{
-            background: 'rgb(var(--c-fail)/0.12)',
-            border: '1px solid rgb(var(--c-fail)/0.3)',
-            color: 'rgb(var(--c-fail))'
-          }}
-        >
-          <Icon name="fileWarn" size={26} />
-        </span>
-        <div className="eyebrow" style={{ color: 'rgb(var(--c-fail))' }}>
-          数据异常
-        </div>
+        <HeroIcon name="alert" tone="fail" />
+        <div className="eyebrow text-fail">数据异常</div>
         <h1 className="wiz-h1">数据库文件损坏</h1>
         <p className="wiz-lede">本机的邮件数据库打不开了。请选择恢复方式，优先从最近的备份恢复。</p>
         {/* These recovery actions are not wired to IPC in 0.1.0 (no
@@ -798,39 +751,31 @@ export function DBCorruptScreen({ onRetry }: DBCorruptScreenProps): React.JSX.El
             they are rendered DISABLED with a "暂未支持" title so they don't read
             as clickable. The only working control is 返回 below. When the
             handlers land, drop `disabled` and wire each onClick. */}
-        <div className="flex flex-col gap-2.5 mt-6">
+        <div className="rows mt-6">
           {options.map((o) => (
             <button
               key={o.t}
               type="button"
               disabled
               title="目前还不支持自动恢复，请手动从备份恢复，或联系支持"
-              className="ds-card flex items-center gap-3 text-left"
-              style={{
-                padding: '13px 15px',
-                borderColor: o.primary ? 'rgb(var(--c-accent)/0.4)' : undefined,
-                opacity: 0.5,
-                cursor: 'not-allowed'
-              }}
+              className="flex w-full cursor-not-allowed items-center gap-3 py-3 text-left opacity-50"
             >
-              <span style={{ color: o.primary ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-fg-2))' }}>
-                <Icon name={o.ic} size={18} />
-              </span>
+              <Icon name={o.ic} size={18} className="text-ink-fg-2" />
               <div className="min-w-0 flex-1">
-                <div className="text-[14px] text-ink-fg flex items-center gap-2">
+                <div className="text-body text-ink-fg flex items-center gap-2">
                   {o.t}
-                  <span className="pill pill-muted">暂不支持</span>
+                  <StatusText>暂不支持</StatusText>
                 </div>
-                <div className="text-[12px] text-ink-fg-2 mt-0.5">{o.d}</div>
+                <div className="text-aux text-ink-fg-2 mt-0.5">{o.d}</div>
               </div>
             </button>
           ))}
         </div>
       </div>
       <div className="wiz-footer">
-        <button className="btn-link" onClick={onRetry}>
-          <Icon name="arrowLeft" size={13} /> 返回
-        </button>
+        <Button variant="ghost" onClick={onRetry}>
+          <Icon name="arrowLeft" /> 返回
+        </Button>
       </div>
     </div>
   )
@@ -902,19 +847,8 @@ export function RollbackScreen({ onRetry, onBack }: RollbackScreenProps): React.
   return (
     <div className="wiz-content">
       <div className="wiz-body scrollbar-thin step-enter">
-        <span
-          className="grid place-items-center w-14 h-14 rounded-2xl mb-4"
-          style={{
-            background: 'rgb(var(--c-fail)/0.12)',
-            border: '1px solid rgb(var(--c-fail)/0.3)',
-            color: 'rgb(var(--c-fail))'
-          }}
-        >
-          <Icon name="alert" size={26} />
-        </span>
-        <div className="eyebrow" style={{ color: 'rgb(var(--c-fail))' }}>
-          迁移没有完成
-        </div>
+        <HeroIcon name="alert" tone="fail" />
+        <div className="eyebrow text-fail">迁移没有完成</div>
         <h1 className="wiz-h1">旧数据没有导入成功</h1>
         <p className="wiz-lede">
           {rolling
@@ -923,15 +857,11 @@ export function RollbackScreen({ onRetry, onBack }: RollbackScreenProps): React.
               ? '复制出来的数据已经清理。原来的旧数据没有改动，可以重试迁移。'
               : '没能确认复制出来的数据是否清理干净。原来的旧数据没有改动，可以重试迁移。'}
         </p>
-        <div className="ds-card ds-card-pad mt-6">
-          <div className="flex items-center gap-2.5 text-[13px]">
-            <Icon
-              name="archive"
-              size={16}
-              style={{ color: rolledBack ? 'rgb(var(--c-ok))' : 'rgb(var(--ink-fg-2))' }}
-            />
+        <div className="mt-6">
+          <div className="flex items-center gap-2.5 text-aux">
+            <Icon name="archive" className="text-ink-fg-2" />
             <span className="text-ink-fg">{rolling ? '正在清理' : '原来的旧数据没有改动'}</span>
-            {rolledBack && <span className="pill pill-ok ml-auto">已清理副本</span>}
+            {rolledBack && <StatusText className="ml-auto">已清理副本</StatusText>}
           </div>
         </div>
         {error && (
@@ -956,13 +886,13 @@ export function RollbackScreen({ onRetry, onBack }: RollbackScreenProps): React.
             re-configured — that would delete the just-re-configured data. Only
             the idle-timeout (stuck) path re-opens 返回, after the rm is provably
             not in flight. */}
-        <button className="btn-link" onClick={onBack} disabled={rolling}>
-          <Icon name="arrowLeft" size={13} /> 返回
-        </button>
+        <Button variant="ghost" onClick={onBack} disabled={rolling}>
+          <Icon name="arrowLeft" /> 返回
+        </Button>
         <div className="ml-auto flex items-center gap-2.5">
-          <button className="btn-primary" onClick={onRetry} disabled={rolling}>
-            <Icon name="refresh" size={14} /> 重试迁移
-          </button>
+          <Button onClick={onRetry} disabled={rolling}>
+            <Icon name="refresh" /> 重试迁移
+          </Button>
         </div>
       </div>
     </div>

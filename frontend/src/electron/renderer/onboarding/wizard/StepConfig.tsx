@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { NotionOauthDoneInfo } from '@shared/hooks/useNotionOauthFlow'
+import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
+import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 
@@ -375,16 +378,16 @@ export function StepConfig({
         {submitError && (
           <div className="mt-4">
             <Banner kind="fail">
-              <div className="font-semibold text-[13px] mb-0.5">{submitError.title}</div>
-              <div className="text-[12.5px] text-ink-fg-1">{submitError.message}</div>
+              <div className="font-semibold text-aux mb-0.5">{submitError.title}</div>
+              <div className="text-aux text-ink-fg-1">{submitError.message}</div>
             </Banner>
           </div>
         )}
         {slow && !submitError && (
           <div className="mt-4">
             <Banner kind="warn" icon="clock">
-              <div className="font-semibold text-[13px] mb-0.5">启动较慢</div>
-              <div className="text-[12.5px] text-ink-fg-1">
+              <div className="font-semibold text-aux mb-0.5">启动较慢</div>
+              <div className="text-aux text-ink-fg-1">
                 设置可能已经保存，后台服务还在启动，邮件多时会更久。可以等一会儿再点「重试」。
               </div>
             </Banner>
@@ -411,9 +414,9 @@ export function StepConfig({
               error={showErr('USER_EMAIL')}
               hint="本机 Outlook 中已登录的邮箱地址"
             >
-              <input
+              <Input
                 data-field="USER_EMAIL"
-                className={`fld ${showErr('USER_EMAIL') ? 'err' : ''}`}
+                className={showErr('USER_EMAIL') ? 'border-fail/70' : undefined}
                 placeholder="you@company.com"
                 value={form.USER_EMAIL ?? ''}
                 onChange={(e) => set('USER_EMAIL', e.target.value)}
@@ -436,13 +439,13 @@ export function StepConfig({
                 }
               >
                 {accounts === null ? (
-                  <div className="fld flex items-center gap-2 text-ink-fg-2">
-                    <Icon name="refresh" size={14} cls="spin" /> 检测中…
+                  <div className="flex h-8 items-center gap-2 text-aux text-ink-fg-2">
+                    <Icon name="loader" size={14} /> 检测中…
                   </div>
                 ) : accountsEmpty ? (
-                  <input
+                  <Input
                     data-field="MAIL_ACCOUNT_NAME"
-                    className={`fld ${showErr('MAIL_ACCOUNT_NAME') ? 'err' : ''}`}
+                    className={showErr('MAIL_ACCOUNT_NAME') ? 'border-fail/70' : undefined}
                     placeholder="例如 Exchange / iCloud"
                     value={form.MAIL_ACCOUNT_NAME ?? ''}
                     onChange={(e) => set('MAIL_ACCOUNT_NAME', e.target.value)}
@@ -453,7 +456,7 @@ export function StepConfig({
                     <select
                       aria-label="Mail.app 账户名"
                       data-field="MAIL_ACCOUNT_NAME"
-                      className={`fld ${showErr('MAIL_ACCOUNT_NAME') ? 'err' : ''}`}
+                      className={cn('fld input-surface', showErr('MAIL_ACCOUNT_NAME') && 'err')}
                       value={form.MAIL_ACCOUNT_NAME ?? ''}
                       onChange={(e) => {
                         set('MAIL_ACCOUNT_NAME', e.target.value)
@@ -475,9 +478,9 @@ export function StepConfig({
               </Field>
 
               <Field label="用户邮箱" icon="mail" required error={showErr('USER_EMAIL')}>
-                <input
+                <Input
                   data-field="USER_EMAIL"
-                  className={`fld ${showErr('USER_EMAIL') ? 'err' : ''}`}
+                  className={showErr('USER_EMAIL') ? 'border-fail/70' : undefined}
                   placeholder="you@company.com"
                   value={form.USER_EMAIL ?? ''}
                   onChange={(e) => set('USER_EMAIL', e.target.value)}
@@ -505,13 +508,14 @@ export function StepConfig({
           />
 
           {notionOauth && !notionManualOpen ? (
-            <button
+            <Button
               type="button"
-              className="help-link self-start"
+              variant="link"
+              className="h-auto self-start p-0"
               onClick={() => setNotionManualOpen(true)}
             >
               改为手动填写密钥与数据库 ID
-            </button>
+            </Button>
           ) : (
             <>
               <Field
@@ -534,8 +538,8 @@ export function StepConfig({
                   </span>
                 }
               >
-                <input
-                  className={`fld mono ${showErr('NOTION_TOKEN') ? 'err' : ''}`}
+                <Input
+                  className={cn('font-mono', showErr('NOTION_TOKEN') && 'border-fail/70')}
                   placeholder="secret_xxxxxxxx…"
                   value={form.NOTION_TOKEN ?? ''}
                   onChange={(e) => set('NOTION_TOKEN', e.target.value)}
@@ -552,8 +556,8 @@ export function StepConfig({
                 warn={warns.EMAIL_DATABASE_ID}
                 hint="选填。打开你的邮件数据库，复制网址里的 32 位 ID"
               >
-                <input
-                  className={`fld mono ${showErr('EMAIL_DATABASE_ID') ? 'err' : ''}`}
+                <Input
+                  className={cn('font-mono', showErr('EMAIL_DATABASE_ID') && 'border-fail/70')}
                   placeholder="a1b2c3d4e5f6…（32 位）"
                   value={form.EMAIL_DATABASE_ID ?? ''}
                   onChange={(e) => set('EMAIL_DATABASE_ID', e.target.value)}
@@ -568,8 +572,8 @@ export function StepConfig({
                   warn={warns.CALENDAR_DATABASE_ID}
                   hint="选填。要把会议写入 Notion 时再填，之后也能在设置里补上"
                 >
-                  <input
-                    className="fld mono"
+                  <Input
+                    className="font-mono"
                     placeholder="选填"
                     value={form.CALENDAR_DATABASE_ID ?? ''}
                     onChange={(e) => set('CALENDAR_DATABASE_ID', e.target.value)}

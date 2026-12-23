@@ -2,10 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { Button } from '@shared/components/ui/button'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Switch } from '@shared/components/ui/switch'
+import { cn } from '@shared/lib/cn'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 
-import { Banner, Icon, ProgressBar, Toggle, WizFooter } from '../components'
+import { Banner, Icon, ProgressBar, WizFooter } from '../components'
 import * as ipc from '../ipc'
 import type { BackendKind } from '../ipc'
 import { PLUGINS, type PluginDef } from './plugins'
@@ -150,22 +154,20 @@ export function StepSync({
               : '邮件正在下载，只保存在这台电脑上。这会在后台继续，可以先往下走。'}
         </p>
 
-        <div className="ds-card ds-card-pad mt-6">
+        <div className="mt-6">
           <div className="flex items-center justify-between mb-2.5">
             <div className="flex items-center gap-2.5">
-              <span style={{ color: 'rgb(var(--c-accent))' }}>
-                <Icon name="refresh" size={18} cls="spin" />
-              </span>
-              <span className="text-[15px] font-semibold text-ink-fg">{stages[stage]}</span>
+              <Icon name="loader" className="text-ink-fg-2" />
+              <span className="text-lead font-semibold text-ink-fg">{stages[stage]}</span>
             </div>
-            <span className="text-[12px] text-ink-fg-2 tabular-nums">
+            <span className="text-aux text-ink-fg-2 tabular-nums">
               已同步 {synced.toLocaleString()}
               {total > 0 ? ` / ${total.toLocaleString()}` : ''}
             </span>
           </div>
           <ProgressBar value={pct} indeterminate={indeterminate} />
           <div className="flex justify-end mt-3">
-            <span className="font-mono text-[11px] text-ink-fg-2">
+            <span className="text-aux tabular-nums text-ink-fg-2">
               {indeterminate ? '…' : `${pct}%`}
             </span>
           </div>
@@ -174,25 +176,12 @@ export function StepSync({
             {stages.map((label, i) => (
               <div
                 key={label}
-                className="flex items-center gap-1.5 text-[12px]"
-                style={{
-                  color:
-                    i < stage
-                      ? 'rgb(var(--c-ok))'
-                      : i === stage
-                        ? 'rgb(var(--c-accent))'
-                        : 'rgb(var(--ink-fg-3))'
-                }}
+                className={cn(
+                  'flex items-center gap-1.5 text-aux',
+                  i < stage ? 'text-ink-fg-1' : i === stage ? 'text-ink-fg' : 'text-ink-fg-3'
+                )}
               >
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: 99,
-                    background: 'currentColor',
-                    display: 'inline-block'
-                  }}
-                />
+                <span aria-hidden className="size-1.5 rounded-full bg-current" />
                 {label}
               </div>
             ))}
@@ -205,16 +194,16 @@ export function StepSync({
               <div>还没收到同步进度，后台服务可能没有启动成功。可以重试启动，或先进入主窗口。</div>
               {retryError !== null && <div className="mt-1">{retryError}</div>}
               <div className="flex flex-wrap gap-2 mt-2.5">
-                <button type="button" className="btn-sec" onClick={retryBoot}>
+                <Button type="button" variant="secondary" onClick={retryBoot}>
                   {retrying ? '正在启动…' : '重试启动'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="btn-sec"
+                  variant="secondary"
                   onClick={() => void ipc.enterApp().catch(() => undefined)}
                 >
                   先进入主窗口
-                </button>
+                </Button>
               </div>
             </Banner>
           </div>
@@ -231,9 +220,9 @@ export function StepSync({
         onBack={ready ? null : onBack}
         secondary={
           !ready ? (
-            <button type="button" className="btn-link" onClick={goBackground}>
+            <Button type="button" variant="ghost" onClick={goBackground}>
               转入后台并继续
-            </button>
+            </Button>
           ) : null
         }
         onNext={onNext}
@@ -299,40 +288,23 @@ export function StepPlugins({
           这些功能都可以不开，之后也能在设置里调整。标着「未配置」的还缺密钥，不影响继续。
         </p>
 
-        <div className="flex flex-col gap-2.5 mt-6">
+        <div className="rows mt-6">
           {visiblePlugins.map((pl) => {
             const on = pl.core ? notionConnected : plugins[pl.key]
             const grayed = isGrayed(pl)
             const unconfigured = Boolean(on && !pl.core && pl.needCred && !aiConfigured)
             return (
-              <div
-                key={pl.key}
-                className="ds-card"
-                style={{ padding: '13px 15px', opacity: grayed ? 0.5 : 1 }}
-              >
+              <div key={pl.key} className={cn('py-3', grayed && 'opacity-50')}>
                 <div className="flex items-center gap-3">
-                  <span
-                    style={{
-                      color: on && !grayed ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-fg-2))',
-                      flexShrink: 0
-                    }}
-                  >
-                    <Icon name={pl.icon} size={18} fill={pl.icon === 'spark'} />
-                  </span>
+                  <Icon name={pl.icon} size={18} className="text-ink-fg-2" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[14px] font-semibold text-ink-fg">{pl.name}</span>
-                      {pl.core && on && <span className="pill pill-ok">已连接</span>}
-                      {unconfigured && (
-                        <span className="pill pill-warn">
-                          <Icon name="alert" size={10} /> 未配置
-                        </span>
-                      )}
-                      {pl.extDep && on && !pl.core && (
-                        <span className="pill pill-info">安装引导</span>
-                      )}
+                      <span className="text-body font-semibold text-ink-fg">{pl.name}</span>
+                      {pl.core && on && <StatusText>已连接</StatusText>}
+                      {unconfigured && <StatusText tone="warn">未配置</StatusText>}
+                      {pl.extDep && on && !pl.core && <StatusText>安装引导</StatusText>}
                     </div>
-                    <div className="text-[12px] text-ink-fg-2 mt-1 leading-snug">
+                    <div className="text-aux text-ink-fg-2 mt-1 leading-snug">
                       {grayed ? (
                         <span className="text-warn">{grayReason(pl)}</span>
                       ) : pl.core && !on ? (
@@ -342,17 +314,17 @@ export function StepPlugins({
                       )}
                     </div>
                     {on && pl.needCred && (
-                      <div className="text-[12px] text-ink-fg-2 mt-1 leading-snug">
+                      <div className="text-aux text-ink-fg-2 mt-1 leading-snug">
                         还要在「设置 → 模型与 AI」里确认默认模型和它的密钥，才会开始处理邮件。
                       </div>
                     )}
                   </div>
                   <div className="flex items-center gap-2.5 shrink-0">
-                    <Toggle
+                    <Switch
                       aria-label={pl.name}
-                      on={Boolean(on)}
+                      checked={Boolean(on)}
                       disabled={pl.core || grayed}
-                      onChange={() => toggle(pl.key)}
+                      onCheckedChange={() => toggle(pl.key)}
                     />
                   </div>
                 </div>

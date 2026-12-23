@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
+import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import {
   findOnboardingLlmTemplate,
@@ -10,7 +12,7 @@ import {
   ONBOARDING_LLM_TEMPLATES
 } from '@shared/onboarding/llmProviderTemplates'
 
-import { Banner, Field, Icon, WizFooter } from '../components'
+import { Banner, Field, HeroIcon, Icon, WizFooter } from '../components'
 import * as ipc from '../ipc'
 import type { BackendKind } from '../ipc'
 import { enabledPluginNames } from './plugins'
@@ -144,8 +146,8 @@ export function StepAiModel({
         {saveError && (
           <div className="mt-4">
             <Banner kind="fail">
-              <div className="font-semibold text-[13px] mb-0.5">保存失败</div>
-              <div className="text-[12.5px] text-ink-fg-1">{saveError}</div>
+              <div className="font-semibold text-aux mb-0.5">保存失败</div>
+              <div className="text-aux text-ink-fg-1">{saveError}</div>
             </Banner>
           </div>
         )}
@@ -159,8 +161,8 @@ export function StepAiModel({
               </Banner>
             ) : (
               <Banner kind="warn">
-                <div className="font-semibold text-[13px] mb-0.5">连接测试未通过</div>
-                <div className="text-[12.5px] text-ink-fg-1">
+                <div className="font-semibold text-aux mb-0.5">连接测试未通过</div>
+                <div className="text-aux text-ink-fg-1">
                   {testResult.error ?? '没有返回原因'}
                   。配置已保存，可以改好后再测一次，或之后在设置里修改。
                 </div>
@@ -172,7 +174,7 @@ export function StepAiModel({
         <div className="flex flex-col gap-4 mt-5">
           <Field label="服务商" icon="spark" hint="除自定义服务外，选好后只需要填密钥">
             <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-ink-border bg-ink-2">
+              <div className="flex size-8 shrink-0 items-center justify-center">
                 <ProviderBrandIcon
                   providerId={tpl.key}
                   protocol={tpl.protocol}
@@ -183,7 +185,7 @@ export function StepAiModel({
               <div className="selwrap min-w-0 flex-1">
                 <select
                   aria-label="服务商"
-                  className="fld"
+                  className="fld input-surface"
                   value={tplKey}
                   onChange={(e) => pickTemplate(e.target.value)}
                 >
@@ -209,8 +211,8 @@ export function StepAiModel({
                   : '留空时使用官方地址')
               }
             >
-              <input
-                className="fld mono"
+              <Input
+                className="font-mono"
                 placeholder={tpl.baseUrlRequired ? 'https://…/v1' : '留空时使用官方地址'}
                 value={customBaseUrl}
                 onChange={(e) => setCustomBaseUrl(e.target.value)}
@@ -222,13 +224,12 @@ export function StepAiModel({
               icon="server"
               hint="地址是固定的；要用自己的中转服务，请在上面选「自定义」"
             >
-              <input className="fld mono" value={tpl.baseUrl || '官方地址'} disabled />
+              <Input className="font-mono" value={tpl.baseUrl || '官方地址'} disabled />
             </Field>
           )}
 
           <Field label="API 密钥" icon="key" required hint="只保存在这台电脑上">
-            <input
-              className="fld mono"
+            <Input
               type="password"
               placeholder="sk-…"
               value={apiKey}
@@ -238,19 +239,15 @@ export function StepAiModel({
           </Field>
 
           <div>
-            <button
+            <Button
               type="button"
-              className="btn-sec"
+              variant="secondary"
               onClick={testConnection}
               disabled={!canSave || busy}
             >
-              {busy ? (
-                <Icon name="refresh" size={14} cls="spin" />
-              ) : (
-                <Icon name="spark" size={14} />
-              )}
+              <Icon name={busy ? 'loader' : 'spark'} />
               保存并测试连接
-            </button>
+            </Button>
           </div>
 
           {saved && (
@@ -263,9 +260,9 @@ export function StepAiModel({
       <WizFooter
         onBack={busy ? null : onBack}
         secondary={
-          <button type="button" className="btn-link" onClick={onNext} disabled={busy}>
+          <Button type="button" variant="ghost" onClick={onNext} disabled={busy}>
             跳过此步
-          </button>
+          </Button>
         }
         onNext={saveAndNext}
         nextDisabled={!canSave}
@@ -387,16 +384,7 @@ export function StepDone({
       className="wiz-body scrollbar-thin step-enter flex flex-col items-center justify-center text-center"
       style={{ minHeight: '100%' }}
     >
-      <span
-        className="grid place-items-center w-16 h-16 rounded-2xl mb-5"
-        style={{
-          background: 'rgb(var(--c-accent)/0.12)',
-          border: '1px solid rgb(var(--c-accent)/0.3)',
-          color: 'rgb(var(--c-accent))'
-        }}
-      >
-        <Icon name="rocket" size={30} />
-      </span>
+      <HeroIcon name="rocket" />
       <div className="eyebrow">{eyebrow}</div>
       <h1 className="wiz-h1" aria-live="polite">
         {error ? '启动失败' : launched ? '设置完成' : '最后一步：启动 MailAgent'}
@@ -418,13 +406,13 @@ export function StepDone({
         {error && <Banner kind="fail">{error}</Banner>}
         {slow && !error && (
           <Banner kind="warn" icon="clock">
-            <div className="font-semibold text-[13px] mb-0.5">启动较慢</div>
-            <div className="text-[12.5px] text-ink-fg-1">
+            <div className="font-semibold text-aux mb-0.5">启动较慢</div>
+            <div className="text-aux text-ink-fg-1">
               主窗口还没有打开。可以再等一会儿，或点下面的按钮重试。
             </div>
           </Banner>
         )}
-        <dl className="ds-card text-[13px] text-left" style={{ padding: '4px 14px' }}>
+        <dl className="rows text-aux text-left">
           {summary.map(([label, value]) => (
             <div key={label} className="flex items-start justify-between gap-4 py-2">
               <dt className="shrink-0 text-ink-fg-2">{label}</dt>
@@ -433,22 +421,17 @@ export function StepDone({
           ))}
         </dl>
       </div>
-      <button
-        className="btn-primary mt-7"
-        style={{ padding: '10px 22px' }}
-        onClick={launch}
-        disabled={busy}
-      >
+      <Button size="lg" className="mt-7" onClick={launch} disabled={busy}>
         {busy ? (
           <>
-            <Icon name="refresh" size={15} cls="spin" /> 正在启动…
+            <Icon name="loader" /> 正在启动…
           </>
         ) : (
           <>
-            {error || slow ? '重试' : '进入主窗口'} <Icon name="arrowRight" size={15} />
+            {error || slow ? '重试' : '进入主窗口'} <Icon name="arrowRight" />
           </>
         )}
-      </button>
+      </Button>
     </div>
   )
 }

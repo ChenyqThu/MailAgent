@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { Button } from '@shared/components/ui/button'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { detectUiPlatform, type UiPlatform } from '@shared/lib/mailBackend'
 
-import { Banner, Icon, WizFooter, type IconName } from '../components'
+import { Banner, HeroIcon, Icon, WizFooter, type IconName } from '../components'
 import * as ipc from '../ipc'
 import type { BackendKind, CheckEnvResult, Status } from '../ipc'
 
@@ -37,16 +39,7 @@ export function StepWelcome({
     <>
       <div className="wiz-body scrollbar-thin step-enter">
         <div className="flex flex-col items-center text-center pt-3">
-          <span
-            className="grid place-items-center w-16 h-16 rounded-2xl mb-5"
-            style={{
-              background: 'rgb(var(--c-accent)/0.12)',
-              border: '1px solid rgb(var(--c-accent)/0.3)',
-              color: 'rgb(var(--c-accent))'
-            }}
-          >
-            <Icon name="spark" size={30} fill />
-          </span>
+          <HeroIcon name="spark" />
           <div className="eyebrow">{eyebrow}</div>
           <h1 className="wiz-h1">欢迎使用 MailAgent</h1>
           <p className="wiz-lede" style={{ textAlign: 'center' }}>
@@ -55,14 +48,12 @@ export function StepWelcome({
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 mt-8">
+        <div className="grid grid-cols-3 gap-6 mt-8">
           {features.map((c) => (
-            <div key={c.t} className="ds-card" style={{ padding: '14px 13px' }}>
-              <span className="text-ink-fg-1" style={{ color: 'rgb(var(--c-accent))' }}>
-                <Icon name={c.ic} size={18} fill={c.ic === 'spark'} />
-              </span>
-              <div className="text-[14px] font-semibold text-ink-fg mt-2.5">{c.t}</div>
-              <div className="text-[12px] text-ink-fg-2 mt-1 leading-snug">{c.d}</div>
+            <div key={c.t}>
+              <Icon name={c.ic} size={18} className="text-ink-fg-2" />
+              <div className="text-body font-semibold text-ink-fg mt-2.5">{c.t}</div>
+              <div className="text-aux text-ink-fg-2 mt-1 leading-snug">{c.d}</div>
             </div>
           ))}
         </div>
@@ -76,7 +67,8 @@ export function StepWelcome({
           <div className="mt-3">
             <Banner kind="info">
               已有的设置里还缺：{missing.map((k) => REQUIRED_FIELD_LABEL[k] ?? k).join('、')}
-              。请在「连接 Notion 与邮箱」那一步补上。邮件源、同步邮箱和功能也会按这次的选择重新保存。
+              。请在「连接 Notion
+              与邮箱」那一步补上。邮件源、同步邮箱和功能也会按这次的选择重新保存。
             </Banner>
           </div>
         )}
@@ -86,13 +78,9 @@ export function StepWelcome({
         nextLabel="开始设置"
         left={
           legacyFound ? (
-            <button
-              type="button"
-              className="btn-link ml-2 inline-flex items-center gap-1.5 whitespace-nowrap"
-              onClick={onLegacy}
-            >
-              <Icon name="folder" size={13} /> 我已有旧版数据，从旧目录导入
-            </button>
+            <Button type="button" variant="ghost" className="ml-2" onClick={onLegacy}>
+              <Icon name="folder" /> 我已有旧版数据，从旧目录导入
+            </Button>
           ) : null
         }
       />
@@ -154,6 +142,14 @@ function envChecks(platform: UiPlatform, backend: BackendKind): FdaCheckDef[] {
 
 /** 'unchecked' = 这次检测没完成（超时或调用失败），不代表这一项有问题。 */
 type CheckState = Status | 'pending' | 'unchecked'
+
+const CHECK_ICON: Record<CheckState, { name: IconName; className: string }> = {
+  pass: { name: 'check', className: 'text-ink-fg-1' },
+  fail: { name: 'x', className: 'text-fail' },
+  warn: { name: 'alert', className: 'text-warn' },
+  unchecked: { name: 'clock', className: 'text-ink-fg-2' },
+  pending: { name: 'loader', className: 'text-ink-fg-2' }
+}
 
 export interface StepFdaProps {
   /** 上一步选的邮件源，决定要检查哪些项。 */
@@ -259,27 +255,6 @@ export function StepFDA({
     onNext()
   }
 
-  const iconFor = (st: CheckState): React.JSX.Element =>
-    st === 'pass' ? (
-      <Icon name="check" size={13} sw={3} style={{ color: 'rgb(var(--c-ok))' }} />
-    ) : st === 'fail' ? (
-      <Icon name="x" size={13} sw={3} style={{ color: 'rgb(var(--c-fail))' }} />
-    ) : st === 'warn' ? (
-      <Icon name="alert" size={13} style={{ color: 'rgb(var(--c-warn))' }} />
-    ) : st === 'unchecked' ? (
-      <Icon name="clock" size={13} style={{ color: 'rgb(var(--ink-fg-2))' }} />
-    ) : (
-      <Icon name="refresh" size={13} cls="spin" style={{ color: 'rgb(var(--ink-fg-2))' }} />
-    )
-  const boxClass = (st: CheckState): string =>
-    st === 'pass'
-      ? 'chk-pass'
-      : st === 'fail'
-        ? 'chk-fail'
-        : st === 'warn'
-          ? 'chk-warn'
-          : 'chk-pending'
-
   return (
     <>
       <div className="wiz-body scrollbar-thin step-enter">
@@ -293,29 +268,24 @@ export function StepFDA({
               : '检查系统环境。'}
         </p>
 
-        <div className="flex flex-col gap-2 mt-6">
+        <div className="rows mt-6">
           {checks.map((c) => {
             const st = r[c.key] ?? 'pending'
             return (
               <div key={c.key} className="chk-row">
-                <span className={`chk-icon ${boxClass(st)}`}>{iconFor(st)}</span>
+                <Icon name={CHECK_ICON[st].name} className={CHECK_ICON[st].className} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-[14px] text-ink-fg flex items-center gap-2">
+                  <div className="text-body text-ink-fg flex items-center gap-2">
                     {c.label}
-                    {c.kind === 'perm' && <span className="pill pill-muted">需授权</span>}
-                    {st === 'unchecked' && <span className="pill pill-muted">未完成检测</span>}
+                    {c.kind === 'perm' && <StatusText>需授权</StatusText>}
+                    {st === 'unchecked' && <StatusText>未完成检测</StatusText>}
                   </div>
-                  <div className="text-[12px] text-ink-fg-2 mt-0.5">{c.detail}</div>
+                  <div className="text-aux text-ink-fg-2 mt-0.5">{c.detail}</div>
                 </div>
                 {fdaMissing && c.key === 'fda' && (
-                  <button
-                    type="button"
-                    className="btn-sec"
-                    style={{ padding: '5px 10px', fontSize: 13 }}
-                    onClick={openSettings}
-                  >
-                    <Icon name="external" size={13} /> 打开系统设置
-                  </button>
+                  <Button type="button" variant="secondary" size="sm" onClick={openSettings}>
+                    <Icon name="external" /> 打开系统设置
+                  </Button>
                 )}
               </div>
             )
@@ -325,7 +295,7 @@ export function StepFDA({
         {systemBlocked && allDone && (
           <div className="mt-5">
             <Banner kind="fail" icon="alert">
-              <div className="font-semibold text-[13px] mb-1">系统环境检查没有通过</div>
+              <div className="font-semibold text-aux mb-1">系统环境检查没有通过</div>
               <span>
                 上面标红的项目有问题，同步可能无法启动。处理后点「重新检测」；也可以先点「跳过并继续」，但同步可能启动不了。
               </span>
@@ -344,7 +314,7 @@ export function StepFDA({
         {!systemBlocked && fdaMissing && allDone && (
           <div className="mt-5">
             <Banner kind="warn">
-              <div className="font-semibold text-[13px] mb-1">还没有「完全磁盘访问」权限</div>
+              <div className="font-semibold text-aux mb-1">还没有「完全磁盘访问」权限</div>
               <span>
                 点「打开系统设置」，在「隐私与安全性 → 完全磁盘访问」里打开
                 MailAgent，再回来点「重新检测」。也可以先跳过，但在授权之前读不到 Mail.app
@@ -356,7 +326,7 @@ export function StepFDA({
         {allDone && outlookCheck === 'fail' && (
           <div className="mt-5">
             <Banner kind="warn">
-              <div className="font-semibold text-[13px] mb-1">没有找到经典版 Outlook</div>
+              <div className="font-semibold text-aux mb-1">没有找到经典版 Outlook</div>
               <span>
                 用 Outlook 收信需要经典版 Outlook，新版 Outlook
                 不支持。装好经典版后点「重新检测」；也可以返回上一步改用 DavMail。
@@ -385,16 +355,16 @@ export function StepFDA({
         secondary={
           // 系统检查没通过时主按钮不可用，这是唯一的出口。
           allDone && systemBlocked ? (
-            <button type="button" className="btn-link" onClick={proceed}>
+            <Button type="button" variant="ghost" onClick={proceed}>
               跳过并继续
-            </button>
+            </Button>
           ) : null
         }
         left={
           allDone ? (
-            <button type="button" className="btn-link ml-3" onClick={runScan}>
-              <Icon name="refresh" size={13} /> 重新检测
-            </button>
+            <Button type="button" variant="ghost" className="ml-3" onClick={runScan}>
+              <Icon name="refresh" /> 重新检测
+            </Button>
           ) : null
         }
         onNext={proceed}

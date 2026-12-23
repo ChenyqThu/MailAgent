@@ -10,12 +10,7 @@
     "button「归档」",
     "button「Projects」",
     "button「Receipts」",
-    "button「授权进行中…」 [不可用]",
-    "button「取消」",
-    "textbox「Notion 密钥」",
-    "link「打开 Notion 集成页面」",
-    "textbox「邮件数据库 ID」",
-    "textbox「日历数据库 ID」",
+    "button「改为手动填写密钥与数据库 ID」",
     "button「上一步」",
     "button「开始同步」 [不可用]"
   ]

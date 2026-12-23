@@ -6,13 +6,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 
-import {
-  Field,
-  StepRail,
-  Toggle,
-  WizFooter
-} from '../../src/electron/renderer/onboarding/components'
+import { Field, StepRail, WizFooter } from '../../src/electron/renderer/onboarding/components'
 import type { BackendKind } from '../../src/electron/renderer/onboarding/ipc'
+import { Input } from '@shared/components/ui/input'
 
 vi.mock('../../src/electron/renderer/onboarding/ipc', () => ({
   status: vi.fn(async () => ({ state: 'new' })),
@@ -142,13 +138,12 @@ describe('StepBackend 单选卡片', () => {
 })
 
 describe('名称', () => {
-  test('字段标题关联到输入框；开关有名称；步骤条没传 onSelect 时不可点', () => {
+  test('字段标题关联到输入框；步骤条没传 onSelect 时不可点', () => {
     render(
       <>
         <Field label="邮箱">
-          <input />
+          <Input />
         </Field>
-        <Toggle aria-label="日历同步" on={false} onChange={() => {}} />
         <StepRail
           steps={[
             { key: 'a', label: '甲' },
@@ -159,7 +154,6 @@ describe('名称', () => {
       </>
     )
     expect(screen.getByLabelText('邮箱').tagName).toBe('INPUT')
-    expect(screen.getByRole('switch', { name: '日历同步' })).toBeTruthy()
     expect(railButtons()).toBe(0)
   })
 })

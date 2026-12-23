@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { FolderInfo, FolderTreeNode } from '@shared/api/types'
+import { Button } from '@shared/components/ui/button'
+import { Checkbox } from '@shared/components/ui/checkbox'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { cn } from '@shared/lib/cn'
 
 import { Banner, Icon, WizFooter } from '../components'
 import * as ipc from '../ipc'
@@ -51,31 +55,17 @@ function OnboardingFolderRow({
       >
         {node.is_system ? (
           <span
-            className="shrink-0 inline-flex items-center justify-center w-4 h-4 rounded-[4px] bg-ink-3 border border-ink-border-soft text-ink-fg-3"
+            className="grid size-4 shrink-0 place-items-center text-ink-fg-3"
             title="系统文件夹 · 默认同步"
           >
-            <Icon name="lock" size={9} />
+            <Icon name="lock" size={12} />
           </span>
         ) : (
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={isChecked}
+          <Checkbox
+            checked={isChecked}
+            onCheckedChange={() => onToggle(node.imap_name)}
             aria-label={node.display_name}
-            onClick={() => onToggle(node.imap_name)}
-            className={`shrink-0 inline-flex items-center justify-center w-4 h-4 rounded-[4px] border transition-colors ${
-              isChecked
-                ? 'border-transparent text-ink-fg'
-                : 'bg-transparent border-ink-border hover:border-ink-fg-2'
-            }`}
-            style={
-              isChecked
-                ? { background: 'rgb(var(--c-accent))', color: 'rgb(var(--c-accent-fg))' }
-                : undefined
-            }
-          >
-            {isChecked ? <Icon name="check" size={11} sw={3} /> : null}
-          </button>
+          />
         )}
 
         {hasChildren ? (
@@ -84,15 +74,15 @@ function OnboardingFolderRow({
             onClick={() => onToggleExpand(node.imap_name)}
             aria-label={isOpen ? '收起' : '展开'}
             aria-expanded={isOpen}
-            className="shrink-0 inline-flex items-center justify-center w-4 h-4 rounded text-ink-fg-2 hover:text-ink-fg"
+            className="shrink-0 inline-flex items-center justify-center size-4 text-ink-fg-2 hover:text-ink-fg"
           >
             <Icon
               name="chevron"
-              size={12}
-              style={{
-                transition: 'transform var(--dur-fast, 120ms)',
-                transform: isOpen ? 'rotate(90deg)' : undefined
-              }}
+              size={14}
+              className={cn(
+                'transition-transform duration-fast motion-reduce:transition-none',
+                isOpen && 'rotate-90'
+              )}
             />
           </button>
         ) : (
@@ -113,22 +103,22 @@ function OnboardingFolderRow({
             size={14}
           />
         </span>
-        <span className="flex-1 min-w-0 truncate text-[13px] text-ink-fg">{node.display_name}</span>
+        <span className="flex-1 min-w-0 truncate text-aux text-ink-fg">{node.display_name}</span>
 
         {typeof node.message_count === 'number' ? (
-          <span className="shrink-0 font-mono text-[11px] tabular-nums text-ink-fg-2">
+          <span className="shrink-0 text-aux tabular-nums text-ink-fg-2">
             {node.message_count.toLocaleString()}
           </span>
         ) : null}
 
         {isLarge && !node.is_system ? (
-          <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-px rounded text-[11px] bg-warn/15 text-warn">
-            <Icon name="clock" size={10} /> 首次同步较慢
-          </span>
+          <StatusText icon={<Icon name="clock" />} className="shrink-0">
+            首次同步较慢
+          </StatusText>
         ) : null}
 
         {node.is_system ? (
-          <span className="shrink-0 text-[11px] text-ink-fg-3">默认 · 已锁定</span>
+          <span className="shrink-0 text-aux text-ink-fg-3">默认 · 已锁定</span>
         ) : null}
       </div>
 
@@ -278,8 +268,8 @@ export function StepFolders({ onNext, onBack, eyebrow }: StepFoldersProps): Reac
         </p>
 
         {phase === 'loading' && (
-          <div className="ds-card ds-card-pad mt-6 flex items-center justify-center gap-2 text-ink-fg-2">
-            <Icon name="refresh" size={15} cls="spin" /> 正在获取文件夹列表…
+          <div className="mt-6 flex items-center gap-2 text-aux text-ink-fg-2">
+            <Icon name="loader" size={15} /> 正在获取文件夹列表…
           </div>
         )}
 
@@ -299,17 +289,18 @@ export function StepFolders({ onNext, onBack, eyebrow }: StepFoldersProps): Reac
                 可能还在启动。可以点「重新获取列表」，也可以先跳过，之后在「设置 →
                 账户与同步」里选择。
               </div>
-              <button
+              <Button
                 type="button"
-                className="btn-sec mt-2.5"
+                variant="secondary"
+                className="mt-2.5"
                 onClick={() => {
                   // 按钮会随列表状态卸载，先把焦点交给标题。
                   titleRef.current?.focus()
                   load()
                 }}
               >
-                <Icon name="refresh" size={13} /> 重新获取列表
-              </button>
+                <Icon name="refresh" /> 重新获取列表
+              </Button>
             </Banner>
           </div>
         )}
@@ -324,20 +315,18 @@ export function StepFolders({ onNext, onBack, eyebrow }: StepFoldersProps): Reac
 
         {phase === 'ready' && tree && tree.length > 0 && (
           <>
-            <div className="ds-card mt-6 overflow-hidden">
-              <div className="max-h-72 overflow-y-auto scrollbar-thin divide-y divide-ink-border-soft/60">
-                {tree.map((node) => (
-                  <OnboardingFolderRow
-                    key={node.imap_name}
-                    node={node}
-                    depth={0}
-                    selected={selected}
-                    expanded={expanded}
-                    onToggle={toggle}
-                    onToggleExpand={toggleExpand}
-                  />
-                ))}
-              </div>
+            <div className="scrollbar-thin mt-6 max-h-72 divide-y divide-[color:var(--row-divider)] overflow-y-auto border-y border-[color:var(--row-divider)]">
+              {tree.map((node) => (
+                <OnboardingFolderRow
+                  key={node.imap_name}
+                  node={node}
+                  depth={0}
+                  selected={selected}
+                  expanded={expanded}
+                  onToggle={toggle}
+                  onToggleExpand={toggleExpand}
+                />
+              ))}
             </div>
             <p className="text-aux text-ink-fg-2 mt-3 tabular-nums">
               已选 {customCount} 个自定义文件夹（收件箱 / 发件箱始终同步）。
@@ -352,12 +341,12 @@ export function StepFolders({ onNext, onBack, eyebrow }: StepFoldersProps): Reac
                 没能保存你选的文件夹。可以重试，或先跳过，之后在「设置 → 账户与同步」里重新选择。
               </div>
               <div className="flex flex-wrap gap-2 mt-2.5">
-                <button type="button" className="btn-sec" onClick={proceed}>
+                <Button type="button" variant="secondary" onClick={proceed}>
                   {saving ? '正在重试…' : '重试保存'}
-                </button>
-                <button type="button" className="btn-sec" onClick={onNext} disabled={saving}>
+                </Button>
+                <Button type="button" variant="secondary" onClick={onNext} disabled={saving}>
                   先跳过，稍后再选
-                </button>
+                </Button>
               </div>
             </Banner>
           </div>
@@ -367,9 +356,9 @@ export function StepFolders({ onNext, onBack, eyebrow }: StepFoldersProps): Reac
         onBack={saving ? null : onBack}
         secondary={
           saveFailed ? null : (
-            <button type="button" className="btn-link" onClick={onNext} disabled={saving}>
+            <Button type="button" variant="ghost" onClick={onNext} disabled={saving}>
               跳过（仅同步收件箱 / 发件箱）
-            </button>
+            </Button>
           )
         }
         onNext={proceed}

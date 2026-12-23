@@ -138,7 +138,7 @@ describe('StepFDA', () => {
   }
   const rowLabels = (): string[] =>
     Array.from(document.querySelectorAll('.chk-row')).map(
-      (row) => row.querySelector('.text-\\[14px\\]')?.firstChild?.textContent ?? ''
+      (row) => row.querySelector('.text-body')?.firstChild?.textContent ?? ''
     )
 
   test('按所选邮件源检查：用 Mail.app 收信才查完全磁盘访问和自动化', async () => {
