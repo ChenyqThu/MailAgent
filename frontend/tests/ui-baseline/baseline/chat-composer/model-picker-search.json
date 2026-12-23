@@ -1,0 +1,10 @@
+{
+  "AI 对话 / 切换模型": [
+    "textbox「筛选模型」",
+    "menuitemradio「GPT-5.4 示例中转 1.1M」",
+    "menuitemradio「GPT-5.4 示例办公网关 1.1M」",
+    "menuitemradio「GPT-5.4 mini 示例办公网关 400K」",
+    "menuitemradio「GPT-4o 示例办公网关 128K」",
+    "slider「思考强度」"
+  ]
+}

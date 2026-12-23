@@ -20,7 +20,7 @@ export function useMenuKeyboard({
 }: {
   open: boolean
   menuRef: RefObject<HTMLElement | null>
-  triggerRef: RefObject<HTMLElement | null>
+  triggerRef: RefObject<Pick<HTMLElement, 'focus'> | null>
   /** 换了一级面板（同一个弹层里的下一级 / 返回）时变化，焦点重新落到新面板的第一项。 */
   focusKey?: string
 }): (e: KeyboardEvent<HTMLElement>) => void {

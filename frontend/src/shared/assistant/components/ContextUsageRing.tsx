@@ -339,7 +339,7 @@ export function ContextUsageRing(): React.JSX.Element | null {
     if (pinned) closePanel()
     else setOpenState({ session: sessionId, pinned: true })
   }, [cancelHover, closePanel, pinned, sessionId])
-  // 右组控件 → 弹层右锚（EffortPicker 文件头记了同一条：左锚会把面推出右边界）。
+  // 右组控件 → 弹层右锚（左锚会把面推出右边界）。
   const { shouldRender, scopeRef: popRef } = useExitAnimation<HTMLDivElement>(open, {
     backdrop: false,
     from: { autoAlpha: 0, y: 4, scale: 0.98, transformOrigin: 'bottom right' },
@@ -401,10 +401,9 @@ export function ContextUsageRing(): React.JSX.Element | null {
   return (
     // 🔴 **这一层刻意不是 `relative`** —— 弹层的包含块要落在**工具条那一行**（两个 composer 的
     // 动作行都加了 `relative`，见 composer.tsx / AgentComposer.tsx 的注释）。
-    // 算式：环是右组的**第一颗**，它右边还有 effort(28) + 模型 chip(≤195) + 发送(32) + 三个间隙，
-    // 即环的右缘离行右缘 ≈ 200px。若按环自己的右缘锚（EffortPicker / ModelPicker 那样），
-    // 260px 的面在 320px 窄侧栏里左缘会落到 −100 上下，而 AssistantChatModal 根是
-    // `overflow-hidden` —— 越界不是「盖住旁边」，是**直接被裁掉**。改锚到行以后：面的右缘 = 行
+    // 算式：环是右组的**第一颗**，它右边还有模型 chip 和主按钮，环的右缘离行右缘可达 200px 以上。
+    // 若按环自己的右缘锚，260px 的面在 320px 窄侧栏里左缘会落到 −100 上下，而 AssistantChatModal
+    // 根是 `overflow-hidden` —— 越界不是「盖住旁边」，是**直接被裁掉**。改锚到行以后：面的右缘 = 行
     // 右缘，宽度再由 `max-w-full`（百分比对包含块解析）兜底，结构上不可能越界。
     //
     // 🔴 `flex items-center` 是**对齐 bug 的修法本体**（不是排版偏好）：见文件头 08-06 ① 第二段。

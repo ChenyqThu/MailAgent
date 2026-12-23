@@ -23,10 +23,8 @@
     "button「滚动到底部」",
     "textbox「输入消息」",
     "button「添加」",
-    "button「快捷配置」",
-    "button「切换模型」",
-    "button「思考强度」",
     "button「授权模式」",
+    "button「切换模型」",
     "button「发送」 [不可用]"
   ],
   "问 AI / 发送邮件": [

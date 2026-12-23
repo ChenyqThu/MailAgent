@@ -81,6 +81,13 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ connector: connectorApi, chat: chatApi })
 }))
 
+// 「＋」那一面要读线程能不能加附件；这里不搭 runtime，直接给。
+vi.mock('@assistant-ui/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@assistant-ui/react')>()),
+  useAuiState: (select: (s: unknown) => unknown) =>
+    select({ thread: { capabilities: { attachments: true } } })
+}))
+
 import { ComposerToolsMenu } from '../../../src/shared/assistant/components/ComposerToolsMenu'
 
 // ─── fixtures ───────────────────────────────────────────────────────────────
@@ -156,14 +163,14 @@ function renderUi(variant: 'icon' | 'chip' = 'icon') {
 }
 
 /** 打开滑块菜单（一级）。菜单恒在，所以这一步永远成立。 */
-async function openToolsMenu(): Promise<void> {
-  fireEvent.click(await screen.findByRole('button', { name: TOOLS_LABEL }))
-  await screen.findByRole('menu', { name: TOOLS_LABEL })
+async function openToolsMenu(name = TOOLS_LABEL): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name }))
+  await screen.findByRole('menu', { name })
 }
 
 /** 滑块 →「外部连接」→ 二级面板。 */
-async function openPanel(): Promise<void> {
-  await openToolsMenu()
+async function openPanel(name = TOOLS_LABEL): Promise<void> {
+  await openToolsMenu(name)
   fireEvent.click(await screen.findByRole('menuitem', { name: LABEL }))
   await screen.findByRole('dialog', { name: LABEL })
 }
@@ -224,7 +231,7 @@ describe('ConnectorQuickPanel — 显隐三态', () => {
 
   test('chip 变体同一套菜单（AgentComposer 落点）', async () => {
     renderUi('chip')
-    await openPanel()
+    await openPanel('chat.composer.plus')
     expect(screen.getByText('Notion')).toBeTruthy()
   })
 
