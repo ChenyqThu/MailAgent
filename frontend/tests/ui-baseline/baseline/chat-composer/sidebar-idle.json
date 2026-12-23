@@ -1,20 +1,4 @@
 {
-  "AI 对话": [
-    "separator「拖动调整面板宽度」",
-    "button「历史对话」",
-    "button「新建对话」",
-    "button「切换显示模式」",
-    "button「收起侧边栏」",
-    "button「已完成 1 步 · 搜索邮件」",
-    "button「下载」",
-    "button「复制」",
-    "button「重新生成」",
-    "textbox「输入消息」",
-    "button「添加」",
-    "button「授权模式」",
-    "button「切换模型」",
-    "button「发送」 [不可用]"
-  ],
   "〈人名行〉内": [
     "button「标旗」",
     "button「置顶 / 取消置顶」",
@@ -27,6 +11,22 @@
   "收件箱视图": [
     "tab「重点」",
     "tab「其他」"
+  ],
+  "问 AI": [
+    "separator「拖动调整面板宽度」",
+    "button「历史对话」",
+    "button「新建对话」 快捷键 Alt+Meta+N",
+    "button「换成浮窗」",
+    "button「关闭」 快捷键 Meta+J",
+    "button「已完成 1 步 · 搜索邮件」",
+    "button「下载」",
+    "button「复制」",
+    "button「重新生成」",
+    "textbox「输入消息」",
+    "button「添加」",
+    "button「授权模式」",
+    "button「切换模型」",
+    "button「发送」 [不可用]"
   ],
   "页面": [
     "button「收件箱 切换文件夹」",

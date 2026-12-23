@@ -1,8 +1,4 @@
 {
-  "AI 对话 / 切换模型": [
-    "textbox「筛选模型」",
-    "slider「思考强度」"
-  ],
   "切换模型 / group": [
     "button「配置 示例中转」",
     "menuitemradio「Claude Sonnet 5.6 1M」 [已选]",
@@ -17,5 +13,9 @@
     "tab「OpenAI」",
     "tab「示例办公网关」",
     "tab「Google」"
+  ],
+  "问 AI / 切换模型": [
+    "textbox「筛选模型」",
+    "slider「思考强度」"
   ]
 }
