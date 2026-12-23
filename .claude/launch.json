@@ -128,6 +128,21 @@
         "mockups/gallery/vite.config.ts"
       ],
       "port": 5212
+    },
+    {
+      "name": "ios-mockup",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "-C",
+        "frontend",
+        "exec",
+        "vite",
+        "mockups/ios-app",
+        "--port",
+        "5213",
+        "--strictPort"
+      ],
+      "port": 5213
     }
   ]
 }
