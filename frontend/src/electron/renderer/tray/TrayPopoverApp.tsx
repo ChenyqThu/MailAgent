@@ -508,7 +508,7 @@ export default function TrayPopoverApp({
               notifications.map((item) => {
                 const actions = parseNotificationActions(item.payload)
                 return (
-                  <div key={item.id} className="last:[&_[data-row-line]]:hidden">
+                  <div key={item.id} className="[&:last-child_[data-row-line]]:hidden">
                     <ListRow
                       className={cn(actions.length > 0 && 'pb-1.5 [&>[data-row-line]]:hidden')}
                       leading={<NotificationIcon item={item} />}
@@ -549,7 +549,7 @@ export default function TrayPopoverApp({
                         <span
                           aria-hidden
                           data-row-line=""
-                          className="pointer-events-none absolute bottom-0 left-[46px] right-0 h-px bg-[var(--hairline)]"
+                          className="pointer-events-none absolute bottom-0 left-[46px] right-4 h-px bg-[var(--hairline)]"
                         />
                       </div>
                     )}

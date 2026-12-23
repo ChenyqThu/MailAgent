@@ -54,9 +54,9 @@ export function NotificationListSkeleton(): React.ReactElement {
         return (
           <div
             key={`notify-skel-row-${index}`}
-            // 几何照 `ui/ListRow`：px-4 py-2.5、20px 图标槽、10px 间隔，两行都是 20px 行高。
+            // 几何照 `NotificationRow`：离边 6px，左 16 右 40，20px 图标槽、10px 间隔，两行都是 20px 行高。
             className={cn(
-              'flex items-start gap-2.5 px-4 py-2.5',
+              'mx-1.5 flex items-start gap-2.5 py-2.5 pl-4 pr-10',
               'border-b border-[var(--hairline)] last:border-b-0'
             )}
           >

@@ -166,7 +166,8 @@ function NotificationRow({
   )
 
   return (
-    <div data-notification-row className="last:[&_[data-row-line]]:hidden">
+    // 行离面板边 6px，未读圆点才不会贴边。
+    <div data-notification-row className="mx-1.5 [&:last-child_[data-row-line]]:hidden">
       <ListRow
         // 历史行一律按已读画：未读数只统计活跃行，在这里标未读只会让人以为还有事要做。
         unread={!history && item.readAt == null}
@@ -185,30 +186,38 @@ function NotificationRow({
         // 已处理是终态：没有能做的操作，按钮和右键菜单都不出。
         actions={
           history ? undefined : (
-            <>
-              <HoverTip asChild text={t('notifications.menu.resolve')}>
-                <button
-                  type="button"
-                  aria-label={t('notifications.menu.resolve')}
-                  onClick={() => handlers.onResolve(item)}
-                  className="grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60"
-                >
-                  <Check size={15} strokeWidth={2} aria-hidden />
-                </button>
-              </HoverTip>
+            <HoverTip asChild text={t('notifications.menu.resolve')}>
+              <button
+                type="button"
+                aria-label={t('notifications.menu.resolve')}
+                onClick={() => handlers.onResolve(item)}
+                className="grid size-6 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60"
+              >
+                <Check size={15} strokeWidth={2} aria-hidden />
+              </button>
+            </HoverTip>
+          )
+        }
+        // 「更多」一直占着位置，平时只是看不见：时间因此离面板右边有足够的空。
+        trailing={
+          history ? undefined : (
+            <span className="flex h-5 items-center opacity-0 transition-opacity duration-fast group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 has-[[aria-expanded=true]]:opacity-100">
               <OverflowMenu
                 label={t('notifications.menu.trigger')}
                 items={rowMenuItems(item, t, handlers)}
                 width={208}
                 className="size-6"
               />
-            </>
+            </span>
           )
         }
         onOpen={() => onActivate(item)}
         onMenu={history ? undefined : (event) => onMenu(event, item)}
         buttonProps={first ? FIRST_ROW : undefined}
-        className={cn(actions.length > 0 && 'pb-1.5 [&>[data-row-line]]:hidden')}
+        className={cn(
+          history ? 'pr-10' : 'pr-1',
+          actions.length > 0 && 'pb-1.5 [&>[data-row-line]]:hidden'
+        )}
       >
         {item.body ? <span className="line-clamp-2 text-ink-fg-2">{item.body}</span> : undefined}
       </ListRow>
@@ -228,7 +237,7 @@ function NotificationRow({
           <span
             aria-hidden
             data-row-line=""
-            className="pointer-events-none absolute bottom-0 left-[46px] right-0 h-px bg-[var(--hairline)]"
+            className="pointer-events-none absolute bottom-0 left-[46px] right-1 h-px bg-[var(--hairline)]"
           />
         </div>
       )}
