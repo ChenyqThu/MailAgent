@@ -58,10 +58,10 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
-import { PROJECTION_SLUG, TRASH_SLUG } from '@shared/libraryConstants'
+import { PROJECTION_SLUG } from '@shared/libraryConstants'
 import { useLibraryTree, type LibrarySortKey } from '@shared/state/library-tree'
 
-import { desktopOnlyReason, isProjection, pathLabels, rootLabelKey } from './fileMeta'
+import { desktopOnlyReason, isSortLocked, pathLabels, rootLabelKey } from './fileMeta'
 import { LibrarySearchBar } from './LibrarySearchPanel'
 import { Notice } from './parts'
 import { useAddMountFlow } from './useAddMountFlow'
@@ -167,11 +167,8 @@ export function LibraryTreePanel({
   const sortDir = useLibraryTree((s) => s.sortDir)
   const setSort = useLibraryTree((s) => s.setSort)
 
-  // 投影区与废纸篓的排序由服务端定死（`library.folder.sortDisabledHint`）—— 判据与
-  // FolderView 那支逐字一致，选中的是哪个文件夹就锁哪个。
-  const path = selectedPath ?? ''
-  const sortLocked =
-    isProjection({ path }) || path === TRASH_SLUG || path.startsWith(`${TRASH_SLUG}/`)
+  // 选中的是哪个文件夹就锁哪个。
+  const sortLocked = isSortLocked(selectedPath ?? '')
 
   const sortItems = useMemo((): readonly PopmenuItem[] => {
     const keys: PopmenuItem[] = SORT_KEYS.map((key) => ({

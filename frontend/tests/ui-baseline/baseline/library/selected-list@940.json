@@ -23,6 +23,8 @@
     "treeitem「废纸篓 2」",
     "button「添加文件夹」",
     "button「这个文件夹的操作」",
+    "button「按名称排序」",
+    "button「按修改时间排序，现在是降序」",
     "button「打开文件夹 regions」",
     "button「打开文件夹 shared-templates-for-every-regional-team」",
     "checkbox「选中「〈文件〉」」",

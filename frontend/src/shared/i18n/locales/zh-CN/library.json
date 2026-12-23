@@ -79,6 +79,7 @@
       "sortDate": "按时间",
       "sortAsc": "升序",
       "sortDesc": "降序",
+      "sortByColumn": "按{name}排序{state, select, none {} other {，现在是{state}}}",
       "filterPlaceholder": "在当前文件夹中过滤",
       "searchLibraryPlaceholder": "搜索整个资料库",
       "unknownDateGroup": "日期未知",

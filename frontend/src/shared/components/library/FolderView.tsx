@@ -3,7 +3,7 @@
 //
 // 🔴 过滤与排序都发给服务端：分页 200 之后，客户端只能排 / 筛当前这一页（第 2 页起就是错的）。
 // 投影区的 `q` 在服务端同时匹配文件名与来源列（主题 / 发件人）；投影文件夹忽略 sort（固定按邮件
-// 日期倒序）。排序控件在左树头部：它改的是 `library-tree` store 里那份全局 sortKey/sortDir。
+// 日期倒序）。列名和左树头部的排序菜单改的是同一份：`library-tree` store 里的 sortKey/sortDir。
 
 import {
   useEffect,
@@ -15,10 +15,13 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactElement
+  type ReactElement,
+  type ReactNode
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  ArrowDown,
+  ArrowUp,
   Eye,
   Folder,
   FolderInputIcon,
@@ -56,7 +59,7 @@ import {
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { useLibraryTree } from '@shared/state/library-tree'
+import { useLibraryTree, type LibrarySortKey } from '@shared/state/library-tree'
 
 import { TOP_LEVEL_SLUGS } from '@shared/libraryConstants'
 
@@ -71,6 +74,7 @@ import {
   rootLabelKey,
   fileTime,
   isProjection,
+  isSortLocked,
   LIBRARY_MOVE_HIDE_SCOPE,
   LIBRARY_TRASH_HIDE_SCOPE,
   libraryErrorText,
@@ -510,22 +514,55 @@ function FolderRow({
   )
 }
 
+/** 能排序的列名。再点一次同一列换方向。 */
+function SortHeader({ sort, children }: { sort: LibrarySortKey; children: string }): ReactElement {
+  const { t } = useTranslation()
+  const dir = useLibraryTree((s) => (s.sortKey === sort ? s.sortDir : null))
+  const setSort = useLibraryTree((s) => s.setSort)
+  const Arrow = dir === 'asc' ? ArrowUp : ArrowDown
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      aria-label={t('library.folder.sortByColumn', {
+        name: children,
+        state: dir
+          ? t(dir === 'asc' ? 'library.folder.sortAsc' : 'library.folder.sortDesc')
+          : 'none'
+      })}
+      onClick={() => setSort(sort)}
+      className={cn(
+        '-ml-1.5 h-7 max-w-full gap-1 px-1.5 text-aux font-normal',
+        dir === null ? 'text-ink-fg-2' : 'text-ink-fg'
+      )}
+    >
+      <span className="truncate">{children}</span>
+      {dir === null ? null : <Arrow className="size-3" aria-hidden />}
+    </Button>
+  )
+}
+
 function ListHeader({
   projection,
+  sortLocked,
   selectable
 }: {
   projection: boolean
+  sortLocked: boolean
   selectable: boolean
 }): ReactElement {
   const { t } = useTranslation()
   const cell = cells(projection)
+  const label = (sort: LibrarySortKey, text: string): ReactNode =>
+    sortLocked ? text : <SortHeader sort={sort}>{text}</SortHeader>
   return (
     <div className="flex h-9 items-center gap-4 border-b border-[var(--hairline)] text-aux text-ink-fg-2">
       {selectable ? <span className={CHECK_CELL} /> : null}
-      <span className="min-w-0 flex-1 truncate">{t('library.folder.colName')}</span>
-      <span className={cell.size}>{t('library.folder.colSize')}</span>
-      <span className={cell.time}>{t('library.folder.colMtime')}</span>
-      <span className={cell.kind}>{t('library.folder.colKind')}</span>
+      <span className="min-w-0 flex-1">{label('name', t('library.folder.colName'))}</span>
+      <span className={cell.size}>{label('size', t('library.folder.colSize'))}</span>
+      <span className={cell.time}>{label('date', t('library.folder.colMtime'))}</span>
+      <span className={cell.kind}>{label('type', t('library.folder.colKind'))}</span>
       <span className={cell.source}>{t('library.folder.colSource')}</span>
       <span className={cell.creator}>{t('library.folder.colCreator')}</span>
       <span className={MENU_CELL} />
@@ -1533,7 +1570,11 @@ export function FolderView({
               </div>
             ) : (
               <div data-nav-list onFocus={rememberFocus}>
-                <ListHeader projection={projection} selectable={selectable} />
+                <ListHeader
+                  projection={projection}
+                  sortLocked={isSortLocked(path)}
+                  selectable={selectable}
+                />
                 {folders.map((entry) => (
                   <FolderRow
                     key={`d:${entry.path}`}
