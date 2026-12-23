@@ -1,11 +1,13 @@
 {
   "通知": [
-    "button「全部标为已读」",
-    "button「已处理」",
     "button「〈通知行〉」",
+    "button「标为已处理」",
     "button「更多操作」",
     "button「〈任务行〉」",
     "button「〈事项行〉」"
+  ],
+  "通知 / banner": [
+    "button「更多」"
   ],
   "通知 / 通知分类": [
     "tab「全部」",

@@ -10,7 +10,6 @@
 // Mounts once at App root next to <ToastContainer/> (router-agnostic, 必须全局
 // 可见, 不只在 Settings 内)。
 //
-// 视觉沿用 RestartBanner 语言 (coral 竖条 + 玻璃底 + CTA text-white + dismiss X)。
 // 位置 fixed 右上角 (top-titlebar right-4, 用户要求常驻右上)。ToastContainer 同占
 // 右上 (z-120), 本卡 z-40 在其下 —— 短暂 toast 可临时盖住, 散后即露 (本卡持久仅手动
 // 关、toast 瞬态, 可接受的权衡)。不挤压页面布局 (no layout shift)。
@@ -20,8 +19,8 @@
 
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RotateCcw, X } from 'lucide-react'
 
+import { RotateCcwIcon, X } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -86,17 +85,11 @@ export function UpdateReadyBanner(): React.ReactElement | null {
       // toast(z-120) — 短暂 toast 可临时盖其上, 本卡常驻仅手动关。pointer-events
       // 默认 auto (要可点 CTA / dismiss)。不占文档流 → 无布局位移。
       className={cn(
-        'fixed top-titlebar right-4 mt-2 z-40 w-[320px]',
-        'flex items-center gap-3 overflow-hidden rounded-md',
-        'bg-ink-3/[0.92] backdrop-blur-2xl backdrop-saturate-150',
-        'border border-ink-border-soft',
-        'shadow-[0_8px_24px_rgba(0,0,0,0.35)]',
-        'pl-4 pr-2.5 py-3'
+        'fixed top-titlebar right-4 mt-2 z-40 w-[340px]',
+        'glass-pop flex items-center gap-2.5 rounded-[var(--r-card)] py-2.5 pl-4 pr-2'
       )}
     >
-      {/* 左侧 4px coral 实线竖条 — 跟 RestartBanner / row-selected 同视觉语言。 */}
-      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-coral/100" />
-      <RotateCcw className="size-4 shrink-0 text-coral" aria-hidden="true" />
+      <RotateCcwIcon size={16} className="shrink-0 text-ink-fg-2" aria-hidden="true" />
       <div className="min-w-0 flex-1 text-aux text-ink-fg">
         {installMode
           ? t('updater.banner.title', {
@@ -110,17 +103,17 @@ export function UpdateReadyBanner(): React.ReactElement | null {
       </div>
       {installMode ? (
         <Button
+          variant="secondary"
           size="sm"
           onClick={() => void api.updater.quitAndInstall()}
-          // 同 RestartBanner: coral 背景上强制 text-white 保跨主题对比。
-          className="shrink-0 text-white"
+          className="shrink-0"
         >
           {t('updater.banner.restartCta', { defaultValue: '重启并更新' })}
         </Button>
       ) : (
         // notifyMode: ad-hoc 不在应用内安装, 跳转下载页手动覆盖安装。<a target=_blank>
         // 由 main setWindowOpenHandler 拦截 → shell.openExternal 打开系统浏览器。
-        <Button asChild size="sm" className="shrink-0 text-white">
+        <Button asChild variant="secondary" size="sm" className="shrink-0">
           <a href={RELEASE_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
             {t('updater.banner.openCta', { defaultValue: '前往下载' })}
           </a>
@@ -133,12 +126,13 @@ export function UpdateReadyBanner(): React.ReactElement | null {
           onClick={() => setDismissedVersion(status.latestVersion)}
           aria-label={t('updater.banner.dismiss', { defaultValue: '稍后' })}
           className={cn(
-            'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
+            '-ml-1 grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)]',
             'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-            'transition-colors duration-fast ease-standard'
+            'transition-colors duration-fast ease-standard',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
           )}
         >
-          <X className="size-3.5" />
+          <X size={14} aria-hidden />
         </button>
       </HoverTip>
     </div>

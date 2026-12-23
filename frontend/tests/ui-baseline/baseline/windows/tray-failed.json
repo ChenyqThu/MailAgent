@@ -1,0 +1,15 @@
+{
+  "托盘内容分段": [
+    "tab「需要我」",
+    "tab「动态」"
+  ],
+  "页面": [
+    "button「重试」",
+    "button「打开窗口」",
+    "textbox「要添加的事」",
+    "button「拆成任务」 [不可用]",
+    "button「刷新」",
+    "button「通知与常驻设置」",
+    "button「退出 MailAgent」"
+  ]
+}

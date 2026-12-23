@@ -58,7 +58,7 @@ function bellLabel(
   return t('notifications.tooltipEmpty')
 }
 
-const PANEL_WIDTH = 380
+const PANEL_WIDTH = 420
 
 export function NotificationBellBadge(): React.ReactElement {
   const { t } = useTranslation()
@@ -66,7 +66,7 @@ export function NotificationBellBadge(): React.ReactElement {
   const setOpen = useNotificationCenter((s) => s.setOpen)
   useEffect(() => () => setOpen(false), [setOpen])
   const triggerRef = useRef<HTMLButtonElement>(null)
-  // 出入场档比旁边几个 picker 重一档：这块面板 380×~520，picker 的 264px 小卡那套
+  // 出入场档比旁边几个 picker 重一档：这块面板 420×~540，picker 的 264px 小卡那套
   // （y:-6 / DUR.fast）套上来等于没动效。转轴仍是右上角 —— 面板右缘对齐铃铛，展开方向
   // 与视觉来源一致。
   const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open, {
@@ -230,6 +230,7 @@ export function NotificationBellBadge(): React.ReactElement {
               className="theme-popover glass-pop flex flex-col focus:outline-none"
               style={
                 {
+                  width: PANEL_WIDTH,
                   // 短窗口下面板不撞视口底：根收口后，面板里唯一的滚动区（列表）自己降档
                   // （它是 overflow-y-auto 的 flex 子项，min-height 解析为 0 会跟着缩）。
                   ...(placement ? { right: placement.right, maxHeight: placement.maxHeight } : {}),

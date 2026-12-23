@@ -23,6 +23,18 @@ const RECURRING = {
   to: "recurringDiscover: async () => globalThis.__uibRecurring ?? notImplemented('calendar.recurringDiscover')"
 }
 
+/** 网页版没有的接口（反馈、更新、浏览器登录数据），用例给了就补上，见 lib/desktop.ts。 */
+const EXTRA_API = {
+  file: 'src/shared/api/factory.ts',
+  from: '_instance = created',
+  to: `for (const [group, methods] of Object.entries(globalThis.__uibApi ?? {}))
+    Object.defineProperty(created, group, {
+      value: Object.assign(created[group] ?? {}, methods)
+    })
+  _instance = created`
+}
+const REWRITES = [RECURRING, EXTRA_API]
+
 const desktopFace: Plugin = {
   name: 'ui-baseline-desktop-face',
   enforce: 'pre',
@@ -33,11 +45,15 @@ const desktopFace: Plugin = {
     return resolve(here, 'shim/buildTarget.ts')
   },
   transform(code, id) {
-    if (id.endsWith(RECURRING.file)) {
-      if (!code.includes(RECURRING.from)) {
-        this.error(`${id} 里找不到 recurringDiscover，更新 tests/ui-baseline/vite.config.ts`)
+    if (id.endsWith('src/web/main.tsx')) {
+      return { code: `import ${JSON.stringify(resolve(here, 'shim/main.tsx'))}`, map: null }
+    }
+    const rewrite = REWRITES.find(({ file }) => id.endsWith(file))
+    if (rewrite) {
+      if (!code.includes(rewrite.from)) {
+        this.error(`${id} 里找不到「${rewrite.from}」，更新 tests/ui-baseline/vite.config.ts`)
       }
-      return { code: code.replace(RECURRING.from, RECURRING.to), map: null }
+      return { code: code.replace(rewrite.from, rewrite.to), map: null }
     }
     if (!OWN_WEB_CHECK.some((file) => id.endsWith(file))) return null
     const next = code.replace(/\?\.VITE_BUILD_TARGET\s*===\s*'web'/g, "?.VITE_BUILD_TARGET === '-'")

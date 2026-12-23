@@ -1,0 +1,29 @@
+{
+  "页面": [
+    "button「欢迎」",
+    "button「选择邮件源」",
+    "button「检查运行环境」",
+    "radio「内置一键部署 推荐 由 MailAgent 安装和管理 DavMail 7.1.0，装好后按提示登录账号。」 [已选]",
+    "radio「连接已有外部 DavMail 你已经自己运行了 DavMail，需要手动填写端口和密钥。」",
+    "textbox「用户邮箱 *」",
+    "radio「官方 Microsoft 365 接入 使用微软正式开放的接口。公司可能要求 IT 管理员先批准。」 [已选]",
+    "radio「Outlook 桌面模拟（免 IT 审批） 不需要管理员批准，但可能不符合公司的 IT 规定，只适合个人试用。」",
+    "button「Entra ID 自定义参数（可选，留空即用官方默认）」",
+    "button「重新配置并重启」",
+    "button「在浏览器中打开登录页」",
+    "textbox「回调地址」",
+    "button「完成认证」 [不可用]",
+    "button「收件箱」",
+    "button「发件箱」",
+    "button「已发送」",
+    "button「归档」",
+    "button「重要」",
+    "button「连接 Notion」",
+    "textbox「Notion 密钥」",
+    "link「打开 Notion 集成页面」",
+    "textbox「邮件数据库 ID」",
+    "textbox「日历数据库 ID」",
+    "button「上一步」",
+    "button「开始同步」 [不可用]"
+  ]
+}

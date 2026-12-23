@@ -4,13 +4,24 @@
   const replies = {
     'library:usage': { bytes: 1048576 }
   }
+  // 用例给的回应（lib/desktop.ts）：值直接返回，函数按参数算。
+  const custom = (window.__uibIpc = window.__uibIpc ?? {})
+  const listeners = {}
+  window.__uibEmit = (channel, ...args) => (listeners[channel] ?? []).forEach((fn) => fn(...args))
   window.electron = {
     process: { platform: 'darwin', versions: {} },
     ipcRenderer: {
       // 没列出的通道回 null，和网页版 tryInvokeIpc 的结果一致。
-      invoke: (channel) => Promise.resolve(replies[channel] ?? null),
+      invoke: async (channel, ...args) => {
+        const reply = custom[channel]
+        return (typeof reply === 'function' ? reply(...args) : reply) ?? replies[channel] ?? null
+      },
       send: () => undefined,
-      on: () => () => undefined,
+      on: (channel, fn) => {
+        const all = (listeners[channel] = listeners[channel] ?? [])
+        all.push(fn)
+        return () => all.splice(all.indexOf(fn), 1)
+      },
       removeListener: () => undefined
     }
   }

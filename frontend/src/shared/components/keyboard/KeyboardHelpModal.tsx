@@ -11,15 +11,14 @@
 import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { Keyboard, X } from 'lucide-react'
 
+import { SearchIcon, X } from '@shared/components/icons'
+import { Input } from '@shared/components/ui/input'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { liveShortcutScopes } from '@shared/hooks/useKeymapShortcut'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { cn } from '@shared/lib/cn'
 import { formatShortcut } from '@shared/lib/formatShortcut'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 import { SCOPE_ORDER, type ShortcutDef, type ShortcutScope, groupByScope } from '@shared/keymap'
@@ -28,15 +27,9 @@ import { closeKeyboardHelp, useKeyboardHelp } from '@shared/state/keyboard-help'
 function ShortcutRow({ def }: { def: ShortcutDef }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <li className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-ink-3">
-      <span className="text-aux text-ink-fg-1">{t(def.labelKey)}</span>
-      <Kbd
-        keys={def.display}
-        className={cn(
-          'text-meta font-mono tabular-nums px-2 py-0.5 rounded',
-          'bg-ink-3 border border-ink-border text-ink-fg'
-        )}
-      />
+    <li className="flex min-h-[30px] items-center justify-between gap-3 text-aux text-ink-fg">
+      <span className="min-w-0">{t(def.labelKey)}</span>
+      <Kbd keys={def.display} className="shrink-0" />
     </li>
   )
 }
@@ -49,23 +42,19 @@ function ScopeSection({
   bindings: ShortcutDef[]
 }): React.ReactElement {
   const { t } = useTranslation()
-  const headingClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-[0.08em]')
   return (
-    <section className="space-y-1">
+    <section className="mb-4 break-inside-avoid">
       <h3
         // Sprint 9 D4.2 (Sprint 7 review LOW #5) — tabIndex={0} so VoiceOver
         // can rotor-browse the scope headings + Tab focus lands on them.
         // Without this, NVDA/VoiceOver users can hear the heading via
         // navigation but can't anchor focus on it.
         tabIndex={0}
-        className={cn(
-          headingClass,
-          'text-ink-fg-2 px-2 pt-2 focus:outline-none focus:ring-1 focus:ring-coral/70 rounded'
-        )}
+        className="rounded-[var(--r-ctl)] text-aux font-semibold leading-8 text-ink-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
       >
         {t(`shortcutHelp.scope.${scope}`)}
       </h3>
-      <ul className="space-y-px">
+      <ul>
         {bindings.map((b) => (
           <ShortcutRow key={b.id} def={b} />
         ))}
@@ -111,26 +100,30 @@ function ShortcutList(): React.ReactElement {
 
   return (
     <>
-      <div className="px-3 pt-3">
-        <input
+      <div className="relative mx-6 mb-3">
+        <SearchIcon
+          size={15}
+          active={false}
+          className="pointer-events-none absolute inset-y-0 left-2.5 my-auto text-ink-fg-2"
+        />
+        <Input
           type="text"
           data-autofocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('shortcutHelp.filterPlaceholder')}
           aria-label={t('shortcutHelp.filterPlaceholder')}
-          className={cn(
-            'w-full rounded-md border border-ink-border-soft bg-ink-1 px-2.5 py-1.5 text-aux text-ink-fg',
-            'placeholder:text-ink-fg-3 outline-none focus:border-coral'
-          )}
+          className="pl-8"
         />
       </div>
-      <div className="flex-1 overflow-y-auto scrollbar-thin px-3 py-2 space-y-3">
-        {sections.map(({ scope, bindings }) => (
-          <ScopeSection key={scope} scope={scope} bindings={bindings} />
-        ))}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 scrollbar-thin">
+        <div className="gap-x-8 min-[720px]:columns-2">
+          {sections.map(({ scope, bindings }) => (
+            <ScopeSection key={scope} scope={scope} bindings={bindings} />
+          ))}
+        </div>
         {sections.length === 0 && (
-          <p role="status" className="px-2 py-6 text-center text-aux text-ink-fg-2">
+          <p role="status" className="py-10 text-center text-aux text-ink-fg-2">
             {t('shortcutHelp.noMatch')}
           </p>
         )}
@@ -183,34 +176,23 @@ export function KeyboardHelpModal(): React.ReactElement | null {
       <div
         ref={dialogRef}
         data-anim-card
-        className={cn(
-          'w-[520px] max-h-[80vh] rounded-lg bg-ink-2 border border-ink-border',
-          'shadow-[0_8px_24px_rgba(0,0,0,0.35)] flex flex-col'
-        )}
+        className="glass-pop flex max-h-[80vh] w-[min(720px,calc(100vw-32px))] flex-col rounded-[var(--r-pop)]"
       >
-        <header className="flex items-center justify-between px-4 py-3 border-b border-ink-border-soft">
-          <h2
-            id="kbd-help-title"
-            className="text-lead text-ink-fg font-semibold flex items-center gap-2"
-          >
-            <Keyboard size={16} strokeWidth={1.75} className="text-coral" />
+        <header className="flex items-center justify-between py-4 pl-6 pr-4">
+          <h2 id="kbd-help-title" className="text-lead font-semibold text-ink-fg">
             {t('shortcutHelp.title')}
           </h2>
           <button
             type="button"
             onClick={closeKeyboardHelp}
             aria-label={t('shortcutHelp.close')}
-            className={cn(
-              'p-1.5 rounded text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3',
-              'transition-colors duration-fast',
-              'focus:outline-none focus:ring-2 focus:ring-coral/60'
-            )}
+            className="grid size-7 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
           >
-            <X size={14} strokeWidth={2} />
+            <X size={15} strokeWidth={2} />
           </button>
         </header>
         <ShortcutList />
-        <footer className="px-4 py-2 border-t border-ink-border-soft text-meta text-ink-fg-3">
+        <footer className="px-6 pb-4 pt-2 text-aux text-ink-fg-2">
           {t('shortcutHelp.footer')}
         </footer>
       </div>

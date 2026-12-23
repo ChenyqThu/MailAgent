@@ -1,0 +1,11 @@
+{
+  "页面": [
+    "combobox「服务商」 选项 Anthropic 官方 | OpenAI | DeepSeek | 通义千问 Qwen (DashScope) | 智谱 GLM | Kimi (月之暗面) | MiniMax | 豆包 (火山方舟) | SiliconFlow | OpenRouter | 自定义 (OpenAI 兼容) | 自定义 (Anthropic 兼容)",
+    "textbox「API 地址」 [不可用]",
+    "textbox「API 密钥 *」",
+    "button「保存并测试连接」 [不可用]",
+    "button「上一步」",
+    "button「跳过此步」",
+    "button「保存并继续」 [不可用]"
+  ]
+}

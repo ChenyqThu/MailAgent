@@ -126,6 +126,13 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+/** 标题行「更多」里的一项。 */
+function panelMenu(name: string | RegExp): HTMLElement {
+  const trigger = screen.getByRole('button', { name: '更多' })
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger)
+  return screen.getByRole('menuitem', { name })
+}
+
 describe('NotificationPanel — tab 行', () => {
   test('渲染 5 个 tab，未读数取 byCategory / total', () => {
     render(<NotificationPanel onClose={vi.fn()} />)
@@ -158,13 +165,14 @@ describe('NotificationPanel — tab 行', () => {
 
   test('「全部标为已读」标的是当前 tab（All = 全部 → undefined）', () => {
     render(<NotificationPanel onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: /全部标为已读/ }))
+    fireEvent.click(panelMenu(/全部标为已读/))
     expect(hoisted.markAllRead).toHaveBeenCalledWith(undefined)
 
     fireEvent.click(screen.getByRole('tab', { name: '待办' }))
     // 分类页签下只标这一类，按钮要说清范围
-    expect(screen.queryByRole('button', { name: '全部标为已读' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '本类全部标为已读' }))
+    const markCategory = panelMenu('本类全部标为已读')
+    expect(screen.queryByRole('menuitem', { name: '全部标为已读' })).toBeNull()
+    fireEvent.click(markCategory)
     expect(hoisted.markAllRead).toHaveBeenLastCalledWith('action_required')
   })
 
@@ -172,9 +180,9 @@ describe('NotificationPanel — tab 行', () => {
     render(<NotificationPanel onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('tab', { name: '审阅' })) // byCategory.reviews = 0
 
-    const button = screen.getByRole('button', { name: '本类全部标为已读' })
-    expect(button.hasAttribute('disabled')).toBe(true)
-    fireEvent.click(button)
+    const entry = panelMenu('本类全部标为已读')
+    expect(entry.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(entry)
     expect(hoisted.markAllRead).not.toHaveBeenCalled()
   })
 })
@@ -193,6 +201,34 @@ describe('NotificationPanel — 行菜单', () => {
     fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
     fireEvent.click(screen.getByRole('menuitem', { name: /标为已处理/ }))
 
+    expect(hoisted.resolve).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+  })
+
+  test('右键打开同一份菜单；键盘用 ⇧F10', () => {
+    render(<NotificationPanel onClose={vi.fn()} />)
+    const row = screen.getByRole('button', { name: /日报已生成/ })
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByRole('menuitem', { name: '标为已处理' }))
+    expect(hoisted.resolve).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+
+    fireEvent.keyDown(row, { key: 'F10', shiftKey: true })
+    expect(screen.getByRole('menu', { name: '更多操作' })).toBeTruthy()
+  })
+
+  test('标为已读只出现在未读的行上，只标这一条、不跳转', () => {
+    hoisted.listState.items = [item({ id: 1 }), item({ id: 2, title: '读过的', readAt: NOW })]
+    render(<NotificationPanel onClose={vi.fn()} />)
+    fireEvent.contextMenu(screen.getByText('读过的'))
+    expect(screen.queryByRole('menuitem', { name: '标为已读' })).toBeNull()
+    fireEvent.contextMenu(screen.getByText('日报已生成'))
+    fireEvent.click(screen.getByRole('menuitem', { name: '标为已读' }))
+    expect(hoisted.markRead).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+    expect(hoisted.navigate).not.toHaveBeenCalled()
+  })
+
+  test('行上的勾 = 标为已处理', () => {
+    render(<NotificationPanel onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '标为已处理' }))
     expect(hoisted.resolve).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
   })
 
@@ -234,7 +270,7 @@ describe('NotificationPanel — 首次加载', () => {
     hoisted.listState.isPending = true
     render(<NotificationPanel onClose={vi.fn()} />)
     expect(screen.getAllByRole('tab').length).toBe(5)
-    expect(screen.getByRole('button', { name: /全部标为已读/ })).toBeTruthy()
+    expect(panelMenu(/全部标为已读/)).toBeTruthy()
   })
 })
 
@@ -247,7 +283,7 @@ describe('NotificationPanel — 历史（已处理）视图', () => {
     expect(hoisted.historySpy).toHaveBeenLastCalledWith(false)
     expect(screen.getByText('日报已生成')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: '已处理' }))
+    fireEvent.click(panelMenu('看已处理的'))
 
     expect(hoisted.historySpy).toHaveBeenLastCalledWith(true)
     expect(screen.getByText('已处理的告警')).toBeTruthy()
@@ -256,8 +292,8 @@ describe('NotificationPanel — 历史（已处理）视图', () => {
 
   test('返回 → 回到活跃列表（历史查询随之关掉）', () => {
     render(<NotificationPanel onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '已处理' }))
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    fireEvent.click(panelMenu('看已处理的'))
+    fireEvent.click(panelMenu('返回通知'))
 
     expect(hoisted.historySpy).toHaveBeenLastCalledWith(false)
     expect(screen.getByText('日报已生成')).toBeTruthy()
@@ -268,12 +304,14 @@ describe('NotificationPanel — 历史（已处理）视图', () => {
       item({ id: 9, state: 'resolved', title: '已处理的告警', readAt: null, resolvedAt: NOW })
     ]
     render(<NotificationPanel onClose={vi.fn()} />)
-    expect(screen.getByLabelText('未读')).toBeTruthy() // 活跃态：这一条有未读点
+    expect(screen.getByText('未读')).toBeTruthy() // 活跃态：这一条有未读点
 
-    fireEvent.click(screen.getByRole('button', { name: '已处理' }))
+    fireEvent.click(panelMenu('看已处理的'))
 
     expect(screen.queryByRole('button', { name: '更多操作' })).toBeNull()
-    expect(screen.queryByLabelText('未读')).toBeNull()
+    expect(screen.queryByText('未读')).toBeNull()
+    fireEvent.contextMenu(screen.getByText('已处理的告警'))
+    expect(screen.queryByRole('menuitem', { name: '标为已处理' })).toBeNull()
   })
 
   test('历史行显示的是**处理时刻**，不是最后事件时刻', () => {
@@ -288,7 +326,7 @@ describe('NotificationPanel — 历史（已处理）视图', () => {
       })
     ]
     render(<NotificationPanel onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '已处理' }))
+    fireEvent.click(panelMenu('看已处理的'))
 
     expect(screen.getByText('10 分钟前')).toBeTruthy()
     expect(screen.queryByText('5 小时前')).toBeNull()
@@ -297,7 +335,7 @@ describe('NotificationPanel — 历史（已处理）视图', () => {
   test('历史态点条目只跳转、不回写已读（这一屏是只读的）', () => {
     const onClose = vi.fn()
     render(<NotificationPanel onClose={onClose} />)
-    fireEvent.click(screen.getByRole('button', { name: '已处理' }))
+    fireEvent.click(panelMenu('看已处理的'))
 
     fireEvent.click(screen.getByText('已处理的告警'))
 
@@ -311,7 +349,7 @@ describe('NotificationPanel — 历史（已处理）视图', () => {
 
   test('历史态：tab 不挂未读计数，「全部标为已读」也不出', () => {
     render(<NotificationPanel onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '已处理' }))
+    fireEvent.click(panelMenu('看已处理的'))
 
     // 计数是**活跃未读**口径，挂在一屏已处理条目上方会读成「这个 tab 里有 2 条」。
     expect(screen.getAllByRole('tab').map((el) => el.textContent)).toEqual([
@@ -321,13 +359,14 @@ describe('NotificationPanel — 历史（已处理）视图', () => {
       '结果',
       '系统'
     ])
-    expect(screen.queryByRole('button', { name: /全部标为已读/ })).toBeNull()
+    expect(panelMenu('返回通知')).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: /全部标为已读/ })).toBeNull()
   })
 
   test('历史为空 → 专属空态文案（不是活跃态那句）', () => {
     hoisted.historyState.items = []
     render(<NotificationPanel onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '已处理' }))
+    fireEvent.click(panelMenu('看已处理的'))
 
     expect(screen.getByText('还没有已处理的通知')).toBeTruthy()
     expect(screen.queryByText('没有新通知')).toBeNull()
@@ -339,7 +378,7 @@ describe('NotificationPanel — 历史（已处理）视图', () => {
       item({ id: 10, state: 'resolved', category: 'results', title: '已处理的日报' })
     ]
     render(<NotificationPanel onClose={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: '已处理' }))
+    fireEvent.click(panelMenu('看已处理的'))
     fireEvent.click(screen.getByRole('tab', { name: '系统' }))
 
     expect(screen.getByText('已处理的告警')).toBeTruthy()
@@ -436,10 +475,10 @@ describe('NotificationPanel — 键盘', () => {
     expect(document.activeElement).toBe(second)
 
     fireEvent.click(screen.getAllByRole('button', { name: '更多操作' })[1]!)
-    const entry = screen.getByRole('menuitem', { name: /稍后提醒/ })
+    const entry = screen.getByRole('menuitem', { name: '标为已读' })
     entry.focus()
     fireEvent.keyDown(entry, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /标为已处理/ }))
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /稍后提醒/ }))
   })
 
   test('处理掉有焦点的那一行，焦点接到同一位置的下一条', () => {

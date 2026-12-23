@@ -11,9 +11,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { CloudOff, RefreshCw, X } from 'lucide-react'
+import { CloudOff } from 'lucide-react'
 
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
+import { RefreshCwIcon, X } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { onIpcEvent } from '@shared/ipc/client'
 import { cn } from '@shared/lib/cn'
@@ -112,21 +113,17 @@ export function BackendStatusBanner(): React.ReactElement | null {
       aria-live="polite"
       data-testid="backend-status-banner"
       className={cn(
-        'fixed bottom-4 left-1/2 z-40 w-[min(460px,calc(100vw-32px))] -translate-x-1/2',
-        'flex items-center gap-3 overflow-hidden rounded-md',
-        'bg-ink-3/[0.92] backdrop-blur-2xl backdrop-saturate-150',
-        'border border-ink-border-soft shadow-[0_8px_24px_rgba(0,0,0,0.35)]',
-        'py-2.5 pl-4 pr-2.5'
+        'fixed bottom-4 left-1/2 z-40 w-[min(540px,calc(100vw-32px))] -translate-x-1/2',
+        'glass-pop flex items-center gap-3 rounded-[var(--r-card)] py-2.5 pl-4 pr-2'
       )}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-warn" />
-      <CloudOff className="size-4 shrink-0 text-warn" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <div className="text-aux font-medium text-ink-fg">{t('errors.backendUnreachable')}</div>
-        <div className="text-aux text-ink-fg-2">{t('errors.backendUnreachableHint')}</div>
+      <CloudOff size={16} strokeWidth={1.75} className="shrink-0 text-warn" aria-hidden />
+      <div className="min-w-0 flex-1 text-aux">
+        <div className="font-semibold text-ink-fg">{t('errors.backendUnreachable')}</div>
+        <div className="text-ink-fg-2">{t('errors.backendUnreachableHint')}</div>
       </div>
       <Button variant="secondary" size="sm" className="shrink-0" onClick={() => void check(true)}>
-        <RefreshCw strokeWidth={2} />
+        <RefreshCwIcon size={16} />
         {t('common.recheck')}
       </Button>
       <HoverTip asChild text={t('common.close')}>
@@ -134,9 +131,9 @@ export function BackendStatusBanner(): React.ReactElement | null {
           type="button"
           onClick={() => setDismissed(true)}
           aria-label={t('common.close')}
-          className="-ml-1 shrink-0 rounded p-1 text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+          className="-ml-1.5 grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         >
-          <X className="size-3.5" aria-hidden />
+          <X size={14} aria-hidden />
         </button>
       </HoverTip>
     </div>

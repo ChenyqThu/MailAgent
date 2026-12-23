@@ -13,10 +13,10 @@
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertCircle, RotateCcw } from 'lucide-react'
 
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { CircleAlert, RotateCcwIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 
 export interface ErrorBoundaryFallbackCtx {
@@ -65,14 +65,14 @@ export function CrashFallback({
     <div className="flex h-full min-w-0 w-full flex-1 flex-col overflow-auto">
       <EmptyState
         fill
-        icon={<AlertCircle size={22} strokeWidth={1.75} className="text-coral" />}
+        icon={<CircleAlert size={20} strokeWidth={1.75} className="text-fail" />}
         title={t('errorBoundary.title')}
         hint={t(scope === 'route' ? 'errorBoundary.hint' : 'errorBoundary.appHint')}
         action={
           <div className="flex flex-col items-center gap-3">
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               <Button size="sm" onClick={onRetry}>
-                <RotateCcw strokeWidth={2} />
+                <RotateCcwIcon size={16} />
                 {t('common.retry')}
               </Button>
               <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>
@@ -81,10 +81,10 @@ export function CrashFallback({
               <CopyDetailsButton details={details} label={t('errorBoundary.copy')} />
             </div>
             <details className="w-[min(560px,80vw)] text-left">
-              <summary className="cursor-pointer text-aux text-ink-fg-3">
+              <summary className="cursor-pointer text-aux text-ink-fg-2">
                 {t('errorBoundary.details')}
               </summary>
-              <pre className="mt-2 max-h-[240px] overflow-auto whitespace-pre-wrap break-all rounded border border-ink-border-soft bg-ink-1 p-3 font-mono text-meta text-ink-fg-2">
+              <pre className="mt-2 max-h-[240px] overflow-auto whitespace-pre-wrap break-all rounded-[var(--r-ctl)] bg-ink-3 p-3 font-mono text-meta text-ink-fg-2">
                 {details}
               </pre>
             </details>

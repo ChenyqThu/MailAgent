@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import { expect, test as base, type Locator, type Page } from '@playwright/test'
 
-import { APP_URL, NOW_MS } from './constants'
+import { APP_URL, NOW_MS, WEB_PORT } from './constants'
 import { diffControls, type Controls } from './diff'
 import { isolateNetwork } from './network'
 import { TOKENS } from './tokens'
@@ -22,6 +22,9 @@ export class App {
   /** 打开浮层前调过 overlay()：清单只收新出现的控件。 */
   private onlyNew = false
   private inflight = 0
+  private size = WIDE
+  /** 引导窗口只在打开时读一次系统深浅，不跟着变，由用例直接改。 */
+  private fixedTheme = false
 
   constructor(
     readonly page: Page,
@@ -55,6 +58,17 @@ export class App {
       history.pushState({}, '', `/app/${to}`)
       dispatchEvent(new PopStateEvent('popstate'))
     }, path)
+    await this.settle()
+  }
+
+  /** 打开独立窗口（菜单栏小窗、引导、控制电脑时的浮层），参数同主进程开窗时带的。 */
+  async openWindow(query: string, size: { width: number; height: number }): Promise<void> {
+    this.onlyNew = false
+    this.size = size
+    this.fixedTheme = query.startsWith('onboarding')
+    await this.page.setViewportSize(size)
+    await this.page.goto(`${APP_URL}?${query}&apiPort=${WEB_PORT}`)
+    await this.page.locator('#root > *').first().waitFor()
     await this.settle()
   }
 
@@ -127,7 +141,7 @@ export class App {
     options: { narrow?: boolean; tall?: boolean; shell?: boolean; dragging?: boolean } = {}
   ): Promise<void> {
     // 指针停在按钮上会带出悬停样式，挪到角上。
-    if (!options.dragging) await this.page.mouse.move(WIDE.width - 1, WIDE.height - 1)
+    if (!options.dragging) await this.page.mouse.move(this.size.width - 1, this.size.height - 1)
     await this.settle()
     await this.inventory(name, options.shell ?? false)
     await this.screenshots(name)
@@ -135,12 +149,12 @@ export class App {
       const hidden = await this.page.evaluate(() => window.__uib.overflow())
       if (hidden > 0) {
         await this.page.setViewportSize({
-          width: WIDE.width,
-          height: Math.min(WIDE.height + hidden, 5000)
+          width: this.size.width,
+          height: Math.min(this.size.height + hidden, 5000)
         })
         await this.settle()
         await this.screenshots(`${name}-full`)
-        await this.page.setViewportSize(WIDE)
+        await this.page.setViewportSize(this.size)
         await this.settle()
       }
     }
@@ -149,7 +163,7 @@ export class App {
       await this.settle()
       await this.inventory(`${name}@940`, options.shell ?? false)
       await this.screenshots(`${name}@940`)
-      await this.page.setViewportSize(WIDE)
+      await this.page.setViewportSize(this.size)
       await this.settle()
     }
   }
@@ -184,11 +198,20 @@ export class App {
   private async screenshots(name: string): Promise<void> {
     for (const scheme of ['light', 'dark'] as const) {
       await this.page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      if (this.fixedTheme) await this.setTheme(scheme)
       await expect(this.page.locator('html')).toHaveAttribute('data-theme', scheme)
       await this.settle()
       await expect.soft(this.page).toHaveScreenshot([this.module, `${name}-${scheme}.png`])
     }
     await this.page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    if (this.fixedTheme) await this.setTheme('light')
+  }
+
+  private setTheme(scheme: 'light' | 'dark'): Promise<void> {
+    return this.page.evaluate((theme) => {
+      document.documentElement.setAttribute('data-theme', theme)
+      document.documentElement.classList.toggle('dark', theme === 'dark')
+    }, scheme)
   }
 }
 

@@ -856,7 +856,6 @@
     "details": "Error details"
   },
   "notifications": {
-    "kicker": "Notification center",
     "title": "Notifications",
     "tooltip": "Notifications · {count} unread",
     "tooltipPending": "Notifications · {count} awaiting action",
@@ -865,6 +864,7 @@
     "unreadChip": "{count} unread",
     "markAllRead": "Mark all as read",
     "markCategoryRead": "Mark this category read",
+    "settings": "Notification settings",
     "tabsAria": "Notification categories",
     "tab": {
       "all": "All",
@@ -875,6 +875,7 @@
     },
     "menu": {
       "trigger": "More actions",
+      "markRead": "Mark as read",
       "snooze": "Snooze",
       "snoozeHour": "In 1 hour",
       "snoozeTomorrow": "Tomorrow morning",
@@ -882,8 +883,8 @@
       "resolve": "Mark as resolved"
     },
     "history": {
-      "open": "Resolved",
-      "back": "Back",
+      "open": "Show resolved",
+      "back": "Back to notifications",
       "title": "Resolved",
       "empty": {
         "title": "No resolved notifications yet",
@@ -1137,12 +1138,12 @@
       "detailPlaceholder": "What you did, what you saw, what you expected",
       "freq": "Reproduction",
       "email": "Email (optional)",
+      "emailLabel": "Email",
       "emailPlaceholder": "Leave it and we can reply when there is progress",
       "emailNone": "(no email left)",
       "attachments": "Attachments",
       "imagesLabel": "Images",
       "imagesHint": "Drop or paste a screenshot here, or click to pick files",
-      "imagesTitle": "Images ({count})",
       "imagesSkipped": "No images attached.",
       "attachDiagnostics": "Attach the diagnostics bundle",
       "diagHelper": "Last 7 days of runtime logs plus a redacted config snapshot — no email bodies, attachments or contacts. Built after you press Next; takes about a minute.",

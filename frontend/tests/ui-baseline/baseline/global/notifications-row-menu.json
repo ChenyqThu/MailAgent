@@ -1,0 +1,27 @@
+{
+  "更多操作": [
+    "menuitem「标为已读」",
+    "menuitem「稍后提醒」",
+    "menuitem「标为已处理」"
+  ],
+  "通知": [
+    "button「〈通知行〉」",
+    "button「标为已处理」",
+    "button「更多操作」",
+    "button「〈日程行〉」",
+    "button「加入会议」",
+    "button「1 小时后提醒」",
+    "button「未读 Release readiness review found three open dependencies that need an owner before Thursday ×12 5 小时前 这一段故意写得很长，用来看两行截断。The pricing copy, the onboarding checklist and the partner briefing are all waiting for a second pass, and the support team asked for one more day.」",
+    "button「An update is ready to install 3月14日 10:31」"
+  ],
+  "通知 / banner": [
+    "button「更多」"
+  ],
+  "通知 / 通知分类": [
+    "tab「全部」",
+    "tab「待办」",
+    "tab「审阅」",
+    "tab「结果」",
+    "tab「系统」"
+  ]
+}

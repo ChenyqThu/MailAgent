@@ -1,0 +1,11 @@
+{
+  "页面": [
+    "button「欢迎」",
+    "radio「AppleScript 推荐 使用你在 Mail.app 里已登录的账户读写邮件。需要「完全磁盘访问」权限，下一步会检查。」",
+    "radio「DavMail Microsoft 365 Beta 适合公司或学校的 Microsoft 365 邮箱。下一步可以一键安装 DavMail，并按提示登录账号。」 [已选]",
+    "button「收起说明」",
+    "checkbox「我已了解这两种接入方式的前提与合规要求」",
+    "button「上一步」",
+    "button「下一步」 [不可用]"
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "complementary / 性别": [
+    "tab「未设置」",
+    "tab「男」",
+    "tab「女」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "通讯录": [
+    "button「Agent 1」",
+    "tab「来往」",
+    "tab「全部」",
+    "button「分组」",
+    "button「排序」",
+    "button「宽松密度」",
+    "textbox「搜索姓名 / 名字变体 / 邮箱 / 组织」",
+    "button「关闭」",
+    "button「〈人名〉 前天 Example Co · Engineer」",
+    "button「〈人名行〉」",
+    "button「写邮件」",
+    "button「Teams 私聊」",
+    "button「更多操作」",
+    "button「〈人名〉」",
+    "button「到「团队」页开启画像 Agent」",
+    "button「指定上级」",
+    "button「添加下级」",
+    "button「〈邮件主题行〉」"
+  ],
+  "通讯录 / complementary": [
+    "button「更多操作」",
+    "button「〈人名〉」",
+    "button「未锁定」",
+    "button「—」",
+    "button「Example Co」",
+    "button「Platform」",
+    "button「Engineer」",
+    "textbox「手记」"
+  ],
+  "通讯录 / 关联邮件": [
+    "tab「全部」",
+    "tab「TA 发的」",
+    "tab「我发的」",
+    "tab「第三方发的」"
+  ],
+  "页面": [
+    "button「重启并更新」",
+    "button「稍后」"
+  ]
+}

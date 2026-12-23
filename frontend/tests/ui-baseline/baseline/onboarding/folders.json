@@ -1,0 +1,10 @@
+{
+  "页面": [
+    "checkbox「Projects」 [已选]",
+    "checkbox「Receipts」",
+    "checkbox「Archive」",
+    "button「上一步」",
+    "button「跳过（仅同步收件箱 / 发件箱）」",
+    "button「继续」"
+  ]
+}

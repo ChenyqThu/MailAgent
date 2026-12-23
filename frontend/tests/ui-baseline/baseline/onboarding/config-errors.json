@@ -1,0 +1,20 @@
+{
+  "页面": [
+    "button「欢迎」",
+    "button「选择邮件源」",
+    "button「检查运行环境」",
+    "textbox「Mail.app 账户名 *」",
+    "textbox「用户邮箱 *」",
+    "button「收件箱」",
+    "button「发件箱」",
+    "button「已发送」",
+    "button「归档」",
+    "button「重要」",
+    "button「连接 Notion」",
+    "textbox「Notion 密钥」",
+    "textbox「邮件数据库 ID」",
+    "textbox「日历数据库 ID」",
+    "button「上一步」",
+    "button「开始同步」 [不可用]"
+  ]
+}

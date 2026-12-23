@@ -856,7 +856,6 @@
     "details": "错误详情"
   },
   "notifications": {
-    "kicker": "通知中心",
     "title": "通知",
     "tooltip": "通知中心 · {count} 条未读",
     "tooltipPending": "通知中心 · {count} 项待办",
@@ -865,6 +864,7 @@
     "unreadChip": "未读 {count}",
     "markAllRead": "全部标为已读",
     "markCategoryRead": "本类全部标为已读",
+    "settings": "通知设置",
     "tabsAria": "通知分类",
     "tab": {
       "all": "全部",
@@ -875,6 +875,7 @@
     },
     "menu": {
       "trigger": "更多操作",
+      "markRead": "标为已读",
       "snooze": "稍后提醒",
       "snoozeHour": "1 小时后",
       "snoozeTomorrow": "明天早上",
@@ -882,8 +883,8 @@
       "resolve": "标为已处理"
     },
     "history": {
-      "open": "已处理",
-      "back": "返回",
+      "open": "看已处理的",
+      "back": "返回通知",
       "title": "已处理",
       "empty": {
         "title": "还没有已处理的通知",
@@ -1137,12 +1138,12 @@
       "detailPlaceholder": "做了什么、看到了什么、期望是什么",
       "freq": "复现频率",
       "email": "邮箱（选填）",
+      "emailLabel": "邮箱",
       "emailPlaceholder": "留了才能在有进展时回复你",
       "emailNone": "（没留邮箱）",
       "attachments": "附件",
       "imagesLabel": "图片",
       "imagesHint": "把截图拖进来或直接粘贴；也可以点这里选文件",
-      "imagesTitle": "图片（{count}）",
       "imagesSkipped": "没有附图。",
       "attachDiagnostics": "附上诊断包",
       "diagHelper": "近 7 天运行日志 + 已脱敏配置快照，不含邮件正文 / 附件 / 通讯录。点「下一步」后开始组装，约 1 分钟。",

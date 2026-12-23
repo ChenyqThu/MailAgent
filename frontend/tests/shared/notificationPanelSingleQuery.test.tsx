@@ -104,6 +104,13 @@ function renderPanel(client: QueryClient): void {
   )
 }
 
+/** 标题行「更多」里的一项。 */
+function panelMenu(name: string | RegExp): HTMLElement {
+  const trigger = screen.getByRole('button', { name: '更多' })
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger)
+  return screen.getByRole('menuitem', { name })
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   hoisted.list.mockResolvedValue(listResult(ITEMS))
@@ -162,16 +169,18 @@ describe('通知面板的列表请求', () => {
     expect(hoisted.list).toHaveBeenCalledTimes(1)
     expect(hoisted.list).toHaveBeenCalledWith({ state: 'open', limit: 50 })
 
+    const showResolved = panelMenu('看已处理的')
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '已处理' }))
+      fireEvent.click(showResolved)
     })
     expect(hoisted.list).toHaveBeenCalledTimes(2)
     expect(hoisted.list).toHaveBeenLastCalledWith({ state: 'resolved', limit: 50 })
     expect(client.getQueryData(qk.notifications.list('open'))).toBeTruthy()
 
     // 切回活跃：那份缓存还在（staleTime 4s 内）⇒ 不再发第三次请求。
+    const back = panelMenu('返回通知')
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: '返回' }))
+      fireEvent.click(back)
     })
     expect(screen.getByText('日报已生成')).toBeTruthy()
     expect(hoisted.list).toHaveBeenCalledTimes(2)
@@ -348,7 +357,7 @@ describe('通知操作：立即生效、可撤销、失败有提示', () => {
     )
     fireEvent.click(screen.getByText('日报已生成'))
     expect(await screen.findByText('未读 1')).toBeTruthy()
-    expect(screen.getAllByLabelText('未读')).toHaveLength(1)
+    expect(screen.getAllByText('未读')).toHaveLength(1)
 
     await act(async () => fail(new TypeError('fetch failed')))
     expect(await screen.findByText('未读 2')).toBeTruthy()
@@ -362,8 +371,8 @@ describe('通知操作：立即生效、可撤销、失败有提示', () => {
     renderPanel(makeClient())
     expect(await screen.findByText('未读 2')).toBeTruthy()
     hoisted.readAll.mockImplementationOnce(() => new Promise(() => {}))
-    fireEvent.click(screen.getByRole('button', { name: /全部标为已读/ }))
-    await waitFor(() => expect(screen.queryAllByLabelText('未读')).toHaveLength(0))
+    fireEvent.click(panelMenu(/全部标为已读/))
+    await waitFor(() => expect(screen.queryAllByText('未读')).toHaveLength(0))
     expect(screen.queryByText(/^未读 \d/)).toBeNull()
   })
 
