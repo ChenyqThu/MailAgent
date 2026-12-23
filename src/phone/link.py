@@ -48,6 +48,7 @@ RELAY_WAIT_SECONDS = 10
 BACKUP_AFTER_SECONDS = 5
 BACKUP_CHECK_SECONDS = 60
 TIDY_SECONDS = 5  # 留给「不允许」这类最后一条回复送到手机的时间
+HEARD_SECONDS = 10  # App 开着时每 5 秒问一声，超过这么久没动静就当作不在线
 
 UNSUPPORTED = "direct connection needs a Mac with Apple silicon"
 
@@ -167,6 +168,7 @@ class PhoneLink:
         self.error: Optional[str] = None
         self._relay_guard: Optional[asyncio.Task] = None
         self._live: dict[str, set["iroh.Connection"]] = {}
+        self._heard: dict[str, float] = {}
         self._tasks: set[asyncio.Task] = set()
         self._lock = asyncio.Lock()
         self._awake: Optional[subprocess.Popen] = None
@@ -174,8 +176,8 @@ class PhoneLink:
     # -- 启动和停止 ---------------------------------------------------------
 
     async def start(self) -> None:
-        """后端启动时调用，有配对过的手机才开。"""
-        if iroh is None or not self.phones:
+        """后端启动时调用，有配对过的手机，或者有手机还不知道自己被断开时才开。"""
+        if iroh is None or not (self.phones or self.store.untold()):
             return
         self._hold_awake()
         try:
@@ -237,14 +239,14 @@ class PhoneLink:
         return task
 
     async def _tidy(self) -> None:
-        """挂断没有配对的设备；一台手机都没有时关掉端口。"""
+        """挂断没有配对的设备；没有手机要等时关掉端口。"""
         await asyncio.sleep(TIDY_SECONDS)
         async with self._lock:
             if self.invite and self.invite.open:
                 return
             for phone in [p for p in self._live if p not in self.phones]:
                 self._hang_up(phone)
-            if not self.phones:
+            if not (self.phones or self.store.untold()):
                 await self._close()
 
     # -- 配对 ---------------------------------------------------------------
@@ -349,9 +351,10 @@ class PhoneLink:
         return phone
 
     def forget(self, phone_id: str) -> None:
-        """断开一台手机，立即生效。"""
+        """断开一台手机，立即生效。它现在不在线的话，等它来连时再告诉它。"""
         phone = self._find(phone_id)
-        self.store.remove(phone_id)
+        online = phone_id in self._live and time.monotonic() - self._heard.get(phone_id, 0) < HEARD_SECONDS
+        self.store.remove(phone_id, told=online)
         del self.phones[phone_id]
         self._hang_up(phone_id)
         self._hold_awake()
@@ -444,6 +447,9 @@ class PhoneLink:
         phone_id = str(conn.remote_id())
         if phone_id not in self.phones and not (self.invite and self.invite.open):
             conn.close(1, UNPAIRED)
+            if phone_id in self.store.untold():
+                self.store.told(phone_id)
+                self._go(self._tidy())
             return
         self._live.setdefault(phone_id, set()).add(conn)
         self._seen(phone_id)
@@ -456,6 +462,7 @@ class PhoneLink:
             self._live[phone_id].discard(conn)
             if not self._live[phone_id]:
                 del self._live[phone_id]
+                self._heard.pop(phone_id, None)
             self._seen(phone_id)
 
     def _seen(self, phone_id: str) -> None:
@@ -464,6 +471,7 @@ class PhoneLink:
 
     async def _answer(self, conn, phone_id: str, stream) -> None:
         send, recv = stream.send(), stream.recv()
+        self._heard[phone_id] = time.monotonic()
         try:
             size = int.from_bytes(await recv.read_exact(4), "big")
             if size > HEAD_LIMIT:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -327,6 +328,7 @@ def test_forgetting_one_phone_cuts_it_off_and_keeps_the_other(store, monkeypatch
         assert {p["connection"] for p in link.view()["phones"]} == {"direct"}
         link.forget(one.id)
         assert "unpaired" in await asyncio.wait_for(one.conn.closed(), 5)
+        assert not store.untold(), "刚才还在线，已经知道了"
         await one.dial(link)
         assert "unpaired" in await asyncio.wait_for(one.conn.closed(), 5)
         assert (await two.ask("GET", "/api/today"))[0] == 200
@@ -343,6 +345,48 @@ def test_phone_can_disconnect_itself(store):
         await until(lambda: link.endpoint is None)
 
     run(store, scenario)
+
+
+def test_phone_offline_when_forgotten_is_told_when_it_comes_back(store):
+    """手机丢了时它多半不在线。只配了一台、后端又重启过，也要等到它来连时告诉它，它才会删掉缓存。"""
+    lost = {}
+
+    async def forget(link):
+        phone = lost["phone"] = await paired(link)
+        phone.conn.close(0, b"")
+        await until(lambda: not link._live)
+        link.forget(phone.id)
+        await asyncio.sleep(0.5)
+        assert link.endpoint, "没等手机回来就关了"
+
+    async def comes_back(link):
+        await link.start()
+        await lost["phone"].dial(link)
+        assert "unpaired" in await asyncio.wait_for(lost["phone"].conn.closed(), 5)
+        await until(lambda: link.endpoint is None)
+
+    async def afterwards(link):
+        await link.start()
+        assert link.endpoint is None, "已经告诉过了，不用再开着"
+
+    async def everything():
+        for scenario in (forget, comes_back, afterwards):
+            link = PhoneLink(make_app(), store)
+            try:
+                await asyncio.wait_for(scenario(link), 20)
+            finally:
+                await link.stop()
+
+    asyncio.run(everything())
+
+
+def test_stops_waiting_for_a_forgotten_phone_after_a_month(store):
+    store.add(Phone("a" * 64, "旧手机", "", 1))
+    store.remove("a" * 64, told=False)
+    assert store.untold() == {"a" * 64}
+    with sqlite3.connect(store.db_path) as conn:
+        conn.execute("UPDATE gone_phones SET gone_at = gone_at - 31 * 86400")
+    assert store.untold() == set()
 
 
 def test_same_identity_after_restart_so_phones_reconnect(store):
