@@ -19,15 +19,7 @@
 // (整段在同一个组件里, 只换渲染分支) —— F5 说的「Layout 单挂详情让 deleteMut 不随
 // 切换卸载」这条不变。
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject
-} from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
@@ -67,6 +59,7 @@ import { matchesKeymap, useKeymapShortcut } from '@shared/hooks/useKeymapShortcu
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
+import { useSidePanelPlacement } from '@shared/hooks/useSidePanelPlacement'
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { useActiveEmail } from '@shared/state/active-email'
 import { startChatWithPrompt, useAIChatPanel } from '@shared/state/ai-chat-panel'
@@ -220,33 +213,6 @@ function AttRow({ attendee }: { attendee: CalendarEventAttendee }): React.ReactE
   )
 }
 
-/** 侧栏占位还是浮起，以及它的左缘离窗口右缘多远（右上角的提示给它让位）。右边可能还开着 AI 侧栏，
- *  所以量的是日历这一块的宽度，不是窗口宽度。 */
-function usePanelPlacement(
-  panelRef: RefObject<HTMLElement | null>,
-  open: boolean
-): { floating: boolean; inset: number } {
-  const [placement, setPlacement] = useState({ floating: false, inset: PANEL_WIDTH })
-  useLayoutEffect(() => {
-    const row = panelRef.current?.parentElement
-    if (!open || !row) return
-    const measure = (): void => {
-      const { width, right } = row.getBoundingClientRect()
-      const floating = width > 0 && width < PANEL_WIDTH + MIN_GRID_WIDTH
-      const inset = Math.max(0, window.innerWidth - right) + PANEL_WIDTH
-      setPlacement((cur) =>
-        cur.floating === floating && cur.inset === inset ? cur : { floating, inset }
-      )
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(row)
-    return () => observer.disconnect()
-  }, [panelRef, open])
-  return placement
-}
-
 export function EventDetailPanel({
   occurrence: selected,
   onClose,
@@ -349,7 +315,10 @@ export function EventDetailPanel({
   }, [selfCandidate, conflictQ.data])
 
   const panelRef = useRef<HTMLElement>(null)
-  const { floating, inset } = usePanelPlacement(panelRef, open)
+  const { floating, inset } = useSidePanelPlacement(panelRef, open, {
+    width: PANEL_WIDTH,
+    minContent: MIN_GRID_WIDTH
+  })
   useToastInset(open ? inset : null)
 
   const setActiveEmail = useActiveEmail((s) => s.setActive)

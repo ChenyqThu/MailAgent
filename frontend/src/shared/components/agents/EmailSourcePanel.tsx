@@ -6,13 +6,14 @@
 // 和正文并排、不带遮罩；父容器横向放不下、或父容器是纵向排布时浮在右侧上面。
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useId, useLayoutEffect, useState, type RefObject } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 import { openExternalUrl } from '@shared/ipc/client'
 import { useActiveEmail } from '@shared/state/active-email'
 import { actionTypeLabel, categoryLabel, reportPriorityLabel } from '@shared/lib/ai_labels'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
+import { useSidePanelPlacement } from '@shared/hooks/useSidePanelPlacement'
 import { ExternalLink, Sparkles, X } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -27,33 +28,6 @@ import { reportFullTime, reportTimeText } from './reportName'
 const PANEL_WIDTH = 360
 /** 并排时正文至少要留的宽度。 */
 const MIN_READING_WIDTH = 560
-
-function usePanelPlacement(
-  panelRef: RefObject<HTMLElement | null>,
-  open: boolean
-): { floating: boolean; inset: number } {
-  const [placement, setPlacement] = useState({ floating: false, inset: PANEL_WIDTH })
-  useLayoutEffect(() => {
-    const parent = panelRef.current?.parentElement
-    if (!open || !parent) return
-    const measure = (): void => {
-      const { width, right } = parent.getBoundingClientRect()
-      const floating =
-        getComputedStyle(parent).flexDirection === 'column' ||
-        (width > 0 && width < PANEL_WIDTH + MIN_READING_WIDTH)
-      const inset = Math.max(0, window.innerWidth - right) + PANEL_WIDTH
-      setPlacement((cur) =>
-        cur.floating === floating && cur.inset === inset ? cur : { floating, inset }
-      )
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(parent)
-    return () => observer.disconnect()
-  }, [panelRef, open])
-  return placement
-}
 
 export function EmailSourcePanel({
   email,
@@ -78,7 +52,10 @@ export function EmailSourcePanel({
   const titleId = useId()
   const [shown, setShown] = useState<ReportEmailItemForPanel | null>(email)
   if (email && email !== shown) setShown(email)
-  const { floating, inset } = usePanelPlacement(scopeRef, open && shouldRender)
+  const { floating, inset } = useSidePanelPlacement(scopeRef, open && shouldRender, {
+    width: PANEL_WIDTH,
+    minContent: MIN_READING_WIDTH
+  })
   useToastInset(open ? inset : null)
   // 焦点在面板里、正文或清单上时 Esc 都能关掉它；菜单、弹窗自己接走的 Esc 不算。
   useEffect(() => {

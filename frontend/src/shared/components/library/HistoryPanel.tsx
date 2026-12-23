@@ -13,7 +13,7 @@
 // `changed_by` 三档（`'user'` / agent id / `'external'`）各有措辞（`parts.tsx::ActorName`）；`external` 那档**天生没有**
 // change_note（它是打开时对账补记的外部改动，用户只在这里会知道有过这次对账），占位文案必须把这件事说出来。
 
-import { useLayoutEffect, useRef, useState, type ReactElement, type RefObject } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@shared/lib/cn'
 
@@ -24,6 +24,7 @@ import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { formatFileSize } from '@shared/format'
+import { useSidePanelPlacement } from '@shared/hooks/useSidePanelPlacement'
 import { HISTORY_MAX_PER_FILE, HISTORY_MAX_TOTAL_BYTES } from '@shared/libraryConstants'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { toastError, toastSuccess } from '@shared/state/toast'
@@ -80,33 +81,6 @@ const PANEL_WIDTH = 320
 /** 正文至少留这么宽；放不下时侧栏浮在正文上。 */
 const MIN_BODY_WIDTH = 560
 
-/** 侧栏占位还是浮起，以及它的左缘离窗口右缘多远（右上角的提示给它让位）。右边可能还开着 AI 侧栏，
- *  所以量的是这一块的宽度，不是窗口宽度。 */
-function usePanelPlacement(
-  panelRef: RefObject<HTMLElement | null>,
-  open: boolean
-): { floating: boolean; inset: number } {
-  const [placement, setPlacement] = useState({ floating: false, inset: PANEL_WIDTH })
-  useLayoutEffect(() => {
-    const row = panelRef.current?.parentElement
-    if (!open || !row) return
-    const measure = (): void => {
-      const { width, right } = row.getBoundingClientRect()
-      const floating = width > 0 && width < PANEL_WIDTH + MIN_BODY_WIDTH
-      const inset = Math.max(0, window.innerWidth - right) + PANEL_WIDTH
-      setPlacement((cur) =>
-        cur.floating === floating && cur.inset === inset ? cur : { floating, inset }
-      )
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(row)
-    return () => observer.disconnect()
-  }, [panelRef, open])
-  return placement
-}
-
 export function HistoryPanel({ open, onOpenChange, file }: Props): ReactElement | null {
   const { t } = useTranslation()
   const api = useLibraryApi()
@@ -118,7 +92,10 @@ export function HistoryPanel({ open, onOpenChange, file }: Props): ReactElement 
   const [conflictId, setConflictId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const panelRef = useRef<HTMLElement>(null)
-  const { floating, inset } = usePanelPlacement(panelRef, open)
+  const { floating, inset } = useSidePanelPlacement(panelRef, open, {
+    width: PANEL_WIDTH,
+    minContent: MIN_BODY_WIDTH
+  })
   useToastInset(open ? inset : null)
 
   const entries: readonly LibraryHistoryEntry[] = history.data ?? []
