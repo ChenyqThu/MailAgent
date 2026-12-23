@@ -28,7 +28,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Info, Square } from 'lucide-react'
+import { Info } from 'lucide-react'
 
 import type { ChatMessage, ChatSession } from '@shared/api/types'
 import type { GroupAttachment, GroupThreadSummary } from '@shared/chat_model'
@@ -40,6 +40,7 @@ import { useLiveBox } from '@shared/hooks/liveBox'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { isInsideOverlay } from '@shared/hooks/useShortcut'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import { StopIcon } from '@shared/components/icons'
 import {
   beginGroupRound,
   dropGroupBubble,
@@ -636,7 +637,7 @@ export function GroupChatView({
         id: 'groupStop',
         label: t('groupChat.stop'),
         keywords: ['stop round group replies', '停止 本轮 回复'],
-        icon: Square,
+        icon: StopIcon,
         shortcut: 'groupStop',
         enabled: canStop && !stopping,
         run: onStop

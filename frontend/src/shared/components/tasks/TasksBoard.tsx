@@ -487,6 +487,7 @@ export function TasksBoard({
                 </p>
               ) : null
             }
+            selecting={selection.ids !== null}
             onSelectMany={
               selection.ids === null && movable.length > 1 ? () => selection.start([]) : undefined
             }

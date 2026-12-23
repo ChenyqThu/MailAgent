@@ -201,7 +201,7 @@ describe('上万条（U3、U4）', () => {
     mount()
     type('周报')
     await screen.findByRole('navigation', { name: '按季度跳转' })
-    expect(screen.getByRole('button', { name: /跳到2026年第 4 季度，9 条/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /跳到2026 年第 4 季度，9 条/ })).toBeTruthy()
   })
 
   test('快照变了：新的一页顶替主结果，旧快照的行不再显示', async () => {

@@ -89,7 +89,6 @@
   "src/shared/components/agents/settings/SearchAgentSettings.tsx": 2,
   "src/shared/components/agents/settings/controls.tsx": 4,
   "src/shared/components/agents/team/TeamMemberList.tsx": 2,
-  "src/shared/components/agents/team/TeamRecordDetail.tsx": 1,
   "src/shared/components/agents/team/TeamRecordPane.tsx": 2,
   "src/shared/components/ai/AIFieldsBlock.tsx": 2,
   "src/shared/components/browser/BrowserCookieManagerPanel.tsx": 17,
@@ -144,7 +143,7 @@
   "src/shared/components/library/LibrarySearchPanel.tsx": 1,
   "src/shared/components/library/MarkdownEditor.tsx": 1,
   "src/shared/components/llm/LlmDashboardPage.tsx": 3,
-  "src/shared/components/matters/MatterAgentConfigModal.tsx": 11,
+  "src/shared/components/matters/MatterAgentConfigModal.tsx": 9,
   "src/shared/components/matters/MatterAuditLogModal.tsx": 1,
   "src/shared/components/matters/MatterBelongsCard.tsx": 1,
   "src/shared/components/matters/MatterCheckRow.tsx": 2,
@@ -171,7 +170,7 @@
   "src/shared/components/matters/MatterTaskContractField.tsx": 2,
   "src/shared/components/matters/MatterToolFacePanel.tsx": 1,
   "src/shared/components/matters/MatterTriggerEditor.tsx": 4,
-  "src/shared/components/matters/MatterUpdateReview.tsx": 16,
+  "src/shared/components/matters/MatterUpdateReview.tsx": 5,
   "src/shared/components/matters/MatterViewNav.tsx": 1,
   "src/shared/components/matters/ResourceDrawer.tsx": 10,
   "src/shared/components/matters/RunOverlay.tsx": 2,
@@ -241,7 +240,6 @@
   "src/shared/components/today/TodayReplyThreadRow.tsx": 3,
   "src/shared/components/today/TodaySectionRow.tsx": 1,
   "src/shared/components/today/assistant/QuickAddPanel.tsx": 1,
-  "src/shared/components/today/workbench/TodayNeedsMe.tsx": 1,
   "src/shared/decisions/DecisionCardView.tsx": 9,
   "src/shared/decisions/UndoBar.tsx": 3
 }

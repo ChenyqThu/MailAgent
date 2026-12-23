@@ -15,6 +15,9 @@ interface DisclosureProps {
   defaultOpen?: boolean
   /** 变成 true 时自动展开（搜索命中了里面的内容），之后用户仍可以收起。 */
   forceOpen?: boolean
+  /** 展开状态由外面管时一起传（例如展开了才去读内容），这时不看 `defaultOpen` 和 `forceOpen`。 */
+  open?: boolean
+  onOpenChange?(open: boolean): void
   className?: string
 }
 
@@ -24,14 +27,17 @@ export function Disclosure({
   children,
   defaultOpen = false,
   forceOpen = false,
+  open: controlled,
+  onOpenChange,
   className
 }: DisclosureProps): React.ReactElement {
-  const [open, setOpen] = useState(defaultOpen || forceOpen)
+  const [ownOpen, setOwnOpen] = useState(defaultOpen || forceOpen)
   const [lastForceOpen, setLastForceOpen] = useState(forceOpen)
   if (lastForceOpen !== forceOpen) {
     setLastForceOpen(forceOpen)
-    if (forceOpen) setOpen(true)
+    if (forceOpen) setOwnOpen(true)
   }
+  const open = controlled ?? ownOpen
   const bodyId = useId()
 
   return (
@@ -40,7 +46,10 @@ export function Disclosure({
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOwnOpen(!open)
+          onOpenChange?.(!open)
+        }}
         className={cn(
           'flex items-center gap-1.5 rounded text-left text-aux text-ink-fg-1',
           'transition-colors duration-fast hover:text-ink-fg',

@@ -3,8 +3,8 @@
 // 不要把已经能看的内容整块换成 QueryErrorState。
 
 import { useTranslation } from 'react-i18next'
-import { History, RefreshCw } from 'lucide-react'
 
+import { HistoryIcon, RefreshCwIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/lib/cn'
 
@@ -30,16 +30,13 @@ export function StaleDataNotice({
   return (
     <div
       role="status"
-      className={cn(
-        'flex items-center gap-2 rounded-[var(--r-ctl)] border border-warn/30 bg-warn/[0.07] px-2.5 py-1.5 text-meta text-ink-fg-1',
-        className
-      )}
+      className={cn('flex items-center gap-2 px-1 text-aux text-ink-fg-2', className)}
     >
-      <History size={13} strokeWidth={2} aria-hidden className="shrink-0 text-warn" />
+      <HistoryIcon size={14} active={false} aria-hidden className="shrink-0 text-ink-fg-3" />
       <span className="min-w-0 flex-1">{t('errors.staleData', { time })}</span>
       {onRetry && (
-        <Button variant="ghost" size="sm" onClick={onRetry} className="h-6 shrink-0 px-2">
-          <RefreshCw strokeWidth={2} />
+        <Button variant="ghost" size="sm" onClick={onRetry} className="shrink-0">
+          <RefreshCwIcon />
           {t('common.reload')}
         </Button>
       )}

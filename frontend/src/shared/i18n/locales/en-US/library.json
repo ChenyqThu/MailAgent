@@ -127,6 +127,7 @@
     "actions": {
       "edit": "Edit",
       "openWith": "Open with {app}",
+      "openWithOffice": "Open with {app}",
       "openSystem": "Open with system app",
       "downloadOriginal": "Download original",
       "reveal": "Reveal in Finder",

@@ -50,8 +50,7 @@ import {
   PenLine,
   RotateCcw,
   Search,
-  ShieldCheck,
-  Square
+  ShieldCheck
 } from 'lucide-react'
 import {
   ComposerPrimitive,
@@ -66,6 +65,7 @@ import {
 import { LexicalComposerInput } from '@assistant-ui/react-lexical'
 
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import { StopIcon } from '@shared/components/icons'
 import type { SearchHit, SearchResult } from '@shared/api/types'
 import { LiveBox } from '@shared/hooks/liveBox'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
@@ -771,7 +771,7 @@ export function AgentComposer({
         id: 'chatStop',
         label: t('chat.composer.stop'),
         keywords: ['stop generating', '停止生成 中断'],
-        icon: Square,
+        icon: StopIcon,
         shortcut: 'chatStop',
         enabled: isRunning,
         run: () => aui.composer.cancel()

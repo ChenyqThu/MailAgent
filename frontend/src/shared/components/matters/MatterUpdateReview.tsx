@@ -1,27 +1,9 @@
-import {
-  Check,
-  CheckCircle2,
-  Edit3,
-  Link,
-  ListChecks,
-  Milestone,
-  Plus,
-  RefreshCcw,
-  Shield,
-  Sparkles,
-  SquarePen,
-  TriangleAlert,
-  X,
-  Zap
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { MATTER_HEALTH_VALUES, MATTER_PRIORITIES, MATTER_STATUSES } from '@shared/api/types/matter'
 import type {
   Matter,
-  MatterChangeKind,
   MatterHealth,
   MatterPriority,
   MatterProposalChange,
@@ -29,21 +11,21 @@ import type {
   MatterStatus,
   MatterUpdate
 } from '@shared/api/types/matter'
+import { CircleAlert, Link2, RefreshCwIcon, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Checkbox } from '@shared/components/ui/checkbox'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { useEnterAnimation } from '@shared/hooks/useEnterAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { formatMatterDateTime } from '@shared/lib/matterDerive'
 
-import {
-  DueDateControl,
-  HealthMenu,
-  PriorityMenu,
-  StatusMenu
-} from './detail/MatterDetailControls'
+import { DueDateControl, HealthMenu, PriorityMenu, StatusMenu } from './detail/MatterDetailControls'
 import { waitingContextText } from './detail/waitingContext'
 import { diffGoalChecks } from './goalChecksDiff'
 import { isDialogEscape, isSubmitKey } from './matterKeys'
@@ -56,39 +38,9 @@ import {
 } from './matterResource'
 import { MATTER_LOW_CONFIDENCE } from './matterVocab'
 
-// 逐项照设计原型 review.jsx 的 `CHANGE_KIND` 词表（icon + tone + label + hint 四件）。
-// 🔴 改动前三处不符：action/resource 的 tone 用了 ai（稿子是 info）、两条 hint 是空的、
-// 五项全都没有 icon；label/hint 还是**硬编码中文**，英文用户直接看到中文。
-// 🔴 值域 = `MATTER_CHANGE_KINDS`，少一个成员这张卡在渲染那条 change 时**当场崩**——所以
-// 显式标 `Record<MatterChangeKind, …>` 把穷尽性钉进编译期（tsconfig 的 noImplicitAny:false
-// 会让无标注的 `kindMeta[change.kind]` 静默变成 any，08-25 加 progress 时差点漏成运行时崩）。
-const kindMeta: Record<MatterChangeKind, { icon: LucideIcon; tone: string }> = {
-  fact: { icon: CheckCircle2, tone: 'text-ok' }, // checkcircle / success
-  inference: { icon: Zap, tone: 'text-warn' }, // zap / warn
-  field: { icon: SquarePen, tone: 'text-fail' }, // edit / critical
-  action: { icon: ListChecks, tone: 'text-info' }, // listcheck / info
-  resource: { icon: Link, tone: 'text-info' }, // link / info
-  // task 08-25 —— 记一条进展（跟进 run 维护「事情脉络」的唯一通道）。
-  progress: { icon: Milestone, tone: 'text-ai' }
-} as const
-
-const statusTone: Record<MatterStatus, string> = {
-  inbox: 'bg-ink-4 text-ink-fg-2',
-  planned: 'bg-info/10 text-info',
-  active: 'bg-coral/10 text-coral',
-  waiting: 'bg-warn/10 text-warn',
-  blocked: 'bg-fail/10 text-fail',
-  monitoring: 'bg-ai/10 text-ai',
-  done: 'bg-ok/10 text-ok',
-  canceled: 'bg-ink-4 text-ink-fg-2'
-}
-
-const healthTone: Record<MatterHealth, string> = {
-  unknown: 'bg-ink-4 text-ink-fg-2',
-  on_track: 'bg-ok/10 text-ok',
-  at_risk: 'bg-warn/10 text-warn',
-  off_track: 'bg-fail/10 text-fail'
-}
+const SECTION_HEAD = 'text-aux font-semibold text-ink-fg'
+const TEXTAREA =
+  'block w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-body text-ink-fg outline-none placeholder:text-ink-fg-3 focus-visible:ring-2 focus-visible:ring-coral/60'
 
 export interface ReviewAcceptPayload {
   selectedIds: string[]
@@ -126,8 +78,6 @@ export function MatterUpdateReview({
   rerunBusy = false
 }: MatterUpdateReviewProps): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
-  const sectionHeadCls = useCjkMonoSwap('text-meta font-semibold uppercase tracking-wide', 'text-aux font-semibold')
   // G-32 —— 遮罩 fadeIn + 卡片 popIn。只做进场：调用方是 `{reviewUpdate ? <Review …/> : null}`，
   // 关闭时 update 与挂载条件一起消失，接退场要先把父级数据保活改造一遍（见 useEnterAnimation
   // 头注）。
@@ -172,7 +122,8 @@ export function MatterUpdateReview({
     if (isSubmitKey(event) && inside && !inRejectBox) {
       event.preventDefault()
       event.stopPropagation()
-      accept()
+      // 正在写拒绝原因时「接受」不在屏幕上，快捷键也不接受。
+      if (!rejecting) accept()
       return
     }
     if (isDialogEscape(event)) {
@@ -200,7 +151,9 @@ export function MatterUpdateReview({
   ]
     .filter((line) => line !== null)
     .join('\n')
-  const createdAt = formatMatterDateTime(update.created_at, i18n.language)
+  const createdAt = t('matters.review.createdAt', {
+    time: formatMatterDateTime(update.created_at, i18n.language)
+  })
   const acceptLabel =
     changes.length === 0
       ? t('matters.review.acceptSummary')
@@ -226,156 +179,150 @@ export function MatterUpdateReview({
         aria-label={t('matters.review.title')}
         className="flex max-h-[88vh] w-full max-w-[720px] flex-col overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)] bg-ink-2 [box-shadow:var(--pop-shadow)]"
       >
-        <header className="flex items-start gap-3 border-b border-[var(--hairline)] px-5 py-4">
-          <span className="grid size-8 place-items-center rounded-lg bg-ai/12 text-ai">
-            <Sparkles size={16} />
-          </span>
+        <header className="flex items-start gap-3 px-5 pb-3 pt-4">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-lead font-semibold">
               {t('matters.review.heading', { title: matter.title })}
             </h2>
-            <p className="mt-1 text-aux text-ink-fg-2">
-              <span className="font-mono">{matter.public_id}</span> ·{' '}
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-aux tabular-nums text-ink-fg-3">
+              <span className="font-mono">{matter.public_id}</span>
+              <span aria-hidden>·</span>
               {technicalText ? (
                 <HoverTip portal side="bottom" text={technicalText}>
                   {createdAt}
                 </HoverTip>
               ) : (
-                createdAt
+                <span>{createdAt}</span>
               )}
-            </p>
-            <div className="mt-2 flex gap-2">
               {update.confidence != null ? (
-                <span className="rounded-full bg-ai/10 px-2 py-1 text-aux text-ai">
-                  {t('matters.review.confidence', { value: Math.round(update.confidence * 100) })}
-                </span>
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    {t('matters.review.confidence', { value: Math.round(update.confidence * 100) })}
+                  </span>
+                </>
               ) : null}
-              {update.is_stale ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-fail/10 px-2 py-1 text-aux text-fail">
-                  <TriangleAlert size={11} />
-                  {t('matters.review.stale')}
-                </span>
-              ) : null}
-            </div>
+            </p>
           </div>
-          <button type="button" onClick={onClose} aria-label={t('common.close')}>
-            <X size={16} />
-          </button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="-mr-1.5 -mt-1"
+          >
+            <X />
+          </Button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-5 scrollbar-thin">
-          <div className="flex items-center justify-between">
-            <h3 className={cn(sectionHeadCls, 'text-ink-fg-3')}>
-              {t('matters.review.proposedSummary')}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setEditing((value) => !value)}
-              className="inline-flex items-center gap-1 text-aux text-ai"
-            >
-              {editing ? <Check size={12} /> : <Edit3 size={12} />}
-              {editing ? t('matters.review.finishEdit') : t('matters.review.editAccept')}
-            </button>
-          </div>
-          {editing ? (
-            <textarea
-              rows={6}
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
-              className="mt-2 w-full rounded-[var(--r-ctl)] border border-ai/40 bg-ink-2 p-3 text-body outline-none"
-            />
-          ) : (
-            <div className="mt-2 rounded-[var(--r-card)] bg-[var(--surface-card)] p-4 text-body leading-6">
-              {summary}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 scrollbar-thin">
+          {update.is_stale ? (
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="min-w-0 flex-1">
+                <StatusText tone="warn">{t('matters.review.stale')}</StatusText>
+                <p className="text-aux text-ink-fg-2">{t('matters.review.staleHint')}</p>
+              </div>
+              {onRerun ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  pending={rerunBusy}
+                  onClick={onRerun}
+                  className="shrink-0"
+                >
+                  <RefreshCwIcon />
+                  {t('matters.review.staleRerun')}
+                </Button>
+              ) : null}
             </div>
-          )}
-          <details className="mt-2">
-            <summary className="cursor-pointer text-aux text-ink-fg-2">
-              {t('matters.review.compare')}
-            </summary>
-            <p className="mt-2 rounded-lg border border-dashed border-ink-border p-3 text-aux text-ink-fg-2">
-              {matter.current_summary || '—'}
-            </p>
-          </details>
-
-          <div className="mt-5 flex items-center justify-between">
-            <h3 className={cn(sectionHeadCls, 'text-ink-fg-3')}>
-              {t('matters.review.changes', {
-                selected: selected.size,
-                total: changes.length
-              })}
-            </h3>
-            {changes.length > 0 ? (
-              <button
-                type="button"
-                onClick={() =>
-                  setSelected(allSelected ? new Set() : new Set(changes.map((change) => change.id)))
-                }
-                className="text-aux text-ai"
-              >
-                {allSelected ? t('matters.review.clearAll') : t('matters.review.selectAll')}
-              </button>
-            ) : null}
-          </div>
-          {changes.length === 0 ? (
-            <p className="mt-2 text-aux text-ink-fg-3">{t('matters.review.noChanges')}</p>
           ) : null}
-          <div className="mt-2 space-y-2">
-            {changes.map((change, index) => (
-              <ChangeRow
-                key={change.id}
-                change={change}
-                selected={selected.has(change.id)}
-                editing={editing}
-                onToggle={() =>
-                  setSelected((current) => {
-                    const next = new Set(current)
-                    if (next.has(change.id)) next.delete(change.id)
-                    else next.add(change.id)
-                    return next
-                  })
-                }
-                onChange={(next) =>
-                  setChanges((current) =>
-                    current.map((item, itemIndex) => (itemIndex === index ? next : item))
-                  )
-                }
-                resources={resources}
-                onOpenResource={onOpenResource}
+          <section>
+            <div className="flex min-h-7 items-center justify-between gap-3">
+              <h3 className={SECTION_HEAD}>{t('matters.review.proposedSummary')}</h3>
+              <Button size="sm" variant="ghost" onClick={() => setEditing((value) => !value)}>
+                {editing ? t('matters.review.finishEdit') : t('matters.review.editAccept')}
+              </Button>
+            </div>
+            {editing ? (
+              <textarea
+                rows={4}
+                value={summary}
+                onChange={(event) => setSummary(event.target.value)}
+                aria-label={t('matters.review.proposedSummary')}
+                className={cn(TEXTAREA, 'mt-1')}
               />
-            ))}
-          </div>
+            ) : (
+              <p className="mt-1 whitespace-pre-wrap text-body leading-6">{summary}</p>
+            )}
+            <Disclosure className="mt-2" title={t('matters.review.compare')}>
+              <p className="whitespace-pre-wrap rounded-[var(--r-ctl)] bg-[var(--surface-card)] px-3 py-2 text-aux text-ink-fg-2">
+                {matter.current_summary || '—'}
+              </p>
+            </Disclosure>
+          </section>
+
+          <section className="mt-5">
+            <div className="flex min-h-7 items-center justify-between gap-3">
+              <h3 className={cn(SECTION_HEAD, 'tabular-nums')}>
+                {t('matters.review.changes', {
+                  selected: selected.size,
+                  total: changes.length
+                })}
+              </h3>
+              {changes.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    setSelected(
+                      allSelected ? new Set() : new Set(changes.map((change) => change.id))
+                    )
+                  }
+                >
+                  {allSelected ? t('matters.review.clearAll') : t('matters.review.selectAll')}
+                </Button>
+              ) : null}
+            </div>
+            {changes.length === 0 ? (
+              <p className="mt-1 text-aux text-ink-fg-3">{t('matters.review.noChanges')}</p>
+            ) : (
+              <ul className="divide-y divide-[var(--hairline)]">
+                {changes.map((change, index) => (
+                  <ChangeRow
+                    key={change.id}
+                    change={change}
+                    selected={selected.has(change.id)}
+                    editing={editing}
+                    onToggle={() =>
+                      setSelected((current) => {
+                        const next = new Set(current)
+                        if (next.has(change.id)) next.delete(change.id)
+                        else next.add(change.id)
+                        return next
+                      })
+                    }
+                    onChange={(next) =>
+                      setChanges((current) =>
+                        current.map((item, itemIndex) => (itemIndex === index ? next : item))
+                      )
+                    }
+                    resources={resources}
+                    onOpenResource={onOpenResource}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
 
           {update.original_proposal.open_questions?.length ? (
-            <div className="mt-5">
-              <h3 className={cn(sectionHeadCls, 'text-ink-fg-3')}>
-                {t('matters.review.questions')}
-              </h3>
+            <section className="mt-5">
+              <h3 className={SECTION_HEAD}>{t('matters.review.questions')}</h3>
               {update.original_proposal.open_questions.map((question) => (
-                <p
-                  key={question}
-                  className="mt-2 rounded-lg border border-warn/25 bg-warn/[0.06] p-3 text-aux"
-                >
+                <p key={question} className="mt-1.5 text-body">
                   {question}
                 </p>
               ))}
-            </div>
-          ) : null}
-          {update.is_stale ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <p className="min-w-0 flex-1 text-aux text-fail">{t('matters.review.staleHint')}</p>
-              {onRerun ? (
-                <button
-                  type="button"
-                  disabled={rerunBusy}
-                  onClick={onRerun}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border px-2.5 py-1.5 text-aux disabled:opacity-50"
-                >
-                  <RefreshCcw size={12} className={rerunBusy ? 'animate-spin' : undefined} />
-                  {t('matters.review.staleRerun')}
-                </button>
-              ) : null}
-            </div>
+            </section>
           ) : null}
         </div>
 
@@ -383,75 +330,61 @@ export function MatterUpdateReview({
         {error ? (
           <div
             role="alert"
-            className="mx-5 mt-3 flex items-start gap-2 rounded-lg border border-fail/30 bg-fail/[0.07] p-3 text-aux text-fail"
+            className="flex items-start gap-2 border-t border-[var(--hairline)] px-5 pt-3 text-aux text-fail"
           >
-            <RefreshCcw size={14} className="mt-0.5 shrink-0" />
+            <CircleAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
             <span>{error}</span>
           </div>
         ) : null}
         {rejecting ? (
-          <div data-reject-box className="mx-5 mt-3 rounded-lg border border-fail/25 p-3">
+          <div data-reject-box className="border-t border-[var(--hairline)] px-5 pt-3">
             <label htmlFor="matter-update-reject-reason" className="text-aux font-medium">
               {t('matters.review.rejectReason')}
             </label>
             <textarea
               id="matter-update-reject-reason"
               autoFocus
+              rows={2}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              className="mt-2 w-full rounded-lg border border-ink-border bg-ink-2 p-2"
+              className={cn(TEXTAREA, 'mt-1.5')}
             />
-            <div className="mt-2 flex gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onReject(reason.trim())}
-                className="rounded-lg bg-fail px-3 py-2 text-aux text-white disabled:opacity-50"
-              >
-                {t('matters.review.confirmReject')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setRejecting(false)}
-                className="rounded-lg border border-ink-border px-3 py-2 text-aux"
-              >
-                {t('common.cancel')}
-              </button>
-            </div>
           </div>
         ) : null}
 
-        <footer className="flex items-center gap-2 border-t border-[var(--hairline)] px-5 py-3">
-          <Shield size={13} className="text-ink-fg-3" />
-          <span className={cn('min-w-0 flex-1 text-ink-fg-2', metaCls)}>
+        <footer
+          className={cn(
+            'flex items-center gap-2 px-5 py-3',
+            !error && !rejecting && 'border-t border-[var(--hairline)]'
+          )}
+        >
+          {rejecting ? null : (
+            <Button variant="ghost" onClick={() => setRejecting(true)} className="-ml-3">
+              {t('matters.review.reject')}
+            </Button>
+          )}
+          <span className="min-w-0 flex-1 text-aux text-ink-fg-3">
             {edited ? t('matters.review.editedArchive') : t('matters.review.rejectArchive')}
           </span>
-          <button
-            type="button"
-            onClick={() => setRejecting(true)}
-            className="rounded-lg px-3 py-2 text-aux hover:bg-ink-3"
-          >
-            {t('matters.review.reject')}
-          </button>
-          <button
+          {/* 「稍后」和「取消」是同一个元素：Esc 收起拒绝原因后焦点留在它上面。 */}
+          <Button
             ref={laterRef}
-            type="button"
-            onClick={onClose}
-            className="rounded-lg border border-ink-border px-3 py-2 text-aux"
+            variant="ghost"
+            onClick={rejecting ? () => setRejecting(false) : onClose}
           >
-            {t('matters.review.later')}
-          </button>
-          <HoverTip portal text={acceptLabel} shortcut="mattersSubmit">
-            <button
-              ref={acceptRef}
-              type="button"
-              disabled={!canAccept}
-              onClick={accept}
-              className="rounded-lg bg-ai px-3 py-2 text-aux font-medium text-accent-fg disabled:opacity-50"
-            >
-              {acceptLabel}
-            </button>
-          </HoverTip>
+            {rejecting ? t('common.cancel') : t('matters.review.later')}
+          </Button>
+          {rejecting ? (
+            <Button variant="destructive" disabled={busy} onClick={() => onReject(reason.trim())}>
+              {t('matters.review.confirmReject')}
+            </Button>
+          ) : (
+            <HoverTip portal text={acceptLabel} shortcut="mattersSubmit">
+              <Button ref={acceptRef} disabled={!canAccept} onClick={accept}>
+                {acceptLabel}
+              </Button>
+            </HoverTip>
+          )}
         </footer>
       </div>
     </div>
@@ -476,8 +409,8 @@ function ChangeRow({
   onOpenResource?(resourceId: number): void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const meta = kindMeta[change.kind]
   const confidence = change.confidence ?? change.conf
+  const lowConfidence = confidence != null && confidence < MATTER_LOW_CONFIDENCE
   const field = typeof change.target?.field === 'string' ? change.target.field : 'field'
   const progress = proposedProgress(change)
   const kindLabel = t(`matters.review.changeKind.${change.kind}.label`, {
@@ -488,113 +421,112 @@ function ChangeRow({
     change.kind === 'field'
       ? t(`matters.eventField.${field}`, { defaultValue: kindLabel })
       : change.text?.trim() || change.resource?.title?.trim() || kindLabel
+  // 新进展和新资料自己会写标题，正文与标题相同时不重复一遍。
+  const text = change.text?.trim()
+  const showText = text && text !== progress?.title && text !== change.resource?.title?.trim()
 
   return (
-    <article
-      className={`rounded-[var(--r-card)] bg-[var(--surface-card)] p-3 ${selected ? '' : 'opacity-60'}`}
-    >
-      <div className="flex items-start gap-2">
-        <input
-          type="checkbox"
-          checked={selected}
-          onChange={onToggle}
-          aria-label={t('matters.review.adoptChange', { name: adoptName })}
-          className="mt-1"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full bg-ink-3 px-2 py-1 text-aux ${meta.tone}`}
-            >
-              <meta.icon size={11} />
-              {kindLabel}
-            </span>
-            {confidence != null ? (
+    <li className="flex items-start gap-3 py-3">
+      <Checkbox
+        checked={selected}
+        onCheckedChange={onToggle}
+        aria-label={t('matters.review.adoptChange', { name: adoptName })}
+        className="mt-0.5"
+      />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="flex flex-wrap items-center gap-x-1.5 text-aux tabular-nums text-ink-fg-3">
+          <HoverTip
+            asChild
+            text={t(`matters.review.changeKind.${change.kind}.hint`, { defaultValue: kindLabel })}
+          >
+            <span>{kindLabel}</span>
+          </HoverTip>
+          {confidence != null ? (
+            <>
+              <span aria-hidden>·</span>
               <HoverTip asChild text={t('matters.review.confidenceHint')}>
-                <span
-                  className={cn(
-                    'text-aux',
-                    confidence < MATTER_LOW_CONFIDENCE ? 'text-warn' : 'text-ink-fg-3'
-                  )}
-                >
+                <span className={lowConfidence ? 'text-warn' : undefined}>
                   {t('matters.review.confidence', { value: Math.round(confidence * 100) })}
                 </span>
               </HoverTip>
-            ) : null}
-            {(change.sources?.length ?? 0) === 0 && change.kind !== 'field' ? (
-              <span className="rounded-full bg-warn/10 px-2 py-1 text-aux text-warn">
-                {t('matters.review.noDirectSource')}
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-2 text-aux text-ink-fg-3">
-            {t(`matters.review.changeKind.${change.kind}.hint`, { defaultValue: '' })}
-          </p>
-
-          {change.kind === 'field' && field === 'goal_checks' ? (
-            // S3 —— 完成标志是**清单**：一行「旧 → 新」会渲染成 [object Object]，
-            // 而 owner 需要看到的是「加了哪几条 / 少了哪几条 / 勾掉了哪几条」。
-            // 这条 change 不提供行内编辑（整表编辑在事项详情的 GoalCard 里，
-            // 这里只做「接受 / 不接受」的判断）。
-            <GoalChecksDiff before={change.before} after={change.after} />
-          ) : change.kind === 'field' && (field === 'background' || field === 'goal') ? (
-            // S3 —— 背景与目标是长文本：挤进一行读不了，单行 input 也编辑不了。
-            // v61 起两者是两个独立字段，各自单独提案、单独评审。
-            <div className="mt-2 space-y-2 text-body">
-              <div className="text-aux text-ink-fg-3">{t(`matters.eventField.${field}`)}</div>
-              <p className="whitespace-pre-wrap rounded bg-ink-3 p-2 text-ink-fg-2">
-                {String(change.before ?? '—')}
-              </p>
-              {editing ? (
-                <textarea
-                  value={String(change.after ?? '')}
-                  onChange={(event) => onChange({ ...change, after: event.target.value })}
-                  className="min-h-[6rem] w-full rounded border border-ai/35 bg-ink-2 p-2"
-                />
-              ) : (
-                <p className="whitespace-pre-wrap rounded bg-ai/10 p-2 text-ai">
-                  {String(change.after ?? '—')}
-                </p>
-              )}
-            </div>
-          ) : change.kind === 'field' ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-body">
-              <strong className="font-medium">
-                {enumLabel(t, 'matters.eventField', field, { onUnknown: 'generic' }).text}
-              </strong>
-              <FieldValue field={field} value={change.before} />
-              <span>→</span>
-              {editing ? (
-                <FieldEditor
-                  field={field}
-                  value={change.after}
-                  onChange={(after) => onChange({ ...change, after })}
-                />
-              ) : (
-                <FieldValue field={field} value={change.after} accent />
-              )}
-            </div>
-          ) : editing ? (
-            <textarea
-              value={change.text ?? ''}
-              onChange={(event) => onChange({ ...change, text: event.target.value })}
-              className="mt-2 w-full rounded border border-ai/35 bg-ink-2 p-2"
-            />
-          ) : (
-            <p className="mt-2 text-body">{change.text}</p>
-          )}
-
-          {progress ? <NewProgressCard progress={progress} /> : null}
-
-          {change.resource ? <NewResourceCard resource={change.resource} /> : null}
-
-          {change.reason ? (
-            <p className="mt-2 text-aux text-ink-fg-2">
-              {t('matters.review.changeReason', { reason: change.reason })}
-            </p>
+            </>
           ) : null}
-          <div className="mt-2 flex flex-wrap gap-1">
-            {change.sources?.map((source) =>
+          {lowConfidence ? (
+            <>
+              <span aria-hidden>·</span>
+              <span>{t('matters.review.checkSource')}</span>
+            </>
+          ) : null}
+        </p>
+
+        {change.kind === 'field' && field === 'goal_checks' ? (
+          // S3 —— 完成标志是**清单**：一行「旧 → 新」会渲染成 [object Object]，
+          // 而 owner 需要看到的是「加了哪几条 / 少了哪几条 / 勾掉了哪几条」。
+          // 这条 change 不提供行内编辑（整表编辑在事项详情的 GoalCard 里，
+          // 这里只做「接受 / 不接受」的判断）。
+          <GoalChecksDiff before={change.before} after={change.after} />
+        ) : change.kind === 'field' && (field === 'background' || field === 'goal') ? (
+          // S3 —— 背景与目标是长文本：挤进一行读不了，单行 input 也编辑不了。
+          // v61 起两者是两个独立字段，各自单独提案、单独评审。
+          <div className="space-y-1.5 text-body">
+            <div className="font-medium">{t(`matters.eventField.${field}`)}</div>
+            <p className="whitespace-pre-wrap rounded-[var(--r-ctl)] bg-[var(--surface-card)] px-3 py-2 text-aux text-ink-fg-2">
+              {String(change.before ?? '—')}
+            </p>
+            {editing ? (
+              <textarea
+                value={String(change.after ?? '')}
+                onChange={(event) => onChange({ ...change, after: event.target.value })}
+                aria-label={t(`matters.eventField.${field}`)}
+                className={cn(TEXTAREA, 'min-h-[6rem]')}
+              />
+            ) : (
+              <p className="whitespace-pre-wrap">{String(change.after ?? '—')}</p>
+            )}
+          </div>
+        ) : change.kind === 'field' ? (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body">
+            <span className="font-medium">
+              {enumLabel(t, 'matters.eventField', field, { onUnknown: 'generic' }).text}
+            </span>
+            <span className="text-ink-fg-3">
+              <FieldValue field={field} value={change.before} />
+            </span>
+            <span className="text-ink-fg-3">→</span>
+            {editing ? (
+              <FieldEditor
+                field={field}
+                value={change.after}
+                onChange={(after) => onChange({ ...change, after })}
+              />
+            ) : (
+              <FieldValue field={field} value={change.after} />
+            )}
+          </div>
+        ) : editing ? (
+          <textarea
+            rows={2}
+            value={change.text ?? ''}
+            onChange={(event) => onChange({ ...change, text: event.target.value })}
+            aria-label={kindLabel}
+            className={TEXTAREA}
+          />
+        ) : showText ? (
+          <p className="text-body">{change.text}</p>
+        ) : null}
+
+        {progress ? <NewProgress progress={progress} /> : null}
+
+        {change.resource ? <NewResource resource={change.resource} /> : null}
+
+        {change.reason ? (
+          <p className="text-aux text-ink-fg-2">
+            {t('matters.review.changeReason', { reason: change.reason })}
+          </p>
+        ) : null}
+        {change.sources?.length ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {change.sources.map((source) =>
               source.resource_id != null ? (
                 <CitationButton
                   key={`res-${source.resource_id}`}
@@ -609,17 +541,19 @@ function ChangeRow({
                 // 同提案里正在新建的资料：还没有 resource_id，点不开也不该假装能点开。
                 <span
                   key={`chg-${source.change_id}`}
-                  className="inline-flex items-center gap-1 rounded-full bg-ink-3 px-2 py-1 text-aux text-ink-fg-2"
+                  className="inline-flex items-center gap-1 text-aux text-ink-fg-3"
                 >
-                  <Link size={10} />
+                  <Link2 size={12} className="shrink-0" />
                   {t('matters.review.pendingCitation')}
                 </span>
               )
             )}
           </div>
-        </div>
+        ) : change.kind !== 'field' ? (
+          <p className="text-aux text-ink-fg-3">{t('matters.review.noDirectSource')}</p>
+        ) : null}
       </div>
-    </article>
+    </li>
   )
 }
 
@@ -639,10 +573,10 @@ function CitationButton({
       <button
         type="button"
         onClick={() => onOpen?.(resourceId)}
-        className="inline-flex max-w-[260px] items-center gap-1 rounded-full bg-ink-3 px-2 py-1 text-aux text-ai"
+        className="inline-flex max-w-[260px] items-center gap-1 rounded text-aux text-ink-fg-2 underline-offset-2 hover:text-ink-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60"
         aria-label={t('matters.review.openCitation', { title: label })}
       >
-        <Link size={10} className="shrink-0" />
+        <Link2 size={12} className="shrink-0" />
         <span className="truncate">{label}</span>
       </button>
     </HoverTip>
@@ -676,45 +610,45 @@ function proposedProgress(change: MatterProposalChange): ProposedProgress | null
   }
 }
 
-/** 「将记入进展」的条目卡。owner 是在这个界面上按接受的 —— 主句、类型、发生时间三样都要在场，
+/** 将记入进展的一条。owner 是在这个界面上按接受的 —— 主句、类型、发生时间三样都要在场，
  *  否则就是盲签一条会长期留在事情脉络里的记录。 */
-function NewProgressCard({ progress }: { progress: ProposedProgress }): React.ReactElement {
+function NewProgress({ progress }: { progress: ProposedProgress }): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   return (
-    <div className="mt-2 rounded-[var(--r-ctl)] border border-ai/30 bg-ai/[0.06] p-2.5">
-      <p className="flex items-center gap-1.5 text-aux font-medium text-ai">
-        <Milestone size={11} />
-        {t('matters.review.newProgress.badge')}
-        <span className={cn('rounded-full bg-ai/10 px-1.5', metaCls)}>
-          {/* kind 标签与进展 tab 同键（matters.progress.kind.*）——评审卡不留第二份五联文案。 */}
+    <>
+      <p className="text-body">{progress.title}</p>
+      {progress.body ? (
+        <p className="whitespace-pre-wrap text-aux text-ink-fg-2">{progress.body}</p>
+      ) : null}
+      <p className="flex flex-wrap gap-x-1.5 text-aux tabular-nums text-ink-fg-3">
+        <span>{t('matters.review.newProgress.badge')}</span>
+        <span aria-hidden>·</span>
+        {/* kind 标签与进展 tab 同键（matters.progress.kind.*）——评审卡不留第二份五联文案。 */}
+        <span>
           {enumLabel(t, 'matters.progress.kind', progress.kind, { onUnknown: 'generic' }).text}
         </span>
+        <span aria-hidden>·</span>
+        <span>
+          {progress.happened_at != null
+            ? t('matters.review.newProgress.happenedAt', {
+                time: new Date(progress.happened_at).toLocaleString(i18n.language)
+              })
+            : t('matters.review.newProgress.happenedNow')}
+        </span>
       </p>
-      <p className="mt-1.5 text-body font-medium">{progress.title}</p>
-      {progress.body ? (
-        <p className="mt-1 whitespace-pre-wrap text-aux leading-5 text-ink-fg-2">{progress.body}</p>
-      ) : null}
-      <p className={cn('mt-1.5 text-ink-fg-3', metaCls)}>
-        {progress.happened_at != null
-          ? t('matters.review.newProgress.happenedAt', {
-              time: new Date(progress.happened_at).toLocaleString(i18n.language)
-            })
-          : t('matters.review.newProgress.happenedNow')}
-      </p>
-      <p className="mt-1 text-aux text-ink-fg-3">{t('matters.review.newProgress.hint')}</p>
-    </div>
+      <p className="text-aux text-ink-fg-3">{t('matters.review.newProgress.hint')}</p>
+    </>
   )
 }
 
-/** 「将新建关联」的资料卡。owner 是在这个界面上按下接受的 —— 看不清 provider / 标题 /
+/** 将新建关联的一份资料。owner 是在这个界面上按下接受的 —— 看不清 provider / 标题 /
  *  链接就等于盲签，所以这三样必须在场，且明说"接受后才会关联进来"。
  *
  *  V3-26：再加一段**内容摘要**（H3§6.2「建议卡片上要显示这段摘要，并标注它是『沿用邮件
  *  自带』还是『Agent 已生成』」）。🔴 来源标注按 provider/kind 判，不另立字段：邮件与会话的
  *  摘要由服务端从那封信自己的 ai_summary 带入（模型写的在归一层就丢了，`summary` 恒 null），
  *  其余 provider 的 `summary` 就是 Agent 写的。两者都没有 = 空态，说实话说"还没有摘要"。 */
-function NewResourceCard({
+function NewResource({
   resource
 }: {
   resource: NonNullable<MatterProposalChange['resource']>
@@ -733,40 +667,43 @@ function NewResourceCard({
     (resource.kind === 'doc' && DOC_PROVIDER_ICONS[resource.provider.toLowerCase()]) ||
     RESOURCE_KIND_ICONS[resource.kind]
   return (
-    <div className="mt-2 rounded-[var(--r-ctl)] border border-info/30 bg-info/[0.06] p-2.5">
-      <p className="flex items-center gap-1.5 text-aux font-medium text-info">
-        <Plus size={11} />
-        {t('matters.review.newResource.badge')}
-      </p>
-      <div className="mt-1.5 flex items-start gap-2">
-        <Icon size={14} className="mt-0.5 shrink-0 text-ink-fg-2" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-body">
-            {resource.title || t('matters.review.newResource.untitled')}
-          </p>
-          <p className="mt-0.5 text-meta text-ink-fg-3">
-            <HoverTip portal text={`${resource.provider} · ${resource.external_key}`}>
-              {isLibraryFile
-                ? t('library.matter.tabLibrary')
-                : matterProviderName(resource.provider, t)}
-            </HoverTip>
-          </p>
+    <div className="flex items-start gap-2">
+      <Icon size={14} className="mt-[3px] shrink-0 text-ink-fg-2" />
+      <div className="min-w-0 flex-1 space-y-1 text-aux text-ink-fg-3">
+        <p className="truncate text-body text-ink-fg">
+          {resource.title || t('matters.review.newResource.untitled')}
+        </p>
+        <p className="flex min-w-0 gap-1.5">
+          <span className="shrink-0">{t('matters.review.newResource.badge')}</span>
+          <span aria-hidden>·</span>
+          <HoverTip
+            portal
+            className="shrink-0"
+            text={`${resource.provider} · ${resource.external_key}`}
+          >
+            {isLibraryFile
+              ? t('library.matter.tabLibrary')
+              : matterProviderName(resource.provider, t)}
+          </HoverTip>
           {resource.canonical_url ? (
-            <p className="mt-0.5 truncate text-meta text-ink-fg-2">{resource.canonical_url}</p>
+            <>
+              <span aria-hidden>·</span>
+              <span className="truncate">{resource.canonical_url}</span>
+            </>
           ) : null}
-          {summary ? <p className="mt-1.5 text-aux leading-5 text-ink-fg-2">{summary}</p> : null}
-          <p className="mt-1 text-meta text-ink-fg-3">
-            {t(
-              summary
-                ? 'matters.review.newResource.summaryByAgent'
-                : fromMail
-                  ? 'matters.review.newResource.summaryFromMail'
-                  : 'matters.review.newResource.summaryPending'
-            )}
-          </p>
-        </div>
+        </p>
+        {summary ? <p className="text-ink-fg-2">{summary}</p> : null}
+        <p>
+          {t(
+            summary
+              ? 'matters.review.newResource.summaryByAgent'
+              : fromMail
+                ? 'matters.review.newResource.summaryFromMail'
+                : 'matters.review.newResource.summaryPending'
+          )}
+        </p>
+        <p>{t('matters.review.newResource.hint')}</p>
       </div>
-      <p className="mt-1.5 text-aux text-ink-fg-3">{t('matters.review.newResource.hint')}</p>
     </div>
   )
 }
@@ -782,26 +719,25 @@ function GoalChecksDiff({
   const { t } = useTranslation()
   const diff = diffGoalChecks(before, after)
   const rows = [
-    ...diff.added.map((check) => ({ key: `a:${check.t}`, sign: '+', tone: 'text-ok', check })),
-    ...diff.removed.map((check) => ({ key: `r:${check.t}`, sign: '−', tone: 'text-fail', check })),
+    ...diff.added.map((check) => ({ key: `a:${check.t}`, sign: '+', check })),
+    ...diff.removed.map((check) => ({ key: `r:${check.t}`, sign: '−', check })),
     ...diff.toggled.map((check) => ({
       key: `t:${check.t}`,
       sign: check.done ? '✓' : '↺',
-      tone: 'text-ai',
       check
     }))
   ]
 
   return (
-    <div className="mt-2 space-y-1.5 text-body">
-      <div className="text-aux text-ink-fg-3">{t('matters.state.goalChecks')}</div>
+    <div className="space-y-1 text-body">
+      <div className="font-medium">{t('matters.state.goalChecks')}</div>
       {rows.length === 0 ? (
         <p className="text-ink-fg-3">{t('matters.review.goalChecksNoChange')}</p>
       ) : (
         <ul className="space-y-1">
           {rows.map((row) => (
             <li key={row.key} className="flex items-start gap-2">
-              <span className={`font-mono ${row.tone}`}>{row.sign}</span>
+              <span className="font-mono text-ink-fg-3">{row.sign}</span>
               <span className={row.sign === '−' ? 'text-ink-fg-3 line-through' : ''}>
                 {row.check.t}
               </span>
@@ -859,10 +795,10 @@ function FieldEditor({
     )
   }
   if (field !== 'waiting_context' && value !== null && typeof value !== 'string') {
-    return <FieldValue field={field} value={value} accent />
+    return <FieldValue field={field} value={value} />
   }
   return (
-    <input
+    <Input
       value={
         typeof value === 'object'
           ? (waitingContextText(value as Record<string, unknown> | null) ?? '')
@@ -870,7 +806,7 @@ function FieldEditor({
       }
       onChange={(event) => onChange(event.target.value)}
       aria-label={enumLabel(t, 'matters.eventField', field, { onUnknown: 'generic' }).text}
-      className="min-w-0 rounded border border-ai/35 bg-ink-2 px-2 py-1"
+      className="h-7 w-auto min-w-0 flex-1"
     />
   )
 }
@@ -886,61 +822,23 @@ function waitingText(value: Record<string, unknown>): string {
   )
 }
 
-function FieldValue({
-  field,
-  value,
-  accent = false
-}: {
-  field: string
-  value: unknown
-  accent?: boolean
-}): React.ReactElement {
-  const { i18n } = useTranslation()
-  const chipCls = `rounded px-2 py-1 ${accent ? 'bg-ai/10 text-ai' : 'bg-ink-3'}`
-  if (field === 'status' && MATTER_STATUSES.includes(value as MatterStatus)) {
-    return <MatterStatusChip value={value as MatterStatus} />
-  }
-  if (field === 'health' && MATTER_HEALTH_VALUES.includes(value as MatterHealth)) {
-    return <MatterHealthChip value={value as MatterHealth} />
-  }
-  if (Array.isArray(value) && value.length > 0) {
-    return (
-      <span className="inline-flex flex-wrap gap-1">
-        {value.map((entry) => (
-          <span key={String(entry)} className={chipCls}>
-            {String(entry)}
-          </span>
-        ))}
-      </span>
-    )
-  }
+function FieldValue({ field, value }: { field: string; value: unknown }): React.ReactElement {
+  const { t, i18n } = useTranslation()
   const text =
-    value == null || value === '' || Array.isArray(value)
-      ? '—'
-      : typeof value === 'number' && field.endsWith('_at')
-        ? new Date(value).toLocaleDateString(i18n.language)
-        : field === 'priority'
-          ? String(value).toUpperCase()
-          : typeof value === 'object'
-            ? waitingText(value as Record<string, unknown>)
-            : String(value)
-  return <span className={chipCls}>{text}</span>
-}
-
-export function MatterStatusChip({ value }: { value: MatterStatus }): React.ReactElement {
-  const { t } = useTranslation()
-  return (
-    <span className={`rounded-full px-2 py-1 text-aux ${statusTone[value]}`}>
-      {t(`matters.status.${value}`)}
-    </span>
-  )
-}
-
-export function MatterHealthChip({ value }: { value: MatterHealth }): React.ReactElement {
-  const { t } = useTranslation()
-  return (
-    <span className={`rounded-full px-2 py-1 text-aux ${healthTone[value]}`}>
-      {t(`matters.health.${value}`)}
-    </span>
-  )
+    Array.isArray(value) && value.length > 0
+      ? value.join(' · ')
+      : value == null || value === '' || Array.isArray(value)
+        ? '—'
+        : typeof value === 'number' && field.endsWith('_at')
+          ? new Date(value).toLocaleDateString(i18n.language)
+          : field === 'status' && MATTER_STATUSES.includes(value as MatterStatus)
+            ? t(`matters.status.${value as MatterStatus}`)
+            : field === 'health' && MATTER_HEALTH_VALUES.includes(value as MatterHealth)
+              ? t(`matters.health.${value as MatterHealth}`)
+              : field === 'priority'
+                ? String(value).toUpperCase()
+                : typeof value === 'object'
+                  ? waitingText(value as Record<string, unknown>)
+                  : String(value)
+  return <span className="min-w-0 break-words">{text}</span>
 }

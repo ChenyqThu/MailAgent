@@ -33,6 +33,8 @@ export { FolderGlyph, type FolderGlyphProps } from './FolderGlyph'
 // 内建邮箱行共读，**不开放自定义**。
 export { MAILBOX_ICON_COMPONENT, type MailboxIconComponent } from './mailboxIcons'
 
+export { StopIcon } from './StopIcon'
+
 // 不动的图标：关闭和状态。Loader2 配 `animate-spin` 表示进行中。
 export { CircleAlert, Globe, Loader2, TriangleAlert, X } from 'lucide-react'
 // 邮件列表每一行都有的几枚：虚拟列表里行会反复挂载，动画版每枚都要多挂一套动画钩子。

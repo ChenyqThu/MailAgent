@@ -4,10 +4,10 @@
 
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
-import { Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { useSharedMotion } from '@shared/agent-activity'
+import { StopIcon } from '@shared/components/icons'
 import { COMPUTER_USE_IPC } from '@shared/computerUseOverlayContract'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
@@ -73,7 +73,7 @@ export function LiveActivityPeek({ onClose }: { onClose(): void }): React.ReactE
           microCls
         )}
       >
-        <Square size={10} fill="currentColor" strokeWidth={2} aria-hidden />
+        <StopIcon size={14} aria-hidden />
         {stopping ? t('computerUseOverlay.stopping') : t('computerUseOverlay.stopTakeover')}
       </button>
       <button

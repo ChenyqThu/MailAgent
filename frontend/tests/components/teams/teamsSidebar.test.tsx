@@ -117,7 +117,7 @@ describe('待处理的每一条', () => {
 
     await openMore()
     expect(screen.getAllByRole('menuitem').map((row) => row.textContent)).toEqual([
-      '稍后（1小时）',
+      '稍后（1 小时）',
       '忽略',
       '新建事项',
       '关联到已有事项'

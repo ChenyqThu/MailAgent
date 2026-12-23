@@ -65,7 +65,7 @@ export function TaskGroupHead({
           <MatterLink matter={matter} className="truncate" />
           {count}
           <HoverTip asChild text={t('matters.groupHead.toggle')}>
-            {/* eslint-disable-next-line mailagent/no-raw-control -- 收起状态在 tasksStore 里，Disclosure 不能受控 */}
+            {/* eslint-disable-next-line mailagent/no-raw-control -- 组名是链接，展开按钮只有箭头 */}
             <button
               type="button"
               aria-expanded={!collapsed}
@@ -81,7 +81,7 @@ export function TaskGroupHead({
           </HoverTip>
         </span>
       ) : (
-        // eslint-disable-next-line mailagent/no-raw-control -- 收起状态在 tasksStore 里，Disclosure 不能受控
+        // eslint-disable-next-line mailagent/no-raw-control -- 任务行由虚拟列表画，没有能交给 Disclosure 的正文
         <button
           type="button"
           aria-expanded={!collapsed}
