@@ -124,6 +124,9 @@ final class LoginController: UIViewController, WKNavigationDelegate {
                 account.save()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 dismiss(animated: true) { SceneDelegate.current?.enter(API.shared.mode) }
+            } catch API.Failure.notAllowed {
+                API.shared.mode = old
+                fail("Mac 不接受这个邮箱", "\(account.email.map { "你用 \($0) 登录，" } ?? "")它不在 MailAgent 的允许名单里。换成名单里的邮箱，或者在 Mac 的 MailAgent 设置里打开「远程访问」，把它加到「允许访问的邮箱」。", again: "换个邮箱登录", fresh: true)
             } catch {
                 API.shared.mode = old
                 fail("登录成功，但读不到数据", error.localizedDescription)
@@ -135,17 +138,22 @@ final class LoginController: UIViewController, WKNavigationDelegate {
         fail("打不开这个地址", error.localizedDescription)
     }
 
-    private func fail(_ title: String, _ text: String) {
+    /// `fresh` 会先退出刚才的登录，否则再试还是同一个邮箱。
+    private func fail(_ title: String, _ text: String, again: String = "再试一次", fresh: Bool = false) {
         var config = UIContentUnavailableConfiguration.empty()
         config.background.backgroundColor = Theme.canvas
         config.image = UIImage(systemName: "wifi.exclamationmark")
         config.text = title
         config.secondaryText = text
         config.button = .gray()
-        config.button.title = "再试一次"
+        config.button.title = again
         config.buttonProperties.primaryAction = UIAction { [weak self] _ in
-            self?.contentUnavailableConfiguration = UIContentUnavailableConfiguration.loading()
-            self?.open()
+            guard let self else { return }
+            contentUnavailableConfiguration = UIContentUnavailableConfiguration.loading()
+            Task {
+                if fresh { await web.configuration.websiteDataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) }
+                self.open()
+            }
         }
         contentUnavailableConfiguration = config
     }

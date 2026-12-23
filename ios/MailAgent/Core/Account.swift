@@ -6,17 +6,17 @@ struct Account: Codable {
     var host: String
     var cookie: String
 
-    /// 登录到期的时间，从凭证里读出来，读不到就不显示。
-    var expires: Date? {
+    /// 登录到期的时间和登录用的邮箱，从凭证里读出来，读不到就不显示。
+    var expires: Date? { (claims?["exp"] as? Double).map(Date.init(timeIntervalSince1970:)) }
+    var email: String? { claims?["email"] as? String }
+
+    private var claims: [String: Any]? {
         guard let token = cookie.split(separator: "; ").first(where: { $0.hasPrefix("CF_Authorization=") }) else { return nil }
         let parts = token.dropFirst("CF_Authorization=".count).split(separator: ".")
         guard parts.count == 3 else { return nil }
         var body = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         body += String(repeating: "=", count: (4 - body.count % 4) % 4)
-        guard let data = Data(base64Encoded: body),
-              let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let exp = claims["exp"] as? Double else { return nil }
-        return Date(timeIntervalSince1970: exp)
+        return Data(base64Encoded: body).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
     private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "ink.chenge.mailagent.account"]

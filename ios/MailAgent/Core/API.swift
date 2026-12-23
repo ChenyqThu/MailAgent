@@ -6,13 +6,14 @@ final class API {
     static let shared = API()
 
     enum Failure: LocalizedError, Equatable {
-        case needsLogin, noNetwork, macOffline
+        case needsLogin, notAllowed, noNetwork, macOffline
         case server(code: String, message: String)
         case unreadable(String)
 
         var errorDescription: String? {
             switch self {
             case .needsLogin: "需要重新登录"
+            case .notAllowed: "这个邮箱不在 Mac 的允许名单里"
             case .noNetwork: "手机没有网络"
             case .macOffline: "连不上你的 Mac"
             case .server(_, let message): message
@@ -156,6 +157,12 @@ final class API {
 
     private func refuse(_ http: HTTPURLResponse, _ data: Data) -> Failure {
         if let body = try? JSONDecoder().decode(Envelope<Ignored>.self, from: data), let error = body.error, http.statusCode != 401 {
+            // 403 有两种：邮箱不在名单里要换邮箱，其余是凭证失效
+            if http.statusCode == 403, error.code == "E_AUTH_FAILED" {
+                if error.message == "email not allowed" { return .notAllowed }
+                health = .needsLogin
+                return .needsLogin
+            }
             return .server(code: error.code, message: error.message ?? error.code)
         }
         // 登录失效时 Cloudflare 会转到登录页；隧道断开时返回 5xx 的网页

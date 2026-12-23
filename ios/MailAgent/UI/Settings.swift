@@ -5,6 +5,7 @@ final class SettingsController: UITableViewController {
     private var rows: [(String, String)] {
         API.shared.isDemo ? [("数据", "示例")] : [
             ("Mac", account?.host ?? ""),
+            ("邮箱", account?.email ?? "未知"),
             ("状态", API.shared.health?.localizedDescription ?? "已连接"),
             ("登录到期", account?.expires.map { $0.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN"))) } ?? "未知")
         ]
