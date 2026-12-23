@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "frontend/src/shared/components/email/EmailBodyFrame.tsx"
+        ],
+        "createdAt": "2026-12-23T16:32:38.889Z",
+        "reason": "User confirmed: the inline translation block keeps its immersive-translate look (blue italic, left rule, light blue tint)"
+      }
+    ]
+  }
+}
