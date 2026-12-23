@@ -53,7 +53,7 @@ test('按标题找：每一类最多列五条，「打开」「对话」这些�
   )
   expect(hits('续约 8').map((c) => c.id)).toEqual(['openChat:8'])
   await waitFor(() => expect(hits('催办')).toHaveLength(1))
-  expect(hits('日报')[0].label).toBe('打开报告「日报 12/10 · 三封催办」')
+  expect(hits('日报')[0].label).toMatch(/12 月 10 日日报 · 三封催办」$/)
   expect(hits('打开')).toEqual([])
 })
 

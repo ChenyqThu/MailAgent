@@ -2,9 +2,23 @@
 // 剥离、时间 / 废纸篓倒计时。不产 JSX、不 import 组件，FolderView / FilePreview / 树 / 附件面共用。
 
 import type { TFunction } from 'i18next'
+import type { LucideIcon } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
-import { pickIconTone, type IconTone } from '@shared/components/email/attachmentPreview'
+import { dayText, isSameDay } from '@shared/components/calendar/lib/format'
+import { weekdayLong } from '@shared/components/calendar/lib/weekdays'
+import {
+  CloudDownload,
+  File,
+  FileArchive,
+  FileCode,
+  FileSpreadsheet,
+  FileText,
+  Image,
+  Music,
+  Presentation,
+  Video
+} from '@shared/components/icons'
 import { caps } from '@shared/lib/caps'
 import { describeError } from '@shared/lib/describeError'
 import {
@@ -13,8 +27,7 @@ import {
   RESOURCE_KEY_PREFIX,
   TRASH_SLUG,
   TRASH_TTL_DAYS,
-  type LibraryErrorReason,
-  type LibrarySource
+  type LibraryErrorReason
 } from '@shared/libraryConstants'
 import { MOUNTS_GROUP_PATH } from './tree'
 
@@ -46,16 +59,19 @@ export function isProjection(file: Pick<LibraryFile, 'is_projection' | 'path'>):
   return file.is_projection === true || file.path.startsWith(`${PROJECTION_SLUG}/`)
 }
 
-/** 图标色调走 `email/attachmentPreview.pickIconTone`（design §2.3 点名复用）。它吃附件行形状，
- *  library 行本来就带 mime，直接喂；🔴 不要按 kind 反推 mime（mockup 的 MIME_BY_KIND 是权宜）。 */
-export function libraryIconTone(
-  file: Pick<LibraryFile, 'mime' | 'filename' | 'size_bytes'>
-): IconTone {
-  return pickIconTone({
-    content_type: file.mime,
-    filename: file.filename,
-    size_bytes: file.size_bytes
-  } as Parameters<typeof pickIconTone>[0])
+/** 文件类型的图标。 */
+export function libraryFileIcon(file: Pick<LibraryFile, 'kind' | 'mime' | 'filename'>): LucideIcon {
+  if (file.kind === 'placeholder') return CloudDownload
+  if (file.kind === 'image') return Image
+  if (file.kind === 'html') return FileCode
+  const name = file.filename.toLowerCase()
+  const mime = file.mime ?? ''
+  if (/\.(xlsx?|csv)$/.test(name)) return FileSpreadsheet
+  if (/\.pptx?$/.test(name)) return Presentation
+  if (/\.(zip|rar|7z|tar|gz)$/.test(name)) return FileArchive
+  if (mime.startsWith('video/')) return Video
+  if (mime.startsWith('audio/')) return Music
+  return file.kind === 'other' ? File : FileText
 }
 
 /** 列表「名称」列：md 取 frontmatter.title 回落文件名（design §2.3）。P1 服务端不算 title，
@@ -162,7 +178,10 @@ export function openWithApp(file: Pick<LibraryFile, 'filename' | 'mime'>): OpenW
 }
 
 /** 「打开原件」的文案。网页版没有系统应用可交，同一个动作改成下载原件。 */
-export function openActionLabel(file: Pick<LibraryFile, 'filename' | 'mime'>, t: TFunction): string {
+export function openActionLabel(
+  file: Pick<LibraryFile, 'filename' | 'mime'>,
+  t: TFunction
+): string {
   if (!caps.nativeFiles) return t('library.actions.downloadOriginal')
   const app = openWithApp(file)
   return app
@@ -216,12 +235,6 @@ export function deleteActionLabelKey(file: Pick<LibraryFile, 'mount_id'>): strin
   return file.mount_id > 0 ? 'library.trash.moveToSystemTrash' : 'library.actions.moveToTrash'
 }
 
-export function sourceTone(source: LibrarySource): 'info' | 'ai' | 'ink' {
-  if (source === 'mail') return 'info'
-  if (source === 'agent') return 'ai'
-  return 'ink'
-}
-
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 
 /** `YYYY-MM-DD HH:mm`（本地时区）。投影行没有 mtime，调用方回落 `date_received` 文本。 */
@@ -231,11 +244,42 @@ export function formatShortTime(epochSeconds: number | null | undefined): string
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
 
-/** 列表 / 头部的时间列：库内行用 mtime；投影行用邮件收件时间（`'YYYY-MM-DD hh:mm:ss'` 文本）。 */
-export function fileTimeLabel(file: Pick<LibraryFile, 'mtime' | 'date_received'>): string {
-  if (typeof file.mtime === 'number') return formatShortTime(file.mtime)
-  if (file.date_received) return file.date_received.slice(0, 16)
-  return '—'
+/** 给人看的日期：今天、昨天，一周内写星期，更早写「3 月 16 日」，不是今年的带年份。 */
+function relativeDay(d: Date, t: TFunction): string {
+  const today = new Date()
+  const daysAgo = (n: number): Date =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() - n)
+  if (isSameDay(d, today)) return t('library.common.today')
+  if (isSameDay(d, daysAgo(1))) return t('library.common.yesterday')
+  if (d < today && d >= daysAgo(6)) return weekdayLong(t, d.getDay())
+  return dayText(t, d)
+}
+
+/** 历史版本这类要看清先后的：日期后面带时刻，「今天 09:31」。 */
+export function momentLabel(epochSeconds: number, t: TFunction): string {
+  const d = new Date(epochSeconds * 1000)
+  return `${relativeDay(d, t)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+}
+
+/** 列表 / 元信息的时间：库内行用 mtime；投影行用邮件收件时间（`'YYYY-MM-DD hh:mm:ss'` 文本）。
+ *  `full` 是完整时间，放在悬停提示里。 */
+export function fileTime(
+  file: Pick<LibraryFile, 'mtime' | 'date_received'>,
+  t: TFunction
+): { label: string; full: string | undefined } {
+  if (typeof file.mtime === 'number') {
+    return {
+      label: relativeDay(new Date(file.mtime * 1000), t),
+      full: formatShortTime(file.mtime)
+    }
+  }
+  const received = file.date_received
+  if (!received) return { label: '—', full: undefined }
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(received)
+  return {
+    label: m ? relativeDay(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])), t) : received,
+    full: received.slice(0, 16)
+  }
 }
 
 /** 废纸篓倒计时（design §1.5：30 天 sweep）。进废纸篓的时刻 = 行的 `updated_at`。 */
@@ -253,7 +297,10 @@ export interface FrontmatterMeta {
 
 function unquote(value: string): string {
   const v = value.trim()
-  if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) {
+  if (
+    v.length >= 2 &&
+    ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))
+  ) {
     return v.slice(1, -1)
   }
   return v
@@ -262,11 +309,7 @@ function unquote(value: string): string {
 function parseTags(inline: string, following: readonly string[]): string[] {
   const v = inline.trim()
   if (v.startsWith('[') && v.endsWith(']')) {
-    return v
-      .slice(1, -1)
-      .split(',')
-      .map(unquote)
-      .filter(Boolean)
+    return v.slice(1, -1).split(',').map(unquote).filter(Boolean)
   }
   if (v.length > 0) return [unquote(v)]
   const out: string[] = []
@@ -305,7 +348,6 @@ export function stripFrontmatter(markdown: string): { body: string; meta: Frontm
   return { body, meta }
 }
 
-
 /** 顶层根的 i18n key。两处 path→key 偏移：`.trash` 去前导点、挂载分组用固定 `mounts`。
  *  放在这个叶子里而不是 `LibraryTreePanel`，是因为 `react-refresh/only-export-components`
  *  要求组件文件只导出组件 —— 规则给的修法就是「换个文件放共享常量与函数」。 */
@@ -320,7 +362,9 @@ export function rootLabelKey(path: string): string {
 export function pathLabels(path: string, t: TFunction): string[] {
   return path.split('/').map((segment, index) => {
     if (index > 0) return segment
-    return segment.startsWith('@') ? segment.slice(1) : t(rootLabelKey(segment), { defaultValue: segment })
+    return segment.startsWith('@')
+      ? segment.slice(1)
+      : t(rootLabelKey(segment), { defaultValue: segment })
   })
 }
 

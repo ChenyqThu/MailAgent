@@ -106,7 +106,7 @@ function Harness({ readonly = false }: { readonly?: boolean }) {
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}
-        onNewFolder={vi.fn()}
+        onFolderMenu={vi.fn()}
         onImport={vi.fn()}
         onSearchLibrary={vi.fn()}
       />
@@ -148,6 +148,30 @@ beforeEach(() => {
   api.tree.mockResolvedValue({ folders: [], mounts: [], file_count: 0 })
 })
 afterEach(cleanup)
+
+describe('勾选框', () => {
+  test.each(['grid', 'list'] as const)(
+    '%s：点勾选框选中，不打开文件；⇧ 点击连着选',
+    async (view) => {
+      await renderView()
+      act(() => useLibraryTree.setState({ view }))
+      const box = (id: number): HTMLElement =>
+        screen.getByRole('checkbox', { name: new RegExp(`f${id}\\.pdf`) })
+      fireEvent.click(box(1))
+      expect(selectedIds()).toEqual([1])
+      fireEvent.click(box(3), { shiftKey: true })
+      expect(selectedIds()).toEqual([1, 2, 3])
+      fireEvent.click(box(2))
+      expect(selectedIds()).toEqual([1, 3])
+      expect(onOpenFile).not.toHaveBeenCalled()
+    }
+  )
+
+  test('只读文件夹不能多选，没有勾选框', async () => {
+    await renderView(true)
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+})
 
 describe('多选', () => {
   test('普通点击照常打开；⌘ 点击切换选中，不打开', async () => {

@@ -57,7 +57,10 @@
       "unmountedOfflineHint": "重新接上这个磁盘后，用「添加文件夹」选同一个文件夹，原来的文件和链接会回来",
       "unmountFailed": "没能从资料库移除「{label}」",
       "remounting": "正在重新建立索引…",
-      "remountedToast": "已把「{label}」放回资料库"
+      "remountedToast": "已把「{label}」放回资料库",
+      "mountRo": "挂载的文件夹 · 只读",
+      "mountRw": "挂载的文件夹 · 可写",
+      "create": "新建"
     },
     "folder": {
       "viewGrid": "网格",
@@ -104,7 +107,8 @@
       "viewAria": "视图",
       "kindFolder": "文件夹",
       "folderItems": "{count} 个文件",
-      "openFolderAria": "打开文件夹 {name}"
+      "openFolderAria": "打开文件夹 {name}",
+      "inFolder": "在「{folder}」里"
     },
     "empty": {
       "folderTitle": "这个文件夹还没有文件",
@@ -188,7 +192,7 @@
       "htmlWebOnly": "网页版不能直接预览网页文件。",
       "noInline": "这类文件不在应用内预览。",
       "mountOffline": "文件夹重新接上后才能预览。",
-      "ocrBadge": "OCR 文字",
+      "ocrBadge": "文字由图片识别，可能有错字",
       "pending": "正在解析…",
       "failed": "解析失败",
       "unsupported": "这个类型暂不支持解析",
@@ -197,7 +201,6 @@
       "textStatusPending": "解析中",
       "textStatusExtracted": "已解析",
       "textStatusFailed": "解析失败",
-      "textStatusUnsupported": "不支持解析",
       "fileStatusPresent": "正常",
       "fileStatusMissing": "文件已不在磁盘上",
       "fileStatusMissingHint": "事项和对话里的链接都还在，把文件放回原处就会恢复。",
@@ -224,7 +227,6 @@
       "truncated": "正文太长，只显示了前面一段",
       "stale": "下面的文字比文件旧，正在重新解析",
       "staleStalled": "下面的文字比文件旧，重新解析还没完成",
-      "ocrBadge": "文字由图片识别，可能有错字",
       "pendingHint": "解析好后会自动显示",
       "pendingStalled": "还没解析好",
       "pendingStalledHint": "已经等了一会儿，不再自动刷新。可以稍后手动刷新，或用系统应用打开原件。",
@@ -317,7 +319,6 @@
       "empty": "没有匹配的文件",
       "emptyHint": "试试更短的关键词，或换成文件名的一段。",
       "emptyHintWithAttachments": "已在资料库的文件和邮件附件里找过。试试更短的关键词，或换成文件名的一段。",
-      "fromMailAttachment": "邮件附件",
       "matchVec": "按意思匹配",
       "enhancingSemantic": "正在补充语义匹配…",
       "noSemantic": "没开语义检索，只按关键词匹配",
@@ -333,7 +334,8 @@
       "filesSection": "资料库文件",
       "moreAttachments": "再显示 {n} 个附件",
       "backToResults": "返回「{q}」的搜索结果",
-      "warnGeneric": "这次搜索有一部分没完成，结果可能不全。"
+      "warnGeneric": "这次搜索有一部分没完成，结果可能不全。",
+      "resultsTitle": "「{q}」的搜索结果"
     },
     "agent": {
       "expectedHashLabel": "基于版本",
@@ -497,7 +499,9 @@
         "preview": "预览",
         "browser": "浏览器",
         "player": "播放器"
-      }
+      },
+      "today": "今天",
+      "yesterday": "昨天"
     },
     "chat": {
       "prompt": "关于 {mention}，我想问：",

@@ -81,7 +81,29 @@ const DATA: Record<string, string[]> = {
     'summary.png',
     'checklist.pdf',
     'invoice-2041.pdf',
-    'agenda.pdf'
+    'agenda.pdf',
+    // lib/library.ts
+    'release-guide.md',
+    'pricing-review.pdf',
+    'forecast.xlsx',
+    'roadshow.pptx',
+    'scanned-contract.pdf',
+    'cover-photo.png',
+    'landing-page.html',
+    'walkthrough.mp4',
+    'archive-2024.zip',
+    'lost-notes.md',
+    'legacy-export.md',
+    'full-log.md',
+    'offsite-agenda.icloud',
+    'pricing-review.md',
+    'kickoff-recording.docx',
+    'stale-summary.docx',
+    'brand-colors.pdf',
+    'style-notes.md',
+    'old-brief.md',
+    'duplicate-list.csv',
+    'Spring release handbook with every regional checklist, owner list and rollback note.md'
   ],
   日程: [
     'Design review',
@@ -136,7 +158,17 @@ const DATA: Record<string, string[]> = {
     'Launch group',
     'Release helper run'
   ],
-  报告: ['Three messages need a reply'],
+  报告: [
+    'Three messages need a reply',
+    // lib/reports.ts
+    'Spring release readiness review covering pricing, onboarding, partner briefing and every open dependency across the regional teams',
+    'Q1 发布公告初稿',
+    '两封邮件要在今天回复',
+    '两件事项需要你推进',
+    '这段时间没有新邮件',
+    '二月回顾',
+    '基础统计'
+  ],
   通知: [
     'Mail sign-in needs attention',
     'A matter proposal is waiting for review',

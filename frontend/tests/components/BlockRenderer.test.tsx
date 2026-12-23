@@ -111,3 +111,16 @@ describe('BlockRenderer — 折叠 section 摘要跳转链接', () => {
     })
   })
 })
+
+test('没有邮件的分段：里面的其他内容直接显示，不出收起按钮', () => {
+  const sec: ReportSectionBlock = { type: 'section', id: 'risk', title: '风险' }
+  const callout: ReportBlock = {
+    type: 'callout',
+    tone: 'warn',
+    title: '付款周期',
+    body: '周五前要定'
+  }
+  render(<BlockRenderer blocks={[sec, callout]} ctx={makeCtx()} />)
+  expect(screen.getByText('周五前要定')).toBeTruthy()
+  expect(screen.queryByRole('button')).toBeNull()
+})

@@ -1,27 +1,33 @@
-// Sprint 20 — 报告内 email_item 点击 → 溯源 slide-over。
+// Sprint 20 — 报告内 email_item 点击 → 溯源右侧栏。
 // 展示 AI 字段（数据已在 block 内，无需额外取数）+ 两个溯源动作：
 //   • 在 Notion 打开 → shell:openExternal(notion_url)
 //   • 在收件箱打开 → setActive(id, navTarget) + 导航到 /（豁免 active-reset）
+//
+// 和正文并排、不带遮罩；父容器横向放不下、或父容器是纵向排布时浮在右侧上面。
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 
 import { openExternalUrl } from '@shared/ipc/client'
 import { useActiveEmail } from '@shared/state/active-email'
 import { actionTypeLabel, categoryLabel, reportPriorityLabel } from '@shared/lib/ai_labels'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
-import { priorityTone, fmtClock } from './lib'
+import { useSidePanelPlacement } from '@shared/hooks/useSidePanelPlacement'
+import { ExternalLink, Sparkles, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { cn } from '@shared/lib/cn'
+import { useToastInset } from '@shared/state/toast-inset'
+import { BLOCK_TITLE } from './blocks/reportRow'
+import { priorityTone } from './lib'
 import type { ReportEmailItemForPanel } from './lib'
-import { Pip, ReportIcon } from './primitives'
+import { reportFullTime, reportTimeText } from './reportName'
 
-// 内联按钮缺 :active 伪类 → 用 pointer 事件落地 press scale（DESIGN §9.3 / make-interfaces #12）。
-// scale 0.97 ≥ 0.95 红线；调用方须在 style 里把 transform 列进 transition（含 transform，禁 transition:all）。
-const PRESS_SCALE = 'scale(0.97)'
-
-function openExternal(url: string): void {
-  openExternalUrl(url)
-}
+const PANEL_WIDTH = 360
+/** 并排时正文至少要留的宽度。 */
+const MIN_READING_WIDTH = 560
 
 export function EmailSourcePanel({
   email,
@@ -30,33 +36,43 @@ export function EmailSourcePanel({
   email: ReportEmailItemForPanel | null
   onClose: () => void
 }): React.ReactElement | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const setActive = useActiveEmail((s) => s.setActive)
 
-  // 进/退场动效：遮罩与 aside 同步进退（syncBackdrop），退场对称、可中断、
-  // 自动尊重 reduced-motion。open 由 email!==null
-  // 驱动；退场期间 email→null，须保留最后一份非空 email 渲染，否则解构会崩。
+  // open 由 email!==null 驱动；退场期间 email→null，须保留最后一份非空 email 渲染。
   const open = email !== null
   const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open, {
-    card: 'aside',
-    from: { autoAlpha: 0, xPercent: 100 },
-    syncBackdrop: true
+    backdrop: false,
+    from: { autoAlpha: 0, x: 24 },
+    to: { x: 0 }
   })
-  const { handleTab } = useFocusTrap({ open, containerRef: scopeRef })
+  // 只用它的「打开时焦点进来、关闭后还回去」；不是模态，Tab 不圈在里面。
+  useFocusTrap({ open, containerRef: scopeRef })
   const titleId = useId()
   const [shown, setShown] = useState<ReportEmailItemForPanel | null>(email)
   if (email && email !== shown) setShown(email)
+  const { floating, inset } = useSidePanelPlacement(scopeRef, open && shouldRender, {
+    width: PANEL_WIDTH,
+    minContent: MIN_READING_WIDTH
+  })
+  useToastInset(open ? inset : null)
+  // 焦点在面板里、正文或清单上时 Esc 都能关掉它；菜单、弹窗自己接走的 Esc 不算。
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      event.preventDefault()
+      onClose()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
 
   if (!shouldRender || !shown) return null
 
   const tone = priorityTone(shown.priority)
   const notionUrl = shown.source?.notion_url || null
-  const avatar =
-    (shown.sender_name || '?')
-      .replace(/[^\p{L}\p{N}]/gu, '')
-      .slice(0, 2)
-      .toUpperCase() || '?'
 
   const openInbox = (): void => {
     setActive(shown.internal_id, { navTarget: true })
@@ -67,271 +83,89 @@ export function EmailSourcePanel({
   return (
     <div
       ref={scopeRef}
-      onClick={onClose}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          e.stopPropagation()
-          onClose()
-          return
-        }
-        handleTab(e)
-      }}
-      style={{ position: 'absolute', inset: 0, zIndex: 60, background: 'rgb(0 0 0 / 0.4)' }}
+      role="dialog"
+      aria-labelledby={titleId}
+      // 点面板里的文字时焦点留在面板上；掉到页面上的话读屏会丢掉位置。
+      tabIndex={-1}
+      data-floating={floating || undefined}
+      className={cn(
+        'flex max-w-full shrink-0 flex-col overflow-hidden border-l border-[var(--hairline)] outline-none',
+        floating && 'absolute inset-y-0 right-0 z-30 bg-ink-1 [box-shadow:var(--pop-shadow)]'
+      )}
+      style={{ width: PANEL_WIDTH }}
     >
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        // 点面板里的文字时焦点留在面板上；掉到页面上的话 Esc 和 Tab 都到不了这里。
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          outline: 'none',
-          position: 'absolute',
-          top: 0,
-          right: 0,
-          bottom: 0,
-          width: 520,
-          maxWidth: '92%',
-          zIndex: 61,
-          background: 'rgb(var(--ink-1))',
-          borderLeft: '1px solid rgb(var(--ink-border))',
-          boxShadow: 'var(--shadow-raised)',
-          display: 'flex',
-          flexDirection: 'column'
-        }}
-      >
-        <header
-          className="flex items-center"
-          style={{
-            gap: 10,
-            padding: '15px 18px',
-            borderBottom: '1px solid rgb(var(--ink-border-soft))',
-            flexShrink: 0
-          }}
-        >
-          <span style={{ color: 'rgb(var(--c-accent))', display: 'flex' }}>
-            <ReportIcon name="mail" size={16} />
-          </span>
-          <h2
-            id={titleId}
-            style={{ fontSize: 15, fontWeight: 600, color: 'rgb(var(--ink-fg))', flex: 1 }}
-          >
-            {t('agents.source.title')}
-          </h2>
-          <button
+      <header className="flex h-11 shrink-0 items-center gap-2 pl-4 pr-3">
+        <h2 id={titleId} className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">
+          {t('agents.source.title')}
+        </h2>
+        <HoverTip asChild text={t('agents.source.close')} side="bottom">
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={onClose}
             aria-label={t('agents.source.close')}
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 28,
-              height: 28,
-              borderRadius: 7,
-              background: 'transparent',
-              border: 0,
-              cursor: 'pointer',
-              color: 'rgb(var(--ink-fg-2))'
-            }}
           >
-            <ReportIcon name="x" size={16} />
-          </button>
-        </header>
+            <X aria-hidden />
+          </Button>
+        </HoverTip>
+      </header>
 
-        <div className="scrollbar-thin" style={{ flex: 1, overflowY: 'auto', padding: 18 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div>
-              <h3
-                style={{
-                  fontSize: 17,
-                  fontWeight: 600,
-                  color: 'rgb(var(--ink-fg))',
-                  lineHeight: 1.3,
-                  letterSpacing: '-0.01em'
-                }}
-              >
-                {shown.subject || t('agents.source.noSubject')}
-              </h3>
-              <div className="flex items-center" style={{ gap: 8, marginTop: 9 }}>
-                <span
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 8,
-                    display: 'grid',
-                    placeItems: 'center',
-                    flexShrink: 0,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: 'rgb(var(--ink-fg-1))',
-                    background: 'rgb(var(--ink-4))',
-                    // #11 类图片方块用中性低透明描边（ink-fg/0.10 暗亮自动取中性黑白）。
-                    border: '1px solid rgb(var(--ink-fg) / 0.10)'
-                  }}
-                >
-                  {avatar}
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13.5, fontWeight: 500, color: 'rgb(var(--ink-fg))' }}>
-                    {shown.sender_name}
-                  </div>
-                  {shown.sender_addr && (
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: 'rgb(var(--ink-fg-3))',
-                        fontFamily: 'ui-monospace, monospace'
-                      }}
-                    >
-                      {shown.sender_addr}
-                    </div>
-                  )}
-                </div>
-                <span
-                  style={{
-                    fontFamily: 'ui-monospace, monospace',
-                    fontSize: 12,
-                    color: 'rgb(var(--ink-fg-3))'
-                  }}
-                >
-                  {fmtClock(shown.time)}
-                </span>
-              </div>
-            </div>
-
-            {/* AI 字段 */}
-            <div
-              style={{
-                borderRadius: 10,
-                background: 'rgb(var(--ink-2))',
-                border: '1px solid rgb(var(--ink-border))',
-                overflow: 'hidden'
-              }}
-            >
-              <div
-                className="flex items-center"
-                style={{
-                  gap: 7,
-                  padding: '9px 13px',
-                  borderBottom: '1px solid rgb(var(--ink-border-soft))',
-                  fontFamily: 'ui-monospace, monospace',
-                  fontSize: 11,
-                  letterSpacing: '0.04em',
-                  color: 'rgb(var(--ink-fg-2))'
-                }}
-              >
-                <ReportIcon name="sparkles" size={12} style={{ color: 'rgb(var(--c-ai))' }} />
-                {t('agents.source.aiFields')}
-              </div>
-              <div style={{ padding: 13, display: 'flex', flexDirection: 'column', gap: 11 }}>
-                {shown.ai_summary && (
-                  <div>
-                    <div
-                      style={{
-                        fontFamily: 'ui-monospace, monospace',
-                        fontSize: 10.5,
-                        textTransform: 'uppercase',
-                        color: 'rgb(var(--ink-fg-3))',
-                        marginBottom: 4
-                      }}
-                    >
-                      {t('agents.source.summary')}
-                    </div>
-                    <p style={{ fontSize: 13.5, lineHeight: 1.6, color: 'rgb(var(--ink-fg-1))' }}>
-                      {shown.ai_summary}
-                    </p>
-                  </div>
-                )}
-                <div className="flex items-center flex-wrap" style={{ gap: 8 }}>
-                  {shown.priority && (
-                    <Pip tone={tone}>{reportPriorityLabel(shown.priority, t)}</Pip>
-                  )}
-                  {shown.category && <Pip tone="neutral">{categoryLabel(shown.category, t)}</Pip>}
-                  {shown.ai_action && (
-                    <span style={{ fontSize: 12, color: 'rgb(var(--ink-fg-2))' }}>
-                      · {actionTypeLabel(shown.ai_action, t)}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
+      <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-2">
+        <div>
+          <h3 className="break-words text-lead font-semibold text-ink-fg">
+            {shown.subject || t('agents.source.noSubject')}
+          </h3>
+          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-aux text-ink-fg-2">
+            <span className="text-ink-fg-1">{shown.sender_name}</span>
+            {shown.sender_addr && <span className="break-all">{shown.sender_addr}</span>}
+            {shown.time && (
+              <HoverTip asChild text={reportFullTime(shown.time, i18n.language)}>
+                <span className="tabular-nums">{reportTimeText(shown.time, t)}</span>
+              </HoverTip>
+            )}
           </div>
         </div>
 
-        <footer
-          className="flex items-center"
-          style={{
-            gap: 9,
-            padding: '13px 18px',
-            borderTop: '1px solid rgb(var(--ink-border-soft))',
-            flexShrink: 0
-          }}
-        >
-          <span style={{ flex: 1 }} />
-          {notionUrl && (
-            <button
-              type="button"
-              onClick={() => openExternal(notionUrl)}
-              className="flex items-center"
-              style={{
-                gap: 6,
-                fontFamily: 'inherit',
-                fontSize: 13,
-                padding: '8px 13px',
-                borderRadius: 8,
-                cursor: 'pointer',
-                color: 'rgb(var(--ink-fg-1))',
-                background: 'transparent',
-                border: '1px solid rgb(var(--ink-border))',
-                transition: 'transform 120ms cubic-bezier(0.4,0,0.2,1)'
-              }}
-              onMouseDown={(e) => (e.currentTarget.style.transform = PRESS_SCALE)}
-              onMouseUp={(e) => (e.currentTarget.style.transform = 'none')}
-              onMouseLeave={(e) => (e.currentTarget.style.transform = 'none')}
-            >
-              <ReportIcon name="external" size={13} />
-              {t('agents.source.openNotion')}
-            </button>
+        <div className="flex flex-col gap-2">
+          <div className={cn(BLOCK_TITLE, 'flex items-center gap-1.5')}>
+            <Sparkles size={13} aria-hidden />
+            {t('agents.source.aiFields')}
+          </div>
+          {shown.ai_summary && (
+            <p className="break-words text-body leading-6 text-ink-fg-1">{shown.ai_summary}</p>
           )}
-          <button
+          <div className="flex flex-wrap items-center gap-x-2.5 text-aux text-ink-fg-2">
+            {shown.priority && (
+              <StatusText
+                tone={tone === 'critical' ? 'crit' : tone === 'warn' ? 'impt' : 'neutral'}
+                icon={null}
+              >
+                {reportPriorityLabel(shown.priority, t)}
+              </StatusText>
+            )}
+            {shown.category && <span>{categoryLabel(shown.category, t)}</span>}
+            {shown.ai_action && <span>{actionTypeLabel(shown.ai_action, t)}</span>}
+          </div>
+        </div>
+      </div>
+
+      <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-[var(--hairline)] px-4 py-3">
+        {notionUrl && (
+          <Button
             type="button"
-            onClick={openInbox}
-            className="flex items-center"
-            style={{
-              gap: 6,
-              fontFamily: 'inherit',
-              fontSize: 13,
-              fontWeight: 500,
-              padding: '8px 13px',
-              borderRadius: 8,
-              cursor: 'pointer',
-              color: 'rgb(var(--c-accent-fg))',
-              background: 'rgb(var(--c-accent-dim))',
-              border: 0,
-              transition:
-                'background-color 120ms cubic-bezier(0.4,0,0.2,1), transform 120ms cubic-bezier(0.4,0,0.2,1)'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'rgb(var(--c-accent))'
-            }}
-            onMouseDown={(e) => {
-              e.currentTarget.style.transform = PRESS_SCALE
-            }}
-            onMouseUp={(e) => {
-              e.currentTarget.style.transform = 'none'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'rgb(var(--c-accent-dim))'
-              e.currentTarget.style.transform = 'none'
-            }}
+            variant="secondary"
+            size="sm"
+            onClick={() => openExternalUrl(notionUrl)}
           >
-            <ReportIcon name="inbox" size={13} />
-            {t('agents.source.openInbox')}
-          </button>
-        </footer>
-      </aside>
+            <ExternalLink aria-hidden />
+            {t('agents.source.openNotion')}
+          </Button>
+        )}
+        <Button type="button" size="sm" onClick={openInbox}>
+          {t('agents.source.openInbox')}
+        </Button>
+      </footer>
     </div>
   )
 }

@@ -7,92 +7,58 @@ import type {
   ReportMetricDeltaBlock,
   ReportProgressBlock,
   ReportQuoteBlock,
-  ReportTimelineBlock
+  ReportTimelineBlock,
+  ReportTone
 } from '@shared/api/types'
+import { Check, ChevronDown, ChevronUpIcon } from '@shared/components/icons'
 import { ProgressiveImage } from '@shared/components/media/ProgressiveImage'
-import { toneAlpha, toneColor } from '../lib'
+import { Surface } from '@shared/components/ui/Surface'
+import { cn } from '@shared/lib/cn'
 import { ReportIcon } from '../primitives'
+import { BLOCK_TITLE } from './reportRow'
+
+/** 只有出错和要留意的上色。 */
+const ALERT_TEXT: Partial<Record<ReportTone, string>> = {
+  critical: 'text-crit',
+  warn: 'text-warn'
+}
+const ALERT_FILL: Partial<Record<ReportTone, string>> = {
+  critical: 'bg-crit',
+  warn: 'bg-warn'
+}
 
 export function TimelineBlock({ block }: { block: ReportTimelineBlock }): React.ReactElement {
   return (
-    <div
-      style={{
-        padding: '14px 16px',
-        borderRadius: 12,
-        background: 'rgb(var(--ink-2))',
-        border: '1px solid rgb(var(--ink-border))'
-      }}
-    >
-      {block.title && (
-        <h3
-          style={{ fontSize: 14, fontWeight: 650, color: 'rgb(var(--ink-fg))', marginBottom: 12 }}
-        >
-          {block.title}
-        </h3>
-      )}
-      <div style={{ display: 'flex', flexDirection: 'column' }}>
+    <div>
+      {block.title && <h3 className={cn(BLOCK_TITLE, 'mb-2')}>{block.title}</h3>}
+      <div className="flex flex-col">
         {block.events.map((event, index) => {
-          const tone = event.tone ?? 'neutral'
+          const last = index === block.events.length - 1
           return (
             <div
               key={`${event.time}-${index}`}
-              style={{ display: 'grid', gridTemplateColumns: '76px 18px 1fr' }}
+              className="grid grid-cols-[76px_18px_minmax(0,1fr)]"
             >
-              <time
-                style={{
-                  paddingTop: 1,
-                  fontFamily: 'ui-monospace, monospace',
-                  fontSize: 12,
-                  color: 'rgb(var(--ink-fg-3))',
-                  fontVariantNumeric: 'tabular-nums'
-                }}
-              >
+              <time className="break-words text-aux leading-6 tabular-nums text-ink-fg-2">
                 {event.time}
               </time>
-              <span style={{ position: 'relative', display: 'flex', justifyContent: 'center' }}>
-                {index < block.events.length - 1 && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: 10,
-                      bottom: -8,
-                      width: 1,
-                      background: 'rgb(var(--ink-border))'
-                    }}
-                  />
+              <span className="relative flex justify-center">
+                {!last && (
+                  <span className="absolute -bottom-2.5 top-3.5 w-px bg-[var(--hairline)]" />
                 )}
                 <span
-                  style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    width: 9,
-                    height: 9,
-                    marginTop: 4,
-                    borderRadius: '50%',
-                    background: tone === 'neutral' ? 'rgb(var(--ink-fg-3))' : toneColor(tone),
-                    boxShadow: `0 0 0 3px ${tone === 'neutral' ? 'rgb(var(--ink-2))' : toneAlpha(tone, 0.14)}`
-                  }}
+                  className={cn(
+                    'relative mt-2 size-2 rounded-full',
+                    ALERT_FILL[event.tone ?? 'neutral'] ?? 'bg-ink-fg-3'
+                  )}
                 />
               </span>
-              <div style={{ paddingBottom: index < block.events.length - 1 ? 16 : 0 }}>
-                <div className="flex items-center" style={{ gap: 6 }}>
+              <div className={cn('min-w-0 break-words', !last && 'pb-3')}>
+                <div className="flex items-center gap-1.5">
                   {event.icon && <ReportIcon name={event.icon} size={14} />}
-                  <span style={{ fontSize: 14, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-                    {event.title}
-                  </span>
+                  <span className="text-body leading-6 text-ink-fg">{event.title}</span>
                 </div>
-                {event.detail && (
-                  <p
-                    style={{
-                      fontSize: 14,
-                      lineHeight: 1.55,
-                      color: 'rgb(var(--ink-fg-2))',
-                      marginTop: 3
-                    }}
-                  >
-                    {event.detail}
-                  </p>
-                )}
+                {event.detail && <p className="text-aux text-ink-fg-2">{event.detail}</p>}
               </div>
             </div>
           )
@@ -105,50 +71,24 @@ export function TimelineBlock({ block }: { block: ReportTimelineBlock }): React.
 export function ChecklistBlock({ block }: { block: ReportChecklistBlock }): React.ReactElement {
   const done = block.items.filter((item) => item.done).length
   return (
-    <div
-      style={{
-        padding: '14px 16px',
-        borderRadius: 12,
-        background: 'rgb(var(--ink-2))',
-        border: '1px solid rgb(var(--ink-border))'
-      }}
-    >
-      <div className="flex items-center" style={{ gap: 8, marginBottom: 10 }}>
-        {block.title && (
-          <h3 style={{ fontSize: 14, fontWeight: 650, color: 'rgb(var(--ink-fg))' }}>
-            {block.title}
-          </h3>
-        )}
-        <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))' }}>
+    <div>
+      <div className="mb-2 flex items-baseline gap-2">
+        {block.title && <h3 className={BLOCK_TITLE}>{block.title}</h3>}
+        <span className="text-aux tabular-nums text-ink-fg-2">
           {done}/{block.items.length}
         </span>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="flex flex-col gap-1.5">
         {block.items.map((item, index) => (
-          <div key={index} className="flex items-start" style={{ gap: 9 }}>
-            <span
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 18,
-                height: 18,
-                marginTop: 1,
-                borderRadius: 5,
-                color: item.done ? 'rgb(var(--c-ok))' : 'rgb(var(--ink-fg-3))',
-                background: item.done ? 'rgb(var(--c-ok) / 0.12)' : 'rgb(var(--ink-fg) / 0.04)',
-                border: `1px solid ${item.done ? 'rgb(var(--c-ok) / 0.35)' : 'rgb(var(--ink-border))'}`
-              }}
-            >
-              {item.done && <ReportIcon name="check" size={12} />}
+          <div key={index} className="flex items-start gap-2.5">
+            <span className="mt-1 grid size-4 shrink-0 place-items-center rounded-[var(--r-small)] border border-ink-border text-ink-fg-2">
+              {item.done && <Check size={12} aria-hidden />}
             </span>
             <span
-              style={{
-                fontSize: 14,
-                lineHeight: 1.45,
-                color: item.done ? 'rgb(var(--ink-fg-2))' : 'rgb(var(--ink-fg-1))',
-                textDecoration: item.done ? 'line-through' : 'none'
-              }}
+              className={cn(
+                'min-w-0 break-words text-body leading-6',
+                item.done ? 'text-ink-fg-2 line-through' : 'text-ink-fg-1'
+              )}
             >
               {item.text}
             </span>
@@ -162,125 +102,67 @@ export function ChecklistBlock({ block }: { block: ReportChecklistBlock }): Reac
 export function ProgressBlock({ block }: { block: ReportProgressBlock }): React.ReactElement {
   const max = block.max ?? 100
   const pct = Math.max(0, Math.min(100, (block.value / max) * 100))
-  const tone = block.tone ?? 'info'
+  const tone = block.tone ?? 'neutral'
   return (
-    <div
-      style={{
-        padding: '14px 16px',
-        borderRadius: 12,
-        background: 'rgb(var(--ink-2))',
-        border: '1px solid rgb(var(--ink-border))'
-      }}
-    >
-      <div className="flex items-baseline" style={{ gap: 8, marginBottom: 9 }}>
-        <span style={{ fontSize: 14, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-          {block.label}
-        </span>
-        <span style={{ flex: 1 }} />
-        <span
-          style={{
-            fontFamily: 'ui-monospace, monospace',
-            fontSize: 12,
-            color: toneColor(tone),
-            fontVariantNumeric: 'tabular-nums'
-          }}
-        >
+    <div>
+      <div className="mb-1.5 flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 break-words text-body text-ink-fg">{block.label}</span>
+        <span className={cn('text-aux tabular-nums', ALERT_TEXT[tone] ?? 'text-ink-fg-2')}>
           {block.value}/{max}
         </span>
       </div>
-      <div
-        style={{
-          height: 7,
-          borderRadius: 8,
-          background: 'rgb(var(--ink-fg) / 0.07)',
-          overflow: 'hidden'
-        }}
-      >
+      <div className="h-1.5 overflow-hidden rounded-full bg-ink-fg/[0.07]">
         <div
+          className={cn('h-full rounded-full', ALERT_FILL[tone] ?? 'bg-ink-fg-2')}
           style={{
             width: `${pct}%`,
-            height: '100%',
-            borderRadius: 8,
-            background: toneColor(tone),
             transition: 'width 220ms cubic-bezier(0.23,1,0.32,1)'
           }}
         />
       </div>
-      {block.caption && (
-        <p style={{ fontSize: 14, color: 'rgb(var(--ink-fg-2))', marginTop: 8, lineHeight: 1.45 }}>
-          {block.caption}
-        </p>
-      )}
+      {block.caption && <p className="mt-1.5 text-aux text-ink-fg-2">{block.caption}</p>}
     </div>
   )
 }
 
 export function QuoteBlock({ block }: { block: ReportQuoteBlock }): React.ReactElement {
   return (
-    <blockquote
-      style={{
-        margin: 0,
-        padding: '13px 16px 13px 18px',
-        borderRadius: 9,
-        borderLeft: '3px solid rgb(var(--c-accent))',
-        background: 'rgb(var(--ink-fg) / 0.035)'
-      }}
-    >
-      <p style={{ fontSize: 15, lineHeight: 1.65, color: 'rgb(var(--ink-fg-1))' }}>{block.text}</p>
-      {block.cite && (
-        <footer style={{ fontSize: 14, color: 'rgb(var(--ink-fg-3))', marginTop: 8 }}>
-          — {block.url ? <a href={block.url}>{block.cite}</a> : block.cite}
-        </footer>
-      )}
-    </blockquote>
+    <Surface>
+      <blockquote className="m-0">
+        <p className="break-words text-body leading-6 text-ink-fg-1">{block.text}</p>
+        {block.cite && (
+          <footer className="mt-1 text-aux text-ink-fg-2">
+            — {block.url ? <a href={block.url}>{block.cite}</a> : block.cite}
+          </footer>
+        )}
+      </blockquote>
+    </Surface>
   )
 }
 
 export function MetricDeltaBlock({ block }: { block: ReportMetricDeltaBlock }): React.ReactElement {
-  const positive = block.delta >= 0
-  const tone = block.tone ?? (positive ? 'success' : 'warn')
   return (
-    <div
-      className="flex items-center"
-      style={{
-        gap: 14,
-        padding: '13px 16px',
-        borderRadius: 12,
-        background: 'rgb(var(--ink-2))',
-        border: '1px solid rgb(var(--ink-border))'
-      }}
-    >
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 14, color: 'rgb(var(--ink-fg-2))' }}>{block.label}</div>
-        <div style={{ fontSize: 24, fontWeight: 650, color: 'rgb(var(--ink-fg))', marginTop: 2 }}>
-          {block.value}
-        </div>
+    <div>
+      <div className="text-aux text-ink-fg-2">{block.label}</div>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <span className="text-subj font-semibold tabular-nums text-ink-fg">{block.value}</span>
+        <span
+          className={cn(
+            'flex items-center gap-1 self-center text-aux tabular-nums',
+            ALERT_TEXT[block.tone ?? 'neutral'] ?? 'text-ink-fg-2'
+          )}
+        >
+          {block.delta >= 0 ? <ChevronUpIcon size={13} /> : <ChevronDown size={13} aria-hidden />}
+          {Math.abs(block.delta)}%{block.deltaLabel && <span>{block.deltaLabel}</span>}
+        </span>
       </div>
-      <span
-        className="flex items-center"
-        style={{ gap: 4, color: toneColor(tone), fontSize: 14, fontWeight: 600 }}
-      >
-        <ReportIcon name={positive ? 'chevronup' : 'chevrondown'} size={14} />
-        {Math.abs(block.delta)}%
-        {block.deltaLabel && (
-          <span style={{ fontWeight: 400, color: 'rgb(var(--ink-fg-3))' }}>{block.deltaLabel}</span>
-        )}
-      </span>
     </div>
   )
 }
 
 export function ImageBlock({ block }: { block: ReportImageBlock }): React.ReactElement {
   return (
-    <figure
-      style={{
-        margin: 0,
-        padding: 10,
-        borderRadius: 12,
-        background: 'rgb(var(--ink-2))',
-        border: '1px solid rgb(var(--ink-border))'
-      }}
-    >
+    <figure className="m-0">
       {/* Real load delay here: `src` is a report-authored /api, mailagent://, app:// or data:
           reference (src/reports/models.py is_internal_image_src) — non-data-URL forms round-trip
           through a local server/protocol handler, and there's no size/aspect-ratio known ahead of
@@ -301,11 +183,7 @@ export function ImageBlock({ block }: { block: ReportImageBlock }): React.ReactE
         className="rounded-lg"
       />
       {block.caption && (
-        <figcaption
-          style={{ fontSize: 14, color: 'rgb(var(--ink-fg-3))', marginTop: 8, textAlign: 'center' }}
-        >
-          {block.caption}
-        </figcaption>
+        <figcaption className="mt-2 text-center text-aux text-ink-fg-2">{block.caption}</figcaption>
       )}
     </figure>
   )

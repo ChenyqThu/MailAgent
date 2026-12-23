@@ -28,16 +28,18 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRouter } from '@tanstack/react-router'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { RotateCcw, Search, X } from 'lucide-react'
 
 import type { LibrarySearchHit } from '@shared/api/types/library'
 import { parseLibrarySnippet } from '@shared/components/command/paletteLibrary'
 import { ListCoverage } from '@shared/components/feedback/ListCoverage'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { SearchIcon, X } from '@shared/components/icons'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
+import { PageHeader } from '@shared/components/ui/PageHeader'
 import { Popmenu } from '@shared/components/ui/Popmenu'
 import { formatFileSize } from '@shared/format'
 import { useQueryView } from '@shared/hooks/useQueryView'
@@ -51,16 +53,15 @@ import {
   canOpenInTab,
   displayName,
   displayPath,
-  fileTimeLabel,
+  fileTime,
   isProjection,
   libraryErrorText,
-  libraryIconTone,
   refKey,
   refOf
 } from './fileMeta'
 import { SEARCH_PAGE_LIMIT, useLibraryApi, useWithoutPendingTrash } from './hooks'
 import { LibrarySearchWarnings } from './LibrarySearchWarnings'
-import { DraftPill, Notice, Pill } from './parts'
+import { FileIcon, FileStatus, Notice } from './parts'
 import { useProgressiveLibrarySearch } from './useProgressiveLibrarySearch'
 
 const SEMANTIC_NOTE_HIDDEN_KEY = 'mailagent.library.semanticNoteHidden.v1'
@@ -90,19 +91,14 @@ const SEARCH_MAX_LIMIT = 100
 /** 邮件附件小节先露出几条，其余点开再看：附件放在最上面，不能把库内文件整页挤下去。 */
 const ATTACHMENT_PEEK = 3
 
-/** 全库搜索的输入框。dogfood 0903 第 3 件后它住在**左树头部**（`LibraryTreePanel`），不再是
- *  内容区顶上那条通栏 —— 所以这里只画那一枚 pill，外框（padding / 分隔线）归头部管。
- *
- *  形状逐属性抄通讯录清单列头部第二行（`ContactListPane` 的搜索 label）：h-7 / gap-[7px] /
- *  px-2.5 / Search 13 / 清除钮 `hover:bg-ink-fg/[0.08]` + X 11。唯一一处有意不同是
- *  `focus-within:border-coral/60`：通讯录那枚没有焦点态，而这枚原来有，跟着抄等于把已有的
- *  焦点提示删掉。 */
+/** 全库搜索的输入框，左树头部和文件选择器共用。 */
 export function LibrarySearchBar({
   value,
   onChange,
   inputRef,
   showShortcut = false,
-  onEnterResults
+  onEnterResults,
+  className
 }: {
   value: string
   onChange(next: string): void
@@ -111,6 +107,7 @@ export function LibrarySearchBar({
   showShortcut?: boolean
   /** 按 ↓：把焦点移到第一条结果上。 */
   onEnterResults?(): void
+  className?: string
 }): ReactElement {
   const { t } = useTranslation()
   const composingRef = useRef(false)
@@ -126,14 +123,16 @@ export function LibrarySearchBar({
   }
 
   return (
-    <label className="flex h-7 min-w-0 flex-1 items-center gap-[7px] rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 focus-within:border-coral/60">
-      <Search size={13} aria-hidden className="shrink-0 text-ink-fg-3" />
+    <div className={cn('relative min-w-0 flex-1', className)}>
+      <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-ink-fg-3">
+        <SearchIcon size={14} active={false} />
+      </span>
       <HoverTip
         asChild
         text={t('library.search.placeholder')}
         shortcut={showShortcut ? 'librarySearch' : undefined}
       >
-        <input
+        <Input
           ref={inputRef}
           value={displayed}
           onChange={(e) => {
@@ -167,21 +166,25 @@ export function LibrarySearchBar({
           data-testid="library-search-input"
           placeholder={t('library.search.placeholder')}
           aria-label={t('library.folder.searchLibraryPlaceholder')}
-          className="min-w-0 flex-1 bg-transparent text-body text-ink-fg outline-none placeholder:text-ink-fg-3"
+          className="pl-8 pr-9"
         />
       </HoverTip>
       {displayed !== '' ? (
-        <button
-          type="button"
-          data-testid="library-search-clear"
-          aria-label={t('library.search.clear')}
-          onClick={clear}
-          className="grid size-5 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-3 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg-1"
-        >
-          <X size={11} aria-hidden />
-        </button>
+        <HoverTip asChild text={t('library.search.clear')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-testid="library-search-clear"
+            aria-label={t('library.search.clear')}
+            onClick={clear}
+            className="absolute right-1 top-1/2 size-6 -translate-y-1/2 px-0 text-ink-fg-2"
+          >
+            <X className="size-3.5" />
+          </Button>
+        </HoverTip>
       ) : null}
-    </label>
+    </div>
   )
 }
 
@@ -197,8 +200,7 @@ function HitRow({
   onContextMenu(event: MouseEvent<HTMLElement>): void
 }): ReactElement {
   const { t } = useTranslation()
-  const tone = libraryIconTone(hit)
-  const Icon = tone.Icon
+  const time = fileTime(hit, t)
   // 切段一次，渲染时只映射节点 —— 正文不进 innerHTML（见文件头 ②）。
   const segments = useMemo(() => parseLibrarySnippet(hit.snippet), [hit.snippet])
   const ref = refOf(hit)
@@ -213,32 +215,31 @@ function HitRow({
         if (e.button === 1) onOpenInNewTab()
       }}
       onContextMenu={onContextMenu}
-      className="flex w-full items-start gap-2.5 border-b border-ink-border-soft px-4 py-2 text-left transition-colors duration-fast hover:bg-ink-3/60"
+      className="flex w-full cursor-default items-start gap-2.5 border-b border-[var(--hairline)] py-2.5 text-left text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-fg/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70"
     >
-      <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded', tone.bg)}>
-        <Icon size={12} strokeWidth={2} className={tone.text} />
+      <span className="mt-0.5 shrink-0">
+        <FileIcon file={hit} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <span className="min-w-0 truncate text-aux text-ink-fg">{displayName(hit)}</span>
-          <DraftPill fileId={hit.id} />
-          {attachment ? <Pill tone="ink">{t('library.search.fromMailAttachment')}</Pill> : null}
+        <span className="flex items-center gap-2">
+          <span className="min-w-0 truncate text-ink-fg">{displayName(hit)}</span>
+          <FileStatus file={hit} className="w-auto shrink-0" />
           {/* 只在正文里找不到这个词时说明为什么它也在结果里；关键词命中不挂标记。 */}
           {hit.lane === 'vec' ? (
-            <span className="text-aux text-ink-fg-3">{t('library.search.matchVec')}</span>
+            <span className="shrink-0">{t('library.search.matchVec')}</span>
           ) : null}
-          <span className="ml-auto shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-            {fileTimeLabel(hit)}
-            {hit.size_bytes != null ? ` · ${formatFileSize(hit.size_bytes)}` : ''}
+          <span className="ml-auto shrink-0 pl-2 tabular-nums" title={time.full}>
+            {hit.size_bytes != null ? `${formatFileSize(hit.size_bytes)} · ` : ''}
+            {time.label}
           </span>
         </span>
-        <span className="mt-0.5 block truncate text-micro text-ink-fg-3">
+        <span className="block truncate">
           {attachment && hit.source_label ? hit.source_label : displayPath(hit.path, t)}
         </span>
         {segments.length > 0 ? (
           <span
             data-testid="library-search-snippet"
-            className="mt-0.5 block line-clamp-2 text-meta leading-5 text-ink-fg-2"
+            className="mt-1 line-clamp-2 leading-5 text-ink-fg-1"
           >
             {segments.map((segment, index) =>
               segment.hit ? (
@@ -269,6 +270,10 @@ function moveRowFocus(event: KeyboardEvent<HTMLDivElement>): void {
   rows[index + step]?.focus()
 }
 
+/** 和文件夹页同一档宽度、同一条左边线。 */
+const RESULTS_CLASS = 'mx-auto w-full max-w-[var(--page-w-wide)] px-8'
+const SECTION_CLASS = 'border-b border-[var(--hairline)] pb-1.5 text-aux font-normal text-ink-fg-2'
+
 export function LibrarySearchResults({
   query,
   onSelectFile,
@@ -282,7 +287,6 @@ export function LibrarySearchResults({
 }): ReactElement {
   const { t } = useTranslation()
   const menu = useCursorMenu<LibrarySearchHit>()
-  const metaCls = useCjkMonoSwap('text-meta')
   const router = useRouter({ warn: false })
   const api = useLibraryApi()
   const [semanticNoteHidden, hideSemanticNote] = useSemanticNoteHidden()
@@ -321,7 +325,7 @@ export function LibrarySearchResults({
     )
   }
   if (trimmed === '' || search.data === undefined) {
-    return <Skeleton rows={5} className="px-4 py-3" width="2/3" />
+    return <Skeleton rows={5} className={cn(RESULTS_CLASS, 'pt-[52px]')} width="2/3" />
   }
 
   const { warnings, semantic } = search.data
@@ -349,130 +353,141 @@ export function LibrarySearchResults({
   )
   return (
     <div className="h-full min-h-0 overflow-y-auto scrollbar-thin" onKeyDown={moveRowFocus}>
-      {/* 这一行始终占位，只换文字：语义结果开始和结束时，下面的列表都不会上下移动。 */}
-      <div
-        role="status"
-        data-testid={search.isEnhancing ? 'library-search-enhancing' : undefined}
-        className={cn(
-          'flex min-h-[29px] flex-wrap items-center gap-x-1.5 border-b border-ink-border-soft px-4 py-1.5 text-ink-fg-2',
-          metaCls
-        )}
-      >
-        {search.isEnhancing ? (
-          t('library.search.enhancingSemantic')
-        ) : (
-          <>
-            {addressable.length > 0 ? (
-              <span>
-                {t(hasMore ? 'library.search.resultCountPartial' : 'library.search.resultCount', {
-                  n: addressable.length
-                })}
-              </span>
-            ) : null}
-            {/* 语义检索没开：附在数量后面说一句，不顶掉数量；给去设置里开的入口。 */}
-            {showSemanticNote ? (
+      <PageHeader
+        width="wide"
+        // 顶上留出文件夹页操作条的高度，两种页面的标题在同一个位置。
+        className="pt-[52px]"
+        title={t('library.search.resultsTitle', { q: trimmed })}
+        description={
+          // 这一行始终占位，只换文字：语义结果开始和结束时，下面的列表都不会上下移动。
+          <div
+            role="status"
+            data-testid={search.isEnhancing ? 'library-search-enhancing' : undefined}
+            className="flex min-h-5 flex-wrap items-center gap-x-1.5"
+          >
+            {search.isEnhancing ? (
+              t('library.search.enhancingSemantic')
+            ) : (
               <>
-                {addressable.length > 0 ? <span aria-hidden>·</span> : null}
-                <span className="text-ink-fg-3">{t('library.search.noSemantic')}</span>
+                {addressable.length > 0 ? (
+                  <span>
+                    {t(
+                      hasMore ? 'library.search.resultCountPartial' : 'library.search.resultCount',
+                      { n: addressable.length }
+                    )}
+                  </span>
+                ) : null}
+                {/* 语义检索没开：附在数量后面说一句，不顶掉数量；给去设置里开的入口。 */}
+                {showSemanticNote ? (
+                  <>
+                    {addressable.length > 0 ? <span aria-hidden>·</span> : null}
+                    <span>{t('library.search.noSemantic')}</span>
+                  </>
+                ) : null}
+                {showSemanticNote && openSemanticSettings ? (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-5 px-1"
+                    onClick={openSemanticSettings}
+                  >
+                    {t('library.search.enableSemantic')}
+                  </Button>
+                ) : null}
+                {showSemanticNote ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-5 px-1 text-ink-fg-2"
+                    onClick={hideSemanticNote}
+                  >
+                    {t('library.search.hideSemanticNote')}
+                  </Button>
+                ) : null}
               </>
-            ) : null}
-            {showSemanticNote && openSemanticSettings ? (
-              <button
-                type="button"
-                className="text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
-                onClick={openSemanticSettings}
-              >
-                {t('library.search.enableSemantic')}
-              </button>
-            ) : null}
-            {showSemanticNote ? (
-              <button
-                type="button"
-                className="text-ink-fg-3 hover:text-ink-fg-1"
-                onClick={hideSemanticNote}
-              >
-                {t('library.search.hideSemanticNote')}
-              </button>
-            ) : null}
-          </>
-        )}
-      </div>
-      {search.isError ? (
-        <div className="px-4 py-2">
-          <Notice tone="fail">
-            <span className="flex flex-wrap items-center justify-between gap-2">
-              {t('library.search.failed')}
-              <Button size="sm" variant="secondary" onClick={() => void search.refetch()}>
-                <RotateCcw size={13} aria-hidden />
+            )}
+          </div>
+        }
+      />
+      <div className={cn(RESULTS_CLASS, 'pb-10')}>
+        {search.isError ? (
+          <Notice
+            tone="fail"
+            className="mb-3"
+            actions={
+              <Button size="sm" variant="ghost" onClick={() => void search.refetch()}>
                 {t('common.reload')}
               </Button>
-            </span>
+            }
+          >
+            {t('library.search.failed')}
           </Notice>
-        </div>
-      ) : null}
-      <LibrarySearchWarnings warnings={warnings} className="px-4 py-2" />
-      <div
-        data-testid="library-search-list"
-        aria-busy={search.isPlaceholderData}
-        className={cn('transition-opacity duration-fast', search.isPlaceholderData && 'opacity-60')}
-      >
-        {/* 邮件附件单独一节放在最上面：和库内文件不按同一把尺子排序，混在后面会沉底。 */}
-        {attachments.length > 0 ? (
-          <section aria-label={t('library.search.attachmentsSection')}>
-            <div className="border-b border-ink-border-soft bg-ink-2/60 px-4 py-1 text-aux text-ink-fg-2">
-              {t('library.search.attachmentsSection')}
-            </div>
-            {shownAttachments.map(row)}
-            {attachments.length > shownAttachments.length ? (
-              <button
-                type="button"
-                className="w-full border-b border-ink-border-soft px-4 py-1.5 text-left text-aux text-ink-fg-2 hover:bg-ink-3/60"
-                onClick={() => setAttachmentsOpenFor(trimmed)}
-              >
-                {t('library.search.moreAttachments', {
-                  n: attachments.length - shownAttachments.length
-                })}
-              </button>
-            ) : null}
-          </section>
         ) : null}
-        {attachments.length > 0 && files.length > 0 ? (
-          <div className="border-b border-ink-border-soft bg-ink-2/60 px-4 py-1 text-aux text-ink-fg-2">
-            {t('library.search.filesSection')}
-          </div>
-        ) : null}
-        {files.map(row)}
-      </div>
-      {hasMore ? (
-        <ListCoverage
-          view={view}
-          shown={addressable.length}
-          hasMore
-          unitLabel={(n) => t('library.search.fileCount', { n })}
-          onMore={
-            limit < SEARCH_MAX_LIMIT
-              ? () =>
-                  setMore({
-                    query: trimmed,
-                    limit: Math.min(limit + SEARCH_PAGE_LIMIT, SEARCH_MAX_LIMIT)
-                  })
-              : undefined
-          }
-          loadingMore={search.isPlaceholderData}
-          className="px-4 py-2"
-        />
-      ) : null}
-      {addressable.length === 0 && warnings.length === 0 ? (
+        <LibrarySearchWarnings warnings={warnings} className="pb-3" />
         <div
-          data-testid="library-search-empty"
-          className="grid place-items-center gap-1 px-6 py-16 text-center"
+          data-testid="library-search-list"
+          aria-busy={search.isPlaceholderData}
+          className={cn(
+            'transition-opacity duration-fast',
+            search.isPlaceholderData && 'opacity-60'
+          )}
         >
-          <div className="text-aux text-ink-fg-1">{t('library.search.empty')}</div>
-          <div className="text-aux text-ink-fg-3">
-            {t('library.search.emptyHintWithAttachments')}
-          </div>
+          {/* 邮件附件单独一节放在最上面：和库内文件不按同一把尺子排序，混在后面会沉底。 */}
+          {attachments.length > 0 ? (
+            <section aria-label={t('library.search.attachmentsSection')}>
+              <h2 className={SECTION_CLASS}>{t('library.search.attachmentsSection')}</h2>
+              {shownAttachments.map(row)}
+              {attachments.length > shownAttachments.length ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-2 mt-1 text-ink-fg-2"
+                  onClick={() => setAttachmentsOpenFor(trimmed)}
+                >
+                  {t('library.search.moreAttachments', {
+                    n: attachments.length - shownAttachments.length
+                  })}
+                </Button>
+              ) : null}
+            </section>
+          ) : null}
+          {attachments.length > 0 && files.length > 0 ? (
+            <h2 className={cn(SECTION_CLASS, 'mt-5')}>{t('library.search.filesSection')}</h2>
+          ) : null}
+          {files.map(row)}
         </div>
-      ) : null}
+        {hasMore ? (
+          <ListCoverage
+            view={view}
+            shown={addressable.length}
+            hasMore
+            unitLabel={(n) => t('library.search.fileCount', { n })}
+            onMore={
+              limit < SEARCH_MAX_LIMIT
+                ? () =>
+                    setMore({
+                      query: trimmed,
+                      limit: Math.min(limit + SEARCH_PAGE_LIMIT, SEARCH_MAX_LIMIT)
+                    })
+                : undefined
+            }
+            loadingMore={search.isPlaceholderData}
+            className="py-2"
+          />
+        ) : null}
+        {addressable.length === 0 && warnings.length === 0 ? (
+          <div data-testid="library-search-empty">
+            <EmptyState
+              className="py-16"
+              title={t('library.search.empty')}
+              hint={t('library.search.emptyHintWithAttachments')}
+            />
+          </div>
+        ) : null}
+      </div>
       <span {...menu.anchorProps} />
       {menuHit !== null ? (
         <Popmenu

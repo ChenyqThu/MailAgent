@@ -71,7 +71,7 @@ function renderAt(
         onOpenFolder={onOpenFolder}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}
-        onNewFolder={vi.fn()}
+        onFolderMenu={vi.fn()}
         onImport={vi.fn()}
         onSearchLibrary={vi.fn()}
       />

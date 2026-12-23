@@ -123,7 +123,10 @@ async function actionLabels(): Promise<string[]> {
   }
   // 菜单项只取名字那一段：后面可能跟着快捷键。
   return Array.from(document.querySelectorAll('header button, [role="menuitem"]')).map(
-    (b) => (b.querySelector('[data-popmenu-label]') ?? b).textContent?.trim() ?? ''
+    (b) =>
+      b.getAttribute('aria-label') ??
+      (b.querySelector('[data-popmenu-label]') ?? b).textContent?.trim() ??
+      ''
   )
 }
 
@@ -298,7 +301,7 @@ describe('FilePreview 状态面', () => {
     expect(item.textContent).toContain(reason)
   })
 
-  test('不能内联预览的文件不在原位置：打开和访达都禁用', async () => {
+  test('不能内联预览的文件不在原位置：打开和访达都禁用，正文里不重复放按钮', async () => {
     actions = stubActions()
     api.file.mockResolvedValue(
       detail({
@@ -312,16 +315,13 @@ describe('FilePreview 状态面', () => {
     renderPreview()
     await screen.findByRole('alert')
     const body = await screen.findByText(i18n.t('library.preview.noInline'))
-    const buttons = Array.from(
-      (body.parentElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button')
-    )
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
-      'Open with Player',
-      'Reveal in Finder'
+    expect((body.parentElement as HTMLElement).querySelector('button')).toBeNull()
+    await actionLabels()
+    for (const action of [
+      screen.getByRole('button', { name: 'Open with Player' }),
+      screen.getByRole('menuitem', { name: /^Reveal in Finder/ })
     ])
-    expect(buttons.every((b) => b.disabled || b.getAttribute('aria-disabled') === 'true')).toBe(
-      true
-    )
+      expect(action.getAttribute('aria-disabled')).toBe('true')
   })
 
   test('网页文件不在原位置、也没有解析文字：说明原因，不放一个空网页框', async () => {
@@ -375,11 +375,8 @@ describe('FilePreview 状态面', () => {
     renderPreview()
     if (notice === null) expect(await screen.findByText('page text')).toBeTruthy()
     else {
-      const text = await screen.findByText(i18n.t(notice))
-      const download = Array.from(
-        (text.parentElement as HTMLElement).querySelectorAll('button')
-      ).map((b) => b.textContent?.trim())
-      expect(download).toEqual(['Download original'])
+      expect(await screen.findByText(i18n.t(notice))).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Download original' })).toBeTruthy()
     }
     expect(document.querySelector('iframe')).toBeNull()
     vi.unstubAllEnvs()
@@ -414,7 +411,9 @@ describe('FilePreview 状态面', () => {
       hint: null
     })
     renderPreview()
-    expect(await screen.findByText(i18n.t('library.preview.ocrBadge'))).toBeTruthy()
+    expect(
+      await screen.findByText(i18n.t('library.preview.ocrBadge'), { exact: false })
+    ).toBeTruthy()
     expect(document.body.textContent).not.toContain('anydoc')
   })
 
@@ -655,7 +654,7 @@ describe('FilePreview F1 / F2', () => {
     expect(body.textContent).not.toContain('---')
     expect(body.textContent).not.toContain('title:')
     expect(screen.getByText('季度计划')).toBeTruthy()
-    expect(screen.getByText('a')).toBeTruthy()
+    expect(screen.getByText('#a')).toBeTruthy()
   })
 
   test('F2：派生文件顶部出「派生自 X」回链，点击选中原文件', async () => {

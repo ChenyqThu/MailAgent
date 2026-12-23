@@ -102,10 +102,10 @@ export function renderSummary(text: string | undefined, onJump: (id: number) => 
             onJump(id)
           }}
           style={{
-            color: 'rgb(var(--c-accent))',
+            color: 'rgb(var(--ink-fg))',
             textDecoration: 'underline',
             textUnderlineOffset: 3,
-            textDecorationColor: 'rgb(var(--c-accent) / 0.45)',
+            textDecorationColor: 'rgb(var(--ink-fg-3))',
             textDecorationThickness: 1,
             cursor: 'pointer',
             fontWeight: 500

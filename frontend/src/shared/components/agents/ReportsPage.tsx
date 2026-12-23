@@ -1,4 +1,4 @@
-// Sprint 20 — 报告页：master 列表（cadence 过滤 + 状态徽标）+ 详情（BlockRenderer
+// Sprint 20 — 报告页：master 列表（cadence 过滤）+ 详情（BlockRenderer
 // + generating/failed/empty 态）。窄屏单栏 + 返回栈。移植自 ~/Downloads/agents/reports.jsx。
 //
 // 08-27 P3：从 `/agents?tab=reports` 拆成一级域 `/reports`。清单列即报告域的二级栏
@@ -12,12 +12,14 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, MessageSquare, RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 
 import type {
   AgentAvatarConfig,
+  ReportAgentConfig,
   ReportBlock,
   ReportCadence,
+  ReportHeaderBlock,
   ReportListItem
 } from '@shared/api/types'
 import { MANUAL_CHAT_REPORT_AGENT_ID, REPORT_CADENCES } from '@shared/api/reportBlocks'
@@ -36,10 +38,23 @@ import { pickNeighbor } from '@shared/hooks/useListContinuity'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
-import { SegmentedControl } from '@shared/components/ui/segmented'
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  ExternalLink,
+  Loader2,
+  RefreshCwIcon
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { ListRow } from '@shared/components/ui/ListRow'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import type { PopmenuItem } from '@shared/components/ui/Popmenu'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { ErrorBoundary } from '@shared/components/ErrorBoundary'
-import { Skeleton, SkeletonCard } from '@shared/components/feedback/LoadingSkeleton'
+import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -47,52 +62,19 @@ import { LeavingRow } from '@shared/components/ui/LeavingRow'
 import { BlockRenderer } from './BlockRenderer'
 import { EmailSourcePanel } from './EmailSourcePanel'
 import { ReportExportButton } from './ReportExportButton'
-import { ReportsEmpty } from './ReportsEmpty'
-import { CadencePill, ReportIcon, StatusBadge } from './primitives'
+import { GenerateNow, ReportsEmpty } from './ReportsEmpty'
 import { AgentAvatar } from './AgentAvatar'
 import { TechnicalDetails } from './TechnicalDetails'
-import {
-  FIXED_RENDER,
-  fmtClock,
-  scrollToEmail,
-  type RenderCtx,
-  type ReportEmailItemForPanel
-} from './lib'
+import { BLOCK_TITLE, REPORT_ROW } from './blocks/reportRow'
+import { FIXED_RENDER, scrollToEmail, type RenderCtx, type ReportEmailItemForPanel } from './lib'
 import { useNarrow, useReport, useReportConfig, useReportList } from './hooks'
 import { REPORT_HIDE_SCOPE } from './hideScope'
 import { isReportGenerating } from './reportRuns'
 import { useListRowNav, type ListRowNav } from './useListRowNav'
 import { useDeferredDeleteReport } from './useDeferredDeleteReport'
-import { reportNameOf } from './reportName'
+import { reportFullTime, reportNameOf, reportTimeText } from './reportName'
 import { useReportRun, type ReportRun } from './useReportRun'
 
-// 内联按钮缺 :active 伪类 → 用 pointer 事件落地 press scale（DESIGN §9.3 / make-interfaces #12）。
-// scale 0.97 ≥ 0.95 红线；调用方须在 style 里把 transform 列进 transition（含 transform，禁 transition:all）。
-const PRESS_SCALE = 'scale(0.97)'
-function pressHandlers(): {
-  onMouseDown: (e: React.MouseEvent<HTMLElement>) => void
-  onMouseUp: (e: React.MouseEvent<HTMLElement>) => void
-} {
-  return {
-    onMouseDown: (e) => {
-      e.currentTarget.style.transform = PRESS_SCALE
-    },
-    onMouseUp: (e) => {
-      e.currentTarget.style.transform = 'none'
-    }
-  }
-}
-
-// Indexed by Date.getDay() (0 = Sunday … 6 = Saturday) → i18n key.
-const WEEKDAY_KEYS = [
-  'agents.reports.weekday.sun',
-  'agents.reports.weekday.mon',
-  'agents.reports.weekday.tue',
-  'agents.reports.weekday.wed',
-  'agents.reports.weekday.thu',
-  'agents.reports.weekday.fri',
-  'agents.reports.weekday.sat'
-]
 const CADENCE_LABELS: Record<ReportCadence, string> = {
   daily: '日报',
   weekly: '周报',
@@ -104,174 +86,107 @@ const CADENCE_FILTERS: Array<[string, string]> = [
   ...REPORT_CADENCES.map((cadence) => [cadence, CADENCE_LABELS[cadence]] as [string, string])
 ]
 
+/** agent_id → 显示名。 */
+function useReportAgentNames(agents: ReportAgentConfig[]): Record<string, string> {
+  const { t } = useTranslation()
+  return useMemo(
+    () => ({
+      // manual chat 写的报告归属于哨兵作者（它不是 report_agent 行，故不在 agents 里）。没有这一
+      // 条时分组标题会显示裸 id 'custom_ai'。真 agent 排在后面 → 同名 id 以真配置为准。
+      [MANUAL_CHAT_REPORT_AGENT_ID]: t('agents.reports.assistantAuthor'),
+      ...Object.fromEntries(agents.map((agent) => [agent.id, agent.title || agent.id]))
+    }),
+    [agents, t]
+  )
+}
+
 // ─── master 列表行 ───────────────────────────────────────────────────────────
 function ReportListRow({
   rowProps,
   item,
+  agentNames,
   selected,
   onClick,
-  onDelete,
-  agentTitle,
-  agentAvatar
+  onDelete
 }: {
   rowProps: ReturnType<ListRowNav<string>['rowProps']>
   item: ReportListItem
+  agentNames: Record<string, string>
   selected: boolean
   onClick: () => void
   /** 不传 = 这一处不提供删除（导航速览），行上不出垃圾桶。 */
   onDelete?: () => void
-  agentTitle?: string
-  agentAvatar?: AgentAvatarConfig | null
 }): React.ReactElement {
-  const { t } = useTranslation()
-  const weekday = (() => {
-    const d = new Date(item.report_date)
-    return Number.isNaN(d.getTime()) ? '' : t(WEEKDAY_KEYS[d.getDay()])
-  })()
+  const { t, i18n } = useTranslation()
+  const seconds = item.generated_at ?? item.created_at
+  const counts = item.cadence === 'custom' ? null : item.counts
+  const countLine = counts
+    ? [
+        t('agents.reports.count.total', { count: counts.total ?? 0 }),
+        (counts.urgent ?? 0) > 0 && t('agents.reports.count.urgent', { count: counts.urgent }),
+        (counts.replied ?? 0) > 0 && t('agents.reports.count.replied', { count: counts.replied })
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null
   return (
-    <div className="relative group">
-      <button
-        type="button"
-        {...rowProps}
-        onClick={onClick}
-        style={{
-          position: 'relative',
-          display: 'block',
-          width: '100%',
-          textAlign: 'left',
-          padding: '11px 36px 11px 16px',
-          borderRadius: 9,
-          cursor: 'pointer',
-          fontFamily: 'inherit',
-          background: selected ? 'rgb(var(--ink-fg) / 0.07)' : 'transparent',
-          border: `1px solid ${selected ? 'var(--hairline-strong)' : 'transparent'}`,
-          transition: 'background 120ms'
-        }}
-        onMouseEnter={(e) => {
-          if (!selected) e.currentTarget.style.background = 'rgb(var(--ink-fg) / 0.03)'
-        }}
-        onMouseLeave={(e) => {
-          if (!selected) e.currentTarget.style.background = 'transparent'
-        }}
-      >
-        {selected && (
-          <span
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 8,
-              bottom: 8,
-              width: 3,
-              borderRadius: 2,
-              background: 'rgb(var(--c-accent))'
-            }}
-          />
-        )}
-        <div className="flex items-center" style={{ gap: 8, marginBottom: 6 }}>
-          {item.cadence === 'custom' && (
-            <AgentAvatar agentId={item.agent_id} config={agentAvatar} size={24} />
-          )}
-          <span
-            style={{
-              fontSize: 13,
-              fontWeight: 600,
-              color: 'rgb(var(--ink-fg))',
-              fontVariantNumeric: 'tabular-nums'
-            }}
-          >
-            {item.cadence === 'custom'
-              ? agentTitle || t('common.unknownAgent')
-              : item.report_date.slice(5).replace('-', '/')}
-          </span>
-          {item.cadence !== 'custom' && (
-            <span style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))' }}>{weekday}</span>
-          )}
-          {item.cadence !== 'custom' && <CadencePill cadence={item.cadence} />}
-          <span style={{ flex: 1 }} />
-          <StatusBadge status={item.status} />
-        </div>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'rgb(var(--ink-fg-1))',
-            lineHeight: 1.45,
-            textWrap: 'pretty',
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-            overflow: 'hidden'
-          }}
+    <ListRow
+      title={reportNameOf(item, agentNames, t)}
+      selected={selected}
+      onOpen={onClick}
+      buttonProps={rowProps}
+      description={
+        <span
+          className="tabular-nums"
+          title={seconds == null ? undefined : reportFullTime(seconds * 1000, i18n.language)}
         >
-          {item.headline}
-        </p>
-        {item.cadence === 'custom' && (
-          <div
-            style={{
-              marginTop: 7,
-              fontFamily: 'ui-monospace, monospace',
-              fontSize: 11,
-              color: 'rgb(var(--ink-fg-3))'
-            }}
+          {[
+            seconds != null && reportTimeText(seconds * 1000, t),
+            t(`agents.cadence.${item.cadence}`),
+            // 按周期生成的旧报告，写它的 Agent 可能已经没了，这种不写「未知」。
+            agentNames[item.agent_id] ?? (item.cadence === 'custom' && t('common.unknownAgent'))
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      }
+      actions={
+        onDelete && (
+          <HoverTip
+            asChild
+            text={t('agents.reports.delete')}
+            shortcut="reportsDelete"
+            side="left"
+            portal
           >
-            {fmtClock(item.generated_at ?? item.created_at ?? undefined)}
-          </div>
-        )}
-        {item.cadence !== 'custom' && item.status === 'ready' && item.counts && (
-          <div
-            className="flex items-center"
-            style={{
-              gap: 8,
-              marginTop: 7,
-              fontFamily: 'ui-monospace, monospace',
-              fontSize: 11,
-              color: 'rgb(var(--ink-fg-3))'
-            }}
-          >
-            <span>{t('agents.reports.count.total', { count: item.counts.total ?? 0 })}</span>
-            {(item.counts.urgent ?? 0) > 0 && (
-              <>
-                <span>·</span>
-                <span style={{ color: 'rgb(var(--c-crit))' }}>
-                  {t('agents.reports.count.urgent', { count: item.counts.urgent })}
-                </span>
-              </>
-            )}
-            {(item.counts.replied ?? 0) > 0 && (
-              <>
-                <span>·</span>
-                <span style={{ color: 'rgb(var(--c-ok))' }}>
-                  {t('agents.reports.count.replied', { count: item.counts.replied })}
-                </span>
-              </>
-            )}
-          </div>
-        )}
-      </button>
-      {onDelete && (
-        <HoverTip
-          text={t('agents.reports.delete')}
-          shortcut="reportsDelete"
-          side="left"
-          portal
-          className="absolute top-2 right-2"
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              tabIndex={rowProps.tabIndex}
+              aria-label={t('agents.reports.delete')}
+              onClick={onDelete}
+              className="size-5 text-ink-fg-2 hover:bg-fail/10 hover:text-fail [&_svg]:size-3.5"
+            >
+              <Trash2 aria-hidden />
+            </Button>
+          </HoverTip>
+        )
+      }
+    >
+      {item.status === 'ready' ? (
+        countLine === null ? undefined : (
+          <span className="block truncate text-aux tabular-nums text-ink-fg-2">{countLine}</span>
+        )
+      ) : (
+        <StatusText
+          tone={item.status === 'failed' ? 'fail' : 'neutral'}
+          icon={item.status === 'generating' ? <Loader2 className="animate-spin" /> : undefined}
         >
-          <button
-            type="button"
-            tabIndex={rowProps.tabIndex}
-            aria-label={t('agents.reports.delete')}
-            onClick={onDelete}
-            className={cn(
-              'p-1.5 rounded',
-              'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-              'transition-opacity duration-fast',
-              'text-ink-fg-3 hover:text-fail hover:bg-fail/10'
-            )}
-          >
-            <Trash2 size={13} strokeWidth={2} />
-          </button>
-        </HoverTip>
+          {t(`agents.status.${item.status}`)}
+        </StatusText>
       )}
-    </div>
+    </ListRow>
   )
 }
 
@@ -370,6 +285,8 @@ export function ReportList({
   keys?: { enabled: boolean }
 }): React.ReactElement {
   const { t } = useTranslation()
+  const { agents } = useReportConfig()
+  const runnable = agents.filter((agent) => agent.type === 'report' && agent.enabled)
   const onScroll = (e: React.UIEvent<HTMLDivElement>): void => {
     if (!hasMore || isFetchingMore) return
     const el = e.currentTarget
@@ -394,16 +311,12 @@ export function ReportList({
   // 没有方向键的地方（导航速览）每一行都要能用 Tab 走到。
   const rowProps = (id: string): ReturnType<typeof nav.rowProps> =>
     keys ? nav.rowProps(id) : { ...nav.rowProps(id), tabIndex: 0 }
-  const renderRow = (
-    { key, item: it, leaving }: (typeof rows)[number],
-    agentId?: string
-  ): React.ReactElement => {
+  const renderRow = ({ key, item: it, leaving }: (typeof rows)[number]): React.ReactElement => {
     const row = (
       <ReportListRow
         rowProps={rowProps(it.id)}
         item={it}
-        agentTitle={agentId === undefined ? undefined : agentNames[agentId]}
-        agentAvatar={agentId === undefined ? undefined : agentAvatars[agentId]}
+        agentNames={agentNames}
         selected={it.id === selectedId}
         onClick={() => onSelect(it.id)}
         onDelete={onDelete && (() => onDelete(it.id))}
@@ -417,58 +330,51 @@ export function ReportList({
   }
   return (
     <div
+      className="flex h-full shrink-0 flex-col"
       style={{
         width: fluid ? '100%' : 'var(--app-second-w, 336px)',
-        flexShrink: 0,
-        borderRight: fluid ? 'none' : '1px solid var(--hairline)',
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        background: 'transparent'
+        borderRight: fluid ? 'none' : '1px solid var(--hairline)'
       }}
     >
+      <div className="flex h-11 shrink-0 items-center gap-2 pl-5 pr-2">
+        <h2 className="text-body font-semibold text-ink-fg">{t('agents.reports.history')}</h2>
+        <span className="text-meta tabular-nums text-ink-fg-2">
+          {isError ? '—' : total || items.length}
+        </span>
+        <span className="flex-1" />
+        {onDelete && runnable.length > 0 && <GenerateNow agents={runnable} compact />}
+      </div>
       <div
-        style={{
-          padding: '14px 14px 10px',
-          borderBottom: '1px solid rgb(var(--ink-border-soft))',
-          flexShrink: 0
-        }}
+        role="tablist"
+        aria-label={t('agents.reports.history')}
+        className="flex shrink-0 items-center gap-0.5 border-b border-[var(--hairline)] px-3.5 pb-1.5"
       >
-        <div className="flex items-center" style={{ gap: 8, marginBottom: 11 }}>
-          <h2 style={{ fontSize: 14, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-            {t('agents.reports.history')}
-          </h2>
-          <span
-            style={{
-              fontFamily: 'ui-monospace, monospace',
-              fontSize: 11,
-              color: 'rgb(var(--ink-fg-3))'
-            }}
+        {CADENCE_FILTERS.map(([key]) => (
+          <Button
+            key={key}
+            type="button"
+            variant="ghost"
+            size="sm"
+            role="tab"
+            aria-selected={filter === key}
+            onClick={() => onFilter(key)}
+            className={cn(
+              'px-1.5',
+              filter === key ? 'bg-ink-fg/[0.08] text-ink-fg' : 'font-normal text-ink-fg-2'
+            )}
           >
-            {isError ? '—' : total || items.length}
-          </span>
-        </div>
-        {/* v0.7.2 — 统一 SegmentedControl（视觉与原 .seg + .on 一致 + 滑动指示器）。 */}
-        <SegmentedControl
-          value={filter}
-          onChange={onFilter}
-          ariaLabel={t('agents.reports.history')}
-          fluid
-          className="w-full"
-          options={CADENCE_FILTERS.map(([k]) => ({ value: k, label: t(`agents.cadence.${k}`) }))}
-        />
+            {t(`agents.cadence.${key}`)}
+          </Button>
+        ))}
       </div>
       <div
         ref={listRef}
         onFocus={nav.onFocus}
         onKeyDown={nav.onKeyDown}
-        className="scrollbar-thin"
-        style={{ flex: 1, overflowY: 'auto', padding: '8px 8px' }}
+        className="scrollbar-thin flex-1 overflow-y-auto px-1 py-1"
         onScroll={onScroll}
       >
-        {keys?.enabled && onDelete && (
-          <ReportListKeys nav={nav} onDelete={onDelete} />
-        )}
+        {keys?.enabled && onDelete && <ReportListKeys nav={nav} onDelete={onDelete} />}
         {staleSince !== null && (
           <StaleDataNotice updatedAt={staleSince} onRetry={onReload} className="mb-2" />
         )}
@@ -481,49 +387,34 @@ export function ReportList({
         ) : loading && items.length === 0 ? (
           <div role="status" aria-label={t('agents.reports.loading')}>
             {Array.from({ length: 4 }, (_, i) => (
-              // 和报告行同样的内边距和两行（标题 + 摘要），加载完不跳。
-              <div key={`report-skeleton-${i}`} style={{ padding: '11px 16px' }}>
-                <Skeleton rows={2} />
+              // 和报告行同样的内边距和三行，加载完不跳。
+              <div key={`report-skeleton-${i}`} className="px-4 py-2.5">
+                <Skeleton rows={3} />
               </div>
             ))}
           </div>
         ) : items.length === 0 ? (
           <ReportsEmpty filter={filter} onFilter={onFilter} readOnly={onDelete === undefined} />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <div className="flex flex-col">
             {scheduled.map((row) => renderRow(row))}
             {customGroups.map(([agentId, group]) => (
-              <section key={agentId} style={{ marginTop: scheduled.length > 0 ? 12 : 2 }}>
-                <div
-                  className="flex items-center"
-                  style={{
-                    gap: 8,
-                    padding: '5px 10px 6px',
-                    fontSize: 12,
-                    color: 'rgb(var(--ink-fg-2))'
-                  }}
-                >
+              <section key={agentId}>
+                <div className="flex items-center gap-2 px-4 pb-1 pt-3 text-aux text-ink-fg-2">
                   <AgentAvatar agentId={agentId} config={agentAvatars[agentId]} size={20} />
-                  <span style={{ fontWeight: 600 }} title={agentNames[agentId] ? undefined : agentId}>
+                  <span
+                    className="min-w-0 flex-1 truncate font-semibold"
+                    title={agentNames[agentId] ? undefined : agentId}
+                  >
                     {agentNames[agentId] || t('common.unknownAgent')}
                   </span>
-                  <span style={{ flex: 1 }} />
-                  <span style={{ fontFamily: 'ui-monospace, monospace' }}>
-                    {group.filter((row) => !row.leaving).length}
-                  </span>
+                  <span className="tabular-nums">{group.filter((row) => !row.leaving).length}</span>
                 </div>
-                {group.map((row) => renderRow(row, agentId))}
+                {group.map((row) => renderRow(row))}
               </section>
             ))}
             {isFetchingMore && (
-              <div
-                style={{
-                  padding: '10px 14px',
-                  fontSize: 12,
-                  color: 'rgb(var(--ink-fg-3))',
-                  textAlign: 'center'
-                }}
-              >
+              <div className="px-4 py-2.5 text-center text-aux text-ink-fg-2">
                 {t('agents.reports.loadingMore')}
               </div>
             )}
@@ -538,26 +429,21 @@ export function ReportList({
 function GeneratingState({ title }: { title: string }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div
-      style={{ maxWidth: 720, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}
-    >
-      <div className="flex items-center" style={{ gap: 10 }}>
-        <span className="spin" style={{ color: 'rgb(var(--c-info))', display: 'flex' }}>
-          <ReportIcon name="loader" size={18} />
-        </span>
-        <span style={{ fontSize: 15, fontWeight: 600 }}>
-          <ShimmerText text={title} neutral />
-        </span>
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2 text-body font-semibold">
+        <Loader2 size={16} aria-hidden className="animate-spin text-ink-fg-2" />
+        <ShimmerText text={title} neutral />
       </div>
-      <p style={{ fontSize: 13, color: 'rgb(var(--ink-fg-2))' }}>
-        {t('agents.reports.generatingHint')}
-      </p>
-      {[80, 100, 60].map((w, i) => (
-        <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div className="shimmer" style={{ height: 14, width: `${w * 0.4}%`, borderRadius: 5 }} />
-          <div className="shimmer" style={{ height: 64, width: '100%', borderRadius: 10 }} />
-        </div>
-      ))}
+      <p className="text-aux text-ink-fg-2">{t('agents.reports.generatingHint')}</p>
+      <div className="flex flex-col gap-3">
+        {[40, 92, 76, 84].map((width) => (
+          <div
+            key={width}
+            className="shimmer h-3.5 rounded-[var(--r-small)]"
+            style={{ width: `${width}%` }}
+          />
+        ))}
+      </div>
     </div>
   )
 }
@@ -569,7 +455,7 @@ function LoadingState(): React.ReactElement {
     <div role="status" aria-label={t('agents.reports.loading')} className="flex flex-col gap-5">
       <Skeleton rows={1} width="1/2" />
       <Skeleton rows={3} />
-      <SkeletonCard />
+      <Skeleton rows={4} />
     </div>
   )
 }
@@ -595,6 +481,30 @@ function runLabels(run: ReportRun, t: TFunction): { label: string; hint: string 
   }
 }
 
+/** 出错说明：发生了什么、下一步做什么。 */
+function FailureNote({
+  title,
+  hint,
+  children
+}: {
+  title: string
+  hint?: string
+  children?: React.ReactNode
+}): React.ReactElement {
+  return (
+    <Surface className="flex gap-2.5">
+      <CircleAlert size={15} aria-hidden className="mt-[4.5px] shrink-0 text-fail" />
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+        <div>
+          <h3 className="text-body font-semibold leading-6 text-ink-fg">{title}</h3>
+          {hint && <p className="text-aux text-ink-fg-1">{hint}</p>}
+        </div>
+        {children}
+      </div>
+    </Surface>
+  )
+}
+
 function FailedState({
   error,
   run
@@ -605,77 +515,23 @@ function FailedState({
   const { t } = useTranslation()
   const labels = run && runLabels(run, t)
   return (
-    <div
-      style={{
-        maxWidth: 520,
-        margin: '60px auto 0',
-        textAlign: 'center',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 14
-      }}
-    >
-      <span
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: 13,
-          display: 'grid',
-          placeItems: 'center',
-          background: 'rgb(var(--c-fail) / 0.12)',
-          color: 'rgb(var(--c-fail))'
-        }}
-      >
-        <ReportIcon name="alert" size={24} />
-      </span>
-      <div>
-        <h3 style={{ fontSize: 16, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-          {t('agents.reports.failed')}
-        </h3>
-        <p style={{ fontSize: 13, color: 'rgb(var(--ink-fg-2))', marginTop: 6 }}>
-          {t('agents.reports.failedHint')}
-        </p>
-      </div>
+    <FailureNote title={t('agents.reports.failed')} hint={t('agents.reports.failedHint')}>
       {run && labels && (
         <HoverTip
+          asChild
           text={labels.hint}
           shortcut={run.kind === 'regenerate' ? 'reportsRegenerate' : undefined}
           side="bottom"
           portal
         >
-          <button
-            type="button"
-            onClick={run.start}
-            disabled={run.busy}
-            className="flex items-center"
-            style={{
-              gap: 7,
-              padding: '8px 16px',
-              borderRadius: 8,
-              fontFamily: 'inherit',
-              fontSize: 13.5,
-              fontWeight: 500,
-              cursor: run.busy ? 'wait' : 'pointer',
-              color: 'rgb(var(--c-accent))',
-              background: 'rgb(var(--c-accent) / 0.10)',
-              border: '1px solid rgb(var(--c-accent) / 0.30)',
-              transition: 'transform 120ms cubic-bezier(0.4,0,0.2,1)'
-            }}
-            {...pressHandlers()}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'none'
-            }}
-          >
-            <span className={run.busy ? 'spin' : undefined} style={{ display: 'flex' }}>
-              <ReportIcon name="refresh" size={14} />
-            </span>
+          <Button type="button" size="sm" onClick={run.start} disabled={run.busy}>
+            {run.busy ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCwIcon />}
             {labels.label}
-          </button>
+          </Button>
         </HoverTip>
       )}
       {error && <TechnicalDetails raw={error} />}
-    </div>
+    </FailureNote>
   )
 }
 
@@ -684,54 +540,12 @@ function FailedState({
 function RenderErrorState({ onRetry }: { onRetry: () => void }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div
-      style={{
-        maxWidth: 520,
-        margin: '60px auto 0',
-        textAlign: 'center',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 14
-      }}
-    >
-      <span
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: 13,
-          display: 'grid',
-          placeItems: 'center',
-          background: 'rgb(var(--c-fail) / 0.12)',
-          color: 'rgb(var(--c-fail))'
-        }}
-      >
-        <ReportIcon name="alert" size={24} />
-      </span>
-      <h3 style={{ fontSize: 16, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-        {t('agents.reports.renderError')}
-      </h3>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="flex items-center"
-        style={{
-          gap: 7,
-          padding: '8px 16px',
-          borderRadius: 8,
-          fontFamily: 'inherit',
-          fontSize: 13.5,
-          fontWeight: 500,
-          cursor: 'pointer',
-          color: 'rgb(var(--c-accent))',
-          background: 'rgb(var(--c-accent) / 0.10)',
-          border: '1px solid rgb(var(--c-accent) / 0.30)'
-        }}
-      >
-        <ReportIcon name="refresh" size={14} />
+    <FailureNote title={t('agents.reports.renderError')}>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+        <RefreshCwIcon />
         {t('agents.reports.renderErrorRetry')}
-      </button>
-    </div>
+      </Button>
+    </FailureNote>
   )
 }
 
@@ -740,38 +554,9 @@ function EmptyState({ item }: { item: ReportListItem }): React.ReactElement {
   // 周报、月报汇总的是日报，「空」说的是没有日报，不是没有邮件。
   const key = item.cadence === 'daily' ? 'empty' : 'emptySummary'
   return (
-    <div
-      style={{
-        maxWidth: 460,
-        margin: '70px auto 0',
-        textAlign: 'center',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 14
-      }}
-    >
-      <span
-        style={{
-          width: 52,
-          height: 52,
-          borderRadius: 13,
-          display: 'grid',
-          placeItems: 'center',
-          background: 'rgb(var(--ink-3))',
-          color: 'rgb(var(--ink-fg-3))'
-        }}
-      >
-        <ReportIcon name="checkcircle" size={24} />
-      </span>
-      <div>
-        <h3 style={{ fontSize: 16, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-          {t(`agents.reports.${key}`)}
-        </h3>
-        <p style={{ fontSize: 13, color: 'rgb(var(--ink-fg-2))', marginTop: 6, lineHeight: 1.55 }}>
-          {t(`agents.reports.${key}Hint`)}
-        </p>
-      </div>
+    <div>
+      <p className="text-body text-ink-fg">{t(`agents.reports.${key}`)}</p>
+      <p className="text-aux text-ink-fg-2">{t(`agents.reports.${key}Hint`)}</p>
     </div>
   )
 }
@@ -903,11 +688,9 @@ function splitTeamsSectionBlocks(blocks: ReportBlock[]): {
 
 function TeamsReportSection({
   section,
-  dense,
   onOpenTeams
 }: {
   section: ExtractedTeamsSection
-  dense: boolean
   onOpenTeams: (target: TeamsReportNavTarget) => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -926,93 +709,46 @@ function TeamsReportSection({
     return t('agents.block.teams.chat')
   }
 
+  const openIcon = (
+    <span aria-label={t('agents.block.teams.open')} className="mr-1.5 flex shrink-0 text-ink-fg-2">
+      <ChevronRight size={14} aria-hidden />
+    </span>
+  )
+
   return (
-    <section
-      data-testid="teams-report-section"
-      style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-    >
-      <div className="flex items-center" style={{ gap: 9 }}>
-        <span style={{ color: 'rgb(var(--c-info))', display: 'flex' }}>
-          <MessageSquare size={15} />
-        </span>
-        <h2 style={{ fontSize: 14, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-          {section.title}
-        </h2>
-        {section.intro && (
-          <span style={{ fontSize: 12.5, color: 'rgb(var(--ink-fg-2))' }}>· {section.intro}</span>
-        )}
+    <section data-testid="teams-report-section" className="flex flex-col gap-2 pt-2">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h2 className={BLOCK_TITLE}>{section.title}</h2>
+        {section.intro && <span className="text-aux text-ink-fg-2">· {section.intro}</span>}
       </div>
 
       {section.attentionItems.length > 0 && (
-        <div
-          style={{
-            padding: dense ? '10px 12px' : '12px 14px',
-            borderRadius: 10,
-            background: 'rgb(var(--c-warn) / 0.08)',
-            border: '1px solid rgb(var(--c-warn) / 0.28)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6
-          }}
-        >
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'rgb(var(--c-warn))' }}>
+        <div>
+          <StatusText tone="warn" className="font-semibold">
             {section.attentionTitle ??
               t('agents.block.teams.attention', { count: section.attentionItems.length })}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          </StatusText>
+          <div className="flex flex-col">
             {section.attentionItems.map((item, idx) => (
               <button
                 key={`${item.conversation_id}-${item.trigger_message_id ?? idx}`}
                 type="button"
                 data-testid="teams-report-item"
                 onClick={() => activate(item)}
-                className="flex items-center justify-between text-left transition-colors duration-fast hover:bg-ink-fg/5"
-                style={{
-                  gap: 10,
-                  padding: '6px 8px',
-                  borderRadius: 7,
-                  border: 0,
-                  background: 'transparent',
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                  width: '100%'
-                }}
+                className={cn(REPORT_ROW, 'cursor-default items-center')}
               >
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div
-                    style={{
-                      fontSize: 13,
-                      fontWeight: 500,
-                      color: 'rgb(var(--ink-fg))',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-body text-ink-fg">
                     {item.title}
-                    {item.sender_name ? ` · ${item.sender_name}` : ''}
-                  </div>
+                    {item.sender_name && item.sender_name !== item.title
+                      ? ` · ${item.sender_name}`
+                      : ''}
+                  </span>
                   {item.preview && (
-                    <div
-                      style={{
-                        fontSize: 12.5,
-                        color: 'rgb(var(--ink-fg-2))',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        marginTop: 1
-                      }}
-                    >
-                      {item.preview}
-                    </div>
+                    <span className="block truncate text-aux text-ink-fg-2">{item.preview}</span>
                   )}
-                </div>
-                <span
-                  aria-label={t('agents.block.teams.open')}
-                  style={{ color: 'rgb(var(--ink-fg-3))', flexShrink: 0, display: 'flex' }}
-                >
-                  <ChevronRight size={14} />
                 </span>
+                {openIcon}
               </button>
             ))}
           </div>
@@ -1020,21 +756,9 @@ function TeamsReportSection({
       )}
 
       {section.highlightItems.length > 0 && (
-        <div
-          style={{
-            padding: dense ? '12px 14px' : '14px 16px',
-            borderRadius: 10,
-            background: 'rgb(var(--ink-1))',
-            border: '1px solid rgb(var(--ink-border-soft))',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6
-          }}
-        >
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-            {t('agents.block.teams.highlights')}
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div>
+          <div className={BLOCK_TITLE}>{t('agents.block.teams.highlights')}</div>
+          <div className="flex flex-col">
             {section.highlightItems.map((item, idx) => {
               const detailText =
                 item.summary ??
@@ -1049,67 +773,15 @@ function TeamsReportSection({
                   type="button"
                   data-testid="teams-report-item"
                   onClick={() => activate(item)}
-                  className="flex items-center justify-between text-left transition-colors duration-fast hover:bg-ink-fg/5"
-                  style={{
-                    gap: 10,
-                    padding: '6px 8px',
-                    borderRadius: 7,
-                    border: 0,
-                    background: 'transparent',
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                    width: '100%'
-                  }}
+                  className={cn(REPORT_ROW, 'cursor-default items-center')}
                 >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="flex items-center" style={{ gap: 6 }}>
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 500,
-                          color: 'rgb(var(--c-accent))',
-                          background: 'rgb(var(--c-accent) / 0.10)',
-                          padding: '1px 6px',
-                          borderRadius: 4,
-                          flexShrink: 0
-                        }}
-                      >
-                        {kindLabel(item)}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 13,
-                          fontWeight: 500,
-                          color: 'rgb(var(--ink-fg))',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        {item.title}
-                      </span>
-                    </div>
-                    {detailText && (
-                      <div
-                        style={{
-                          fontSize: 12.5,
-                          color: 'rgb(var(--ink-fg-2))',
-                          marginTop: 2,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap'
-                        }}
-                      >
-                        {detailText}
-                      </div>
-                    )}
-                  </div>
-                  <span
-                    aria-label={t('agents.block.teams.open')}
-                    style={{ color: 'rgb(var(--ink-fg-3))', flexShrink: 0, display: 'flex' }}
-                  >
-                    <ChevronRight size={14} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-body text-ink-fg">{item.title}</span>
+                    <span className="block truncate text-aux text-ink-fg-2">
+                      {[kindLabel(item), detailText].filter(Boolean).join(' · ')}
+                    </span>
                   </span>
+                  {openIcon}
                 </button>
               )
             })}
@@ -1126,15 +798,20 @@ export function ReportDetailView({
   item,
   ctx,
   run,
-  onOpenTeams
+  onOpenTeams,
+  onDelete
 }: {
   item: ReportListItem
   ctx: RenderCtx
   /** null = 这份报告不能再跑，不出按钮。 */
   run: ReportRun | null
   onOpenTeams?: (target: TeamsReportNavTarget) => void
+  /** 不传 = 这里不提供删除。 */
+  onDelete?: () => void
 }): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { agents } = useReportConfig()
+  const agentNames = useReportAgentNames(agents)
   const mailApi = useMailApi()
   // task 08-27 P5 —— 本组件既是 /reports 的详情面，也是轻窗的整窗内容（DetachedShell）。
   const detached = useDetachedMode((s) => s.isDetached)
@@ -1160,182 +837,175 @@ export function ReportDetailView({
   useKeymapShortcut('reportsRegenerate', regenerate, {
     enabled: run !== null && run.kind === 'regenerate' && !run.busy
   })
-  // console（定稿）→ 详情全宽，与 Agents/Chats tab 一致（消除右侧留白）；
-  // document（长文阅读模式，当前未启用）→ 720 居中。空态/失败态各自内部已居中限宽。
-  const docLayout = ctx.layout === 'document'
+  const name = reportNameOf(item, agentNames, t)
+  const doc = status === 'ready' ? (report?.doc ?? null) : null
+  // 正文里的 header 块并进标题下面的元信息行，不在正文里重复一个大标题。
+  const header = doc?.blocks.find((block): block is ReportHeaderBlock => block.type === 'header')
+  const body = doc?.blocks.filter((block) => block !== header) ?? []
+  const seconds = item.generated_at ?? item.created_at
+  const generatedAt =
+    doc?.generated_at || (status === 'empty' && seconds != null ? seconds * 1000 : null)
+  const meta = [
+    generatedAt && (
+      <span title={reportFullTime(generatedAt, i18n.language)}>
+        {t('agents.reports.generatedAt', { time: reportTimeText(generatedAt, t) })}
+      </span>
+    ),
+    generatedAt && agentNames[item.agent_id],
+    item.cadence === 'custom' && header?.title !== name && header?.title,
+    header?.subtitle,
+    header?.date_label,
+    doc?.model
+  ].filter(Boolean)
+
+  // 「重新生成」常驻；「生成最新一期」「再运行一次」收进「更多」，进行中时露出来显示进度。
+  const runnableHere = run !== null && (status === 'ready' || status === 'empty')
+  const showRunButton = runnableHere && (run.kind === 'regenerate' || run.busy)
+  const menu: PopmenuItem[] = []
+  if (runnableHere && !showRunButton && labels) {
+    menu.push({
+      kind: 'action',
+      id: 'run',
+      label: labels.label,
+      description: labels.hint,
+      icon: <RefreshCwIcon size={14} />,
+      onSelect: run.start
+    })
+  }
+  // task 08-27 P5 —— 在新窗口打开这份报告（Electron 轻窗）。轻窗自身也渲染 ReportDetailView，
+  // 所以在轻窗里不挂（开出来只会是一模一样的第二个窗），web 上则没有第二窗口的概念。
+  if (doc && canOpenDetachedWindow() && !detached) {
+    menu.push({
+      kind: 'action',
+      id: 'open-window',
+      label: t('detached.openInWindow'),
+      icon: <ExternalLink size={14} aria-hidden />,
+      onSelect: () => mailApi.report.openDetached(item.id)
+    })
+  }
+  if (onDelete) {
+    menu.push({
+      kind: 'action',
+      id: 'delete',
+      label: t('agents.reports.delete'),
+      icon: <Trash2 size={14} aria-hidden />,
+      shortcutId: 'reportsDelete',
+      tone: 'danger',
+      onSelect: onDelete
+    })
+  }
 
   return (
-    <div className="scrollbar-thin" style={{ flex: 1, overflowY: 'auto', height: '100%' }}>
-      {report?.doc && status === 'ready' && (
-        <div
-          className="flex items-center"
-          style={{
-            gap: 10,
-            padding: '10px 24px',
-            borderBottom: '1px solid var(--hairline)',
-            fontFamily: 'ui-monospace, monospace',
-            fontSize: 11,
-            color: 'rgb(var(--ink-fg-3))',
-            position: 'sticky',
-            top: 0,
-            zIndex: 5,
-            background: 'rgb(var(--ink-1))'
-          }}
-        >
-          <CadencePill cadence={report.doc.cadence} />
-          {report.doc.model && <span>{report.doc.model}</span>}
-          <span>·</span>
-          <span>
-            {t('agents.reports.generatedAt')} {fmtClock(report.doc.generated_at)}
-          </span>
-          <span style={{ flex: 1 }} />
-          {/* 导出到资料库。两条显隐判据：
-              ① 资料库整域的门是 `desktopMac`（registry.ts 的 library 条目）—— 远程 web
-                 打不到 loopback serve-api，写进去的文件也没有地方能打开，所以门关着时
-                 连按钮都不该在；判据复用 `resolveStaticNavGate` 而不是自己再写一遍平台
-                 检测（useNavGates 的注释明写「两处求值共用一个函数」）。
-              ② 轻窗（DetachedShell）里不挂：那个壳**有意不挂 router**，成功回执的「打开」
-                 深链在里面无处可去 —— 而「没有去处的回执一律视为缺陷」（design §9.5）。 */}
-          {resolveStaticNavGate('desktopMac') && !detached && (
-            <ReportExportButton doc={report.doc} fallbackTitle={item.headline} />
-          )}
-          {/* task 08-27 P5 —— 在新窗口打开这份报告（Electron 轻窗）。与「重新生成」同一条
-              概要栏、同一套按钮形态；轻窗自身也渲染 ReportDetailView，所以在轻窗里不再挂
-              入口（开出来只会是一模一样的第二个窗），web 上则没有第二窗口的概念。 */}
-          {canOpenDetachedWindow() && !detached && (
-            <button
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      <header className="flex h-11 shrink-0 items-center gap-0.5 pl-5 pr-3">
+        <span className="min-w-0 truncate text-body font-semibold text-ink-fg">{name}</span>
+        <span className="ml-1.5 mr-2 shrink-0 text-aux text-ink-fg-2">
+          {t(`agents.cadence.${item.cadence}`)}
+        </span>
+        <span className="flex-1" />
+        {showRunButton && labels && (
+          <HoverTip
+            asChild
+            text={labels.hint}
+            shortcut={run.kind === 'regenerate' ? 'reportsRegenerate' : undefined}
+            side="bottom"
+            portal
+          >
+            <Button
               type="button"
-              onClick={() => mailApi.report.openDetached(item.id)}
-              className="flex items-center"
-              style={{
-                gap: 5,
-                fontFamily: 'inherit',
-                fontSize: 12,
-                color: 'rgb(var(--ink-fg-2))',
-                background: 'transparent',
-                border: 0,
-                cursor: 'pointer',
-                transition:
-                  'color 120ms cubic-bezier(0.4,0,0.2,1), transform 120ms cubic-bezier(0.4,0,0.2,1)'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.color = 'rgb(var(--c-accent))'
-              }}
-              {...pressHandlers()}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.color = 'rgb(var(--ink-fg-2))'
-                e.currentTarget.style.transform = 'none'
-              }}
+              variant="ghost"
+              size="icon"
+              aria-label={labels.label}
+              onClick={run.start}
+              disabled={run.busy}
             >
-              <ReportIcon name="external" size={12} />
-              {t('detached.openInWindow')}
-            </button>
+              {run.busy ? <Loader2 className="animate-spin" aria-hidden /> : <RefreshCwIcon />}
+            </Button>
+          </HoverTip>
+        )}
+        {/* 导出到资料库。两条显隐判据：
+            ① 资料库整域的门是 `desktopMac`（registry.ts 的 library 条目）—— 远程 web
+               打不到 loopback serve-api，写进去的文件也没有地方能打开，所以门关着时
+               连按钮都不该在；判据复用 `resolveStaticNavGate` 而不是自己再写一遍平台
+               检测（useNavGates 的注释明写「两处求值共用一个函数」）。
+            ② 轻窗（DetachedShell）里不挂：那个壳**有意不挂 router**，成功回执的「打开」
+               深链在里面无处可去 —— 而「没有去处的回执一律视为缺陷」（design §9.5）。 */}
+        {doc && resolveStaticNavGate('desktopMac') && !detached && (
+          <ReportExportButton doc={doc} fallbackTitle={item.headline} />
+        )}
+        <OverflowMenu items={menu} />
+      </header>
+      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-[var(--page-w-text)] px-8 pb-12 pt-4">
+          <h1 className="break-words text-subj font-semibold text-ink-fg">{name}</h1>
+          {meta.length > 0 && (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-aux tabular-nums text-ink-fg-2">
+              {meta.map((part, index) => (
+                <Fragment key={index}>
+                  {index > 0 && <span aria-hidden>·</span>}
+                  <span>{part}</span>
+                </Fragment>
+              ))}
+            </div>
           )}
-          {run && labels && (
-            <HoverTip
-              text={labels.hint}
-              shortcut={run.kind === 'regenerate' ? 'reportsRegenerate' : undefined}
-              side="bottom"
-              portal
-            >
-              <button
-                type="button"
-                onClick={run.start}
-                disabled={run.busy}
-                className="flex items-center"
-                style={{
-                  gap: 5,
-                  fontFamily: 'inherit',
-                  fontSize: 12,
-                  color: 'rgb(var(--ink-fg-2))',
-                  background: 'transparent',
-                  border: 0,
-                  cursor: run.busy ? 'wait' : 'pointer',
-                  transition:
-                    'color 120ms cubic-bezier(0.4,0,0.2,1), transform 120ms cubic-bezier(0.4,0,0.2,1)'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = 'rgb(var(--c-accent))'
-                }}
-                onMouseDown={(e) => {
-                  e.currentTarget.style.transform = PRESS_SCALE
-                }}
-                onMouseUp={(e) => {
-                  e.currentTarget.style.transform = 'none'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = 'rgb(var(--ink-fg-2))'
-                  e.currentTarget.style.transform = 'none'
-                }}
-              >
-                <span className={run.busy ? 'spin' : undefined} style={{ display: 'flex' }}>
-                  <ReportIcon name="refresh" size={12} />
-                </span>
-                {labels.label}
-              </button>
-            </HoverTip>
-          )}
-        </div>
-      )}
-      <div style={{ padding: ctx.dense ? '20px 24px 60px' : '28px 24px 60px' }}>
-        <div style={docLayout ? { maxWidth: 720, margin: '0 auto' } : undefined}>
-          {status === 'generating' && <GeneratingState title={t('agents.reports.generating')} />}
-          {status === 'failed' && <FailedState error={item.error} run={run} />}
-          {status === 'empty' && <EmptyState item={item} />}
-          {status === 'ready' &&
-            (run?.busy && run.kind === 'regenerate' ? (
-              <GeneratingState title={t('agents.reports.regenerating')} />
-            ) : isLoading ? (
-              <LoadingState />
-            ) : report?.doc ? (
-              // P2-9 — blocks are LLM-generated; a malformed block must not
-              // blank the whole window. resetKeys clears a held error when the
-              // user picks another report.
-              <ErrorBoundary
-                label="report-blocks"
-                resetKeys={[item.id]}
-                fallback={({ reset }) => <RenderErrorState onRetry={reset} />}
-              >
-                {/* 换一份报告就从默认折叠开始；分节展开状态按序号记，不能带到下一份。 */}
-                {(() => {
-                  const split = splitTeamsSectionBlocks(report.doc.blocks)
-                  const handleTeams =
-                    onOpenTeams ??
-                    ((target: TeamsReportNavTarget) => {
-                      useTeamsWorkspace.getState().selectConversation(target.conversationId, {
-                        title: target.title,
-                        focusMessageId: target.focusMessageId ?? null
+          <div className="mt-5">
+            {status === 'generating' && <GeneratingState title={t('agents.reports.generating')} />}
+            {status === 'failed' && <FailedState error={item.error} run={run} />}
+            {status === 'empty' && <EmptyState item={item} />}
+            {status === 'ready' &&
+              (run?.busy && run.kind === 'regenerate' ? (
+                <GeneratingState title={t('agents.reports.regenerating')} />
+              ) : isLoading ? (
+                <LoadingState />
+              ) : report?.doc ? (
+                // P2-9 — blocks are LLM-generated; a malformed block must not
+                // blank the whole window. resetKeys clears a held error when the
+                // user picks another report.
+                <ErrorBoundary
+                  label="report-blocks"
+                  resetKeys={[item.id]}
+                  fallback={({ reset }) => <RenderErrorState onRetry={reset} />}
+                >
+                  {/* 换一份报告就从默认折叠开始；分节展开状态按序号记，不能带到下一份。 */}
+                  {(() => {
+                    const split = splitTeamsSectionBlocks(body)
+                    const handleTeams =
+                      onOpenTeams ??
+                      ((target: TeamsReportNavTarget) => {
+                        useTeamsWorkspace.getState().selectConversation(target.conversationId, {
+                          title: target.title,
+                          focusMessageId: target.focusMessageId ?? null
+                        })
                       })
-                    })
-                  if (!split.teams) {
-                    return <BlockRenderer key={item.id} blocks={report.doc.blocks} ctx={ctx} />
-                  }
-                  const gap = ctx.dense ? 12 : 16
-                  return (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap }}>
-                      {split.before.length > 0 && (
-                        <BlockRenderer key={`${item.id}-before`} blocks={split.before} ctx={ctx} />
-                      )}
-                      <TeamsReportSection
-                        section={split.teams}
-                        dense={ctx.dense}
-                        onOpenTeams={handleTeams}
-                      />
-                      {split.after.length > 0 && (
-                        <BlockRenderer key={`${item.id}-after`} blocks={split.after} ctx={ctx} />
-                      )}
-                    </div>
-                  )
-                })()}
-              </ErrorBoundary>
-            ) : (
-              <QueryErrorState
-                title={t('agents.reports.contentLoadFailed')}
-                hint={isError ? undefined : t('agents.reports.contentMissing')}
-                error={isError ? error : undefined}
-                onRetry={refetch}
-              />
-            ))}
+                    if (!split.teams) {
+                      return <BlockRenderer key={item.id} blocks={body} ctx={ctx} />
+                    }
+                    return (
+                      <div className="flex flex-col gap-5">
+                        {split.before.length > 0 && (
+                          <BlockRenderer
+                            key={`${item.id}-before`}
+                            blocks={split.before}
+                            ctx={ctx}
+                          />
+                        )}
+                        <TeamsReportSection section={split.teams} onOpenTeams={handleTeams} />
+                        {split.after.length > 0 && (
+                          <BlockRenderer key={`${item.id}-after`} blocks={split.after} ctx={ctx} />
+                        )}
+                      </div>
+                    )
+                  })()}
+                </ErrorBoundary>
+              ) : (
+                <QueryErrorState
+                  title={t('agents.reports.contentLoadFailed')}
+                  hint={isError ? undefined : t('agents.reports.contentMissing')}
+                  error={isError ? error : undefined}
+                  onRetry={refetch}
+                />
+              ))}
+          </div>
         </div>
       </div>
     </div>
@@ -1351,15 +1021,7 @@ export function ReportsPage(): React.ReactElement {
   const list = useReportList(cadence)
   const { items, isLoading } = list
   const { agents } = useReportConfig()
-  const agentNames = useMemo(
-    () => ({
-      // manual chat 写的报告归属于哨兵作者（它不是 report_agent 行，故不在 agents 里）。没有这一
-      // 条时分组标题会显示裸 id 'custom_ai'。真 agent 排在后面 → 同名 id 以真配置为准。
-      [MANUAL_CHAT_REPORT_AGENT_ID]: t('agents.reports.assistantAuthor'),
-      ...Object.fromEntries(agents.map((agent) => [agent.id, agent.title || agent.id]))
-    }),
-    [agents, t]
-  )
+  const agentNames = useReportAgentNames(agents)
   const agentAvatars = useMemo(
     () => Object.fromEntries(agents.map((agent) => [agent.id, agent.avatar])),
     [agents]
@@ -1404,6 +1066,13 @@ export function ReportsPage(): React.ReactElement {
   const selectedId = selected?.id ?? null
 
   const reportName = (item: ReportListItem): string => reportNameOf(item, agentNames, t)
+
+  // 溯源面板和清单并排可见，换一份报告时上一份的邮件要收起来。
+  const [sourceFor, setSourceFor] = useState(selectedId)
+  if (sourceFor !== selectedId) {
+    setSourceFor(selectedId)
+    setSourceEmail(null)
+  }
 
   useHistoryPage(
     'reports',
@@ -1460,9 +1129,7 @@ export function ReportsPage(): React.ReactElement {
       ids.filter((it) => it !== id),
       id
     )
-    // 同一个 Agent 的报告名字都一样，自定义报告用它自己的标题。
-    const title = (item.cadence === 'custom' && item.headline.trim()) || reportName(item)
-    deleteReport(id, title, {
+    deleteReport(id, reportName(item), {
       onUndo: () => {
         if (wasPicked && mounted.current) onSelect(id)
       }
@@ -1512,7 +1179,13 @@ export function ReportsPage(): React.ReactElement {
   }
 
   const detail = selected ? (
-    <ReportDetailView item={selected} ctx={ctx} run={run} onOpenTeams={handleOpenTeams} />
+    <ReportDetailView
+      item={selected}
+      ctx={ctx}
+      run={run}
+      onOpenTeams={handleOpenTeams}
+      onDelete={items.some((it) => it.id === selected.id) ? () => onDelete(selected.id) : undefined}
+    />
   ) : unlisted.isError ? (
     <div className="flex flex-1 items-center justify-center">
       <QueryErrorState
@@ -1522,14 +1195,11 @@ export function ReportsPage(): React.ReactElement {
       />
     </div>
   ) : !list.isError && (isLoading || unlisted.isLoading) ? (
-    <div style={{ flex: 1, padding: '28px 24px' }}>
+    <div className="flex-1 px-8 py-6">
       <LoadingState />
     </div>
   ) : (
-    <div
-      className="flex items-center"
-      style={{ flex: 1, justifyContent: 'center', color: 'rgb(var(--ink-fg-3))', fontSize: 13 }}
-    >
+    <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-2">
       {list.isError
         ? // 清单列自己会说没加载出来；它收起时由这里说。
           listCollapsed && (
@@ -1551,27 +1221,18 @@ export function ReportsPage(): React.ReactElement {
     return (
       <div style={{ position: 'relative', height: '100%', width: '100%' }}>
         {pickedId !== undefined && selected ? (
-          <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-            <button
-              type="button"
-              onClick={() => navigateToNavEntry(navigate, navEntry('reports'))}
-              className="flex items-center"
-              style={{
-                gap: 6,
-                padding: '10px 16px',
-                borderBottom: '1px solid var(--hairline)',
-                fontFamily: 'inherit',
-                fontSize: 13,
-                color: 'rgb(var(--ink-fg-1))',
-                background: 'transparent',
-                border: 0,
-                cursor: 'pointer',
-                flexShrink: 0
-              }}
-            >
-              <ReportIcon name="chevronleft" size={15} />
-              {t('agents.reports.backToList')}
-            </button>
+          <div className="flex h-full flex-col">
+            <div className="flex shrink-0 border-b border-[var(--hairline)] px-2 py-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => navigateToNavEntry(navigate, navEntry('reports'))}
+              >
+                <ChevronLeft aria-hidden />
+                {t('agents.reports.backToList')}
+              </Button>
+            </div>
             {detail}
           </div>
         ) : (
@@ -1631,8 +1292,10 @@ export function ReportsPage(): React.ReactElement {
           keys={{ enabled: !listCollapsed }}
         />
       </div>
-      {detail}
-      {panel}
+      <div className="relative flex min-w-0 flex-1">
+        {detail}
+        {panel}
+      </div>
     </div>
   )
 }

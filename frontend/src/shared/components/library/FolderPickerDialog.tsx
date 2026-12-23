@@ -132,7 +132,9 @@ export function FolderPickerDialog({
         muted: node.kind === 'group',
         trailing:
           node.path === anchor ? (
-            <span ref={revealRow}>{mode === 'move' ? t('library.picker.currentFolder') : null}</span>
+            <span ref={revealRow}>
+              {mode === 'move' ? t('library.picker.currentFolder') : null}
+            </span>
           ) : undefined,
         children: node.children.map(toNode)
       }
@@ -171,7 +173,7 @@ export function FolderPickerDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2.5">
-          <div className="max-h-64 overflow-y-auto rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-1 scrollbar-thin">
+          <div className="-mx-2 max-h-72 overflow-y-auto px-2 scrollbar-thin">
             {tree.isPending ? (
               <Skeleton rows={4} className="p-2" width="2/3" />
             ) : tree.isError && tree.data === undefined ? (
@@ -198,16 +200,16 @@ export function FolderPickerDialog({
             )}
           </div>
           {mode !== 'move' ? (
-            <div className="rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-micro text-ink-fg-3">
+            <div className="border-t border-[var(--hairline)] pt-2.5 text-aux text-ink-fg-2">
               {destination}
             </div>
           ) : (
-            <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-micro">
-              <span className="text-ink-fg-3">{t('library.picker.from')}</span>
+            <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 border-t border-[var(--hairline)] pt-2.5 text-aux">
+              <span className="text-ink-fg-2">{t('library.picker.from')}</span>
               <span className="text-ink-fg-2">
                 {displayPath((many ? file.parentPath : file.path) ?? '', t)}
               </span>
-              <span className="text-ink-fg-3">{t('library.picker.to')}</span>
+              <span className="text-ink-fg-2">{t('library.picker.to')}</span>
               <span className="text-ink-fg">{destination}</span>
             </div>
           )}

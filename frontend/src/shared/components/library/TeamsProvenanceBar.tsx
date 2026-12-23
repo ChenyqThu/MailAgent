@@ -2,7 +2,6 @@ import { useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { FileText, MessagesSquare } from 'lucide-react'
 
 import { request } from '@shared/api/http_client'
 import type { LibraryFileDetail } from '@shared/api/types/library'
@@ -12,6 +11,8 @@ import { TeamsTranscriptViewer } from '@shared/components/teams/TeamsTranscriptV
 import { Button } from '@shared/components/ui/button'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { useTeamsWorkspace } from '@shared/state/teams'
+
+import { Notice } from './parts'
 
 export interface TeamsLibraryRefProvenance {
   kind: 'attachment' | 'transcript'
@@ -40,11 +41,7 @@ function getTeamsSourceRef(file: LibraryFileDetail): string | null {
   return null
 }
 
-export function TeamsProvenanceBar({
-  file
-}: {
-  file: LibraryFileDetail
-}): ReactElement | null {
+export function TeamsProvenanceBar({ file }: { file: LibraryFileDetail }): ReactElement | null {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const teamsEnabled = useTeamsEnabled()
@@ -68,8 +65,7 @@ export function TeamsProvenanceBar({
   if (provenance === null) return null
 
   const displayTitle =
-    cleanTeamsHumanLabel(provenance.conversationTitle) ??
-    t('library.teamsProvenance.fallbackTitle')
+    cleanTeamsHumanLabel(provenance.conversationTitle) ?? t('library.teamsProvenance.fallbackTitle')
   const kindLabel =
     provenance.kind === 'transcript'
       ? t('library.teamsProvenance.sourceTranscript')
@@ -85,40 +81,35 @@ export function TeamsProvenanceBar({
 
   return (
     <>
-      <div
-        data-testid="library-teams-provenance"
-        className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 text-aux"
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <MessagesSquare size={14} strokeWidth={1.9} className="shrink-0 text-coral" aria-hidden />
-          <span className="truncate font-medium text-ink-fg">{displayTitle}</span>
-          <span className="shrink-0 text-ink-fg-3">·</span>
-          <span className="shrink-0 text-ink-fg-2">{kindLabel}</span>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {provenance.kind === 'transcript' && provenance.transcriptId != null ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              data-testid="library-teams-view-transcript"
-              onClick={() => setTranscriptOpen(true)}
-            >
-              <FileText size={12} aria-hidden />
-              {t('library.teamsProvenance.viewTranscript')}
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            data-testid="library-teams-open-conversation"
-            onClick={handleOpenConversation}
-          >
-            <MessagesSquare size={12} aria-hidden />
-            {t('library.teamsProvenance.openConversation')}
-          </Button>
-        </div>
+      <div data-testid="library-teams-provenance">
+        <Notice
+          actions={
+            <>
+              {provenance.kind === 'transcript' && provenance.transcriptId != null ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  data-testid="library-teams-view-transcript"
+                  onClick={() => setTranscriptOpen(true)}
+                >
+                  {t('library.teamsProvenance.viewTranscript')}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-testid="library-teams-open-conversation"
+                onClick={handleOpenConversation}
+              >
+                {t('library.teamsProvenance.openConversation')}
+              </Button>
+            </>
+          }
+        >
+          {kindLabel} · {displayTitle}
+        </Notice>
       </div>
       {transcriptOpen && provenance.kind === 'transcript' && provenance.transcriptId != null ? (
         <TeamsTranscriptViewer
