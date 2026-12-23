@@ -126,10 +126,29 @@
 
 **发版前还差**：
 
-- 自己的中继服务器和域名。现在默认用的是 iroh 的公共中继。
+- 在安全组放行中继的 UDP 7842，再把默认中继从 iroh 的公共中继换成 `relay.chenge.ink`。
 - 「手机」设置页。没有这一页，用户没法添加手机。
 - 用手机连一次正式后端。上面的结果都是在 Mac 上测的。
 - 打包后的应用里还没跑过。已单独确认打包时的精简和重新签名不影响这个库加载。
+
+## 中继服务器
+
+2026-12-23 装在现有的 webhook 服务器上，地址是 `https://relay.chenge.ink`。程序是官方的 iroh-relay 1.7.0，和 Python 库 iroh 2.0.0 的内核同一版本。配置在 [ios/relay](../../../ios/relay)。
+
+| 文件 | 在服务器上的位置 |
+|---|---|
+| `config.toml` | `/etc/iroh-relay/config.toml`，同一目录放证书的副本 |
+| `iroh-relay.service` | `/etc/systemd/system/`，用没有登录权限的专用用户运行，开机启动 |
+| `nginx.conf` | `/etc/nginx/sites-available/relay.chenge.ink.conf`，再链接到 `sites-enabled` |
+| `renew-hook.sh` | `/etc/letsencrypt/renewal-hooks/deploy/iroh-relay.sh`，证书续期后复制给中继 |
+
+- 域名记录不能走 Cloudflare 代理。
+- 每个连接最多 2 MB/s，每个来源地址最多 20 个连接。中继自己的「限制新连接」选项还没有实现，所以连接数由 nginx 限制。
+- UDP 7842 用来告诉两端各自的公网地址，提高直接连上的机会。没放行时中继照常转发。
+- nginx 每个进程最多 768 个连接，一台设备占两个，两个进程合计能接约 700 台设备。用户多了要调大或换单独的机器。
+- 升级时先看新版本和库的内核版本是否一致，核对发布页的校验值，再替换 `/usr/local/bin/iroh-relay` 并重启服务。
+
+从 Mac 上实测，禁掉直连、全部走中继时，小请求来回 33 毫秒，5 MB 用 1.1 秒，15 MB 用 7.3 秒（已限速）。隔离的正式后端换成这台中继后，配对、读数据、助手分段回答、断开都正常；后端重启后，测试脚本两次都用 6.1 秒连回。还没有用手机流量测过。
 
 ## 和 Alma 比
 
