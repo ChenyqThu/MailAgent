@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 侧栏拖窄时 AgentComposer 工具条的逐级降级：composer 根 <form> 的宽度 → 工具条那行的
-// `data-narrow` 档位（各 picker 用 `group-data-[narrow=…]/composer:` 自己读档）。
+// `data-narrow` 档位（授权模式用 `group-data-[narrow]/composer:` 读）。
 //
 // 这里钉的是**档位映射与写属性的接线**，不是像素：happy-dom 不排版，宽度靠替身给。真实渲染
 // 的越界判据（发送按钮右缘 ≤ 输入框右缘）在任务的 dev 预览实测里，不是本文件能覆盖的。
@@ -144,57 +144,36 @@ async function mount(): Promise<{
 }
 
 describe('AgentComposer 工具条窄档（data-narrow）', () => {
-  test('四档侧栏宽度 → 档位：720/400 各自一档，360 与 350 同为最窄档', async () => {
+  test('侧栏宽度 → 档位：720 是宽档，默认宽 400 和最窄 350 是窄档', async () => {
     const { toolbar, setFormWidth } = await mount()
-
     setFormWidth(687) // 侧栏 720（SIDEBAR_WIDTH_MAX）
-    expect(toolbar.getAttribute('data-narrow')).toBeNull()
-
+    expect(toolbar.hasAttribute('data-narrow')).toBe(false)
     setFormWidth(367) // 侧栏 400（默认宽）
-    expect(toolbar.getAttribute('data-narrow')).toBe('md')
-
-    setFormWidth(327) // 侧栏 360
-    expect(toolbar.getAttribute('data-narrow')).toBe('sm')
-
+    expect(toolbar.hasAttribute('data-narrow')).toBe(true)
     setFormWidth(317) // 侧栏 350（SIDEBAR_WIDTH_MIN）
-    expect(toolbar.getAttribute('data-narrow')).toBe('sm')
+    expect(toolbar.hasAttribute('data-narrow')).toBe(true)
   })
 
-  test('阈值两侧各一格：367/368 分档，327/328 分档', async () => {
+  test('阈值两侧各一格：400/401 分档；拖宽拖窄都跟着变，不留残档', async () => {
     const { toolbar, setFormWidth } = await mount()
-
-    setFormWidth(368)
-    expect(toolbar.getAttribute('data-narrow')).toBeNull()
-    setFormWidth(367)
-    expect(toolbar.getAttribute('data-narrow')).toBe('md')
-    setFormWidth(328)
-    expect(toolbar.getAttribute('data-narrow')).toBe('md')
-    setFormWidth(327)
-    expect(toolbar.getAttribute('data-narrow')).toBe('sm')
+    setFormWidth(401)
+    expect(toolbar.hasAttribute('data-narrow')).toBe(false)
+    setFormWidth(400)
+    expect(toolbar.hasAttribute('data-narrow')).toBe(true)
+    setFormWidth(401)
+    expect(toolbar.hasAttribute('data-narrow')).toBe(false)
   })
 
-  test('降档可逆：窄回宽恢复无档（拖宽不留残档）', async () => {
-    const { toolbar, setFormWidth } = await mount()
-    setFormWidth(287)
-    expect(toolbar.getAttribute('data-narrow')).toBe('sm')
-    setFormWidth(687)
-    expect(toolbar.getAttribute('data-narrow')).toBeNull()
-  })
-
-  test('档位真的接到降级样式：授权档文字挂两档 hidden、模型名挂最窄档 max-w', async () => {
+  test('窄档收掉授权模式的文字和箭头，图标留着；模型名恒可截断', async () => {
     const { form } = await mount()
     const approval = form.querySelector(`[aria-label="${i18n.t('chat.approvalMode.label')}"]`)
     const model = form.querySelector(`[aria-label="${i18n.t('chat.composer.model')}"]`)
     expect(approval, '找不到授权档 chip').toBeTruthy()
     expect(model, '找不到模型 chip').toBeTruthy()
-    const truncated = (el: Element | null): string =>
-      Array.from(el?.querySelectorAll('span') ?? [])
-        .map((s) => s.getAttribute('class') ?? '')
-        .find((c) => c.includes('truncate')) ?? ''
-
-    const approvalText = truncated(approval)
-    expect(approvalText).toContain('group-data-[narrow=md]/composer:hidden')
-    expect(approvalText).toContain('group-data-[narrow=sm]/composer:hidden')
-    expect(truncated(model)).toContain('group-data-[narrow=sm]/composer:max-w-[72px]')
+    const hidden = 'group-data-[narrow]/composer:hidden'
+    const classes = Array.from(approval!.children).map((el) => el.getAttribute('class') ?? '')
+    expect(classes.map((c) => c.includes(hidden))).toEqual([false, true, true])
+    const name = model!.querySelector('span')!.className.split(/\s+/)
+    expect(name).toEqual(expect.arrayContaining(['min-w-0', 'truncate']))
   })
 })

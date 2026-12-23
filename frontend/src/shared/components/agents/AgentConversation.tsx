@@ -47,6 +47,7 @@ import {
 } from '@shared/lib/mention-context'
 import { readAutoTitleSettings } from '@shared/lib/autoTitle'
 import { useApprovalMode } from '@shared/lib/approvalMode'
+import { toastFailure } from '@shared/lib/toastFailure'
 
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { ThreadRunningBridge } from '@shared/assistant/runtime/ThreadRunningBridge'
@@ -319,7 +320,7 @@ export function AgentConversation({
   const availableModels = useComposerModels()
   // 08-05 WP-16b — 思考不再是「跟着模型自动开」（去思考开关那一版的做法），而是与邮件面同一套
   // effort 档位菜单：`bodyTier` 进请求体（applicable=false → undefined = 请求体不带 effort 键，
-  // 16a 硬契约），`control` 交给 composer 的 EffortPicker。
+  // 16a 硬契约），`control` 交给 composer 的模型弹层。
   const effort = useComposerEffort({ model, availableModels })
   // 「这轮到底会不会思考」的诚实投影（喂 contextSnapshot.capabilities）。
   const thinkingActive = effort.bodyTier !== undefined && effort.bodyTier !== 'none'
@@ -844,6 +845,27 @@ export function AgentConversation({
       backgroundActive
     })
 
+  // 前台的停止由 transport 的中止监听通知服务端；后台那一轮没有本地的流可中止，直接请求。
+  const onStopBackgroundRun = useCallback(() => {
+    if (gatewayBaseUrl == null || chatActiveSessionId == null) return
+    void (async () => {
+      try {
+        const res = await fetch(`${gatewayBaseUrl}/api/ai/run/stop`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: chatActiveSessionId })
+        })
+        if (!res.ok) throw new Error(`E_HTTP_${res.status}`)
+        // 停掉的一轮不落库，不会有广播，主动再探一次。
+        await queryClient.invalidateQueries({
+          queryKey: qk.aiGateway.runActive(gatewayBaseUrl, chatActiveSessionId, refreshNonce)
+        })
+      } catch (error) {
+        toastFailure({ title: t('chat.composer.stopFailed'), error, t })
+      }
+    })()
+  }, [chatActiveSessionId, gatewayBaseUrl, queryClient, refreshNonce, t])
+
   const sessionTitle = activeItem === null ? null : titleOf(activeItem, t)
   // 团队对话有自己的身份和任务，/ 命令不跟着邮件或事项换。
   const conversationContext =
@@ -865,6 +887,8 @@ export function AgentConversation({
       queuedInputEnabled,
       queueModeActive,
       onEnqueueQueuedInput,
+      backgroundActive,
+      onStopBackgroundRun,
       onNewChat,
       conversationContext,
       sessionTitle,
@@ -899,6 +923,8 @@ export function AgentConversation({
       queuedInputEnabled,
       queueModeActive,
       onEnqueueQueuedInput,
+      backgroundActive,
+      onStopBackgroundRun,
       onNewChat,
       conversationContext,
       sessionTitle,

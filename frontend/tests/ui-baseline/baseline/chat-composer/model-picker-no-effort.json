@@ -1,0 +1,7 @@
+{
+  "AI 对话 / 切换模型": [
+    "textbox「筛选模型」",
+    "menuitemradio「GPT-4o 示例办公网关 128K」 [已选]",
+    "slider「思考强度」"
+  ]
+}

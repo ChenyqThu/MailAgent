@@ -40,10 +40,7 @@ test('composer', async ({ app }) => {
   const { page } = app
   await openSession(app)
   for (const [name, button] of [
-    ['add-menu', '添加'],
-    ['quick-config', '快捷配置'],
     ['approval-mode', '授权模式'],
-    ['thinking', '思考强度'],
     ['model-picker', '切换模型']
   ]) {
     await app.menu(name, page.getByRole('button', { name: button, exact: true }))
@@ -207,7 +204,7 @@ test('composer-attachment', async ({ app }) => {
   await openSession(app)
   await app.click(page.getByRole('button', { name: '添加', exact: true }))
   const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('menuitem', { name: '添加附件' }).click()
+  await page.getByRole('menuitem', { name: '添加文件或图片' }).click()
   await (
     await chooser
   ).setFiles([

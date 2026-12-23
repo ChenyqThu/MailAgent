@@ -1,6 +1,7 @@
 {
   "AI 对话 / 切换模型": [
-    "textbox「筛选模型」"
+    "textbox「筛选模型」",
+    "slider「思考强度」"
   ],
   "切换模型 / group": [
     "menuitemradio「Claude Sonnet 5.6 1M」 [已选]"

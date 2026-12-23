@@ -901,7 +901,13 @@
         "deprecated": "Deprecated",
         "source": "Metadata from models.dev · {provider}",
         "inferred": "inferred from {id}"
-      }
+      },
+      "queue": "Add to queue",
+      "queueWhileAnswering": "Add to queue {sendKey} · {stopKey} to stop",
+      "stopFailed": "Couldn't stop the reply",
+      "modelTip": "Model {model}",
+      "modelTipWithEffort": "Model {model} · Thinking effort {tier}",
+      "modelVendors": "Model vendors"
     },
     "contextUsage": {
       "label": "Context usage {used}",
@@ -1145,12 +1151,13 @@
       "label": "Quick settings",
       "skills": "Skills",
       "summary": "{enabled}/{total}",
-      "settingsLink": "AI settings…",
+      "settingsLink": "Manage tools and skills",
       "skillsLoading": "Loading…",
       "skillsEmpty": "No skills available",
       "skillSaved": "Updated “{name}”",
       "skillSavedDetail": "Takes effect for the AI within ~15s",
-      "skillsLoadError": "Couldn't load the skill list"
+      "skillsLoadError": "Couldn't load the skill list",
+      "attach": "Add files or images"
     },
     "empty": {
       "noBackend": "AI service unavailable — check Settings"

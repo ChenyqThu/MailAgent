@@ -1,7 +1,7 @@
 // chat-panel P4 Phase 01 + composer-parity — thread composer (assistant-ui ComposerPrimitive).
 //
 // MailAgent-token composer: 一个圆角框（ComposerFrame）里竖排三层 —— 附件/引用 chips 在最上、
-// 文本输入居中、工具条在最下（左边入口菜单，右边 模型 / effort / 发送）。While the thread is
+// 文本输入居中、工具条在最下（左边入口菜单，右边 模型 / 发送）。While the thread is
 // running the Send swaps to a Cancel (stop generating) via ThreadPrimitive.If.
 // ComposerPrimitive.Send is auto-disabled on empty input.
 //
@@ -14,12 +14,10 @@
 // notion-agent thread, or a bare test render) the toolbar shows only send/cancel, byte-identical in
 // behaviour to the Phase 01 text-only composer.
 //
-// 08-05 WP-13+16b — 工具条重组（owner 参照 Notion composer，prd「composer 工具条布局」）：
-//   左组 `[+（附件 / 引用邮件）] [滑块（connector / skill 快捷配置）] [授权模式]`
-//   右组 `[context 环] [effort] [模型] [发送]`
-// 两处删除：独立的 `@` 钮（并进「+」）、Brain 布尔开关（被 effort 档位菜单取代 —— 见
-// EffortPicker 文件头；`body.thinking` 自此不再由任何 UI 发出，gateway 的 legacy 分支仍在，
-// island resume 回放冻结的 originalBody 需要它）。
+// 工具条：左组 `[+（附件 / 引用邮件）] [滑块（外部连接 / 技能）] [授权模式]`，
+//          右组 `[context 环] [模型和思考强度] [发送]`。
+// 没有 Brain 布尔开关：`body.thinking` 不由任何 UI 发出，gateway 的 legacy 分支仍在，
+// island resume 回放冻结的 originalBody 需要它。
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -46,7 +44,6 @@ import { ApprovalModePicker } from './ApprovalModePicker'
 import { ComposerPlusMenu } from './ComposerPlusMenu'
 import { ComposerToolsMenu } from './ComposerToolsMenu'
 import { ContextUsageRing } from './ContextUsageRing'
-import { EffortPicker } from './EffortPicker'
 import { ModelPicker } from './ModelPicker'
 
 /** 和 `Chip` 同一副样子；图片附件要放缩略图，高度不固定，所以不直接用它。 */
@@ -412,7 +409,7 @@ export function ThreadComposer(): React.JSX.Element {
           {controls && (
             <>
               {/* 08-05 WP-13 — 「+」= 往这轮对话里加内容：附件 + 引用邮件（原独立 @ 钮）。 */}
-              <ComposerPlusMenu variant="icon" mention />
+              <ComposerPlusMenu mention />
               {/* 08-05 WP-13 — 滑块 = 配置这轮能用哪些外部能力（外部连接 / 技能 / 去 AI 设置）。 */}
               <ComposerToolsMenu variant="icon" />
               {/* 07-16 — owner-global 授权模式切换（Manual/Accept Edits/Bypass；backend 持久化，
@@ -425,7 +422,6 @@ export function ThreadComposer(): React.JSX.Element {
             <ContextUsageRing />
             {/* 08-05 WP-16b — effort 档位（取代 Brain 布尔）。controls.effort 缺席（旧测试 /
                 只读线程）→ 整个不渲染，与引入前逐字一致。 */}
-            {controls?.effort && <EffortPicker control={controls.effort} variant="icon" />}
             {/* 08-04 W8 — 两个 composer 共用的模型选择器（icon variant）。 */}
             {controls && <ModelPicker controls={controls} variant="icon" />}
             {/* 🔴 排队模式下 `ComposerPrimitive.Send` 一律不渲染：它是 `type="button"` 直调 send()

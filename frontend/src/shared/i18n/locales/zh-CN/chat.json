@@ -901,7 +901,13 @@
         "deprecated": "已弃用",
         "source": "元数据来自 models.dev · {provider}",
         "inferred": "按 {id} 推断"
-      }
+      },
+      "queue": "加入队列",
+      "queueWhileAnswering": "加入队列 {sendKey} · {stopKey} 停止",
+      "stopFailed": "没能停止回复",
+      "modelTip": "模型 {model}",
+      "modelTipWithEffort": "模型 {model} · 思考强度 {tier}",
+      "modelVendors": "模型厂商"
     },
     "contextUsage": {
       "label": "上下文占用 {used}",
@@ -1145,12 +1151,13 @@
       "label": "快捷配置",
       "skills": "技能",
       "summary": "{enabled}/{total}",
-      "settingsLink": "AI 设置…",
+      "settingsLink": "管理工具和技能",
       "skillsLoading": "加载中…",
       "skillsEmpty": "暂无可用技能",
       "skillSaved": "已更新「{name}」",
       "skillSavedDetail": "约 15 秒内对 AI 生效",
-      "skillsLoadError": "没能加载技能列表"
+      "skillsLoadError": "没能加载技能列表",
+      "attach": "添加文件或图片"
     },
     "empty": {
       "noBackend": "AI 服务不可用，请检查设置"

@@ -1,7 +1,7 @@
 // Sprint 18 — shadcn Slider primitive (Radix Slider).
 //
 // Geometry follows mockup-settings.html `.slider-*`:
-//   track 4px high coral-on-ink-4, thumb 16×16 white with 1px ink-border
+//   track 4px high ink-fg-on-ink-4, thumb 16×16 white with 1px ink-border
 //   outline + Level-1 drop shadow. Sprint 18 PR C hoists --slider-track-h /
 //   --slider-thumb-size to :root.
 //
@@ -16,16 +16,19 @@ import { cn } from '@shared/lib/cn'
 export const Slider = React.forwardRef<
   React.ElementRef<typeof SliderPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root>
->(({ className, ...props }, ref) => (
+>(({ className, 'aria-label': label, 'aria-valuetext': valueText, ...props }, ref) => (
   <SliderPrimitive.Root
     ref={ref}
     className={cn('relative flex w-full touch-none select-none items-center', className)}
     {...props}
   >
     <SliderPrimitive.Track className="relative h-[4px] w-full grow overflow-hidden rounded-full bg-ink-4">
-      <SliderPrimitive.Range className="absolute h-full bg-coral/100" />
+      <SliderPrimitive.Range className="absolute h-full bg-ink-fg" />
     </SliderPrimitive.Track>
     <SliderPrimitive.Thumb
+      // 读屏念的是滑块本身（role="slider"），名称和取值文字要给它，不是外层。
+      aria-label={label}
+      aria-valuetext={valueText}
       className={cn(
         // 主题 v2 round 5: thumb 恒白 (--slider-thumb, macOS 系统滑块惯例)。
         // 此前 UI-PRIMITIVES-01 用 bg-accent-fg (暗色=近黑) 压 coral range

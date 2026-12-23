@@ -6,7 +6,7 @@
 //
 // One shared component, two visual variants (双 composer 落点):
 //   - 'icon' — 7×7 icon button, ThreadComposer's toolbar row (ComposerModelPicker 同款尺寸；弹层
-//     锚定跟着控件位置走 —— 见下方 role="menu" 处的算式，08-05 WP-13 重排后 icon 面改回 left-0)
+//     左缘对齐触发器)
 //   - 'chip' — rounded-full icon+label chip, AgentComposer's action row (AgentModelPicker 同款)
 // The remote web renders the same component (shared tree, zero fork).
 //
@@ -24,7 +24,7 @@
 // 切换时一次警示确认), and an active bypass keeps the trigger in the persistent warning color
 // (--c-fail) so 完全授权 is never ambient.
 //
-// 主题 v3 token 纪律: 弹层 glass-pop + rounded-[var(--r-ctl)]，active 态 coral，危险态 --c-fail,
+// 主题 v3 token 纪律: 弹层 glass-pop + rounded-[var(--r-ctl)]，active 态中性灰，危险态 --c-fail,
 // 未知态 --c-warn; 动效 = 触发器 duration-fast transition + active:scale，弹层 useExitAnimation
 // 出入场（08-05 WP-03，与 MentionPopover 同配方；reduced-motion 下直切，无 spring/bounce）。
 
@@ -83,7 +83,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
       autoAlpha: 0,
       y: 4,
       scale: 0.98,
-      transformOrigin: variant === 'icon' ? 'bottom left' : 'bottom center'
+      transformOrigin: 'bottom left'
     },
     enterDuration: DUR.fast
   })
@@ -207,25 +207,21 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
         )}
       >
         <ModeIcon mode={mode} size={14} />
-        {/* 窄档只留图标 + chevron（bypass / 未知的警示色在图标上，收文字不等于收警示）。档位由 AgentComposer 的工具条行写在 group/composer
-            上，见那里的阈值常量；没有那层 group 的场地（邮件面 icon variant）恒显示文字。 */}
-        <span className="max-w-[104px] truncate group-data-[narrow=md]/composer:hidden group-data-[narrow=sm]/composer:hidden">
+        {/* 窄档只留图标（完全授权 / 状态未知的警示色在图标上）。档位由 AgentComposer 的工具条行
+            写在 group/composer 上，见那里的阈值常量。 */}
+        <span className="max-w-[104px] truncate group-data-[narrow]/composer:hidden">
           {activeTitle}
         </span>
-        <ChevronDown size={13} strokeWidth={2} className="shrink-0 opacity-60" />
+        <ChevronDown
+          size={13}
+          strokeWidth={2}
+          className="shrink-0 opacity-60 group-data-[narrow]/composer:hidden"
+        />
       </button>
     )
 
   return (
-    // 包裹层是工具条那行的 flex item：默认 `min-width:auto` 会让整枚 chip 保持 max-content 宽度，
-    // 触发器里的 truncate 永远不触发（同 ModelPicker 的注释）。icon 面是固定 28px 方钮 → shrink-0。
-    <div
-      className={cn(
-        'relative',
-        variant === 'chip' ? 'min-w-0 group-data-[narrow]/composer:static' : 'shrink-0'
-      )}
-      ref={ref}
-    >
+    <div className="relative shrink-0 group-data-[narrow]/composer:static" ref={ref}>
       <HoverTip text={`${label} · ${activeTitle}`} side="top">
         {trigger}
       </HoverTip>
@@ -235,26 +231,11 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKeyDown}
-          // 🔴 锚定按 variant 分两套，因为**两面的触发器位置与可用宽度都不一样**（这不是
-          // 「按 variant 分叉行为」，是同一条几何约束在两组坐标下的解）：
-          //
-          // · icon（邮件面）：08-05 WP-13 重排后本入口是左组第 3 个（+ / 滑块 / 授权模式），
-          //   触发器 x = 12(px-3) + 2×28 + 2×4 = 76 → left-0 时 248px 弹层右缘 = 324 ≤ 348
-          //   （360 - px-3）✓。而 WP6 那版的居中锚定在这个新位置会把左缘推到 76+14-124 = -34，
-          //   顶出左边界 —— 所以这次是**从居中改回 left-0**，理由与当初改居中时同源。
-          // · chip（agent 面）：触发器变宽，位置又随模型名移动 → 居中；窄档包裹层改成 static，
-          //   弹层锚到整条工具条的左缘，不管触发器在哪都不越界。
-          //
-          // `-translate-x-1/2`（Tailwind v3 = 写 `transform`）与本组件的 GSAP 出入场**可以共存**：
-          // GSAP 补间前会解析元素已有的 transform 并保留不参与补间的分量，只叠自己的 y/scale
-          // （实测逐帧对比过负 margin 版本，左缘每一帧都一致）。别为此把居中改写成负 margin。
+          // 左缘对齐触发器；窄档的包裹层是 static，改锚工具条整行的左缘，弹层不会伸出去。
           // 阴影走 `.glass-pop` 自带的 --pop-shadow（authored 规则排在 utilities 之后，同特异度
           // 源码序胜 —— 再挂 `shadow-[…]` 是死类）。
           className={cn(
-            'absolute bottom-full z-50 mb-1.5 w-[248px]',
-            variant === 'icon'
-              ? 'left-0'
-              : 'left-1/2 -translate-x-1/2 group-data-[narrow]/composer:left-0 group-data-[narrow]/composer:translate-x-0',
+            'absolute bottom-full left-0 z-50 mb-1.5 w-[248px]',
             'rounded-[var(--r-ctl)] py-1',
             'glass-pop'
           )}
@@ -319,7 +300,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
                       active
                         ? danger
                           ? 'bg-[rgb(var(--c-fail)/0.12)] text-[rgb(var(--c-fail))]'
-                          : 'bg-coral/10 text-coral'
+                          : 'bg-ink-fg/[0.07] text-ink-fg'
                         : danger
                           ? 'text-[rgb(var(--c-fail))] hover:bg-[rgb(var(--c-fail)/0.08)]'
                           : 'text-ink-fg-1 hover:bg-ink-4 hover:text-ink-fg'
@@ -350,7 +331,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
                         active
                           ? danger
                             ? 'bg-[rgb(var(--c-fail))]'
-                            : 'bg-coral/100'
+                            : 'bg-ink-fg'
                           : 'bg-ink-fg-3/40'
                       )}
                     />

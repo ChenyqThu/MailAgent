@@ -42,6 +42,10 @@ export interface ChatComposerControls {
   queueModeActive?: boolean
   /** 返回 false = 没排上队（已自行提示），调用方把文字放回输入框。 */
   onEnqueueQueuedInput?: (text: string) => Promise<boolean>
+  /** 这个会话有一轮在后台回答（切走再回来，本面板没有它的流）。主按钮据此给出停止。 */
+  backgroundActive?: boolean
+  /** 停掉后台那一轮；失败自行提示。 */
+  onStopBackgroundRun?: () => void
   /** 开始一段新对话（输入框的 `/new`）。不供给 → 没有这条命令。 */
   onNewChat?: () => void
   /** 对话带着的对象：/ 命令的提问跟着它走。省略 = 通用对话。 */
