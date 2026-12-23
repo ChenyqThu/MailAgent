@@ -24,6 +24,7 @@ import {
   ToolRunFailure
 } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { resolveAiGatewayBaseUrl } from '../../runtime/flags'
 
 /** POST the "always allow" to the gateway (POST /api/ai/policy/remember). The gateway peeks the
@@ -115,7 +116,10 @@ export function ExecApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
           ) : null}
           {data.kind === 'file_write' && data.mode ? (
             <div className="mt-0.5 text-aux text-ink-fg-3">
-              {t('chat.execApprovalCard.writeMode', { mode: data.mode })}
+              {t('chat.execApprovalCard.writeMode', {
+                mode: enumLabel(t, 'chat.execApprovalCard.mode', data.mode, { onUnknown: 'raw' })
+                  .text
+              })}
             </div>
           ) : null}
           <CardCheck

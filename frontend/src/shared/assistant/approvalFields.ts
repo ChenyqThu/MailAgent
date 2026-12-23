@@ -3,6 +3,7 @@
 import type { TFunction } from 'i18next'
 
 import { formatDate } from '@shared/format'
+import { enumLabel } from '@shared/lib/enumLabel'
 
 const FIELD_KEYS: Readonly<Record<string, string>> = {
   to: 'to',
@@ -46,16 +47,49 @@ const FIELD_KEYS: Readonly<Record<string, string>> = {
   operation: 'operation',
   public_id: 'matter',
   contact_id: 'contact',
-  manager_contact_id: 'manager'
+  manager_contact_id: 'manager',
+  summary: 'summary',
+  description: 'description',
+  kind: 'kind',
+  type: 'type',
+  item: 'item',
+  progress: 'progress',
+  resource: 'resource',
+  stakeholder: 'stakeholder',
+  patch: 'patch',
+  changes: 'patch',
+  item_id: 'itemId',
+  item_ids: 'itemId',
+  progress_id: 'progressId',
+  resource_id: 'resourceId',
+  stakeholder_id: 'stakeholderId',
+  target_public_id: 'targetMatter',
+  happened_at: 'happenedAt',
+  refs: 'refs',
+  checklist: 'checklist',
+  t: 'content',
+  done: 'done',
+  pinned: 'pinned',
+  confirmed: 'confirmed',
+  canonical_url: 'url',
+  relation_type: 'relation',
+  tier: 'tier',
+  trigger: 'trigger',
+  trigger_id: 'triggerId',
+  actions: 'actions',
+  model: 'model',
+  timezone: 'timezone'
 }
 
 /** 只用来防重复提交、核对版本，对执行结果没有影响；完整内容仍在「查看原始参数」里。 */
 export const INTERNAL_FIELDS = new Set(['idempotency_key', 'expected_version'])
 
-/** 参数名的可读说法；没有对应说法时用原名，把下划线换成空格。 */
+/** 参数名的可读说法；事项自己的字段沿用事项页的叫法，都没有时用原名，把下划线换成空格。 */
 export function approvalFieldLabel(name: string, t: TFunction): string {
   const key = FIELD_KEYS[name]
-  return key ? t(`chat.approvalField.${key}`) : name.replace(/_/g, ' ')
+  if (key) return t(`chat.approvalField.${key}`)
+  const matterField = enumLabel(t, 'matters.eventField', name, { onUnknown: 'raw' })
+  return matterField.known ? matterField.text : name.replace(/_/g, ' ')
 }
 
 /** `*_at` 参数是毫秒时间戳，原样显示看不出是哪天。外部工具可能用秒：数字太小就不换算，免得写错日期。 */
@@ -76,7 +110,12 @@ export function approvalValueText(
   // 空值往往就是「清掉这一项」（例如解除上级），照样要列出来。
   if (value === null) return t('chat.approvalField.empty')
   if (typeof value === 'number') return String(numberText(name, value, locale))
-  if (typeof value === 'string') return value.trim() === '' ? t('chat.approvalField.empty') : value
+  if (typeof value === 'string') {
+    if (value.trim() === '') return t('chat.approvalField.empty')
+    return name === 'operation'
+      ? enumLabel(t, 'chat.approvalOperation', value, { onUnknown: 'raw' }).text
+      : value
+  }
   if (typeof value === 'boolean') return t(`chat.approvalField.${value ? 'yes' : 'no'}`)
   if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
     if (value.length === 0) return t('chat.approvalField.empty')
