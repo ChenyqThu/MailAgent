@@ -1,4 +1,9 @@
 {
+  "banner / 视图档": [
+    "tab「对话」",
+    "tab「执行」",
+    "tab「设置」"
+  ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
@@ -19,15 +24,9 @@
     "button「〈成员〉 工作中」",
     "button「Release helper 待你批准 1」",
     "button「〈成员行〉」",
-    "button「导入或用模板创建」",
-    "button「新对话」",
     "button「收起记录列」",
-    "button「〈运行行〉」",
+    "button「新对话」",
     "button「〈对话行〉」",
-    "button「一次执行 自动 5 小时前」",
-    "button「一次执行 自动 1 天前」",
-    "button「一次执行 自动 2 天前」",
-    "button「一次执行 自动 4 天前」",
     "button「工作区 (8)」 快捷键 Meta+.",
     "button「已压缩上下文 压缩前 164.3K 压缩后约 21.8K 原因：阈值」",
     "button「预览图片」",
@@ -60,6 +59,11 @@
     "button「授权模式」",
     "button「发送」 [不可用]"
   ],
+  "团队 / banner": [
+    "switch「启用此 Agent」 [已选]",
+    "button「立即运行」",
+    "button「更多」"
+  ],
   "团队 / 对话工作区": [
     "button「收起工作区」 快捷键 Meta+.",
     "textbox「筛选产物、来源或链接…」",
@@ -76,9 +80,5 @@
     "button「在系统浏览器中打开: Quarterly payment terms for regional partners and resellers (2026 revision)」",
     "button「status.example.com status.example.com」",
     "button「在系统浏览器中打开: status.example.com」"
-  ],
-  "团队 / 视图档": [
-    "tab「对话」",
-    "tab「设置」"
   ]
 }

@@ -6,28 +6,28 @@ import { Download, Play, Plus, Power, SlidersHorizontal, Trash2 } from 'lucide-r
 
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 
-import type { TeamMember, TeamViewTab } from './teamMembers'
-import { useMemberActions } from './useMemberActions'
+import type { StartOptions } from '../useRunNowWithFeedback'
+import { memberTabKey, type TeamMember, type TeamViewTab } from './teamMembers'
+import type { MemberActions } from './useMemberActions'
 
 export function TeamMemberCommands({
   member,
   title,
   tab,
-  recordLabel,
-  onTab
+  actions,
+  onTab,
+  onRun
 }: {
   member: TeamMember
   title: string
   tab: TeamViewTab
-  /** 第一档的名字：对话、执行，或事项跟进的会话。 */
-  recordLabel: string
+  actions: MemberActions
   onTab: (tab: TeamViewTab) => void
+  onRun: (run: (opts?: StartOptions) => void) => void
 }): null {
   const { t } = useTranslation()
-  const actions = useMemberActions(member)
   const id = member.cfg?.id ?? ''
   const none = (): void => undefined
-  const other: TeamViewTab = tab === 'settings' ? 'record' : 'settings'
   useRegisterPaletteCommands(
     'agent',
     [
@@ -37,7 +37,9 @@ export function TeamMemberCommands({
         keywords: ['run now agent', '运行'],
         icon: Play,
         enabled: actions.run !== null,
-        run: actions.run ?? none
+        run: () => {
+          if (actions.run) onRun(actions.run)
+        }
       },
       {
         id: `agentToggle:${id}`,
@@ -49,16 +51,15 @@ export function TeamMemberCommands({
         enabled: actions.toggle !== null,
         run: actions.toggle ?? none
       },
-      {
-        id: `agentTab:${other}`,
-        label: t('palette.commands.agentTab', {
-          tab: other === 'settings' ? t('team.tabs.settings') : recordLabel
-        }),
-        keywords: ['switch view tab settings records', '切换'],
-        icon: SlidersHorizontal,
-        enabled: member.tabs.includes(other),
-        run: () => onTab(other)
-      },
+      ...member.tabs
+        .filter((other) => other !== tab)
+        .map((other) => ({
+          id: `agentTab:${other}`,
+          label: t('palette.commands.agentTab', { tab: t(memberTabKey(member, other)) }),
+          keywords: ['switch view tab settings records chat', '切换'],
+          icon: SlidersHorizontal,
+          run: () => onTab(other)
+        })),
       {
         id: `agentAddTrigger:${id}`,
         label: t('agents.custom.trigger.add'),

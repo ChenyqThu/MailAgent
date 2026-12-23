@@ -10,7 +10,7 @@
 //      不得出现 "undefined"。
 // 变异验证目标：把 labelText 改成不判类型直接返回，缺字段那条必红。
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -29,11 +29,13 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 const mockAiFields = vi.fn()
+const mockLlmRun = vi.fn()
 vi.mock('@shared/hooks/useMailApi', () => ({
-  useMailApi: () => ({ email: { aiFields: mockAiFields } })
+  useMailApi: () => ({ email: { aiFields: mockAiFields }, llm: { run: mockLlmRun } })
 }))
 
 import i18n from '@shared/i18n'
+import { useToastStore } from '@shared/state/toast'
 import type { AIFields, EnrichedEmailMeta, ReportListItem } from '@shared/api/types'
 import {
   TeamPreprocessDetail,
@@ -42,7 +44,7 @@ import {
 
 await i18n.changeLanguage('zh-CN')
 
-// 列表行只喂详情面的触发气泡 + 三个 chip；其余 EmailMeta 列与本用例无关。
+// 列表行只喂详情面的触发说明 + 三个 chip；其余 EmailMeta 列与本用例无关。
 const EMAIL = {
   internal_id: 501,
   subject: 'W35 项目周报',
@@ -241,5 +243,60 @@ describe('失败原文收进「技术详情」，正文写人话', () => {
     render(<TeamReportDetail report={report({ status })} />)
     expect(screen.getByText(i18n.t(hintKey))).toBeTruthy()
     expect(screen.getByText(/529 overloaded/).closest('[inert]')).toBeTruthy()
+  })
+})
+
+describe('TeamPreprocessDetail — 失败后「重试」', () => {
+  const FAILED = { ...EMAIL, llm_status: 'failed' } as EnrichedEmailMeta
+  const failed = { ...aiFields(null), llm_status: 'failed', last_error: 'E_TIMEOUT' } as AIFields
+  const titles = (): (string | undefined)[] =>
+    useToastStore.getState().items.map((item) => item.title)
+  const retry = async (container: HTMLElement): Promise<HTMLElement> => {
+    await waitFor(() => expect(container.querySelector('[data-preprocess-retry]')).toBeTruthy())
+    return container.querySelector<HTMLElement>('[data-preprocess-retry]')!
+  }
+
+  beforeEach(() => useToastStore.getState().clear())
+
+  test('点了才调用，进行中连点只发一次；成功后重读结果，按钮消失', async () => {
+    mockAiFields.mockResolvedValue(failed)
+    let finish = (): void => {}
+    mockLlmRun.mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    const { container } = render(<TeamPreprocessDetail email={FAILED} />, {
+      wrapper: makeQcWrapper()
+    })
+    const button = await retry(container)
+    expect(mockLlmRun).not.toHaveBeenCalled()
+    fireEvent.click(button)
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
+    fireEvent.click(button)
+    expect(mockLlmRun.mock.calls).toEqual([[501, { force: true }]])
+    mockAiFields.mockResolvedValue(aiFields({ ai_summary: '重新分析出来的概括。' }))
+    finish()
+    await waitFor(() => expect(screen.getByText('重新分析出来的概括。')).toBeTruthy())
+    expect(container.querySelector('[data-preprocess-retry]')).toBeNull()
+    expect(titles()).toEqual([i18n.t('toolbarToast.llmOk')])
+  })
+
+  test('又失败了：说明没成，按钮还在，可以再试', async () => {
+    mockAiFields.mockResolvedValue(failed)
+    mockLlmRun.mockRejectedValue(new Error('down'))
+    const { container } = render(<TeamPreprocessDetail email={FAILED} />, {
+      wrapper: makeQcWrapper()
+    })
+    fireEvent.click(await retry(container))
+    await waitFor(() => expect(titles()).toEqual([i18n.t('toolbarToast.llmFailGeneric')]))
+    await waitFor(async () =>
+      expect((await retry(container)).getAttribute('aria-busy')).not.toBe('true')
+    )
+  })
+
+  test('跑通的那一封没有「重试」', async () => {
+    mockAiFields.mockResolvedValue(aiFields({ ai_summary: '概括。' }))
+    const { container } = render(<TeamPreprocessDetail email={EMAIL} />, {
+      wrapper: makeQcWrapper()
+    })
+    await waitFor(() => expect(screen.getByText('概括。')).toBeTruthy())
+    expect(container.querySelector('[data-preprocess-retry]')).toBeNull()
   })
 })

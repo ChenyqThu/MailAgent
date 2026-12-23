@@ -38,7 +38,6 @@ import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
 import { DailyHourSchedule, ModelGroup, SwitchCard } from './controls'
 import { INPUT_STYLE } from './inputStyle'
 import { useSettingsForm } from './settingsDraft'
-import { useAgentEnabled } from './useAgentEnabled'
 import { useFieldError } from './useFieldError'
 
 const FOLLOW_GLOBAL_MODEL = '__follow_global__'
@@ -134,7 +133,6 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
   const { values, dirty } = form
   const append = values.append ?? ''
   const orgFrame = values.orgFrame ?? ''
-  const enable = useAgentEnabled(cfg, form.isDirty)
   const fieldError = useFieldError<'fireHour'>()
   const [defaultOpen, setDefaultOpen] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -204,7 +202,6 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
       title={cfg.title}
       subtitle={t('agentSettings.role.builtin')}
       error={err}
-      enable={enable}
       save={{ state: saveState, onSave: () => void onSave(), disabled: busy }}
       draft={form}
       sections={{

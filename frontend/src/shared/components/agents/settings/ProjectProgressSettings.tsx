@@ -32,7 +32,6 @@ import { SwitchCard } from './controls'
 import { INPUT_STYLE } from './inputStyle'
 import { compileSubjectRegex, parseNotionDatabaseId, testSubjectsAgainst } from './lib'
 import { useSettingsForm } from './settingsDraft'
-import { useAgentEnabled } from './useAgentEnabled'
 import { useFieldError } from './useFieldError'
 
 type SubjectTrial =
@@ -83,7 +82,6 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
   })
   const { values, dirty } = form
   const { sender, subject, master = false, dbId = '', filterBu = '' } = values
-  const enable = useAgentEnabled(cfg, form.isDirty)
   const fieldError = useFieldError<'subject'>()
   const subjectField = fieldError.props('subject')
 
@@ -217,7 +215,6 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
         </div>
       }
       error={err}
-      enable={enable}
       save={{ state: saveState, onSave: () => void onSave(), disabled: busy }}
       draft={form}
       sections={{

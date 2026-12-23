@@ -1,29 +1,29 @@
-// task 08-31 P4a 收尾 — 团队页恢复 Agent Plugin 的「导入」与「用模板创建」入口。
-// P4a 把卡片网格换成团队页时只补了导出（CustomAgentSettings 危险区的「导出」），这两个
-// 入口随旧 AgentsTab 一起丢了。
+// 团队列表标题栏的「＋」：新建、导入、用模板创建。
 //
-// 链路与旧 AgentsTab 一致：POST /report-agents/import，body 两形态
-//   • { payload: <导出的 JSON> } —— 与设置页「导出」的 agent-*.json 互为逆操作
+// 导入和模板同一条链路：POST /report-agents/import，body 两形态
+//   • { payload: <导出的 JSON> } —— 与设置页「导出配置」的 agent-*.json 互为逆操作
 //   • { template: 'meeting_prep' | … } —— 后端 agent_templates 里的模板（见下方 TEMPLATES）
 // （不是 SkillDraftsSection 那条 zip → importAgentPlugin 的技能包链，两者不同。）
 // 落地恒 enabled=false 由后端保证（Agent Plugins 1.0 契约），前端不额外置位，只在提示里说明。
 //
-// 🔴 挂在清单列而不是新建表单里：导入成功要跳去新成员的设置档，新建表单会随之卸载，
-//    「未满足依赖」提示挂在会被卸载的节点上等于没有（旧实现里网格是常驻的，抽屉才是浮层）。
+// 🔴 「缺东西」的提示由列表拿着显示，不放在新建表单里：导入成功要跳去新成员的设置档，
+//    新建表单随之卸载，提示挂在会被卸载的节点上等于没有。
 
 import { useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, FileUp, X } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 
 import type { ReportAgentConfig } from '@shared/api/types'
+import { PlusIcon, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import {
   AI_TAB_ANCHOR_IDS,
   scrollToAnchorWhenReady
 } from '@shared/components/settings/aiTabAnchors'
+import { cn } from '@shared/lib/cn'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { formatList } from '@shared/lib/formatList'
 import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
@@ -32,6 +32,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
 import { useAgentPluginsEnabled, useCalendarTriggerState } from '../hooks'
+import { CREATE_DRAFT_KEY, useHasUnsaved } from '../settings/settingsDraft'
 
 /**
  * 出厂预设模板（0901）—— 与后端 src/agents/agent_templates.py 的 key 一一对应。
@@ -68,7 +69,7 @@ const TEMPLATES: ReadonlyArray<{
   }
 ]
 
-interface UnmetDependency {
+export interface UnmetDependency {
   type: string
   ref: string
 }
@@ -95,7 +96,7 @@ function openDependencyFix(navigate: ReturnType<typeof useNavigate>, type: strin
 const FIXABLE_DEPENDENCY_TYPES = ['connector', 'skill', 'model'] as const
 
 /** 导入后「未满足依赖」的提示：类型说人话，每类给一个去补齐的入口，可以关掉。 */
-function UnmetDependencyNotice({
+export function UnmetDependencyNotice({
   items,
   onClose
 }: {
@@ -107,7 +108,8 @@ function UnmetDependencyNotice({
   const list = formatList(
     items.map((item) =>
       t('agents.custom.unmetDependencyItem', {
-        type: enumLabel(t, 'agents.custom.dependencyType', item.type, { onUnknown: 'generic' }).text,
+        type: enumLabel(t, 'agents.custom.dependencyType', item.type, { onUnknown: 'generic' })
+          .text,
         ref: item.ref
       })
     ),
@@ -116,44 +118,57 @@ function UnmetDependencyNotice({
   )
   const types = FIXABLE_DEPENDENCY_TYPES.filter((type) => items.some((item) => item.type === type))
   return (
-    <div className="flex items-start gap-1.5 text-aux leading-relaxed text-warn" data-team-import-notice>
+    <div
+      className="flex items-start gap-1.5 px-4 py-2.5 text-aux text-warn"
+      data-team-import-notice
+    >
       <div className="min-w-0 flex-1">
-        <span data-team-import-notice-text>{t('agents.custom.unmetDependencies', { items: list })}</span>
+        <span data-team-import-notice-text>
+          {t('agents.custom.unmetDependencies', { items: list })}
+        </span>
         {types.length > 0 && (
-          <span className="ml-1.5 inline-flex flex-wrap gap-x-2">
+          <span className="mt-0.5 flex flex-wrap gap-x-2">
             {types.map((type) => (
-              <button
+              <Button
                 key={type}
                 type="button"
+                variant="link"
                 onClick={() => openDependencyFix(navigate, type)}
-                className="text-ink-fg-1 underline-offset-2 hover:underline"
+                className="h-auto px-0 py-0 text-aux text-ink-fg-1"
               >
                 {t(`agents.custom.dependencyFix.${type}`)}
-              </button>
+              </Button>
             ))}
           </span>
         )}
       </div>
       <HoverTip asChild text={t('common.close')}>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           aria-label={t('common.close')}
           onClick={onClose}
-          className="shrink-0 rounded p-0.5 text-ink-fg-3 hover:text-ink-fg-1"
+          className="w-7 shrink-0 px-0 text-ink-fg-2"
         >
-          <X size={12} strokeWidth={2} aria-hidden />
-        </button>
+          <X aria-hidden />
+        </Button>
       </HoverTip>
     </div>
   )
 }
 
-export function TeamAgentImportEntries({
-  /** 导入落地后的流转：选中新成员并落设置档（同新建）。 */
-  onImported
+export function TeamCreateMenu({
+  onCreate,
+  onImported,
+  onUnmet
 }: {
+  onCreate: () => void
+  /** 导入落地后的流转：选中新成员并落设置档（同新建）。 */
   onImported: (agentId: string) => void
-}): React.ReactElement | null {
+  /** 刚导入的成员还缺哪些东西；不缺是 null。 */
+  onUnmet: (items: UnmetDependency[] | null) => void
+}): React.ReactElement {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const agentPluginsEnabled = useAgentPluginsEnabled()
@@ -164,7 +179,7 @@ export function TeamAgentImportEntries({
   const [creating, setCreating] = useState(false)
   // 后端每次导入都会新建一个，同一帧里的第二次点击要靠 ref 挡住。
   const inFlight = useRef(false)
-  const [notice, setNotice] = useState<UnmetDependency[] | null>(null)
+  const hasDraft = useHasUnsaved(CREATE_DRAFT_KEY)
 
   async function importAgent(readBody: () => Promise<Record<string, unknown>>): Promise<void> {
     if (inFlight.current) return
@@ -188,7 +203,7 @@ export function TeamAgentImportEntries({
         })
       await queryClient.invalidateQueries({ queryKey: qk.report.config() })
       const unmet = envelope.data?.unmet_dependencies ?? []
-      setNotice(unmet.length ? unmet : null)
+      onUnmet(unmet.length ? unmet : null)
       toastSuccess(t('agents.custom.createdDisabled', { name: agent.title }))
       onImported(agent.id)
     } catch (error) {
@@ -210,13 +225,17 @@ export function TeamAgentImportEntries({
     }
   }
 
-  if (!agentPluginsEnabled) return null
-
   const items: PopmenuItem[] = [
     {
       kind: 'action',
+      id: 'new',
+      label: t('team.list.newAgent'),
+      description: hasDraft ? t('team.list.newAgentDraft') : undefined,
+      onSelect: onCreate
+    },
+    {
+      kind: 'action',
       id: 'import',
-      icon: <FileUp size={14} strokeWidth={2} />,
       label: t('agents.custom.import'),
       description: t('agents.custom.importHint'),
       onSelect: () => fileRef.current?.click()
@@ -234,9 +253,10 @@ export function TeamAgentImportEntries({
       }
     })
   ]
+  const label = t(creating ? 'agents.custom.creating' : 'team.list.newAgent')
 
   return (
-    <div className="flex flex-col gap-1 px-2.5 pt-2" data-team-import>
+    <>
       <input
         ref={fileRef}
         type="file"
@@ -248,34 +268,41 @@ export function TeamAgentImportEntries({
             void importAgent(async () => ({ payload: JSON.parse(await file.text()) as unknown }))
         }}
       />
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        // 用 aria-disabled 而不是 disabled：菜单关闭后焦点要还给它。
-        aria-disabled={creating || undefined}
-        data-team-import-menu
-        className="inline-flex items-center gap-1 self-start text-meta text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg aria-disabled:cursor-default aria-disabled:text-ink-fg-3"
-        onClick={() => {
-          if (!creating) setOpen((prev) => !prev)
-        }}
-      >
-        {t(creating ? 'agents.custom.creating' : 'agents.custom.importMenu')}
-        {!creating && <ChevronDown size={12} strokeWidth={2} />}
-      </button>
+      <HoverTip asChild side="bottom" text={label}>
+        <Button
+          ref={triggerRef}
+          type="button"
+          variant="ghost"
+          size="sm"
+          pending={creating}
+          aria-label={label}
+          {...(agentPluginsEnabled && { 'aria-haspopup': 'menu', 'aria-expanded': open })}
+          // 导入和模板没开时只剩「新建」一项，不必再过一层菜单。
+          onClick={() => (agentPluginsEnabled ? setOpen((prev) => !prev) : onCreate())}
+          data-team-create-menu
+          className={cn('relative w-7 shrink-0 px-0 text-ink-fg-2', open && 'bg-ink-3 text-ink-fg')}
+        >
+          <PlusIcon />
+          {hasDraft && !creating && (
+            <span
+              aria-hidden
+              className="absolute right-[3px] top-[3px] size-1.5 rounded-full bg-ink-fg-3"
+              data-create-draft
+            />
+          )}
+        </Button>
+      </HoverTip>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}
-        ariaLabel={t('agents.custom.importMenu')}
+        ariaLabel={t('team.list.newAgent')}
         items={items}
         triggerRef={triggerRef}
-        align="start"
+        align="end"
         portal
-        width={320}
-        maxHeight={420}
+        width={300}
+        maxHeight={460}
       />
-      {notice !== null && <UnmetDependencyNotice items={notice} onClose={() => setNotice(null)} />}
-    </div>
+    </>
   )
 }

@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 //
-// task 08-27 P4a（lane team-shell）— 执行详情 transcript：触发气泡由前端合成。
+// task 08-27 P4a（lane team-shell）— 执行详情 transcript：触发说明由前端合成。
 //
 // 🔴 r8 §A.2：run 会话的第一条 user 消息是 4-7KB 任务契约 prompt —— **绝不直接渲染**。
-// 本文件钉三件事：① 合成的紫色「⚡自动触发」气泡在场；② 原始 prompt 不出现在可见
+// 本文件钉三件事：① 写着什么触发的那一行在场；② 原始 prompt 不出现在可见
 // transcript 里（收进默认收起的折叠块，展开后才可见）；③ 其余消息正常渲染。
 // 变异验证目标：把 TeamRunTranscript 改成渲染全量 messages（含首条）必红。
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -123,13 +123,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () => {
-  test('合成触发气泡在场；原始 prompt 不在可见流里；输出消息正常渲染', async () => {
+describe('TeamRunTranscript — 触发说明合成 + 首条 prompt 摘除', () => {
+  test('合成触发说明在场；原始 prompt 不在可见流里；输出消息正常渲染', async () => {
     const { container } = render(<TeamRunTranscript run={RUN} agentName="跟进员" />, {
       wrapper: makeQcWrapper()
     })
     await waitFor(() => {
-      expect(container.querySelector('[data-run-trigger-bubble]')).toBeTruthy()
+      expect(container.querySelector('[data-run-trigger]')).toBeTruthy()
     })
     // 🔴 详情面根必须 min-w-0（09-01 dogfood：作为记录面 row 的 flex item，缺了它
     // header 超长单行标题的 min-content 会把面板撑得比窗口宽 → 消息列右缘被硬裁）。
@@ -137,7 +137,7 @@ describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () =
     expect(container.querySelector('[data-team-run-detail]')?.classList.contains('min-w-0')).toBe(
       true
     )
-    // 触发气泡 = triggerKind 的人话（收信触发），不是那 4-7KB 的 prompt。
+    // 触发说明 = triggerKind 的人话（收信触发），不是那 4-7KB 的 prompt。
     expect(screen.getByText(/收信触发/)).toBeTruthy()
     // 🔴 首条 user 消息（任务契约 prompt）不得出现在可见 DOM（折叠块默认收起）。
     expect(screen.queryByText(new RegExp(SEED_MARKER))).toBeNull()
@@ -151,48 +151,48 @@ describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () =
   })
 
   // 08-31 dogfood — 折叠块原来挂在流末尾（有输出走 pendingSlot、无输出走分支末尾），
-  // owner 根本没发现它。现在它收进触发气泡本身：完整触发指令属于触发这件事。
-  test('🔴 完整触发指令的折叠块挂在触发气泡内部，且全流只有一处（末尾不再重复）', async () => {
+  // owner 根本没发现它。现在它收进触发说明本身：完整触发指令属于触发这件事。
+  test('🔴 完整触发指令的折叠块挂在触发说明内部，且全流只有一处（末尾不再重复）', async () => {
     const { container } = render(<TeamRunTranscript run={RUN} agentName="跟进员" />, {
       wrapper: makeQcWrapper()
     })
-    const bubble = await waitFor(() => {
-      const el = container.querySelector('[data-run-trigger-bubble]')
+    const trigger = await waitFor(() => {
+      const el = container.querySelector('[data-run-trigger]')
       expect(el).toBeTruthy()
       return el!
     })
     await waitFor(() => expect(screen.getByText('这是执行输出正文')).toBeTruthy())
-    // 只有一个折叠块，且它在气泡里。
+    // 只有一个折叠块，且它在触发说明里。
     expect(container.querySelectorAll('[data-run-raw-prompt]')).toHaveLength(1)
-    const inBubble = bubble.querySelector('[data-run-raw-prompt]')
-    expect(inBubble).toBeTruthy()
-    // 默认收起 → 原文不可见；点气泡里的展开钮才出现。
+    const inTrigger = trigger.querySelector('[data-run-raw-prompt]')
+    expect(inTrigger).toBeTruthy()
+    // 默认收起 → 原文不可见；点触发说明里的展开钮才出现。
     expect(screen.queryByText(new RegExp(SEED_MARKER))).toBeNull()
-    fireEvent.click(inBubble!.querySelector('button')!)
+    fireEvent.click(inTrigger!.querySelector('button')!)
     expect(screen.getByText(new RegExp(SEED_MARKER))).toBeTruthy()
   })
 
-  test('无输出分支同样从气泡里看完整触发指令（两支行为一致）', async () => {
+  test('无输出分支同样从触发说明里看完整触发指令（两支行为一致）', async () => {
     mockListMessages.mockResolvedValue([msg({ id: 1, role: 'user', content: SEED_MARKER })])
     const { container } = render(<TeamRunTranscript run={RUN} agentName="跟进员" />, {
       wrapper: makeQcWrapper()
     })
-    const bubble = await waitFor(() => {
-      const el = container.querySelector('[data-run-trigger-bubble]')
+    const trigger = await waitFor(() => {
+      const el = container.querySelector('[data-run-trigger]')
       expect(el).toBeTruthy()
       return el!
     })
     expect(container.querySelectorAll('[data-run-raw-prompt]')).toHaveLength(1)
-    expect(bubble.querySelector('[data-run-raw-prompt]')).toBeTruthy()
+    expect(trigger.querySelector('[data-run-raw-prompt]')).toBeTruthy()
   })
 
-  test('run 未产生输出（只有 seed prompt）→ 触发气泡 + 无输出说明，不渲染欢迎空态', async () => {
+  test('run 未产生输出（只有 seed prompt）→ 触发说明 + 无输出说明，不渲染欢迎空态', async () => {
     mockListMessages.mockResolvedValue([msg({ id: 1, role: 'user', content: SEED_MARKER })])
     const { container } = render(<TeamRunTranscript run={RUN} agentName="跟进员" />, {
       wrapper: makeQcWrapper()
     })
     await waitFor(() => {
-      expect(container.querySelector('[data-run-trigger-bubble]')).toBeTruthy()
+      expect(container.querySelector('[data-run-trigger]')).toBeTruthy()
     })
     expect(screen.getByText('这次运行没有产生任何输出。')).toBeTruthy()
     expect(screen.queryByText(new RegExp(SEED_MARKER))).toBeNull()
@@ -294,9 +294,23 @@ describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () =
     mockRunLogSteps.mockResolvedValue([])
     render(
       <TeamRunTranscript
-        run={{ ...RUN_LOG, agentId: 'contact_profile', state: 'failed', error: 'E_LLM' } as AgentRunLogItem}
+        run={
+          {
+            ...RUN_LOG,
+            agentId: 'contact_profile',
+            state: 'failed',
+            error: 'E_LLM'
+          } as AgentRunLogItem
+        }
         agentName="联系人画像"
-        agent={{ id: 'contact_profile', title: '联系人画像', type: 'contact_profile', enabled: true } as unknown as ReportAgentConfig}
+        agent={
+          {
+            id: 'contact_profile',
+            title: '联系人画像',
+            type: 'contact_profile',
+            enabled: true
+          } as unknown as ReportAgentConfig
+        }
       />,
       { wrapper: makeQcWrapper() }
     )
@@ -313,7 +327,7 @@ describe('TeamRunTranscript — 触发气泡合成 + 首条 prompt 摘除', () =
 
 // 08-31 — 同一个组件的第二条路：run_log 行没有 session，transcript 由步骤合成。
 describe('TeamRunTranscript — run_log 走步骤合成（不查会话）', () => {
-  test('步骤合成成 transcript：触发气泡带 triggerDetail，输出与工具行在场', async () => {
+  test('步骤合成成 transcript：触发说明带 triggerDetail，输出与工具行在场', async () => {
     mockRunLogSteps.mockResolvedValue([
       { seq: 0, kind: 'trig', detail: '按日排程', payload: null, ok: null, ms: null },
       {
@@ -331,8 +345,8 @@ describe('TeamRunTranscript — run_log 走步骤合成（不查会话）', () =
       wrapper: makeQcWrapper()
     })
     await waitFor(() => expect(screen.getByText('日报输出正文')).toBeTruthy())
-    // 触发气泡走 run 行单源（triggerKind 的人话 + triggerDetail），不是 trig 步骤。
-    expect(container.querySelector('[data-run-trigger-bubble]')).toBeTruthy()
+    // 触发说明走 run 行单源（triggerKind 的人话 + triggerDetail），不是 trig 步骤。
+    expect(container.querySelector('[data-run-trigger]')).toBeTruthy()
     expect(screen.getByText(/排程触发 · 按日排程 · 2026-08-31/)).toBeTruthy()
     // 🔴 run_log 没有 session：绝不去查会话消息（查了就会渲染出别人的 transcript）。
     expect(mockListMessages).not.toHaveBeenCalled()
@@ -345,7 +359,7 @@ describe('TeamRunTranscript — run_log 走步骤合成（不查会话）', () =
       wrapper: makeQcWrapper()
     })
     await waitFor(() => {
-      expect(container.querySelector('[data-run-trigger-bubble]')).toBeTruthy()
+      expect(container.querySelector('[data-run-trigger]')).toBeTruthy()
     })
     expect(screen.getByText('这次运行没有产生任何输出。')).toBeTruthy()
   })
@@ -376,7 +390,7 @@ describe('TeamRunTranscript — 「去报告」产物入口', () => {
       wrapper: makeQcWrapper()
     })
     await waitFor(() => {
-      expect(container.querySelector('[data-run-trigger-bubble]')).toBeTruthy()
+      expect(container.querySelector('[data-run-trigger]')).toBeTruthy()
     })
     expect(container.querySelector('[data-run-open-report]')).toBeNull()
   })
@@ -447,13 +461,13 @@ describe('TeamRunTranscript — 消息列宽度', () => {
     const { container } = render(<TeamRunTranscript run={RUN} agentName="跟进员" />, {
       wrapper: makeQcWrapper()
     })
-    const bubble = await waitFor(() => {
-      const el = container.querySelector('[data-run-trigger-bubble]')
+    const trigger = await waitFor(() => {
+      const el = container.querySelector('[data-run-trigger]')
       expect(el).toBeTruthy()
       return el!
     })
-    // 从气泡往上找，必须有一个祖先真的定义了这个变量（值与有输出分支一致）。
-    let node: HTMLElement | null = bubble.parentElement
+    // 从触发说明往上找，必须有一个祖先真的定义了这个变量（值与有输出分支一致）。
+    let node: HTMLElement | null = trigger.parentElement
     let found: string | null = null
     while (node != null && found == null) {
       const v = node.style?.getPropertyValue('--thread-max-width') ?? ''

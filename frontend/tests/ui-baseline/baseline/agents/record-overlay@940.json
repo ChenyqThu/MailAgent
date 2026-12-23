@@ -1,4 +1,9 @@
 {
+  "banner / 视图档": [
+    "tab「对话」",
+    "tab「执行」",
+    "tab「设置」"
+  ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
@@ -19,11 +24,9 @@
     "button「〈成员〉 工作中」",
     "button「Release helper 待你批准 1」",
     "button「〈成员行〉」",
-    "button「导入或用模板创建」",
     "button「展开记录列」",
-    "button「新对话」",
     "button「收起记录列」",
-    "button「一次执行 自动 2 分钟前」",
+    "button「一次执行 10:29 运行中 自动」",
     "button「完整触发指令」",
     "button「复制」",
     "button「已完成 2 步 · 搜索邮件」",
@@ -31,8 +34,9 @@
     "button「复制详情」",
     "button「重新生成」"
   ],
-  "团队 / 视图档": [
-    "tab「对话」",
-    "tab「设置」"
+  "团队 / banner": [
+    "switch「启用此 Agent」 [已选]",
+    "button「立即运行」",
+    "button「更多」"
   ]
 }

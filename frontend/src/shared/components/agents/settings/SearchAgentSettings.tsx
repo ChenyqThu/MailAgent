@@ -26,7 +26,6 @@ import { SettingsScaffold } from './sections'
 import { ChoiceChip, ModelGroup } from './controls'
 import { INPUT_STYLE } from './inputStyle'
 import { useSettingsForm } from './settingsDraft'
-import { useAgentEnabled } from './useAgentEnabled'
 
 const SEARCH_TOOLS = ['email_search_fulltext'] as const
 
@@ -45,7 +44,6 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
     tools: cfg.tools_json?.length ? cfg.tools_json : [...SEARCH_TOOLS]
   })
   const { values, dirty } = form
-  const enable = useAgentEnabled(cfg, form.isDirty)
   const [errKey, setErrKey] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
@@ -87,7 +85,6 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
       title={values.title || cfg.title}
       subtitle={t('agentSettings.role.builtin')}
       error={errKey && t(`agents.search.${errKey}`)}
-      enable={enable}
       save={{ state: saveState, onSave, disabled: isSaving }}
       draft={form}
       sections={{

@@ -745,7 +745,6 @@
       "import": "导入 Agent",
       "export": "导出配置",
       "exportFailed": "没能导出「{name}」的配置",
-      "importMenu": "导入或用模板创建",
       "importHint": "选择之前导出的 .json 文件",
       "templates": "用模板创建",
       "meetingPrepTemplate": "会前准备",
@@ -1265,7 +1264,9 @@
       "lastFailed": "上次失败",
       "pending": "待你批准 {n}",
       "loadFailed": "其他成员没能读取。",
-      "newAgent": "新建 Agent"
+      "newAgent": "新建 Agent",
+      "newAgentDraft": "有没填完的内容，接着写",
+      "customEmpty": "还没有自定义 Agent"
     },
     "noChat": {
       "matterFollowup": "跟进是跟着某一件事走的：对话在那件事里开，执行记录也在那件事的页面里（每件事一条时间线）。这里列的是已有的事项对话。",
@@ -1301,7 +1302,6 @@
         "copy": "复制"
       },
       "trigger": {
-        "badge": "自动触发",
         "manual": "手动触发",
         "schedule": "排程触发",
         "cron": "定时触发（cron）",
@@ -1344,12 +1344,14 @@
       "noTranscript": "这类执行不会留下对话过程，只有结果摘要。",
       "tokensInOut": "输入 {input} · 输出 {output}",
       "report": {
-        "trigger": "触发",
-        "output": "输出",
         "triggerBody": "按{cadence}排程生成 · {date}",
         "open": "去报告",
         "openFromRun": "打开这次执行产出的那份报告",
         "fullText": "报告全文"
+      },
+      "governance": {
+        "note": "它的建议不在这里，在通讯录列表顶部的「通讯录 Agent」里等你确认。",
+        "open": "去通讯录"
       },
       "progress": {
         "counts": "{total} 个项目 · 新建 {created} · 更新 {updated} · 失败 {failed}",
@@ -1368,6 +1370,7 @@
       "classified": "已分类",
       "failed": "这一封没跑通",
       "retries": "重试",
+      "openEmail": "打开这封邮件",
       "failNote": "这一封没有写入分类结果。预处理失败会按退避重试，重试用完仍失败就停在这里 —— 邮件本身完好，只是没有 AI 标注。"
     }
   },

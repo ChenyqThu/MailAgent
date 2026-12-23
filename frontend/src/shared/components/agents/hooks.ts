@@ -656,7 +656,9 @@ export function useMatterAnchoredSessions(enabled: boolean): {
  *  由 `mergeMemberTimeline` 按 `reportId` 去重掉，剩下的是没有过程台账的老报告。 */
 export function useAgentReports(
   agentId: string | null,
-  limit = 30
+  limit = 30,
+  /** 正在运行：后端刚写下「生成中」那一行时列表还不知道，要接着拉。 */
+  running = false
 ): { reports: ReportListItem[]; isLoading: boolean; isError: boolean; refetch: () => void } {
   const api = useMailApi()
   const q = useQuery({
@@ -668,7 +670,9 @@ export function useAgentReports(
     enabled: agentId != null,
     staleTime: 10_000,
     refetchInterval: (query) =>
-      query.state.data?.some((item) => isReportGenerating(item)) ? GENERATING_POLL_MS : false
+      running || query.state.data?.some((item) => isReportGenerating(item))
+        ? GENERATING_POLL_MS
+        : false
   })
   const hidden = useDeferredHidden(REPORT_HIDE_SCOPE)
   const reports = useMemo(

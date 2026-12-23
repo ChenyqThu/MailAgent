@@ -1,10 +1,10 @@
 {
   "AI 对话": [
+    "button「完整触发指令」",
+    "button「复制」",
     "button「已完成 1 步 · 搜索邮件」",
     "button「下载」",
-    "button「复制」",
-    "button「重新生成」",
-    "button「完整触发指令」"
+    "button「重新生成」"
   ],
   "AI 对话 / banner": [
     "button「内置浏览器」",

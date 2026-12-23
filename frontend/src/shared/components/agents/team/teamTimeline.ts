@@ -30,6 +30,11 @@ export const PROGRESS_STATUS_KEYS: Record<string, string> = {
   processing: 'agents.projectProgress.runs.statusProcessing'
 }
 
+/** 一条记录归哪一档：用户以这位成员身份开的对话进「对话」，它自己跑出来的都进「执行」。 */
+export function recordTab(entry: TeamRecordEntry): 'chat' | 'record' {
+  return entry.kind === 'session' && entry.session.origin === 'team' ? 'chat' : 'record'
+}
+
 /** epoch 秒/毫秒容错 → 毫秒（AgentRecordView.agoMs 同款判据）。 */
 export function epochMs(ts: number | null | undefined): number {
   if (ts == null) return 0

@@ -1,5 +1,5 @@
-// P4a agent-config lane — 配置页骨架：八区词表 + 统一页头（启用 · 立即运行 · 保存
-// 恒在同一行，r7 §三 判据 3）+ 只读弱化卡（判据 2）。
+// P4a agent-config lane — 配置页骨架：八区词表 + 统一页头（保存）+ 只读弱化卡（判据 2）。
+// 立即生效的启用和「立即运行」在成员顶部条（TeamMemberBar）。
 //
 // 「八区」中的「最近跑了什么」有意不在词表里：运行记录归团队页记录列（r7 §三 判据 6），
 // 配置页只管「它该怎么干活」。每个 agent 的表单以 SectionMap（Partial）声明自己有哪些区，
@@ -21,7 +21,6 @@ import { StatefulButton, type StatefulButtonState } from '@shared/components/ui/
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
-import { toastInfo } from '@shared/state/toast'
 import { Switch } from '../primitives'
 import { SettingsChromeContext } from './chrome'
 import { TextButton } from './controls'
@@ -73,7 +72,6 @@ export function SettingsScaffold({
   banner,
   error,
   enable,
-  tryRun,
   save,
   draft,
   sections
@@ -85,25 +83,19 @@ export function SettingsScaffold({
   /** 保存、删除等请求失败的原因，固定在页头下方，不随内容滚走。某个字段没通过校验不走这里，
    *  显示在那个字段下面（useFieldError）。 */
   error?: string | null
-  /** 缺省 = 页头不渲染启用开关（主 Agent 没有「停用」这回事）。 */
+  /** 随保存生效的启用开关（新建、预处理）。拨动即生效的在成员顶部条，不在这里。 */
   enable?: {
     on: boolean
     onChange: (v: boolean) => void
     disabled?: boolean
-    /** 拨动后要点保存才生效（新建、预处理）。缺省 = 拨动即生效。 */
-    onSave?: boolean
   }
-  /** 缺省 = 不渲染「立即运行」（无定时行为 / 无 run-now 通道的成员）。`blockedReason` 有值
-   *  时按钮照样能点，点了只说明为什么现在不能运行。 */
-  tryRun?: { onRun: () => void; running: boolean; runningLabel: string; blockedReason?: string }
   save: { state: StatefulButtonState; onSave: () => void; disabled?: boolean; label?: string }
   /** 表单的草稿状态：「未保存」标记和恢复提示。 */
   draft?: Pick<SettingsForm<object>, 'isDirty' | 'notice' | 'restoreHeld' | 'discard'>
   sections: SectionMap
 }): React.ReactElement {
   const { t } = useTranslation()
-  // 嵌在团队页成员详情里时，名字已由外层 52px 页头负责 —— 这里退成一条动作栏，
-  // 左边只留角色副标题（那是外层页头没有的信息），标题不再说第二遍。
+  // 嵌在团队页成员详情里时，名字和角色已由成员顶部条负责 —— 这里退成一条动作栏，不说第二遍。
   const { embedded } = useContext(SettingsChromeContext)
   const markClass = useCjkMonoSwap('text-micro')
   const saveLabel = save.label ?? t('agents.config.save')
@@ -150,13 +142,13 @@ export function SettingsScaffold({
               {title}
             </h2>
           )}
-          {subtitle && (
+          {!embedded && subtitle && (
             <div
               className="truncate"
               style={{
                 fontSize: 11.5,
                 color: 'rgb(var(--ink-fg-3))',
-                marginTop: embedded ? 0 : 1
+                marginTop: 1
               }}
             >
               {subtitle}
@@ -180,25 +172,10 @@ export function SettingsScaffold({
               ariaLabel={t('agents.config.enable')}
               onChange={enable.onChange}
             />
-            {enable.onSave && (
-              <span className={cn(markClass, 'text-ink-fg-3')}>
-                {t('agentSettings.takesEffectOnSave')}
-              </span>
-            )}
+            <span className={cn(markClass, 'text-ink-fg-3')}>
+              {t('agentSettings.takesEffectOnSave')}
+            </span>
           </label>
-        )}
-        {tryRun && (
-          <button
-            type="button"
-            className="btn-ghost"
-            style={{ fontFamily: 'inherit', flexShrink: 0 }}
-            disabled={tryRun.running}
-            onClick={() =>
-              tryRun.blockedReason ? toastInfo(tryRun.blockedReason) : tryRun.onRun()
-            }
-          >
-            {tryRun.running ? tryRun.runningLabel : t('agentSettings.header.tryRun')}
-          </button>
         )}
         {draft?.isDirty && (
           <span className={cn(markClass, 'shrink-0 text-ink-fg-3')} data-settings-unsaved>

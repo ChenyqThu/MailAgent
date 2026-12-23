@@ -1,5 +1,6 @@
 {
-  "导入或用模板创建": [
+  "新建 Agent": [
+    "menuitem「新建 Agent」",
     "menuitem「导入 Agent 选择之前导出的 .json 文件」",
     "menuitem「会前准备 会议前汇总背景、相关邮件和待办」",
     "menuitem「邮件摘要 把冗长的往来压成三行结论和关键决策」",

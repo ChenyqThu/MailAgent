@@ -81,7 +81,7 @@ describe('deriveTeamMembers — 分组与顺序', () => {
     ])
   })
 
-  test('视图档声明：主 Agent / 搜索只有设置档；预处理/周报不接对话但有执行档', () => {
+  test('视图档声明：主 Agent / 搜索只有设置档；预处理/周报不接对话但有执行档；其余三档', () => {
     const members = deriveTeamMembers(AGENTS)
     const byId = (id: string) => findMemberByAgentId(members, id)!
     expect(members[0].tabs).toEqual(['settings']) // main
@@ -91,6 +91,9 @@ describe('deriveTeamMembers — 分组与顺序', () => {
     expect(byId('email_preprocess_agent').canChat).toBe(false)
     expect(byId('project_progress_sync').canChat).toBe(false)
     expect(byId('daily_email_digest').canChat).toBe(true)
+    // 有「对话」档的就是能对话的那几位，一一对应。
+    for (const m of members) expect(m.tabs.includes('chat'), m.key).toBe(m.canChat)
+    expect(byId('zz_custom').tabs).toEqual(['chat', 'record', 'settings'])
     expect(byId('contact_profile_agent').recordSource).toBe('runs-no-transcript')
     expect(byId('contact_governance_agent').recordSource).toBe('runs')
     expect(byId('zz_custom').hasLiveRunState).toBe(true)
@@ -136,5 +139,9 @@ describe('clampMemberTab — 当前档不在可选集时纠正（不能白屏）
     const members = deriveTeamMembers(AGENTS)
     expect(clampMemberTab(members[0], 'record')).toBe('settings')
     expect(clampMemberTab(findMemberByAgentId(members, 'zz_custom')!, 'record')).toBe('record')
+    // 不接对话的成员没有「对话」档 → 落它的第一档「执行」。
+    expect(clampMemberTab(findMemberByAgentId(members, 'project_progress_sync')!, 'chat')).toBe(
+      'record'
+    )
   })
 })

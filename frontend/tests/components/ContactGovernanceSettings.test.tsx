@@ -421,6 +421,6 @@ describe('不出 flag 状态提示', () => {
     expect(screen.queryByText(/总闸/)).toBeNull()
     expect(screen.queryByText(/MAILAGENT_CONTACT_AGENT_ENABLED/)).toBeNull()
     // canary：页确实渲染出来了，上面三条否定断言不是因为整个组件是空的。
-    expect(screen.getByRole('switch', { name: '启用此 Agent' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '保存' })).toBeTruthy()
   })
 })

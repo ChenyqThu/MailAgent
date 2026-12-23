@@ -1,4 +1,9 @@
 {
+  "banner / 视图档": [
+    "tab「对话」",
+    "tab「执行」",
+    "tab「设置」"
+  ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
@@ -17,7 +22,6 @@
     "button「自定义 2」",
     "button「Invoice sorter 已停用」",
     "button「Release helper 已启用」",
-    "button「导入或用模板创建」",
     "button「去连接」",
     "button「去安装技能」",
     "button「关闭」",
@@ -64,11 +68,8 @@
   ],
   "团队 / banner": [
     "switch「启用此 Agent」 [已选]",
+    "button「更多」",
     "button「保存」 快捷键 Meta+S"
-  ],
-  "团队 / 视图档": [
-    "tab「对话」",
-    "tab「设置」"
   ],
   "团队 / 触发方式": [
     "button「不定时 · 你找它才动」",

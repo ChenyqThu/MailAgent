@@ -9,8 +9,6 @@
     "button「事项跟进 按事项规则」",
     "button「重新加载」",
     "button「自定义」",
-    "button「导入或用模板创建」",
-    "button「去对话」",
     "textbox「通用 Agent（可以起个名字，比如 Jarvis）」",
     "button「更换」",
     "button「SOUL（身份） 高危 2026/3/18 10:30」",
@@ -20,6 +18,7 @@
     "button「MEMORY（自动记忆） 自动记忆 0/5000」"
   ],
   "团队 / banner": [
+    "button「去对话」",
     "button「保存」 快捷键 Meta+S"
   ]
 }

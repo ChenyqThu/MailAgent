@@ -23,17 +23,14 @@ beforeAll(() => {
   }
 })
 
-const { mockSave, mockRun, mockApplyEnvPatch } = vi.hoisted(() => ({
+const { mockSave, mockApplyEnvPatch } = vi.hoisted(() => ({
   mockSave: vi.fn(),
-  mockRun: vi.fn(),
   mockApplyEnvPatch: vi.fn()
 }))
 mockSave.mockResolvedValue({})
-mockRun.mockResolvedValue({})
 
 vi.mock('../../src/shared/components/agents/hooks', () => ({
   useSetConfig: () => ({ save: mockSave, isSaving: false }),
-  useRunNow: () => ({ run: mockRun, isRunning: false }),
   useKosAvailable: () => false,
   useReportConfig: () => ({ agents: [], isLoading: false })
 }))
@@ -258,12 +255,10 @@ describe('骨架 — 声明了才渲染', () => {
     expect(labels).toEqual(['身份', '指令', '模型', '什么时候动', '能碰什么', '它自己的设置'])
   })
 
-  test('页头「立即运行」打到这一行的 id', async () => {
+  test('启用和立即运行不在这里：它们在成员的顶部条上', () => {
     renderSettings()
-    fireEvent.click(screen.getByRole('button', { name: '立即运行' }))
-    await waitFor(() =>
-      expect(mockRun).toHaveBeenCalledWith('daily_email_digest', { cadence: undefined })
-    )
+    expect(screen.queryByRole('switch', { name: '启用此 Agent' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '立即运行' })).toBeNull()
   })
 })
 

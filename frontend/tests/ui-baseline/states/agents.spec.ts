@@ -17,13 +17,17 @@ test('team', async ({ app }) => {
   const { page } = app
   await app.open('agents')
   await app.capture('general-settings', { narrow: true, tall: true })
-  await app.menu('import-menu', page.getByRole('button', { name: '导入或用模板创建' }))
+  await app.menu('create-menu', page.getByRole('button', { name: '新建 Agent' }))
 })
 
 test('new-agent', async ({ app }) => {
   const { page } = app
   await app.open('agents')
-  await app.pop('new-agent', page.getByRole('button', { name: '新建 Agent' }))
+  await app.overlay(async () => {
+    await page.getByRole('button', { name: '新建 Agent' }).click()
+    await page.getByRole('menuitem', { name: /^新建 Agent/ }).click()
+  })
+  await app.capture('new-agent')
   await app.sub('new-agent-capabilities', page.getByRole('button', { name: /^更多能力/ }))
   await app.sub('new-agent-tools', page.getByText('高级：逐工具微调'))
 })
@@ -49,6 +53,35 @@ test('list', async ({ app }) => {
   await app.capture('list-states', { narrow: true })
   await app.click(page.getByRole('button', { name: /^内置/ }))
   await app.capture('list-collapsed')
+})
+
+test('member-menu', async ({ app }) => {
+  const { page } = app
+  await withTeam(page)
+  await openMember(app, 'release_helper')
+  const more = page.locator('[data-team-member-bar]').getByRole('button', { name: '更多' })
+  await app.menu('member-menu-bar', more)
+  for (const [name, id] of [
+    ['custom', 'release_helper'],
+    ['report', 'daily_email_digest'],
+    ['preprocess', 'email_preprocess_agent'],
+    ['search', 'email_search_agent']
+  ] as const) {
+    await app.menu(`member-menu-${name}`, page.locator(`[data-team-member$=":${id}"]`), 'right')
+  }
+})
+
+test('peek', async ({ app }) => {
+  const { page } = app
+  await withTeam(page)
+  await app.open('contacts')
+  await app.click(page.getByRole('button', { name: '收起列表' }))
+  await app.overlay(async () => {
+    await page.locator('[data-nav-rail]').getByRole('button', { name: /^团队/ }).focus()
+    await page.keyboard.press('ArrowRight')
+    await page.locator('[data-nav-peek-list="agents"]').waitFor()
+  })
+  await app.capture('peek')
 })
 
 test('list-load-failed', async ({ app }) => {
@@ -80,7 +113,7 @@ test('import-notice', async ({ app }) => {
     })
   )
   await app.open('agents')
-  await app.click(page.getByRole('button', { name: '导入或用模板创建' }))
+  await app.click(page.getByRole('button', { name: '新建 Agent' }))
   await app.click(page.getByRole('menuitem', { name: /^邮件摘要/ }))
   await page.locator('[data-team-import-notice]').waitFor()
   await app.capture('import-notice')
@@ -139,7 +172,12 @@ test('run-pending', async ({ app }) => {
   await withPausedSession(page, cardNamed('library-write'))
   // 有待批的成员，点它直接落到等得最久的那一次。
   await openMember(app, 'release_helper')
-  await app.capture('run-pending', { narrow: true, tall: true })
+  await app.capture('run-pending', { tall: true })
+  // 已经打开的消息列在变窄时，停在底部还是原处不一定，窄窗单独打开一次。
+  await page.setViewportSize({ width: 940, height: 900 })
+  await selectMember(app, 'daily_email_digest')
+  await selectMember(app, 'release_helper')
+  await app.capture('run-pending@940')
 })
 
 test('run-pending-expired', async ({ app }) => {
@@ -295,7 +333,7 @@ test('settings-custom', async ({ app }) => {
 test('settings-manual', async ({ app }) => {
   const { page } = app
   await withTeam(page)
-  // 「不定时」的成员没有立即运行。
+  // 「不定时」的成员没有立即运行，顶部条和菜单里都没有。
   await patch(page, '/api/report-agents', (agents: { id: string; trigger: unknown }[]) => {
     for (const agent of agents) if (agent.id === 'release_helper') agent.trigger = null
   })

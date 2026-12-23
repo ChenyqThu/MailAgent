@@ -745,7 +745,6 @@
       "import": "Import Agent",
       "export": "Export config",
       "exportFailed": "Couldn't export “{name}”",
-      "importMenu": "Import or use a template",
       "importHint": "Choose a .json file you exported earlier",
       "templates": "Create from a template",
       "meetingPrepTemplate": "Meeting prep",
@@ -1265,7 +1264,9 @@
       "lastFailed": "Last run failed",
       "pending": "{n} awaiting approval",
       "loadFailed": "Couldn't load the other members.",
-      "newAgent": "New agent"
+      "newAgent": "New agent",
+      "newAgentDraft": "You have an unfinished draft",
+      "customEmpty": "No custom agents yet"
     },
     "noChat": {
       "matterFollowup": "Follow-up always belongs to one matter: you chat with it inside that matter, and its run history lives on that matter's page (one timeline per matter). Listed here are the existing matter chats.",
@@ -1301,7 +1302,6 @@
         "copy": "Copy"
       },
       "trigger": {
-        "badge": "Auto-triggered",
         "manual": "Manual run",
         "schedule": "Scheduled",
         "cron": "Scheduled (cron)",
@@ -1344,12 +1344,14 @@
       "noTranscript": "This kind of run doesn't keep a conversation, only a summary of the result.",
       "tokensInOut": "in {input} · out {output}",
       "report": {
-        "trigger": "Trigger",
-        "output": "Output",
         "triggerBody": "Generated on the {cadence} schedule · {date}",
         "open": "Open report",
         "openFromRun": "Open the report this run produced",
         "fullText": "Full report"
+      },
+      "governance": {
+        "note": "Its suggestions aren't shown here. They wait for your confirmation in the contacts agent at the top of the contact list.",
+        "open": "Open contacts"
       },
       "progress": {
         "counts": "{total} projects · {created} created · {updated} updated · {failed} failed",
@@ -1368,6 +1370,7 @@
       "classified": "Classified",
       "failed": "This one did not go through",
       "retries": "Retries",
+      "openEmail": "Open this email",
       "failNote": "No labels were written for this email. Preprocessing retries with backoff; once the retries run out it stops here — the email itself is intact, it just has no AI labels."
     }
   },

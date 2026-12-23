@@ -1,37 +1,24 @@
-// task 08-27 P4a（lane team-shell）— 记录面壳：左记录列（216px，可收起成 18px 把手）
-// + 右详情。能对话与不能对话共用同一个壳（design §8.1），差别只有两处：
-//   • 能对话的顶部有「新对话」，默认落新会话（P4b 起接真 composer —— TeamChatHost，
-//     与主 agent 同一套运行时；origin='team' 的历史会话同样可续聊）；
-//   • 不能对话的没有「新建」，默认落最新一条执行，且顶部写明为什么不接对话。
+// 成员的「对话」档和「执行」档共用的壳：左记录列（可收起成 18px 把手）+ 右详情。
+//   • 对话：用户以这位成员身份开的对话，顶部有「新对话」，默认落新会话（TeamChatHost 真 composer，
+//     与主 agent 同一套运行时，origin='team' 的历史会话同样可续聊）；
+//   • 执行：它自己跑过的，默认落最新一条；没有「对话」档的成员在顶部写明为什么不接对话。
 //
-// 🔴 记录列是一条时间线：会话与执行按时间倒序穿插（mergeMemberTimeline），不按来源分块。
-// 组件用 `key={member.key}` 挂载（TeamWorkspace 侧）——换成员时选中态自然重置。
+// 两档读的是同一条时间线（mergeMemberTimeline），取用时按 recordTab 分开。
+// 组件按「成员:档」重新挂载（TeamWorkspace 侧）——换成员、换档时选中态自然重置。
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import {
-  AlertTriangle,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Circle,
-  Clock3,
-  LoaderCircle,
-  MessageSquarePlus,
-  X,
-  Zap,
-  type LucideIcon
-} from 'lucide-react'
-
 import type { AgentRunState, EnrichedEmailMeta } from '@shared/api/types'
 import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { ChevronLeft, ChevronRight, MessageSquarePlusIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import type { AnimatedBadgeStatus } from '@shared/components/ui/animated-badge'
+import { ListRow } from '@shared/components/ui/ListRow'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 
@@ -44,13 +31,17 @@ import {
   useProjectProgressRuns,
   useRecentPreprocessedEmails
 } from '../hooks'
-import { RUN_STATE_VISUAL } from '../custom-agent/runStateVisual'
+import { RUN_STATE_VISUAL, RUN_TEXT_TONE } from '../custom-agent/runStateVisual'
 import { EARLIEST_PENDING_RECORD } from '../navigation'
-import type { TeamMember } from './teamMembers'
+import { reportFullTime, reportRecordTitle } from '../reportName'
+import { useAgentRunning } from '../reportRuns'
+import { sessionTimeText } from '../sessionTime'
+import { memberTabKey, type TeamMember } from './teamMembers'
 import {
   matterSessionTimeline,
   mergeMemberTimeline,
   PROGRESS_STATUS_KEYS,
+  recordTab,
   type TeamRecordEntry
 } from './teamTimeline'
 import { TeamChatHost } from './TeamChatHost'
@@ -63,36 +54,14 @@ import {
   TeamSessionDetail
 } from './TeamRecordDetail'
 
-const RECORD_COL_WIDTH = 216
+const RECORD_COL_WIDTH = 236
 const HANDLE_WIDTH = 18
 const NEW_KEY = 'new'
 
-// run 9 值域 → 状态点色（label 语义单源仍是 RunStateBadge；这里只管点色，满足穷举
-// —— satisfies 让新增状态在这里编译红，防漏兜）。
-const RUN_DOT = {
-  queued: 'bg-info',
-  running: 'bg-info animate-pulse',
-  completed: 'bg-ok',
-  skipped: 'bg-ink-fg/30',
-  paused_pending: 'bg-warn',
-  paused_expired: 'bg-ink-fg/30',
-  paused_approved: 'bg-ok',
-  paused_rejected: 'bg-fail',
-  failed: 'bg-fail'
-} satisfies Record<AgentRunState, string>
-
-function relTime(epochMsValue: number, t: TFunction): string {
-  const diff = Date.now() - epochMsValue
-  if (diff < 60_000) return t('chat.sidebar.justNow')
-  if (diff < 3_600_000) return t('chat.sidebar.minutesAgo', { n: Math.floor(diff / 60_000) })
-  if (diff < 86_400_000) return t('chat.sidebar.hoursAgo', { n: Math.floor(diff / 3_600_000) })
-  return t('chat.sidebar.daysAgo', { n: Math.floor(diff / 86_400_000) })
-}
-
 interface RecordStatus {
   label: string
-  tone: AnimatedBadgeStatus
-  /** 顺利完成的不另写文字，免得每行都是「已完成」。 */
+  tone: StatusTextTone
+  /** 顺利完成的只给读屏念，免得每行都是「已完成」。 */
   quiet?: boolean
 }
 
@@ -101,23 +70,13 @@ interface RecordRow {
   title: string
   at: number
   auto: boolean
-  dot: string
   /** 会话行没有状态。 */
   status?: RecordStatus
 }
 
-const STATUS_TONE: Record<AnimatedBadgeStatus, { icon: LucideIcon; className: string }> = {
-  neutral: { icon: Circle, className: 'text-ink-fg-3' },
-  info: { icon: Clock3, className: 'text-info' },
-  success: { icon: Check, className: 'text-ok' },
-  warning: { icon: AlertTriangle, className: 'text-warn' },
-  danger: { icon: X, className: 'text-fail' },
-  loading: { icon: LoaderCircle, className: 'text-info' }
-}
-
 function runStatus(state: AgentRunState, t: TFunction): RecordStatus {
   const { labelKey, status } = RUN_STATE_VISUAL[state]
-  return { label: t(labelKey), tone: status, quiet: state === 'completed' }
+  return { label: t(labelKey), tone: RUN_TEXT_TONE[status], quiet: state === 'completed' }
 }
 
 function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
@@ -128,17 +87,14 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
         title: entry.run.summary?.trim() || t('team.record.runUntitled'),
         at: entry.at,
         auto: entry.auto,
-        dot: RUN_DOT[entry.run.state],
         status: runStatus(entry.run.state, t)
       }
     case 'runLog':
-      // state 已是 9 值域（建表 CHECK 钉死）→ 与 run 行共用同一张点色表，零映射。
       return {
         key: entry.key,
         title: entry.runLog.summary?.trim() || t('team.record.runUntitled'),
         at: entry.at,
         auto: entry.auto,
-        dot: RUN_DOT[entry.runLog.state],
         status: runStatus(entry.runLog.state, t)
       }
     case 'session':
@@ -150,27 +106,18 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
           entry.session.first_user_message?.trim() ||
           t('sessions.untitled'),
         at: entry.at,
-        auto: entry.auto,
-        dot: 'bg-coral/100'
+        auto: entry.auto
       }
     case 'report': {
       const { status } = entry.report
       return {
         key: entry.key,
-        title: entry.report.headline?.trim() || entry.report.report_date,
+        title: reportRecordTitle(entry.report, t),
         at: entry.at,
         auto: entry.auto,
-        dot:
-          status === 'ready'
-            ? 'bg-ok'
-            : status === 'failed'
-              ? 'bg-fail'
-              : status === 'generating'
-                ? 'bg-info animate-pulse'
-                : 'bg-ink-fg/30',
         status: {
           label: t(`agents.status.${status}`),
-          tone: status === 'failed' ? 'danger' : status === 'generating' ? 'loading' : 'neutral',
+          tone: status === 'failed' ? 'fail' : 'neutral',
           quiet: status === 'ready'
         }
       }
@@ -187,30 +134,14 @@ function entryRow(entry: TeamRecordEntry, t: TFunction): RecordRow {
           t('team.record.runUntitled'),
         at: entry.at,
         auto: entry.auto,
-        dot:
-          status === 'completed'
-            ? 'bg-ok'
-            : status === 'failed'
-              ? 'bg-fail'
-              : status === 'processing'
-                ? 'bg-info animate-pulse'
-                : 'bg-ink-fg/30',
         status: {
           label: labelKey ? t(labelKey) : status,
-          tone: status === 'failed' ? 'danger' : status === 'processing' ? 'loading' : 'neutral',
+          tone: status === 'failed' ? 'fail' : 'neutral',
           quiet: status === 'completed'
         }
       }
     }
   }
-}
-
-// llm_processing.status（原始值）→ 状态点色。老后端不返该字段（undefined）时按成功渲染
-// —— 那是既有行为，不是「未知状态」。
-const PREPROCESS_DOT: Record<string, string> = {
-  success: 'bg-ok',
-  failed: 'bg-fail',
-  pending: 'bg-info animate-pulse'
 }
 
 function emailRow(email: EnrichedEmailMeta, t: TFunction): RecordRow {
@@ -220,88 +151,72 @@ function emailRow(email: EnrichedEmailMeta, t: TFunction): RecordRow {
     title: email.subject || String(email.internal_id),
     at: Number.isNaN(at) ? 0 : at,
     auto: true,
-    dot: (email.llm_status != null && PREPROCESS_DOT[email.llm_status]) || 'bg-ok',
     status:
       email.llm_status === 'failed'
-        ? { label: t('team.preprocess.failed'), tone: 'danger' }
+        ? { label: t('team.preprocess.failed'), tone: 'fail' }
         : email.llm_status === 'pending'
           ? runStatus('running', t)
-          : { label: t('team.preprocess.classified'), tone: 'success', quiet: true }
+          : { label: t('team.preprocess.classified'), tone: 'neutral', quiet: true }
   }
 }
 
-function RecordRowButton({
+function RecordRowItem({
   row,
   selected,
-  tabStop,
-  onSelect,
-  t
+  onSelect
 }: {
   row: RecordRow
   selected: boolean
-  tabStop: boolean
   onSelect: () => void
-  t: TFunction
 }): React.ReactElement {
-  const statusClass = useCjkMonoSwap('font-mono text-micro')
+  const { t, i18n } = useTranslation()
   const rowRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (selected) rowRef.current?.scrollIntoView({ block: 'nearest' })
   }, [selected])
   const { status } = row
-  const tone = status && STATUS_TONE[status.tone]
   return (
-    <button
-      type="button"
+    <ListRow
       ref={rowRef}
-      onClick={onSelect}
       data-record-row={row.key}
-      tabIndex={tabStop ? 0 : -1}
-      aria-current={selected || undefined}
-      className={cn(
-        'relative w-full rounded-md border px-2 py-1.5 text-left transition-colors duration-fast',
-        selected
-          ? 'border-[var(--hairline-strong)] bg-ink-fg/[0.07]'
-          : 'border-transparent hover:bg-ink-fg/[0.03]'
-      )}
-    >
-      <div className="flex items-center gap-1.5">
-        <span
-          className={cn('size-1.5 shrink-0 rounded-full', row.dot)}
-          {...(status ? { role: 'img', 'aria-label': status.label } : { 'aria-hidden': true })}
-        />
-        <span className="min-w-0 flex-1 truncate text-meta text-ink-fg" title={row.title}>
-          {row.title}
+      selected={selected}
+      onOpen={onSelect}
+      buttonProps={{ tabIndex: selected ? 0 : -1 }}
+      title={<span title={row.title}>{row.title}</span>}
+      description={
+        <span className="flex min-w-0 items-center gap-1.5">
+          {row.at > 0 && (
+            <span className="shrink-0 tabular-nums" title={reportFullTime(row.at, i18n.language)}>
+              {sessionTimeText(row.at, t)}
+            </span>
+          )}
+          {status?.quiet === true && <span className="sr-only">{status.label}</span>}
+          {status && status.quiet !== true && (
+            <>
+              {row.at > 0 && <span aria-hidden>·</span>}
+              <StatusText tone={status.tone} icon={null} title={status.label} data-record-status>
+                {status.label}
+              </StatusText>
+            </>
+          )}
+          {row.auto && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="shrink-0" data-auto-badge>
+                {t('team.record.auto')}
+              </span>
+            </>
+          )}
         </span>
-      </div>
-      <div className="mt-0.5 flex items-center gap-1.5 pl-3 font-mono text-micro text-ink-fg-3">
-        {row.auto && (
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-ai" data-auto-badge>
-            <Zap size={9} strokeWidth={2} />
-            {t('team.record.auto')}
-          </span>
-        )}
-        {status && tone && status.quiet !== true && (
-          // 圆点已经带了同样的读屏标签，这里不重复念。
-          <span
-            aria-hidden
-            className={cn(statusClass, 'inline-flex min-w-0 items-center gap-0.5', tone.className)}
-            title={status.label}
-            data-record-status
-          >
-            <tone.icon size={9} strokeWidth={2} className="shrink-0" />
-            <span className="truncate">{status.label}</span>
-          </span>
-        )}
-        <span className="shrink-0">{relTime(row.at, t)}</span>
-      </div>
-    </button>
+      }
+    />
   )
 }
 
 export function TeamRecordPane({
   member,
   memberTitle,
+  tab,
   collapsed,
   onToggleCollapsed,
   forcedCollapsed,
@@ -310,15 +225,17 @@ export function TeamRecordPane({
   onPickSource,
   focusSessionId,
   focusRecordKey,
+  onFocusTab,
   onFocusConsumed
 }: {
   member: TeamMember
   memberTitle: string
+  tab: 'chat' | 'record'
   collapsed: boolean
   onToggleCollapsed: () => void
   /** 窄窗强制收起（判据与二级栏 forcedCollapsed 同构：留给详情的宽度不够时列让位）。 */
   forcedCollapsed: boolean
-  /** 上次在这位成员这里选中的记录；已经不在列表里时回到默认那条。 */
+  /** 上次在这位成员的这一档选中的记录；已经不在列表里时回到默认那条。 */
   initialPicked?: string | null
   onPicked?: (key: string) => void
   /** 用户换了一条记录，`byKeyboard` = 用 ⇧J / ⇧K 或方向键走过来的。 */
@@ -327,21 +244,26 @@ export function TeamRecordPane({
   focusSessionId?: number | null
   /** 按 key 点名的那条记录，或 EARLIEST_PENDING_RECORD。 */
   focusRecordKey?: string | null
+  /** 点名的那条记录归另一档：换过去再定位。 */
+  onFocusTab?: (tab: 'chat' | 'record') => void
   onFocusConsumed?: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const source = member.recordSource
   const agentId = member.ref.kind === 'agent' ? member.ref.agentId : null
+  const inChat = tab === 'chat'
 
-  // 数据源按 recordSource 门控（enabled=false 的 hook 不发请求）。
+  // 数据源按 recordSource 和档门控（enabled=false 的 hook 不发请求）；「对话」只要会话。
   const wantsTimeline = source === 'runs' || source === 'runs-no-transcript' || source === 'report'
+  const wantsReports = !inChat && source === 'report'
   const wantsRuns = source === 'runs' || source === 'runs-no-transcript'
   const sessionsQ = useAgentOriginSessions(wantsTimeline)
   // 08-31 — 同一个聚合端点也返 agent_run_log 行，所以报告 / 项目周报两位也要查：它们的
   // 过程台账在那里（各自的 report / project_progress_sync 行只有结果，没有过程）。
-  const wantsRunHistory = source !== 'preprocess' && agentId != null
+  const wantsRunHistory = !inChat && source !== 'preprocess' && agentId != null
   const runsQ = useAgentRuns(wantsRunHistory ? agentId : null)
-  const reportsQ = useAgentReports(source === 'report' ? agentId : null)
+  const running = useAgentRunning(member.cfg)
+  const reportsQ = useAgentReports(wantsReports ? agentId : null, undefined, running)
   const progressQ = useProjectProgressRuns(source === 'progress')
   const emailsQ = useRecentPreprocessedEmails(source === 'preprocess')
   // 事项跟进：会话按 anchor 归属（agent_id 恒 NULL），走自己的源与自己的合并函数。
@@ -357,7 +279,7 @@ export function TeamRecordPane({
   const activeQueries = [
     wantsTimeline && sessionsQ,
     wantsRunHistory && runsQ,
-    source === 'report' && reportsQ,
+    wantsReports && reportsQ,
     source === 'progress' && progressQ,
     source === 'preprocess' && emailsQ,
     source === 'matter' && matterQ
@@ -367,7 +289,7 @@ export function TeamRecordPane({
     for (const query of failedQueries) query.refetch()
   }
 
-  const entries = useMemo(
+  const allEntries = useMemo(
     () =>
       source === 'matter'
         ? matterSessionTimeline(matterSessions)
@@ -378,7 +300,7 @@ export function TeamRecordPane({
               sessions: wantsTimeline ? sessions : [],
               runs: wantsRuns ? runs : [],
               runLogs,
-              reports: source === 'report' ? reports : [],
+              reports: wantsReports ? reports : [],
               progressRuns: source === 'progress' ? progressRuns : []
             }),
     [
@@ -386,6 +308,7 @@ export function TeamRecordPane({
       agentId,
       wantsTimeline,
       wantsRuns,
+      wantsReports,
       sessions,
       matterSessions,
       runs,
@@ -393,6 +316,11 @@ export function TeamRecordPane({
       reports,
       progressRuns
     ]
+  )
+  const entries = useMemo(
+    () =>
+      source === 'matter' ? allEntries : allEntries.filter((entry) => recordTab(entry) === tab),
+    [source, allEntries, tab]
   )
 
   const rows = useMemo(
@@ -411,16 +339,16 @@ export function TeamRecordPane({
   const isLoadingRows = rows.length === 0 && activeQueries.some((query) => query.isLoading)
   // 上次那条还没读出来时先等着，不闪一下「新对话」。
   const awaitingPicked = isLoadingRows && picked !== null && picked !== NEW_KEY
-  const defaultKey = member.canChat && !awaitingPicked ? NEW_KEY : (rows[0]?.key ?? null)
+  const defaultKey = inChat && !awaitingPicked ? NEW_KEY : (rows[0]?.key ?? null)
   const effectiveKey = useMemo(() => {
-    if (picked === NEW_KEY && member.canChat) return NEW_KEY
+    if (picked === NEW_KEY && inChat) return NEW_KEY
     if (picked != null && rows.some((r) => r.key === picked)) return picked
     // 加载更多之后，选中的会话行可能并进了它所属的那次运行。
     const mergedInto = entries.find(
       (entry) => entry.kind === 'run' && `session:${entry.run.sessionId}` === picked
     )
     return mergedInto?.key ?? defaultKey
-  }, [picked, rows, entries, member.canChat, defaultKey])
+  }, [picked, rows, entries, inChat, defaultKey])
 
   // 通知深链点名的那条记录：run 行（run.sessionId）与会话行（session.id）都可能是它 ——
   // 同一个 headless run 在时间线里只留其中一种形态（有 run 台账时会话行被去重掉）。
@@ -432,15 +360,24 @@ export function TeamRecordPane({
     : pendingJobId == null
       ? null
       : `run:${pendingJobId}`
-  const focusHit = entries.find((entry) =>
+  const focusHit = allEntries.find((entry) =>
     focusSessionId != null
       ? (entry.kind === 'run' && entry.run.sessionId === focusSessionId) ||
         (entry.kind === 'session' && entry.session.id === focusSessionId)
       : entry.key === targetKey
   )
+  // 通知只知道会话 id，不知道它是用户开的对话还是一次执行。
+  const otherTab =
+    focusHit !== undefined && source !== 'matter' && recordTab(focusHit) !== tab
+      ? recordTab(focusHit)
+      : null
+  useEffect(() => {
+    if (otherTab !== null) onFocusTab?.(otherTab)
+  }, [otherTab, onFocusTab])
   const [consumedFocusKey, setConsumedFocusKey] = useState<string | null>(null)
   const focusTarget = focusSessionId ?? focusRecordKey ?? null
-  const focusReqKey = focusTarget !== null && focusHit ? `${focusTarget}:${focusHit.key}` : null
+  const focusReqKey =
+    focusTarget !== null && focusHit && otherTab === null ? `${focusTarget}:${focusHit.key}` : null
   if (focusReqKey !== null && focusReqKey !== consumedFocusKey) {
     setConsumedFocusKey(focusReqKey)
     setPicked(focusHit!.key)
@@ -454,15 +391,19 @@ export function TeamRecordPane({
     targetKey !== null && !focusHit && hasMore === true && !isFetching && !runsFailed
   const focusMissing =
     (wantsPending && pendingJobId === null) ||
-    (targetKey !== null && !focusHit && !hasMore && !isFetching && !runsFailed)
+    (targetKey !== null &&
+      !focusHit &&
+      !hasMore &&
+      !isFetching &&
+      activeQueries.every((query) => !query.isLoading && !query.isError))
   useEffect(() => {
     if (searchMore) loadMore()
     // loadMore 每次渲染都是新函数，靠 searchMore 的翻转触发。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchMore])
   useEffect(() => {
-    if (focusTarget !== null && (focusHit || focusMissing)) onFocusConsumed?.()
-  }, [focusTarget, focusHit, focusMissing, onFocusConsumed])
+    if (focusTarget !== null && otherTab === null && (focusHit || focusMissing)) onFocusConsumed?.()
+  }, [focusTarget, focusHit, otherTab, focusMissing, onFocusConsumed])
 
   // 窗口太窄、记录列被强制收起时，点把手让记录列浮在详情上面，选好一条就收回。
   const [overlay, setOverlay] = useState(false)
@@ -478,7 +419,7 @@ export function TeamRecordPane({
 
   const effectiveCollapsed = forcedCollapsed || collapsed
 
-  const recordKeys = [...(member.canChat ? [NEW_KEY] : []), ...rows.map((row) => row.key)]
+  const recordKeys = [...(inChat ? [NEW_KEY] : []), ...rows.map((row) => row.key)]
   const columnRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<HTMLButtonElement>(null)
   // 点把手打开浮层时把焦点带进记录列：焦点留在把手上，Esc 就落不到记录列上。
@@ -497,7 +438,7 @@ export function TeamRecordPane({
     pick(next, true)
     columnRef.current
       ?.querySelector<HTMLElement>(
-        next === NEW_KEY ? '[data-record-new]' : `[data-record-row="${CSS.escape(next)}"]`
+        `${next === NEW_KEY ? '[data-record-new]' : `[data-record-row="${CSS.escape(next)}"]`} [data-row-main]`
       )
       ?.focus({ preventScroll: true })
     return true
@@ -516,6 +457,8 @@ export function TeamRecordPane({
     event.preventDefault()
     move(event.key === 'ArrowDown' ? 1 : -1)
   }
+
+  const loadFailedText = t(inChat ? 'agentView.historyLoadFailed' : 'team.record.loadFailed')
 
   const detail = ((): React.ReactElement => {
     // P4b — 新会话默认落点 = 真 composer（与主 agent 同一套运行时）。按 key 重挂：
@@ -571,21 +514,22 @@ export function TeamRecordPane({
     }
     if (isLoadingRows)
       return (
-        <div className="flex-1 px-5 py-5">
-          <Skeleton rows={4} className="mx-auto max-w-[36rem]" />
+        <div className="flex-1 px-4 py-5">
+          <Skeleton rows={4} className="mx-auto max-w-[58rem]" />
         </div>
       )
     if (failedQueries.length > 0)
-      return <QueryErrorState fill title={t('team.record.loadFailed')} onRetry={reloadFailed} />
+      return <QueryErrorState fill title={loadFailedText} onRetry={reloadFailed} />
     // 一条记录都没有：说清原因（prd「记录为空时说清原因，不能只写暂无」）。
     return (
       <div className="flex flex-1 items-center justify-center px-8 text-center">
-        <p className="max-w-[26rem] text-meta leading-relaxed text-ink-fg-3">{emptyReason()}</p>
+        <p className="max-w-[26rem] text-aux text-ink-fg-2">{emptyReason()}</p>
       </div>
     )
   })()
 
   function emptyReason(): string {
+    if (inChat) return t('agentView.emptyHistory')
     switch (source) {
       case 'runs':
       case 'runs-no-transcript':
@@ -607,10 +551,7 @@ export function TeamRecordPane({
     <div className="flex min-h-0 flex-1 flex-col" data-team-record-pane>
       {/* 不接对话的成员：顶部写明为什么（design §8.0 —— 否则看起来像功能缺失）。 */}
       {member.noChatReasonKey != null && (
-        <div
-          className="shrink-0 border-b border-ink-border-soft px-4 py-2 text-meta leading-relaxed text-ink-fg-2"
-          data-no-chat-reason
-        >
+        <div className="shrink-0 px-4 pb-2 text-aux text-ink-fg-2" data-no-chat-reason>
           {t(member.noChatReasonKey, { key: shortcutDisplay('commandPalette') ?? '' })}
         </div>
       )}
@@ -630,11 +571,11 @@ export function TeamRecordPane({
               }
               aria-label={t('team.record.expandList')}
               aria-expanded={forcedCollapsed ? overlayOpen : false}
-              className="flex shrink-0 items-center justify-center border-r border-ink-border-soft text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+              className="flex shrink-0 items-center justify-center border-r border-[var(--hairline)] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
               style={{ width: HANDLE_WIDTH }}
               data-record-col-handle
             >
-              <ChevronRight size={13} strokeWidth={2} />
+              <ChevronRight size={14} aria-hidden />
             </button>
           </HoverTip>
         )}
@@ -649,8 +590,9 @@ export function TeamRecordPane({
         {(!effectiveCollapsed || overlayOpen) && (
           <div
             className={cn(
-              'flex h-full shrink-0 flex-col border-r border-ink-border-soft',
-              overlayOpen && 'absolute inset-y-0 left-0 z-20 bg-ink-2 shadow-md'
+              'flex h-full shrink-0 flex-col border-r border-[var(--hairline)]',
+              overlayOpen &&
+                'absolute inset-y-0 left-0 z-20 bg-ink-1 [box-shadow:var(--pop-shadow)]'
             )}
             style={{ width: RECORD_COL_WIDTH }}
             data-record-col={overlayOpen ? 'overlay' : 'docked'}
@@ -665,33 +607,19 @@ export function TeamRecordPane({
               onColumnKeyDown(event)
             }}
           >
-            <div className="flex shrink-0 items-center gap-1 px-2 pb-1 pt-2">
-              {member.canChat ? (
-                <button
-                  type="button"
-                  onClick={() => pick(NEW_KEY)}
-                  data-record-new
-                  tabIndex={effectiveKey === NEW_KEY || effectiveKey === null ? 0 : -1}
-                  aria-current={effectiveKey === NEW_KEY || undefined}
-                  className={cn(
-                    'flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-meta font-medium transition-colors duration-fast',
-                    effectiveKey === NEW_KEY
-                      ? 'border-[var(--hairline-strong)] bg-ink-fg/[0.07] text-ink-fg'
-                      : 'border-transparent text-ink-fg-1 hover:bg-ink-fg/[0.03] hover:text-ink-fg'
-                  )}
-                >
-                  <MessageSquarePlus size={13} strokeWidth={2} className="shrink-0" />
-                  <span className="truncate">{t('team.record.new')}</span>
-                </button>
-              ) : (
-                <span className="min-w-0 flex-1 truncate px-2 py-1.5 text-micro font-medium uppercase tracking-wider text-ink-fg-3">
-                  {/* 事项跟进这条 lane 列的是会话不是执行 —— 标题跟着说实话。 */}
-                  {t(source === 'matter' ? 'team.record.listTitleMatter' : 'team.record.listTitle')}
-                </span>
-              )}
+            <div className="flex shrink-0 items-center gap-1 pb-1 pl-4 pr-2">
+              <h3 className="min-w-0 flex-1 truncate text-aux text-ink-fg-2">
+                {t(
+                  tab === 'record' && source !== 'matter'
+                    ? 'team.record.listTitle'
+                    : memberTabKey(member, tab)
+                )}
+              </h3>
               <HoverTip asChild text={t('team.record.collapseList')} side="bottom">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={
                     overlayOpen
                       ? () => {
@@ -702,20 +630,32 @@ export function TeamRecordPane({
                       : onToggleCollapsed
                   }
                   aria-label={t('team.record.collapseList')}
-                  className="grid size-6 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+                  className="w-7 shrink-0 px-0 text-ink-fg-2"
                 >
-                  <ChevronLeft size={13} strokeWidth={2} />
-                </button>
+                  <ChevronLeft aria-hidden />
+                </Button>
               </HoverTip>
             </div>
-            <div className="scrollbar-thin flex-1 overflow-y-auto px-2 pb-2">
+            <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+              {inChat && (
+                <ListRow
+                  data-record-new
+                  leading={<MessageSquarePlusIcon size={16} />}
+                  title={t('team.record.new')}
+                  selected={effectiveKey === NEW_KEY}
+                  onOpen={() => pick(NEW_KEY)}
+                  buttonProps={{
+                    tabIndex: effectiveKey === NEW_KEY || effectiveKey === null ? 0 : -1
+                  }}
+                />
+              )}
               {failedQueries.length > 0 && (
                 <div
                   role="alert"
-                  className="mb-1 flex flex-wrap items-center gap-x-2 px-2 py-1.5 text-aux text-ink-fg-2"
+                  className="flex flex-wrap items-center gap-x-2 px-4 py-2.5 text-aux text-ink-fg-2"
                   data-record-load-failed
                 >
-                  {t('team.record.loadFailed')}
+                  {loadFailedText}
                   <button
                     type="button"
                     onClick={reloadFailed}
@@ -726,50 +666,40 @@ export function TeamRecordPane({
                 </div>
               )}
               {isLoadingRows ? (
-                <div
-                  role="status"
-                  aria-label={t('agents.reports.loading')}
-                  className="flex flex-col gap-0.5"
-                  data-record-skeleton
-                >
+                <div role="status" aria-label={t('agents.reports.loading')} data-record-skeleton>
                   {[0, 1, 2, 3].map((i) => (
-                    <Skeleton key={i} rows={2} className="px-2 py-1.5" />
+                    <Skeleton key={i} rows={2} className="px-4 py-2.5" />
                   ))}
                 </div>
               ) : rows.length === 0 ? (
                 failedQueries.length > 0 ? null : (
-                  <p className="px-2 py-4 text-micro leading-relaxed text-ink-fg-3">
-                    {emptyReason()}
-                  </p>
+                  <p className="px-4 py-2.5 text-aux text-ink-fg-2">{emptyReason()}</p>
                 )
               ) : (
-                <div className="flex flex-col gap-0.5">
+                <>
                   {rows.map((row) => (
-                    <RecordRowButton
+                    <RecordRowItem
                       key={row.key}
                       row={row}
                       selected={row.key === effectiveKey}
-                      tabStop={row.key === effectiveKey}
                       onSelect={() => pick(row.key)}
-                      t={t}
                     />
                   ))}
                   {wantsRunHistory && hasMore && (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={loadMore}
-                      disabled={runsQ.isLoadingMore}
+                      pending={runsQ.isLoadingMore}
+                      pendingLabel={t('agents.custom.runs.loadMoreLoading')}
                       data-record-load-more
-                      className="rounded-md px-2 py-1.5 text-micro text-ink-fg-2 transition-colors duration-fast hover:bg-ink-fg/[0.03] hover:text-ink-fg disabled:pointer-events-none disabled:text-ink-fg-3"
+                      className="ml-1.5 mt-1 text-ink-fg-2"
                     >
-                      {t(
-                        runsQ.isLoadingMore
-                          ? 'agents.custom.runs.loadMoreLoading'
-                          : 'agents.custom.runs.loadMore'
-                      )}
-                    </button>
+                      {t('agents.custom.runs.loadMore')}
+                    </Button>
                   )}
-                </div>
+                </>
               )}
             </div>
           </div>

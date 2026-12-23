@@ -29,7 +29,7 @@ import { ageLabel } from '@shared/lib/ageLabel'
 import { AgentThread } from './AgentThread'
 import { RunStateBadge } from './custom-agent/RunStateBadge'
 import { useAgentRuns, useReportConfig } from './hooks'
-import { AgentRunTriggerBubble, RunRawPromptBlock } from './runRecordBlocks'
+import { RunTriggerLine } from './runRecordBlocks'
 import { splitRunTranscript } from './team/runTranscript'
 import { epochMs } from './team/teamTimeline'
 
@@ -148,8 +148,8 @@ export function AgentRecordConversation({
   }, [mailApi, activeSessionId, reloadActiveSession, qc])
 
   // P4a — 首条 user 消息是 4-7KB 任务契约 prompt（r8 §A.2），摘掉不进消息流：
-  // 触发信息由前端合成紫色气泡（run 行缺失时回退 session 自带的 trigger_* 列），
-  // 原始 prompt 收进末尾折叠块。
+  // 触发信息由前端写成一行（run 行缺失时回退 session 自带的 trigger_* 列），原始 prompt 收在
+  // 它下面。
   const split = useMemo(() => splitRunTranscript(chat.messages), [chat.messages])
   const triggerKind = run?.triggerKind ?? activeItem.trigger_kind ?? null
   const triggerFiredAtIso =
@@ -157,8 +157,12 @@ export function AgentRecordConversation({
     (activeItem.trigger_fired_at != null
       ? new Date(epochMs(activeItem.trigger_fired_at)).toISOString()
       : null)
-  const triggerBubble = (
-    <AgentRunTriggerBubble triggerKind={triggerKind} firedAtIso={triggerFiredAtIso} />
+  const triggerLine = (
+    <RunTriggerLine
+      triggerKind={triggerKind}
+      firedAt={triggerFiredAtIso}
+      prompt={split.seedPrompt}
+    />
   )
   const initialMessages = reloadMessagesReady ? split.rest.map(chatMessageToUIMessage) : undefined
 
@@ -179,13 +183,12 @@ export function AgentRecordConversation({
         )
       ) : initialMessages.length === 0 ? (
         // run 在产生任何回复前就结束（失败/取消）——AgentThread 空态是「新对话」欢迎屏，
-        // 放在这里会撒谎；改渲染触发气泡 + 无输出说明 + 原始 prompt 折叠块。
+        // 放在这里会撒谎；改渲染触发说明 + 无输出说明。
         <div className="scrollbar-thin flex-1 overflow-y-auto px-4 py-4">
-          {triggerBubble}
+          {triggerLine}
           <div className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)] text-aux text-ink-fg-3">
             {t('team.record.noOutput')}
           </div>
-          {split.seedPrompt != null && <RunRawPromptBlock prompt={split.seedPrompt} />}
         </div>
       ) : (
         <AiSdkRuntimeProvider
@@ -196,17 +199,14 @@ export function AgentRecordConversation({
         >
           <AgentThread
             readOnly
-            headerSlot={triggerBubble}
+            headerSlot={triggerLine}
             pendingSlot={
-              <>
-                <InRecordApprovalPanel
-                  sessionId={activeSessionId}
-                  runState={runState}
-                  agentName={agentName}
-                  onDecided={onDecided}
-                />
-                {split.seedPrompt != null && <RunRawPromptBlock prompt={split.seedPrompt} />}
-              </>
+              <InRecordApprovalPanel
+                sessionId={activeSessionId}
+                runState={runState}
+                agentName={agentName}
+                onDecided={onDecided}
+              />
             }
           />
         </AiSdkRuntimeProvider>

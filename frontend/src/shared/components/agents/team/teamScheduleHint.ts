@@ -1,4 +1,4 @@
-// task 08-27 P4b — 「它什么时候会自己动」一句话（团队对话欢迎屏 hint）。
+// task 08-27 P4b — 「它什么时候会自己动」一句话（团队对话顶部）。
 //
 // 纯函数叶子（TeamChatHost 是组件文件，react-refresh/only-export-components 不许它
 // 兼职导出函数）。粗粒度模式命名 + 排程句子生成器复用（sentenceText/coerceRule ——

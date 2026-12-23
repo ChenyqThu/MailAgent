@@ -1,27 +1,28 @@
-// task 08-27 P4a（lane team-shell）— 记录面右侧详情：随选中项类型变（design §8.1）。
+// 记录面右侧详情：随选中项类型变（design §8.1）。每一种都是同一个次序：标题和动作 → 怎么触发的、
+// 什么时候、什么状态 → 正文 → 用时、步数、Token。
 //
-//   run(有 session)  → transcript（合成触发气泡 + 思考/工具/输出 + 原始 prompt 折叠块）
+//   run(有 session)  → transcript（思考/工具/输出，完整触发指令默认收起）
 //   run(无 session)  → 统计摘要（async_jobs 行没留下 session 时的降级；08-31 起联系人画像
 //                      不再走这一支，它的记录改落 agent_run_log → runLog 分支）
 //   runLog           → transcript（agent_run_step 合成，见下方 TeamRunTranscript 头注）
 //   session          → 只读 transcript（仅 origin='agent' 降级形态行；origin='team' 的
 //                      交互会话在 TeamRecordPane 分流到 TeamChatHost 真 composer 续聊，P4b）
-//   report           → 「触发 → 输出」两节式（报告本身即记录，无过程 transcript）
+//   report           → 报告本身即记录，无过程 transcript
 //   progress         → 项目周报：触发（邮件）→ 结果计数 → 失败处置说明
+//   preprocess       → 单封邮件的分类结果
 //
 // 🔴 执行详情**永远是对话形态**不是日志块 —— transcript 渲染器与会话共用
 // （AgentThread readOnly / ReadOnlyTranscript），差别只在第一条消息是谁发的。
 
-import { useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState, type ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { ChevronRight, ExternalLink, FileChartLine, RotateCcw, Zap } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 
 import type {
   AgentRunHistoryItem,
   AgentRunLogItem,
+  AgentRunState,
   ChatMessage,
   ChatSessionListItem,
   EnrichedEmailMeta,
@@ -36,7 +37,11 @@ import { qk } from '@shared/lib/queryKeys'
 import { isRunLogItem } from '@shared/lib/agentRunItems'
 import { actionTypeLabel, categoryLabel, mailActionLabel } from '@shared/lib/ai_labels'
 import { runErrorDetails, runErrorText } from '@shared/lib/runErrorText'
+import { asWriteError } from '@shared/lib/ipcErrors'
+import { toastFailure } from '@shared/lib/toastFailure'
 import { navigateToReport } from '@shared/navigation/registry'
+import { useActiveEmail } from '@shared/state/active-email'
+import { toastSuccess } from '@shared/state/toast'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
 import { ReadOnlyTranscript } from '@shared/assistant/ReadOnlyTranscript'
@@ -45,57 +50,136 @@ import { chatMessageToUIMessage } from '@shared/assistant/uiMessage'
 import { ErrorBoundary } from '@shared/components/ErrorBoundary'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { ExternalLink, RotateCcwIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
 
 import { AgentThread } from '../AgentThread'
 import { InRecordApprovalPanel } from '../AgentRecordView'
-import { RunStateBadge } from '../custom-agent/RunStateBadge'
-import { StatusBadge } from '../primitives'
-import { AgentRunTriggerBubble } from '../runRecordBlocks'
+import { RUN_STATE_VISUAL, RUN_TEXT_TONE } from '../custom-agent/runStateVisual'
+import { reportFullTime, reportRecordTitle, reportTimeText } from '../reportName'
+import { RunTriggerLine } from '../runRecordBlocks'
 import { BlockRenderer } from '../BlockRenderer'
 import { TechnicalDetails } from '../TechnicalDetails'
 import { EmailSourcePanel } from '../EmailSourcePanel'
 import { FIXED_RENDER, scrollToEmail, type RenderCtx, type ReportEmailItemForPanel } from '../lib'
 import { useReport, useRunLogSteps } from '../hooks'
-import { canRunNow } from '../agentRun'
+import { canRunNow, runNeedsEnable } from '../agentRun'
 import { navigateToAgentSettingsField } from '../navigation'
 import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
 import { runStepsToUIMessages, splitRunTranscript } from './runTranscript'
 import { epochMs, isoMs, PROGRESS_STATUS_KEYS } from './teamTimeline'
-import { HoverTip } from '@shared/components/ui/HoverTip'
 
 // 08-31 dogfood — 执行详情面板在宽窗口下能到 ~1500px，44rem 的默认消息列两侧各空 ~400px
 // （owner 观感「太靠右」，实为对称居中的窄列）。这一处放宽，其余 chat 视图不动。
 const TEAM_THREAD_MAX_WIDTH = 'min(58rem, 100%)'
 
-function fmtDateTime(ms: number, locale?: string): string {
-  if (!ms) return ''
-  return new Date(ms).toLocaleString(locale || undefined, {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  })
-}
+const COLUMN = { ['--thread-max-width' as string]: TEAM_THREAD_MAX_WIDTH }
 
 function fmtDuration(seconds: number | null | undefined, locale: string): string | null {
   if (seconds == null || seconds < 0) return null
   return formatDuration(seconds, locale)
 }
 
-function DetailHeader({
-  left,
-  right
+/** 标题和动作。和下面的正文同宽，滚动时留在原处。 */
+function DetailHeader({ title, right }: { title: string; right?: ReactNode }): React.ReactElement {
+  return (
+    <div className="shrink-0 px-4 pb-1 pt-4">
+      <div
+        className="mx-auto flex w-full items-start gap-2"
+        style={{ maxWidth: TEAM_THREAD_MAX_WIDTH }}
+      >
+        <h3
+          className="line-clamp-3 min-w-0 flex-1 py-0.5 text-lead font-semibold text-ink-fg [overflow-wrap:anywhere]"
+          title={title}
+        >
+          {title}
+        </h3>
+        {right}
+      </div>
+    </div>
+  )
+}
+
+/** 没有消息流的正文。 */
+function DetailBody({ children }: { children: ReactNode }): React.ReactElement {
+  return (
+    <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-1" style={COLUMN}>
+      {children}
+    </div>
+  )
+}
+
+/** 消息列里不是消息的一段。 */
+function Block({
+  children,
+  className
 }: {
-  left: React.ReactNode
-  right?: React.ReactNode
+  children: ReactNode
+  className?: string
 }): React.ReactElement {
   return (
-    <div className="flex shrink-0 items-center gap-2.5 border-b border-ink-border-soft px-4 py-3">
-      <div className="flex min-w-0 flex-1 items-center gap-2">{left}</div>
-      {right}
+    <div className={cn('mx-auto mb-5 w-full max-w-[var(--thread-max-width)]', className)}>
+      {children}
     </div>
+  )
+}
+
+function RunStateText({ state }: { state: AgentRunState }): React.ReactElement {
+  const { t } = useTranslation()
+  const { labelKey, status } = RUN_STATE_VISUAL[state]
+  return <StatusText tone={RUN_TEXT_TONE[status]}>{t(labelKey)}</StatusText>
+}
+
+/** 用时、模型、Token 这些数，放在最后。空的不列，一项都没有就整段不出。 */
+function Facts({
+  items
+}: {
+  items: readonly (readonly [label: string, value: ReactNode])[]
+}): React.ReactElement | null {
+  const shown = items.filter(([, value]) => value != null && value !== '')
+  if (shown.length === 0) return null
+  return (
+    <Block>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-aux">
+        {shown.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-ink-fg-2">{label}</dt>
+            <dd className="tabular-nums text-ink-fg-1 [overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Block>
+  )
+}
+
+function tokenTotal(tokens: AgentRunHistoryItem['tokens']): string | null {
+  if (tokens == null) return null
+  let sum = 0
+  for (const v of Object.values(tokens)) if (typeof v === 'number') sum += v
+  return sum > 0 ? sum.toLocaleString() : null
+}
+
+function OpenReportButton({
+  reportId,
+  ...props
+}: { reportId: string } & React.HTMLAttributes<HTMLButtonElement>): React.ReactElement {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="shrink-0"
+      onClick={() => navigateToReport(navigate, reportId)}
+      {...props}
+    >
+      <ExternalLink />
+      {t('team.detail.report.open')}
+    </Button>
   )
 }
 
@@ -156,7 +240,6 @@ export function TeamRunTranscript({
   agent?: ReportAgentConfig | null
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const qc = useQueryClient()
   // 两种台账在这一处归一，下面不再第二次判 kind。唯一的形状差是时间：run_log 的
   // createdAt 是 ISO 字符串，async_jobs run 行是 epoch 数（isoMs / epochMs 各管一侧）。
@@ -196,21 +279,46 @@ export function TeamRunTranscript({
     () => (isLog ? runStepsToUIMessages(steps) : split.rest.map(chatMessageToUIMessage)),
     [isLog, steps, split.rest]
   )
+  const hasOutput = initialMessages.length > 0
   const gatewayBaseUrl = useMemo(() => resolveAiGatewayBaseUrl() ?? '', [])
   const duration = fmtDuration(view.durationSeconds, i18n.language)
   const transcriptQ = isLog ? stepsQ : messagesQ
   // 产物入口：这次执行的 report 行已被记录列去重掉（teamTimeline），报告只能从这里进。
-  // 跳转载荷复用 TeamReportDetail 那一处的 navigateToReport，不新造路由逻辑。
-  const navigate = useNavigate()
   const reportId = view.reportId
 
-  // 08-31 dogfood — 完整触发指令收进触发气泡自身（原来是流末尾的独立折叠块，owner 找不到）。
-  const triggerBubble = (
-    <AgentRunTriggerBubble
-      triggerKind={view.triggerKind}
-      firedAtIso={view.firedAtIso}
-      detail={view.triggerDetail}
-      prompt={split.seedPrompt}
+  const triggerLine = (
+    <>
+      <RunTriggerLine
+        triggerKind={view.triggerKind}
+        firedAt={view.firedAtIso ?? view.startedMs}
+        detail={view.triggerDetail}
+        status={<RunStateText state={view.state} />}
+        prompt={split.seedPrompt}
+      />
+      {agent?.type === 'contact_governance' && <GovernanceNote />}
+    </>
+  )
+  const failure = view.state === 'failed' && run.error && (
+    <RunFailureNote
+      text={t(hasOutput ? 'team.record.failedPartway' : 'team.record.noOutputError', {
+        error: runErrorText(run.error, t)
+      })}
+      details={runErrorDetails(run)}
+      agent={agent}
+      error={run.error}
+    />
+  )
+  const facts = (
+    <Facts
+      items={[
+        [t('team.detail.duration'), duration],
+        ...(isRunLogItem(run)
+          ? []
+          : ([
+              [t('team.detail.steps'), run.steps],
+              [t('team.detail.tokens'), tokenTotal(run.tokens)]
+            ] as const))
+      ]}
     />
   )
   const onDecided = (): void => {
@@ -225,39 +333,19 @@ export function TeamRunTranscript({
   )
 
   return (
-    // 🔴 min-w-0 必须在：作为记录面横排 row 的 flex item，缺了它 DetailHeader 超长单行
-    // 标题的 min-content 会把整个详情面撑得比窗口还宽（09-01 dogfood：消息列右缘被窗口
-    // 硬裁、truncate 出不了省略号——溢出发生在这层，header 内部的 min-w-0 救不了）。
+    // 🔴 min-w-0 必须在：作为记录面横排 row 的 flex item，缺了它，里面超长不换行的内容会把
+    // 整个详情面撑得比窗口还宽（09-01 dogfood：消息列右缘被窗口硬裁，里层的 min-w-0 救不了）。
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-team-run-detail={view.key}>
       <DetailHeader
-        left={
-          <>
-            <RunStateBadge state={view.state} />
-            <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-fg">
-              {run.summary?.trim() || t('team.record.runUntitled')}
-            </span>
-          </>
-        }
+        title={run.summary?.trim() || t('team.record.runUntitled')}
         right={
           <>
-            <span className="shrink-0 font-mono text-micro text-ink-fg-3">
-              {fmtDateTime(view.startedMs, i18n?.language)}
-              {duration ? ` · ${duration}` : ''}
-            </span>
-            {view.state === 'failed' && <RunFailureActions agent={agent} error={run.error} />}
             {reportId != null && (
               <HoverTip asChild text={t('team.detail.report.openFromRun')}>
-                <button
-                  type="button"
-                  onClick={() => navigateToReport(navigate, reportId)}
-                  data-run-open-report={reportId}
-                  className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-aux font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
-                >
-                  <ExternalLink size={12} strokeWidth={2} />
-                  {t('team.detail.report.open')}
-                </button>
+                <OpenReportButton reportId={reportId} data-run-open-report={reportId} />
               </HoverTip>
             )}
+            {view.state === 'failed' && <RunAgainButton agent={agent} />}
           </>
         }
       />
@@ -269,30 +357,20 @@ export function TeamRunTranscript({
           title={t('team.record.transcriptLoadFailed')}
           onRetry={transcriptQ.refetch}
         />
-      ) : initialMessages.length === 0 ? (
+      ) : !hasOutput ? (
         // run 未产生任何回复（失败/取消）——不挂 AgentThread（其空态是「新对话」欢迎屏）。
-        // 🔴 --thread-max-width 只定义在 AgentThread 的 Root 上，这一支不经过它 → 必须自己
-        // 定义同一个变量，否则 max-w-[var(...)] 解析失败、这支的列宽变成整幅面板。
-        <div
-          className="scrollbar-thin flex-1 overflow-y-auto px-4 py-4"
-          style={{ ['--thread-max-width' as string]: TEAM_THREAD_MAX_WIDTH }}
-        >
-          {triggerBubble}
-          <div
-            className={cn(
-              'mx-auto mb-5 flex w-full max-w-[var(--thread-max-width)] items-center gap-2 text-ink-fg-3',
-              metaCls
-            )}
-          >
-            <span className="min-w-0 flex-1">
+        <DetailBody>
+          {triggerLine}
+          {failure || (
+            <Block className="text-aux text-ink-fg-2">
               {run.error
                 ? t('team.record.noOutputError', { error: runErrorText(run.error, t) })
                 : t('team.record.noOutput')}
-            </span>
-            {run.error && <CopyDetailsButton details={runErrorDetails(run)} />}
-          </div>
+            </Block>
+          )}
           {reportBlock}
-        </div>
+          {facts}
+        </DetailBody>
       ) : (
         <AiSdkRuntimeProvider
           key={`team-run:${view.key}`}
@@ -303,24 +381,24 @@ export function TeamRunTranscript({
           <AgentThread
             readOnly
             maxWidth={TEAM_THREAD_MAX_WIDTH}
-            headerSlot={triggerBubble}
+            headerSlot={
+              <>
+                {triggerLine}
+                {failure}
+              </>
+            }
             pendingSlot={
               <>
-                {view.state === 'failed' && run.error && (
-                  <div className="mx-auto mb-4 flex w-full max-w-[var(--thread-max-width)] items-center gap-2 text-aux text-fail">
-                    <span className="min-w-0 flex-1">
-                      {t('team.record.failedPartway', { error: runErrorText(run.error, t) })}
-                    </span>
-                    <CopyDetailsButton details={runErrorDetails(run)} />
-                  </div>
-                )}
-                <InRecordApprovalPanel
-                  sessionId={view.sessionId}
-                  runState={view.state}
-                  agentName={agentName}
-                  onDecided={onDecided}
-                />
+                <Block className="empty:hidden">
+                  <InRecordApprovalPanel
+                    sessionId={view.sessionId}
+                    runState={view.state}
+                    agentName={agentName}
+                    onDecided={onDecided}
+                  />
+                </Block>
                 {reportBlock}
+                {facts}
               </>
             }
           />
@@ -331,28 +409,51 @@ export function TeamRunTranscript({
   )
 }
 
-/** 失败的记录：就地再运行一次；超时类的失败再给一个直达「单次运行时限」的入口。
- *  「再运行一次」和页头「立即运行」同一个判断（canRunNow）：报告和定时的自定义 Agent 才有；
- *  已停用的自定义 Agent 显示但置灰并说明原因，不替用户启用。 */
-function RunFailureActions({
+/** 通讯录治理的产出不在这里，在通讯录里等确认。 */
+function GovernanceNote(): React.ReactElement {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  return (
+    <Block className="flex items-center gap-2 text-aux text-ink-fg-2">
+      <span className="min-w-0 flex-1">{t('team.detail.governance.note')}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="shrink-0"
+        onClick={() => void navigate({ to: '/contacts' })}
+      >
+        {t('team.detail.governance.open')}
+      </Button>
+    </Block>
+  )
+}
+
+/** 失败的原因。超时类的失败再给一个直达「单次运行时限」的入口。 */
+function RunFailureNote({
+  text,
+  details,
   agent,
   error
 }: {
+  text: string
+  details: string
   agent: ReportAgentConfig | null
-  error: string | null | undefined
-}): React.ReactElement | null {
+  error: string
+}): React.ReactElement {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { start, isRunning } = useRunNowWithFeedback(agent)
-  if (agent == null) return null
-  const code = error ? /^E_[A-Z0-9_]+/.exec(error)?.[0] : undefined
-  const timedOut = agent.type === 'custom' && (code === 'E_RUN_TIMEOUT' || code === 'E_BUDGET_TIME')
-  const runnable = canRunNow(agent)
-  const needsEnable = !runnable && agent.type === 'custom' && canRunNow({ ...agent, enabled: true })
+  const code = /^E_[A-Z0-9_]+/.exec(error)?.[0]
+  const timedOut =
+    agent?.type === 'custom' && (code === 'E_RUN_TIMEOUT' || code === 'E_BUDGET_TIME')
   return (
-    <>
+    <Block className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <StatusText tone="fail" className="items-start [&>span:last-child]:whitespace-normal">
+        {text}
+      </StatusText>
       {timedOut && (
         <Button
+          type="button"
           variant="ghost"
           size="sm"
           onClick={() => navigateToAgentSettingsField(navigate, agent.id, 'maxRunSeconds')}
@@ -360,27 +461,46 @@ function RunFailureActions({
           {t('team.record.adjustTimeLimit')}
         </Button>
       )}
-      {runnable && (
-        <Button variant="outline" size="sm" pending={isRunning} onClick={start} data-run-again>
-          <RotateCcw strokeWidth={2} />
-          {t('team.record.runAgain')}
-        </Button>
-      )}
-      {needsEnable && (
-        <HoverTip asChild text={t('team.record.runAgainNeedsEnable')}>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-disabled
-            className="cursor-not-allowed opacity-50"
-            data-run-again
-          >
-            <RotateCcw strokeWidth={2} />
-            {t('team.record.runAgain')}
-          </Button>
-        </HoverTip>
-      )}
-    </>
+      <CopyDetailsButton details={details} />
+    </Block>
+  )
+}
+
+/** 失败的记录就地再运行一次。和顶部条的「立即运行」同一个判断（canRunNow）：报告和定时的自定义
+ *  Agent 才有；已停用的自定义 Agent 显示但置灰并说明原因，不替用户启用。 */
+function RunAgainButton({ agent }: { agent: ReportAgentConfig | null }): React.ReactElement | null {
+  const { t } = useTranslation()
+  const { start, isRunning } = useRunNowWithFeedback(agent)
+  if (agent !== null && canRunNow(agent))
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="shrink-0"
+        pending={isRunning}
+        onClick={start}
+        data-run-again
+      >
+        <RotateCcwIcon />
+        {t('team.record.runAgain')}
+      </Button>
+    )
+  if (!runNeedsEnable(agent)) return null
+  return (
+    <HoverTip asChild text={t('team.record.runAgainNeedsEnable')}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-disabled
+        className="shrink-0 cursor-not-allowed opacity-50"
+        data-run-again
+      >
+        <RotateCcwIcon />
+        {t('team.record.runAgain')}
+      </Button>
+    </HoverTip>
   )
 }
 
@@ -406,52 +526,40 @@ function RunReportFullBlock({
   )
   return (
     <div
-      className="mx-auto mb-4 w-full max-w-[var(--thread-max-width)]"
+      className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)]"
       data-run-report-full={reportId}
     >
-      <div className="rounded-lg border border-[var(--hairline)] bg-ink-2/60">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          className="flex w-full min-w-0 items-center gap-1.5 px-3 py-2 text-left text-meta text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg"
-        >
-          <ChevronRight
-            size={13}
-            strokeWidth={2}
-            className={cn('shrink-0 transition-transform duration-fast', open && 'rotate-90')}
-          />
-          <FileChartLine size={13} strokeWidth={2} className="shrink-0" />
-          <span className="truncate">{t('team.detail.report.fullText')}</span>
-        </button>
-        {open && (
-          <div className="border-t border-[var(--hairline)] px-3 py-3">
-            {isLoading ? (
-              <div className="text-aux text-ink-fg-3">{t('agents.reports.loading')}</div>
-            ) : isError ? (
-              <div className="flex items-center gap-2 text-aux text-ink-fg-2">
-                {t('agents.reports.contentLoadFailed')}
-                <button type="button" className="btn-ghost" onClick={refetch}>
-                  {t('common.reload')}
-                </button>
-              </div>
-            ) : report?.doc ? (
-              // 块是 LLM 生成的：一个畸形块不该把整个执行详情打白（报告页同款兜底）。
-              <ErrorBoundary
-                label="team-run-report-blocks"
-                resetKeys={[reportId]}
-                fallback={() => (
-                  <div className="text-aux text-fail">{t('agents.reports.renderError')}</div>
-                )}
-              >
-                <BlockRenderer blocks={report.doc.blocks} ctx={ctx} />
-              </ErrorBoundary>
-            ) : (
-              <div className="text-aux text-ink-fg-3">{t('agents.reports.none')}</div>
-            )}
-          </div>
-        )}
-      </div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex min-w-0 items-center gap-1.5 rounded-[var(--r-small)] text-left text-aux text-ink-fg-1 transition-colors duration-fast hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60"
+      >
+        <CollapseChevron expanded={open} />
+        {t('team.detail.report.fullText')}
+      </button>
+      {open && (
+        <div className="pt-3">
+          {isLoading ? (
+            <Skeleton rows={4} />
+          ) : isError ? (
+            <QueryErrorState title={t('agents.reports.contentLoadFailed')} onRetry={refetch} />
+          ) : report?.doc ? (
+            // 块是 LLM 生成的：一个畸形块不该把整个执行详情打白（报告页同款兜底）。
+            <ErrorBoundary
+              label="team-run-report-blocks"
+              resetKeys={[reportId]}
+              fallback={() => (
+                <div className="text-aux text-fail">{t('agents.reports.renderError')}</div>
+              )}
+            >
+              <BlockRenderer blocks={report.doc.blocks} ctx={ctx} />
+            </ErrorBoundary>
+          ) : (
+            <div className="text-aux text-ink-fg-2">{t('agents.reports.none')}</div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -461,71 +569,48 @@ function RunReportFullBlock({
 // 是「async_jobs 行但 result_json 没留下 sessionId」的 run（如通讯录治理的老行）。
 export function TeamRunStatsDetail({ run }: { run: AgentRunHistoryItem }): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const duration = fmtDuration(run.durationSeconds, i18n.language)
-  const tokenTotal = useMemo(() => {
-    if (run.tokens == null) return null
-    let sum = 0
-    for (const v of Object.values(run.tokens)) if (typeof v === 'number') sum += v
-    return sum > 0 ? sum : null
-  }, [run.tokens])
+  const summary = run.summary?.trim()
   return (
-    <div
-      className="scrollbar-thin flex-1 overflow-y-auto px-5 py-4"
-      data-team-run-stats={run.jobId}
-    >
-      <div className="mx-auto flex w-full max-w-[36rem] flex-col gap-3">
-        <div className="flex items-center gap-2.5">
-          <RunStateBadge state={run.state} />
-          <span className="font-mono text-micro text-ink-fg-3">
-            {fmtDateTime(epochMs(run.createdAt), i18n?.language)}
-          </span>
-        </div>
-        {run.summary?.trim() && (
-          <p className="text-body leading-relaxed text-ink-fg">{run.summary}</p>
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-run-stats={run.jobId}>
+      <DetailHeader title={summary || t('team.record.runUntitled')} />
+      <DetailBody>
+        <RunTriggerLine
+          triggerKind={run.triggerKind}
+          firedAt={run.triggerFiredAtIso ?? epochMs(run.createdAt)}
+          status={<RunStateText state={run.state} />}
+        />
+        {summary && (
+          <Block>
+            <p className="text-body text-ink-fg">{summary}</p>
+          </Block>
         )}
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-meta text-ink-fg-2">
-          {duration && (
-            <>
-              <dt className="text-ink-fg-3">{t('team.detail.duration')}</dt>
-              <dd className="tabular-nums">{duration}</dd>
-            </>
-          )}
-          {run.steps != null && (
-            <>
-              <dt className="text-ink-fg-3">{t('team.detail.steps')}</dt>
-              <dd className="font-mono">{run.steps}</dd>
-            </>
-          )}
-          {tokenTotal != null && (
-            <>
-              <dt className="text-ink-fg-3">{t('team.detail.tokens')}</dt>
-              <dd className="font-mono">{tokenTotal.toLocaleString()}</dd>
-            </>
-          )}
-          {run.error && (
-            <>
-              <dt className="text-ink-fg-3">{t('team.detail.error')}</dt>
-              <dd className="flex items-center gap-2 text-fail [overflow-wrap:anywhere]">
-                <span className="min-w-0 flex-1">
-                  {runErrorText(run.error, t)}
-                  {/* #78 — 上游给的原因原文（码之外的那一层），有才显示。 */}
-                  {run.errorMessage && (
-                    <span className="mt-0.5 block font-mono text-aux text-ink-fg-3">
-                      {run.errorMessage}
-                    </span>
-                  )}
+        {run.error && (
+          <Block className="flex items-start gap-2">
+            <StatusText tone="fail" className="items-start [&>span:last-child]:whitespace-normal">
+              {runErrorText(run.error, t)}
+              {/* #78 — 上游给的原因原文（码之外的那一层），有才显示。 */}
+              {run.errorMessage && (
+                <span className="mt-0.5 block font-mono text-meta text-ink-fg-2 [overflow-wrap:anywhere]">
+                  {run.errorMessage}
                 </span>
-                <CopyDetailsButton details={runErrorDetails(run)} />
-              </dd>
-            </>
-          )}
-        </dl>
-        <p className="text-aux text-ink-fg-3">
+              )}
+            </StatusText>
+            <CopyDetailsButton details={runErrorDetails(run)} />
+          </Block>
+        )}
+        <Block className="text-aux text-ink-fg-2">
           {t(
             run.state === 'skipped' ? 'agents.custom.runs.skippedHint' : 'team.detail.noTranscript'
           )}
-        </p>
-      </div>
+        </Block>
+        <Facts
+          items={[
+            [t('team.detail.duration'), fmtDuration(run.durationSeconds, i18n.language)],
+            [t('team.detail.steps'), run.steps],
+            [t('team.detail.tokens'), tokenTotal(run.tokens)]
+          ]}
+        />
+      </DetailBody>
     </div>
   )
 }
@@ -546,18 +631,18 @@ export function TeamSessionDetail({
     session.email_subject?.trim() ||
     session.first_user_message?.trim() ||
     t('sessions.untitled')
+  const updatedAt = epochMs(session.updated_at)
   return (
-    // min-w-0 同 TeamRunTranscript 根：防长标题把详情面撑出窗口。
+    // min-w-0 同 TeamRunTranscript 根：防长内容把详情面撑出窗口。
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-session-detail={session.id}>
       <DetailHeader
-        left={
-          <span className="min-w-0 flex-1 truncate text-body font-medium text-ink-fg" title={title}>
-            {title}
-          </span>
-        }
+        title={title}
         right={
-          <span className="shrink-0 font-mono text-micro text-ink-fg-3">
-            {fmtDateTime(epochMs(session.updated_at), i18n?.language)}
+          <span
+            className="shrink-0 py-1 text-aux tabular-nums text-ink-fg-2"
+            title={reportFullTime(updatedAt, i18n?.language)}
+          >
+            {reportTimeText(updatedAt, t)}
           </span>
         }
       />
@@ -566,7 +651,7 @@ export function TeamSessionDetail({
       ) : isError ? (
         <QueryErrorState fill title={t('team.record.transcriptLoadFailed')} onRetry={refetch} />
       ) : messages.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-3">
+        <div className="flex flex-1 items-center justify-center text-aux text-ink-fg-2">
           {t('agents.chats.emptyTranscript')}
         </div>
       ) : (
@@ -576,10 +661,9 @@ export function TeamSessionDetail({
   )
 }
 
-// ─── report → 「触发 → 输出」两节式 ─────────────────────────────────────────
+// ─── report：没有过程，只有结果和怎么来的 ──────────────────────────────────
 export function TeamReportDetail({ report }: { report: ReportListItem }): React.ReactElement {
   const { t, i18n } = useTranslation()
-  const navigate = useNavigate()
   const generatedAt = epochMs(report.generated_at ?? report.created_at)
   const createdAt = epochMs(report.created_at)
   const duration =
@@ -587,74 +671,59 @@ export function TeamReportDetail({ report }: { report: ReportListItem }): React.
       ? fmtDuration((generatedAt - createdAt) / 1000, i18n.language)
       : null
   return (
-    <div
-      className="scrollbar-thin flex-1 overflow-y-auto px-5 py-4"
-      data-team-report-detail={report.id}
-    >
-      <div className="mx-auto flex w-full max-w-[36rem] flex-col gap-4">
-        {/* 触发节 */}
-        <section>
-          <div className="mb-1.5 flex items-center gap-1.5 text-aux font-medium text-ai">
-            <Zap size={12} strokeWidth={2} />
-            {t('team.detail.report.trigger')}
-          </div>
-          <div className="rounded-lg border border-ai/30 bg-ai/10 px-3.5 py-2.5 text-body text-ink-fg">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-report-detail={report.id}>
+      <DetailHeader
+        title={reportRecordTitle(report, t)}
+        right={<OpenReportButton reportId={report.id} />}
+      />
+      <DetailBody>
+        <Block className="flex flex-wrap items-center gap-x-1.5 text-aux text-ink-fg-2">
+          <span>
             {t('team.detail.report.triggerBody', {
               cadence: t(`agents.cadence.${report.cadence}`),
               date: report.report_date
             })}
-          </div>
-        </section>
-        {/* 输出节 */}
-        <section>
-          <div className="mb-1.5 flex items-center gap-1.5 text-aux font-medium text-ink-fg-2">
-            <FileChartLine size={12} strokeWidth={2} />
-            {t('team.detail.report.output')}
-          </div>
-          <div className="rounded-lg border border-[var(--hairline)] bg-ink-2/60 px-3.5 py-3">
-            <div className="flex items-center gap-2">
-              <StatusBadge status={report.status} />
-              <span className="font-mono text-micro text-ink-fg-3">
-                {generatedAt ? fmtDateTime(generatedAt, i18n?.language) : ''}
-                {duration ? ` · ${duration}` : ''}
+          </span>
+          {generatedAt > 0 && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums" title={reportFullTime(generatedAt, i18n.language)}>
+                {reportTimeText(generatedAt, t)}
               </span>
-            </div>
-            <p className="mt-2 text-body leading-relaxed text-ink-fg">{report.headline}</p>
-            {report.error && (
-              // 已生成但带错误：AI 摘要没写出来，退回了基础统计。
-              <div className="mt-2 text-meta">
-                <p className={report.status === 'failed' ? 'text-fail' : 'text-ink-fg-2'}>
-                  {t(
-                    report.status === 'failed'
-                      ? 'agents.reports.failedHint'
-                      : 'agents.reports.degraded'
-                  )}
-                </p>
-                <TechnicalDetails raw={report.error} className="mt-1.5" />
-              </div>
-            )}
-            <div className="mt-2.5 flex items-center gap-3 font-mono text-micro text-ink-fg-3">
-              {report.model && <span>{report.model}</span>}
-              {report.input_tokens != null && report.output_tokens != null && (
-                <span>
-                  {t('team.detail.tokensInOut', {
+            </>
+          )}
+          <span aria-hidden>·</span>
+          <StatusText tone={report.status === 'failed' ? 'fail' : 'neutral'}>
+            {t(`agents.status.${report.status}`)}
+          </StatusText>
+        </Block>
+        {report.error && (
+          // 已生成但带错误：AI 摘要没写出来，退回了基础统计。
+          <Block className="text-aux">
+            <p className={report.status === 'failed' ? 'text-fail' : 'text-ink-fg-2'}>
+              {t(
+                report.status === 'failed' ? 'agents.reports.failedHint' : 'agents.reports.degraded'
+              )}
+            </p>
+            <TechnicalDetails raw={report.error} className="mt-1.5" />
+          </Block>
+        )}
+        <Facts
+          items={[
+            [t('team.detail.duration'), duration],
+            [t('team.detail.model'), report.model],
+            [
+              t('team.detail.tokens'),
+              report.input_tokens != null && report.output_tokens != null
+                ? t('team.detail.tokensInOut', {
                     input: report.input_tokens,
                     output: report.output_tokens
-                  })}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => navigateToReport(navigate, report.id)}
-              className="mt-3 inline-flex h-7 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-aux font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
-            >
-              <ExternalLink size={12} strokeWidth={2} />
-              {t('team.detail.report.open')}
-            </button>
-          </div>
-        </section>
-      </div>
+                  })
+                : null
+            ]
+          ]}
+        />
+      </DetailBody>
     </div>
   )
 }
@@ -674,47 +743,49 @@ export function TeamProgressDetail({
           i18n.language
         )
       : null
+  const statusKey = PROGRESS_STATUS_KEYS[progress.status]
   return (
     <div
-      className="scrollbar-thin flex-1 overflow-y-auto px-5 py-4"
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
       data-team-progress-detail={progress.internalId}
     >
-      <div className="mx-auto flex w-full max-w-[36rem] flex-col gap-4">
-        <AgentRunTriggerBubble
+      <DetailHeader
+        title={
+          progress.subject?.trim() ||
+          progress.weekTag?.trim() ||
+          progress.filename?.trim() ||
+          t('team.record.runUntitled')
+        }
+      />
+      <DetailBody>
+        <RunTriggerLine
           triggerKind="email_filter"
-          firedAtIso={
-            progress.startedAt != null ? new Date(epochMs(progress.startedAt)).toISOString() : null
+          firedAt={epochMs(progress.startedAt)}
+          status={
+            <StatusText tone={failed ? 'fail' : 'neutral'}>
+              {statusKey != null ? t(statusKey) : progress.status}
+            </StatusText>
           }
-          detail={progress.subject?.trim() || progress.filename?.trim() || null}
         />
-        <div className="rounded-lg border border-[var(--hairline)] bg-ink-2/60 px-3.5 py-3">
-          <div className="flex items-center gap-2 text-body font-medium text-ink-fg">
-            <span>
-              {PROGRESS_STATUS_KEYS[progress.status] != null
-                ? t(PROGRESS_STATUS_KEYS[progress.status])
-                : progress.status}
-            </span>
-            {duration && <span className="text-micro tabular-nums text-ink-fg-3">{duration}</span>}
-          </div>
-          {progress.projectsTotal != null && (
-            <p className="mt-2 text-aux text-ink-fg-2">
-              {t('team.detail.progress.counts', {
-                total: progress.projectsTotal ?? 0,
-                created: progress.projectsCreated ?? 0,
-                updated: progress.projectsUpdated ?? 0,
-                failed: progress.projectsFailed ?? 0
-              })}
-            </p>
-          )}
-          {failed && (
-            <div className="mt-2.5 rounded-md border border-fail/25 bg-fail/10 px-3 py-2 text-meta leading-relaxed text-ink-fg-1">
-              {/* prd：失败案例写出为什么这么处置，不是只写「失败」。 */}
-              <p className="text-ink-fg-2">{t('team.detail.progress.failNote')}</p>
-              {progress.error && <TechnicalDetails raw={progress.error} className="mt-1.5" />}
-            </div>
-          )}
-        </div>
-      </div>
+        {progress.projectsTotal != null && (
+          <Block className="text-body text-ink-fg">
+            {t('team.detail.progress.counts', {
+              total: progress.projectsTotal ?? 0,
+              created: progress.projectsCreated ?? 0,
+              updated: progress.projectsUpdated ?? 0,
+              failed: progress.projectsFailed ?? 0
+            })}
+          </Block>
+        )}
+        {failed && (
+          <Block className="text-aux text-ink-fg-2">
+            {/* prd：失败案例写出为什么这么处置，不是只写「失败」。 */}
+            <p>{t('team.detail.progress.failNote')}</p>
+            {progress.error && <TechnicalDetails raw={progress.error} className="mt-1.5" />}
+          </Block>
+        )}
+        <Facts items={[[t('team.detail.duration'), duration]]} />
+      </DetailBody>
     </div>
   )
 }
@@ -770,39 +841,64 @@ function labelActions(raw: Labels, key: string): { title: string; detail: string
   return out
 }
 
-/** labels 一节：小写标题 + 正文。`tone` 只给判定理由用（owner 最想看的那一条）。 */
+/** labels 一节：小标题 + 正文。 */
 function LabelSection({
   title,
-  tone,
   children
 }: {
   title: string
-  tone?: 'urgent'
-  children: React.ReactNode
+  children: ReactNode
 }): React.ReactElement {
   return (
     <section>
-      <div
-        className={cn(
-          'mb-1 text-micro font-medium tracking-wide',
-          tone === 'urgent' ? 'text-urg' : 'text-ink-fg-3'
-        )}
-      >
-        {title}
-      </div>
+      <h4 className="mb-1 text-aux font-medium text-ink-fg-2">{title}</h4>
       {children}
     </section>
   )
 }
 
+/** 重新分析这一封。会真的调用一次模型。 */
+function useRetryPreprocess(internalId: number): { retry: () => void; retrying: boolean } {
+  const { t } = useTranslation()
+  const api = useMailApi()
+  const qc = useQueryClient()
+  const { mutate, isPending } = useMutation({
+    mutationFn: () => api.llm.run(internalId, { force: true }),
+    onSuccess: () => {
+      toastSuccess(t('toolbarToast.llmOk'))
+      // 备好的回复内容是按旧建议生成的。
+      qc.removeQueries({ queryKey: qk.compose.plan(internalId), type: 'inactive' })
+    },
+    onError: (error) =>
+      toastFailure({
+        title: t('toolbarToast.llmFailGeneric'),
+        error,
+        t,
+        // 邮件就在列表里，后端的「没找到」指的是它在 Notion 里还没有页面。
+        detail:
+          asWriteError(error).code === 'E_NOT_FOUND'
+            ? t('toolbarToast.llmFailNotSynced')
+            : undefined
+      }),
+    // 失败也会改写分析状态。等重拉完才算结束，按钮不会在旧状态上闪一下。
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: qk.email.ai(internalId) }),
+        qc.invalidateQueries({ queryKey: qk.team.preprocessAll() })
+      ])
+  })
+  return { retry: () => mutate(), retrying: isPending }
+}
+
 // ─── preprocess → 单封邮件的一次执行（触发 → 分类输出 → 耗时 → 错误） ───────
 //
 // 🔴 **不造 session、不造「一次预处理批」**：llm_processing 是 per-邮件一行，逐封记录
-// 本身就是一次执行（r10 §3.4）。所以这里不走 transcript 合成，而是把那一行的字段按
-// 「触发 → 输出 → 统计 → 失败原因」摆出来 —— 与项目周报详情同一种两节式。
+// 本身就是一次执行（r10 §3.4）。所以这里不走 transcript 合成，直接摆那一行的字段。
 export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const api = useMailApi()
+  const navigate = useNavigate()
+  const { retry, retrying } = useRetryPreprocess(email.internal_id)
   const aiQ = useQuery({
     queryKey: qk.email.ai(email.internal_id),
     queryFn: () => api.email.aiFields(email.internal_id),
@@ -812,15 +908,8 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
   // 列表行的 llm_status 先用（详情还在飞时也能定调），到货后以详情为准。
   const status = ai?.llm_status ?? email.llm_status ?? null
   const failed = status === 'failed'
-  const chips = [
-    email.ai_priority ? t(`list.priority.${email.ai_priority}`) : null,
-    actionTypeLabel(email.ai_action, t),
-    email.ai_category ? categoryLabel(email.ai_category, t) : null
-  ].filter((v): v is string => v != null && v !== '')
   const latency =
     ai?.latency_ms != null ? formatDuration(ai.latency_ms / 1000, i18n.language, 1) : null
-  // 08-31 dogfood：`aiFields` 早就把整个 labels_json 送到前端了（handlers/email.ts:684），
-  // 这里原来只渲染三个 chip —— owner「只看到处理概要，看不到详细过程」。
   const raw = ai?.labels_raw
   const summary = labelText(raw, 'ai_summary')
   const urgencyReason = labelText(raw, 'urgency_reason')
@@ -837,88 +926,100 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
     replySuggestion != null
   return (
     <div
-      className="scrollbar-thin flex-1 overflow-y-auto px-5 py-4"
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
       data-team-preprocess-detail={email.internal_id}
     >
-      <div className="mx-auto flex w-full max-w-[36rem] flex-col gap-4">
-        {/* 触发节：喂给它的就是这封邮件（发件人 · 时间）。 */}
-        <AgentRunTriggerBubble
+      <DetailHeader
+        title={email.subject || String(email.internal_id)}
+        right={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            onClick={() => {
+              useActiveEmail.getState().setActive(email.internal_id, { navTarget: true })
+              void navigate({ to: '/' })
+            }}
+          >
+            <ExternalLink />
+            {t('team.preprocess.openEmail')}
+          </Button>
+        }
+      />
+      <DetailBody>
+        <RunTriggerLine
           triggerKind="email_filter"
-          firedAtIso={email.date_received ?? null}
-          detail={email.subject || String(email.internal_id)}
-        />
-        <div className="rounded-lg border border-[var(--hairline)] bg-ink-2/60 px-3.5 py-3">
-          <div className="flex items-center gap-2">
-            <span
-              className={cn(
-                'size-1.5 shrink-0 rounded-full',
-                failed ? 'bg-fail' : status === 'pending' ? 'bg-info' : 'bg-ok'
+          firedAt={email.date_received}
+          status={
+            <StatusText tone={failed ? 'fail' : 'neutral'}>
+              {t(
+                failed
+                  ? 'team.preprocess.failed'
+                  : status === 'pending'
+                    ? RUN_STATE_VISUAL.running.labelKey
+                    : 'team.preprocess.classified'
               )}
-            />
-            <span className="text-body font-medium text-ink-fg">
-              {t(failed ? 'team.preprocess.failed' : 'team.preprocess.classified')}
-            </span>
-          </div>
-          {chips.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {chips.map((c) => (
-                <span
-                  key={c}
-                  className="rounded-md border border-ink-border bg-ink-3/60 px-2 py-0.5 text-meta text-ink-fg-1"
-                >
-                  {c}
-                </span>
-              ))}
-            </div>
-          )}
-          {hasLabels && (
-            <div
-              className="mt-3 flex flex-col gap-3 border-t border-[var(--hairline)] pt-3"
-              data-preprocess-labels
+            </StatusText>
+          }
+        />
+        {failed && (
+          <Block className="text-aux text-ink-fg-2">
+            {/* prd：失败案例写出为什么这么处置，不是只写「失败」。 */}
+            <p>{t('team.preprocess.failNote')}</p>
+            {ai?.last_error && <TechnicalDetails raw={ai.last_error} className="mt-1.5" />}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-2.5"
+              pending={retrying}
+              onClick={retry}
+              data-preprocess-retry
             >
+              <RotateCcwIcon />
+              {t('common.retry')}
+            </Button>
+          </Block>
+        )}
+        {hasLabels && (
+          <Block className="flex flex-col gap-4">
+            <div className="contents" data-preprocess-labels>
               {summary != null && (
                 <LabelSection title={t('team.preprocess.labels.summary')}>
-                  <p className="text-body leading-relaxed text-ink-fg">{summary}</p>
+                  <p className="text-body text-ink-fg">{summary}</p>
                 </LabelSection>
               )}
               {urgencyReason != null && (
-                <LabelSection title={t('team.preprocess.labels.urgencyReason')} tone="urgent">
-                  <p className="text-body leading-relaxed text-ink-fg">{urgencyReason}</p>
+                <LabelSection title={t('team.preprocess.labels.urgencyReason')}>
+                  <p className="text-body text-ink-fg">{urgencyReason}</p>
                 </LabelSection>
               )}
               {keyPoints.length > 0 && (
                 <LabelSection title={t('team.preprocess.labels.keyPoints')}>
-                  <ul className="flex flex-col gap-1">
+                  <ul className="flex list-disc flex-col gap-1 pl-4 text-body text-ink-fg marker:text-ink-fg-3">
                     {keyPoints.map((point, i) => (
-                      <li key={i} className="flex gap-2 text-aux leading-relaxed text-ink-fg-1">
-                        <span className="mt-[0.55em] size-1 shrink-0 rounded-full bg-ink-fg-3" />
-                        <span className="min-w-0">{point}</span>
-                      </li>
+                      <li key={i}>{point}</li>
                     ))}
                   </ul>
                 </LabelSection>
               )}
               {mailActions.length > 0 && (
                 <LabelSection title={t('team.preprocess.labels.mailActions')}>
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="flex flex-wrap gap-x-3 text-body text-ink-fg">
                     {mailActions.map((a) => (
-                      <span
-                        key={a}
-                        className="rounded-md border border-ink-border bg-ink-3/60 px-2 py-0.5 text-meta text-ink-fg-1"
-                      >
-                        {mailActionLabel(a, t)}
-                      </span>
+                      <span key={a}>{mailActionLabel(a, t)}</span>
                     ))}
-                  </div>
+                  </p>
                 </LabelSection>
               )}
               {recommended.length > 0 && (
                 <LabelSection title={t('team.preprocess.labels.recommendedActions')}>
-                  <ul className="flex flex-col gap-1">
+                  <ul className="flex flex-col gap-1 text-body text-ink-fg">
                     {recommended.map((a, i) => (
-                      <li key={i} className="text-aux leading-relaxed text-ink-fg-1">
-                        <span className="text-ink-fg">{a.title}</span>
-                        {a.detail != null && <span className="text-ink-fg-3"> · {a.detail}</span>}
+                      <li key={i}>
+                        {a.title}
+                        {a.detail != null && <span className="text-ink-fg-2"> · {a.detail}</span>}
                       </li>
                     ))}
                   </ul>
@@ -928,53 +1029,37 @@ export function TeamPreprocessDetail({ email }: { email: EnrichedEmailMeta }): R
                 <LabelSection title={t('team.preprocess.labels.replySuggestion')}>
                   {/* 模型写的是 inline-only markdown（schema.py:224）——不引渲染器，原样
                       pre-wrap 呈现即可，这一处是「看它当时写了什么」而不是编辑面。 */}
-                  <pre className="whitespace-pre-wrap font-sans text-aux leading-relaxed text-ink-fg-1 [overflow-wrap:anywhere]">
+                  <pre className="whitespace-pre-wrap font-sans text-body text-ink-fg [overflow-wrap:anywhere]">
                     {replySuggestion}
                   </pre>
                 </LabelSection>
               )}
             </div>
-          )}
-          <dl className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-meta text-ink-fg-2">
-            {ai?.ai_model && (
-              <>
-                <dt className="text-ink-fg-3">{t('team.detail.model')}</dt>
-                <dd className="font-mono">{ai.ai_model}</dd>
-              </>
-            )}
-            {latency && (
-              <>
-                <dt className="text-ink-fg-3">{t('team.detail.duration')}</dt>
-                <dd className="tabular-nums">{latency}</dd>
-              </>
-            )}
-            {ai?.input_tokens != null && ai?.output_tokens != null && (
-              <>
-                <dt className="text-ink-fg-3">{t('team.detail.tokens')}</dt>
-                <dd className="font-mono">
-                  {t('team.detail.tokensInOut', {
-                    input: ai.input_tokens,
-                    output: ai.output_tokens
-                  })}
-                </dd>
-              </>
-            )}
-            {ai?.retry_count != null && ai.retry_count > 0 && (
-              <>
-                <dt className="text-ink-fg-3">{t('team.preprocess.retries')}</dt>
-                <dd className="font-mono">{ai.retry_count}</dd>
-              </>
-            )}
-          </dl>
-          {failed && (
-            <div className="mt-2.5 rounded-md border border-fail/25 bg-fail/10 px-3 py-2 text-meta leading-relaxed text-ink-fg-1">
-              {/* prd：失败案例写出为什么这么处置，不是只写「失败」。 */}
-              <p className="text-ink-fg-2">{t('team.preprocess.failNote')}</p>
-              {ai?.last_error && <TechnicalDetails raw={ai.last_error} className="mt-1.5" />}
-            </div>
-          )}
-        </div>
-      </div>
+          </Block>
+        )}
+        <Facts
+          items={[
+            [
+              t('ai.fields.priority'),
+              email.ai_priority ? t(`list.priority.${email.ai_priority}`) : null
+            ],
+            [t('ai.fields.action'), actionTypeLabel(email.ai_action, t)],
+            [
+              t('ai.fields.category'),
+              email.ai_category ? categoryLabel(email.ai_category, t) : null
+            ],
+            [t('team.detail.model'), ai?.ai_model],
+            [t('team.detail.duration'), latency],
+            [
+              t('team.detail.tokens'),
+              ai?.input_tokens != null && ai?.output_tokens != null
+                ? t('team.detail.tokensInOut', { input: ai.input_tokens, output: ai.output_tokens })
+                : null
+            ],
+            [t('team.preprocess.retries'), ai?.retry_count ? ai.retry_count : null]
+          ]}
+        />
+      </DetailBody>
     </div>
   )
 }
