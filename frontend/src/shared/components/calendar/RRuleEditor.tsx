@@ -13,6 +13,10 @@ import { useTranslation } from 'react-i18next'
 
 import { WEEKDAYS, type RRuleState, type RRuleFreq, type RRuleEnd } from './lib/rrule'
 import { rruleSummaryLabels, summarizeRRule } from './lib/rruleSummary'
+import { FormSelect } from './FormSelect'
+import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
+import { Label } from '@shared/components/ui/label'
 import { cn } from '@shared/lib/cn'
 
 interface Props {
@@ -41,21 +45,21 @@ export function RRuleEditor({ value, onChange, seriesHint = false }: Props): Rea
   const repeats = value.freq !== 'NONE'
 
   return (
-    <div className="ef-field">
-      <label className="ef-label" htmlFor="ef-rrule-freq">
+    <div>
+      <Label className="mb-1.5 block" htmlFor="ef-rrule-freq">
         {t('calendar.form.repeat.label', '重复')}
-      </label>
+      </Label>
 
       {/* 一行读下来就是一句话；窄宽下换行，语序不变。 */}
       <div className="flex flex-wrap items-center gap-1.5 text-aux text-ink-fg-1">
         {repeats && (
           <>
             <span>{t('calendar.form.repeat.everyPrefix', '每')}</span>
-            <input
+            <Input
               type="number"
               min={1}
               max={99}
-              className="ef-input mono w-16 text-center"
+              className="w-14 px-2 text-center tabular-nums"
               value={value.interval}
               onChange={(e) =>
                 set({ interval: Math.max(1, parseInt(e.target.value || '1', 10) || 1) })
@@ -64,37 +68,45 @@ export function RRuleEditor({ value, onChange, seriesHint = false }: Props): Rea
             />
           </>
         )}
-        <select
+        <FormSelect<RRuleFreq>
           id="ef-rrule-freq"
-          className="ef-input w-auto"
+          aria-label={t('calendar.form.repeat.label', '重复')}
+          className="w-auto"
           value={value.freq}
-          onChange={(e) => set({ freq: e.target.value as RRuleFreq })}
-        >
-          <option value="NONE">{t('calendar.form.repeat.freqNone', '不重复')}</option>
-          <option value="DAILY">{UNIT.DAILY}</option>
-          <option value="WEEKLY">{UNIT.WEEKLY}</option>
-          <option value="MONTHLY">{UNIT.MONTHLY}</option>
-          <option value="YEARLY">{UNIT.YEARLY}</option>
-        </select>
+          onChange={(freq) => set({ freq })}
+          options={[
+            { value: 'NONE', label: t('calendar.form.repeat.freqNone', '不重复') },
+            { value: 'DAILY', label: UNIT.DAILY },
+            { value: 'WEEKLY', label: UNIT.WEEKLY },
+            { value: 'MONTHLY', label: UNIT.MONTHLY },
+            { value: 'YEARLY', label: UNIT.YEARLY }
+          ]}
+        />
 
         {value.freq === 'WEEKLY' && (
           <>
             <span>{t('calendar.form.repeat.onDaysPrefix', '的')}</span>
             <span
-              className="flex items-center gap-1"
+              className="flex items-center gap-0.5"
               role="group"
               aria-label={t('calendar.form.repeat.bydayAria', '每周重复日')}
             >
               {WEEKDAYS.map((d) => (
-                <button
+                <Button
                   key={d}
                   type="button"
-                  className={cn('view-chip', value.byday.includes(d) && 'is-active')}
+                  variant="ghost"
+                  size="sm"
+                  className={cn(
+                    'min-w-7 px-1.5 font-normal',
+                    value.byday.includes(d) &&
+                      'bg-ink-fg/10 font-medium text-ink-fg hover:bg-ink-fg/10'
+                  )}
                   aria-pressed={value.byday.includes(d)}
                   onClick={() => toggleDay(d)}
                 >
                   {DAY_LABELS[d]}
-                </button>
+                </Button>
               ))}
             </span>
           </>
@@ -102,26 +114,24 @@ export function RRuleEditor({ value, onChange, seriesHint = false }: Props): Rea
 
         {repeats && (
           <>
-            <span aria-hidden className="text-ink-fg-3">
-              ·
-            </span>
-            <select
-              className="ef-input w-auto"
+            <FormSelect<RRuleEnd>
+              className="w-auto"
               value={value.end}
-              onChange={(e) => set({ end: e.target.value as RRuleEnd })}
+              onChange={(end) => set({ end })}
               aria-label={t('calendar.form.repeat.endAria', '结束方式')}
-            >
-              <option value="never">{t('calendar.form.repeat.endNever', '永不结束')}</option>
-              <option value="count">{t('calendar.form.repeat.endCount', '次数后结束')}</option>
-              <option value="until">{t('calendar.form.repeat.endUntil', '直到日期')}</option>
-            </select>
+              options={[
+                { value: 'never', label: t('calendar.form.repeat.endNever', '永不结束') },
+                { value: 'count', label: t('calendar.form.repeat.endCount', '次数后结束') },
+                { value: 'until', label: t('calendar.form.repeat.endUntil', '直到日期') }
+              ]}
+            />
             {value.end === 'count' && (
               <>
-                <input
+                <Input
                   type="number"
                   min={1}
                   max={999}
-                  className="ef-input mono w-16 text-center"
+                  className="w-14 px-2 text-center tabular-nums"
                   value={value.count}
                   onChange={(e) =>
                     set({ count: Math.max(1, parseInt(e.target.value || '1', 10) || 1) })
@@ -132,9 +142,9 @@ export function RRuleEditor({ value, onChange, seriesHint = false }: Props): Rea
               </>
             )}
             {value.end === 'until' && (
-              <input
+              <Input
                 type="date"
-                className="ef-input w-auto mono"
+                className="w-auto tabular-nums"
                 value={value.until}
                 onChange={(e) => set({ until: e.target.value })}
                 aria-label={t('calendar.form.repeat.untilAria', '结束日期')}
@@ -145,13 +155,13 @@ export function RRuleEditor({ value, onChange, seriesHint = false }: Props): Rea
       </div>
 
       {repeats && (
-        <div className="mt-2 text-meta text-ink-fg-2" data-testid="rrule-summary">
+        <div className="mt-1.5 text-aux text-ink-fg-2" data-testid="rrule-summary">
           {summarizeRRule(value, labels)}
         </div>
       )}
 
       {repeats && seriesHint && (
-        <div className="mt-1 text-aux text-ink-fg-3">
+        <div className="mt-1 text-aux text-ink-fg-2">
           {t('calendar.form.repeat.seriesHint', '修改重复规则将应用到整个系列')}
         </div>
       )}

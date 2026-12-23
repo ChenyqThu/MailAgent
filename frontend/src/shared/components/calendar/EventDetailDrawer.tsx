@@ -1,9 +1,6 @@
-// 视觉复刻 mockup-calendar.html §EventDetailDrawer +
-// Phase 2.5 §11.6 (mockup-calendar-ops.html) — RSVP vs owner ops 视觉分流.
-//
-// dw-head 加 .dw-role badge (owner/attendee); dw-foot 按 isOwner 二分:
-//   - owner (organizer === user.email): 单行 [编辑.btn-op.edit] [删除.btn-op.delete]
-//   - attendee: .rsvp-label + 3 .btn-rsvp + 第二行 disabled [编辑][删除] + .ops-note 🔒
+// 标题上面写自己的身份（组织者 / 与会者），底部操作区按它二分:
+//   - 组织者 (organizer === user.email): 一行 [编辑] [删除]
+//   - 与会者: 我的回复三键 + 第二行置灰的 [编辑] [删除] + 为什么不能改
 //
 // userEmail 走 mailApi.settings.get().userEmail (跟 Sidebar 同款 query
 // key='settings').  normalize = lowercase + strip "mailto:" 跟 organizer 比.
@@ -20,26 +17,6 @@
 // (整段在同一个组件里, 只换渲染分支) —— F5 说的「Layout 单挂 drawer 让 deleteMut 不随
 // 切换卸载」这条不变。
 
-import {
-  AlertTriangle,
-  CalendarArrowUp,
-  Check,
-  CircleHelp,
-  Clock,
-  Crown,
-  ExternalLink,
-  Lock,
-  Mail,
-  MapPin,
-  MessageSquare,
-  Pencil,
-  Sparkles,
-  Trash2,
-  User,
-  Users,
-  Video,
-  X
-} from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -91,18 +68,34 @@ import type {
 } from '@shared/api/types'
 import type { ShortcutId } from '@shared/keymap'
 import type { PaletteCommand } from '@shared/state/command-context'
-import { cn } from '@shared/lib/cn'
 import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
 import { narrowCalendarSource } from '@shared/lib/calendarSource'
+import {
+  CalendarArrowUp,
+  Check,
+  CircleHelp,
+  Clock,
+  ExternalLink,
+  Pencil,
+  Sparkles,
+  Trash2,
+  Video,
+  X
+} from '@shared/components/icons'
+import { Avatar } from '@shared/components/ui/Avatar'
+import { Button } from '@shared/components/ui/button'
+import { cn } from '@shared/lib/cn'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Drawer } from '@shared/components/ui/drawer'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { qk } from '@shared/lib/queryKeys'
 import { eventDay, eventStartMs } from './lib/eventDays'
 import { pad, shortTime, ymd } from './lib/format'
 import { AgendaProjectionDetail } from './detail/AgendaProjectionDetail'
-import { MetaRow } from './detail/MetaRow'
+import { DetailHeader } from './detail/DetailHeader'
+import { MetaGroup, MetaRow } from './detail/MetaRow'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
 import { useTeamsEnabled } from '@shared/components/teams/hooks'
 
@@ -110,11 +103,6 @@ import { CalendarTeamsSection } from './CalendarTeamsSection'
 import { useCalendarReplies } from '@shared/state/calendar-replies'
 import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { CALENDAR_UNDO_MS } from '@shared/state/calendar-undo'
-
-// 与会者头像 — mockup 同色, 6 色循环按 index. 数据驱动的头像底色循环表，本就该以
-// hex 字面量定义（非 UI token 滥用），规则豁免。
-// eslint-disable-next-line mailagent/no-raw-hex
-const ATT_HUES = ['#6FA8DC', '#B58CDB', '#E89B4A', '#5DBA8C', '#E5634F', '#DB5B7C']
 
 const RSVP_FALLBACK: Record<RsvpResponse, string> = {
   accept: '接受',
@@ -130,8 +118,8 @@ const RSVP_THIS_FALLBACK: Record<RsvpResponse, string> = {
 /** 两次换场间隔短于这个数就算连着换。 */
 const RAPID_SWITCH_MS = 400
 
-const AI_BUTTON =
-  'inline-flex flex-1 items-center justify-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-1.5 text-aux font-medium text-ink-fg transition-colors hover:bg-ink-3'
+/** 还不能编辑或删除时，按钮看着是禁用的，但仍能聚焦，悬停提示说明原因。 */
+const BLOCKED = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
 
 interface Props {
   /** Null = 关闭抽屉. 抽屉永远 mount 走 CSS transition, occurrence 控制 .open. */
@@ -164,65 +152,35 @@ function formatRange(t: TFunction, startIso: string, endIso: string, isAllDay: b
   return `${dateStr}  ${t1} → ${t2}`
 }
 
-function RespBadge({ status }: { status: string }): React.ReactElement {
-  const { t } = useTranslation()
-  const RESP_MAP: Record<string, { cls: string; label: string }> = {
-    ACCEPTED: { cls: 'resp-accepted', label: t('calendar.drawer.resp.accepted', '已接受') },
-    TENTATIVE: { cls: 'resp-tentative', label: t('calendar.drawer.resp.tentative', '暂定') },
-    DECLINED: { cls: 'resp-declined', label: t('calendar.drawer.resp.declined', '已拒绝') },
-    'NEEDS-ACTION': { cls: 'resp-needs', label: t('calendar.drawer.resp.needsAction', '待回复') }
-  }
-  const s = (status || '').toUpperCase()
-  const m = RESP_MAP[s] ?? { cls: 'resp-tentative', label: status || '—' }
-  return <span className={`resp-badge ${m.cls}`}>{m.label}</span>
-}
-
-function attRespCls(r?: string): string {
-  const ATT_RESP_CLS: Record<string, string> = {
-    ACCEPTED: 'a',
-    TENTATIVE: 't',
-    DECLINED: 'd',
-    'NEEDS-ACTION': 'n'
-  }
-  return ATT_RESP_CLS[(r || '').toUpperCase()] ?? 't'
-}
-
-function AttRow({
-  attendee,
-  hue
-}: {
-  attendee: CalendarEventAttendee
-  hue: string
-}): React.ReactElement {
-  const { t } = useTranslation()
-  const ATT_RESP_TXT: Record<string, string> = {
+/** 认不得的回复状态原样显示。 */
+function respText(t: TFunction, status: string): string {
+  const labels: Record<string, string> = {
     ACCEPTED: t('calendar.drawer.resp.accepted', '已接受'),
     TENTATIVE: t('calendar.drawer.resp.tentative', '暂定'),
     DECLINED: t('calendar.drawer.resp.declined', '已拒绝'),
     'NEEDS-ACTION': t('calendar.drawer.resp.needsAction', '待回复')
   }
-  function attRespTxt(r?: string): string {
-    if (!r) return ''
-    return ATT_RESP_TXT[r.toUpperCase()] ?? r
-  }
+  return labels[status.toUpperCase()] ?? status
+}
 
+function AttRow({ attendee }: { attendee: CalendarEventAttendee }): React.ReactElement {
+  const { t } = useTranslation()
   const name = attendee.name || attendee.email
-  const initial = (name || '?').slice(0, 1).toUpperCase()
   return (
-    <div className="att-row">
-      <span className="att-avatar" style={{ background: hue }} aria-hidden>
-        {initial}
-      </span>
+    <div className="flex items-start gap-2 py-1 leading-5">
+      <Avatar
+        name={attendee.name || attendee.email.split('@')[0]}
+        id={attendee.email}
+        size={20}
+      />
       <div className="min-w-0 flex-1">
-        <div className="att-name truncate">{name}</div>
+        <div className="truncate text-ink-fg-1">{name}</div>
         {attendee.name && attendee.email !== attendee.name && (
-          <div className="att-email truncate">{attendee.email}</div>
+          <div className="truncate text-ink-fg-2">{attendee.email}</div>
         )}
       </div>
       {attendee.response && (
-        <span className={`att-resp ${attRespCls(attendee.response)}`}>
-          {attRespTxt(attendee.response)}
-        </span>
+        <span className="shrink-0 text-ink-fg-2">{respText(t, attendee.response)}</span>
       )}
     </div>
   )
@@ -280,6 +238,11 @@ export function EventDetailDrawer({
   // 删除照常, 不给必失败的 RSVP 三键。
   const canRsvp = canRsvpFor(occurrence?.organizer, userEmail)
   const isOwner = !!occurrence && !canRsvp
+  const organizerEmail = normalizeEmail(occurrence?.organizer)
+  // 组织者只带邮箱，名字从与会者里找，同一个人两处的头像才一样。
+  const organizerName =
+    occurrence?.attendees?.find((a) => normalizeEmail(a.email) === organizerEmail)?.name ||
+    organizerEmail.split('@')[0]!
 
   // 阶段2·2.3 — 「关联邮件」真联动: ical_uid → email_meeting 反查来源邀请邮件
   // (批1 地基 eventSourceEmail; occurrence.related_email_internal_id 恒 NULL,
@@ -674,298 +637,262 @@ export function EventDetailDrawer({
         {projection && <AgendaProjectionDetail entry={projection} onClose={closeAll} />}
         {!projection && occurrence && (
           <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
-            <div className="dw-head">
-              <span className="dw-accent" aria-hidden />
-              <div className="flex-1 min-w-0">
-                {/* §11.6 — 角色 badge: 组织者 / 与会者 */}
-                <span className={cn('dw-role', isOwner ? 'owner' : 'attendee')}>
-                  {isOwner ? (
-                    <>
-                      <Crown size={10} strokeWidth={2.2} />
-                      {t('calendar.drawer.role.owner', '组织者')}
-                    </>
-                  ) : (
-                    <>
-                      <User size={10} strokeWidth={2.2} />
-                      {t('calendar.drawer.role.attendee', '与会者')}
-                    </>
-                  )}
-                </span>
-                <h2
-                  ref={titleRef}
-                  className="dw-title outline-none"
-                  tabIndex={-1}
-                  data-autofocus
-                >
-                  {occurrence.summary || (
-                    <span className="empty-field">
-                      {t('calendar.shared.untitled', '未命名日程')}
-                    </span>
-                  )}
-                </h2>
-              </div>
-              <HoverTip
-                asChild
-                text={t('calendar.drawer.closeTitle', '关闭')}
-                shortcut="calClose"
-              >
-                <button
-                  type="button"
-                  className="dw-close"
-                  onClick={onClose}
-                  aria-label={t('calendar.shared.closeAria', '关闭')}
-                >
-                  <X size={16} strokeWidth={2} />
-                </button>
-              </HoverTip>
-            </div>
+            <DetailHeader
+              role={
+                isOwner
+                  ? t('calendar.drawer.role.owner', '组织者')
+                  : t('calendar.drawer.role.attendee', '与会者')
+              }
+              title={occurrence.summary}
+              titleRef={titleRef}
+              onClose={onClose}
+            />
 
-            <div ref={bodyRef} className="dw-body scrollbar-thin">
-              <MetaRow label={t('calendar.drawer.meta.time', '时间')}>
-                <span className="meta-v mono">
-                  {formatRange(
-                    t,
-                    occurrence.occurrence_start_iso,
-                    occurrence.occurrence_end_iso,
-                    occurrence.is_all_day
-                  )}
-                </span>
-              </MetaRow>
-
-              {/* P5 — 无冲突时整行不渲染: 这是「有事才说一声」的轻提示, 每场会都
-                  挂一行「无冲突」只会把真正要看的那行淹掉。 */}
-              {conflicts.length > 0 && (
-                <MetaRow
-                  icon={<AlertTriangle size={13} strokeWidth={2} />}
-                  label={t('calendar.drawer.meta.conflict', '时间冲突')}
-                >
-                  <span className="text-warn">
-                    {t('calendar.invite.conflictCount', '与 {n} 场日程重叠', {
-                      n: conflicts.length
-                    })}
+            <div
+              ref={bodyRef}
+              data-testid="event-detail-body"
+              className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-5"
+            >
+              <MetaGroup>
+                <MetaRow label={t('calendar.drawer.meta.time', '时间')}>
+                  <span className="tabular-nums text-ink-fg">
+                    {formatRange(
+                      t,
+                      occurrence.occurrence_start_iso,
+                      occurrence.occurrence_end_iso,
+                      occurrence.is_all_day
+                    )}
                   </span>
-                  <div className="mt-1.5">
+                </MetaRow>
+
+                {/* P5 — 无冲突时整行不渲染: 这是「有事才说一声」的轻提示, 每场会都
+                    挂一行「无冲突」只会把真正要看的那行淹掉。 */}
+                {conflicts.length > 0 && (
+                  <MetaRow label={t('calendar.drawer.meta.conflict', '时间冲突')}>
+                    <StatusText tone="warn" className="align-middle">
+                      {t('calendar.invite.conflictCount', '与 {n} 场日程重叠', {
+                        n: conflicts.length
+                      })}
+                    </StatusText>
                     {conflicts.map((c) => (
-                      <div key={c.id} className="truncate text-[11px] text-ink-fg-2">
-                        <span className="mono">
+                      <div key={c.id} className="truncate text-ink-fg-2">
+                        <span className="tabular-nums">
                           {shortTime(new Date(c.startMs).toISOString())}–
                           {shortTime(new Date(c.endMs).toISOString())}
                         </span>{' '}
                         {c.title || t('calendar.shared.untitled', '未命名日程')}
                       </div>
                     ))}
-                  </div>
-                </MetaRow>
-              )}
-
-              {occurrence.calendar_name && (
-                <MetaRow label={t('calendar.drawer.meta.calendar', '日历')}>
-                  <span>{occurrence.calendar_name}</span>
-                </MetaRow>
-              )}
-
-              <MetaRow
-                icon={<MapPin size={13} strokeWidth={2} />}
-                label={t('calendar.drawer.meta.location', '地点')}
-              >
-                {occurrence.location ? (
-                  <span className="break-all">{occurrence.location}</span>
-                ) : (
-                  <span className="empty-field">—</span>
+                  </MetaRow>
                 )}
-              </MetaRow>
 
-              {occurrence.organizer && (
-                <MetaRow
-                  icon={<User size={13} strokeWidth={2} />}
-                  label={t('calendar.drawer.meta.organizer', '组织者')}
-                >
-                  <span className="meta-v mono">
-                    {occurrence.organizer}
-                    {isOwner && (
-                      <span className="empty-field" style={{ fontStyle: 'normal', marginLeft: 6 }}>
-                        {t('calendar.drawer.me', '(我)')}
-                      </span>
-                    )}
-                  </span>
+                {occurrence.calendar_name && (
+                  <MetaRow label={t('calendar.drawer.meta.calendar', '日历')}>
+                    {occurrence.calendar_name}
+                  </MetaRow>
+                )}
+
+                <MetaRow label={t('calendar.drawer.meta.location', '地点')}>
+                  {occurrence.location || <span className="text-ink-fg-2">—</span>}
                 </MetaRow>
-              )}
+              </MetaGroup>
 
-              {occurrence.attendees && occurrence.attendees.length > 0 && (
-                <MetaRow
-                  icon={<Users size={13} strokeWidth={2} />}
-                  label={t('calendar.drawer.meta.attendees', '与会者')}
-                >
-                  <div>
-                    {t('calendar.drawer.attendeeCount', '{n} 人', {
-                      n: occurrence.attendees.length
-                    })}
-                  </div>
-                  <div className="mt-1.5">
+              <MetaGroup>
+                {occurrence.organizer && (
+                  <MetaRow label={t('calendar.drawer.meta.organizer', '组织者')}>
+                    <span className="flex items-start gap-2">
+                      <span className="flex h-6 shrink-0 items-center">
+                        <Avatar
+                          name={organizerName}
+                          id={organizerEmail}
+                          size={20}
+                        />
+                      </span>
+                      <span className="min-w-0 break-words">
+                        {occurrence.organizer}
+                        {isOwner && (
+                          <span className="ml-1.5 text-ink-fg-2">
+                            {t('calendar.drawer.me', '(我)')}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </MetaRow>
+                )}
+
+                {occurrence.attendees && occurrence.attendees.length > 0 && (
+                  <MetaRow label={t('calendar.drawer.meta.attendees', '与会者')}>
+                    <div>
+                      {t('calendar.drawer.attendeeCount', '{n} 人', {
+                        n: occurrence.attendees.length
+                      })}
+                    </div>
                     {occurrence.attendees.slice(0, 12).map((a, i) => (
-                      <AttRow key={i} attendee={a} hue={ATT_HUES[i % ATT_HUES.length]} />
+                      <AttRow key={i} attendee={a} />
                     ))}
                     {occurrence.attendees.length > 12 && (
-                      <div className="att-row text-[11px] text-ink-fg-2">
+                      <div className="text-ink-fg-2">
                         {t('calendar.drawer.moreAttendees', '… 还有 {n} 位', {
                           n: occurrence.attendees.length - 12
                         })}
                       </div>
                     )}
-                  </div>
-                </MetaRow>
-              )}
+                  </MetaRow>
+                )}
 
-              {occurrence.response_status && !isOwner && (
-                <MetaRow label={t('calendar.drawer.meta.myResponse', '我的回复')}>
-                  <RespBadge status={occurrence.response_status} />
-                </MetaRow>
-              )}
+                {occurrence.response_status && !isOwner && (
+                  <MetaRow label={t('calendar.drawer.meta.myResponse', '我的回复')}>
+                    {respText(t, occurrence.response_status)}
+                  </MetaRow>
+                )}
+              </MetaGroup>
 
-              {hasMeeting && (
-                <MetaRow
-                  icon={<Video size={13} strokeWidth={2} />}
-                  label={t('calendar.drawer.meta.meetingLink', '会议链接')}
-                >
-                  {meetingLink && !joinNow && (
-                    <HoverTip
-                      asChild
-                      text={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
-                        p: MEETING_PROVIDER_LABEL[meetingLink.provider]
-                      })}
-                    >
-                      <button
-                        type="button"
-                        className="cal-join-btn"
-                        onClick={() => openMeetingLink(meetingLink)}
+              <MetaGroup>
+                {hasMeeting && (
+                  <MetaRow label={t('calendar.drawer.meta.meetingLink', '会议链接')}>
+                    {meetingLink && !joinNow && (
+                      <HoverTip
+                        asChild
+                        text={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
+                          p: MEETING_PROVIDER_LABEL[meetingLink.provider]
+                        })}
                       >
-                        <Video size={13} strokeWidth={2.2} />
-                        {t('calendar.join.button', '加入会议')}
-                      </button>
-                    </HoverTip>
-                  )}
-                  {occurrence.url ? (
-                    <a
-                      href={occurrence.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="link-row"
-                    >
-                      <span className="font-mono text-[12px] break-all">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="mb-1 flex"
+                          onClick={() => openMeetingLink(meetingLink)}
+                        >
+                          <Video />
+                          {t('calendar.join.button', '加入会议')}
+                        </Button>
+                      </HoverTip>
+                    )}
+                    {occurrence.url ? (
+                      <a
+                        href={occurrence.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="break-all rounded-[var(--r-small)] underline decoration-ink-fg-3 underline-offset-2 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+                      >
                         {occurrence.url.length > 60
                           ? occurrence.url.slice(0, 60) + '…'
                           : occurrence.url}
-                      </span>
-                      <ExternalLink size={11} strokeWidth={2} />
-                    </a>
-                  ) : !meetingLink ? (
-                    <span className="link-row">
-                      <Video size={11} strokeWidth={2} />
-                      <span className="text-aux">
-                        {t('calendar.drawer.teamsMeeting', 'Teams 会议')}
-                      </span>
-                    </span>
-                  ) : joinNow ? (
-                    <span>{MEETING_PROVIDER_LABEL[joinNow.provider]}</span>
-                  ) : null}
-                </MetaRow>
-              )}
-
-              {teamsEnabled && (
-                <MetaRow
-                  icon={<MessageSquare size={13} strokeWidth={2} />}
-                  label={t('teams.meeting.sectionLabel', 'Teams 会议')}
-                >
-                  <CalendarTeamsSection
-                    occurrence={occurrence}
-                    onCloseParentDrawer={onClose}
-                  />
-                </MetaRow>
-              )}
-
-              <MetaRow
-                icon={<Mail size={13} strokeWidth={2} />}
-                label={t('calendar.drawer.meta.relatedEmail', '关联邮件')}
-              >
-                {sourceEmail ? (
-                  // 阶段2·2.3 — 来源邀请邮件摘要卡: 点击跳 inbox 并选中定位该行
-                  // (F13 阶段0 只回 inbox 不定位, 此处接真联动).
-                  <HoverTip
-                    asChild
-                    text={t('calendar.drawer.sourceEmail.openTitle', '在收件箱中定位该邮件')}
-                  >
-                  <button
-                    type="button"
-                    className="cal-srcmail"
-                    onClick={() => openSourceEmailInInbox(sourceEmail)}
-                  >
-                    <span className="cal-srcmail-subject truncate">
-                      {sourceEmail.subject ||
-                        t('calendar.drawer.sourceEmail.noSubject', '(无主题)')}
-                    </span>
-                    <span className="cal-srcmail-meta truncate">
-                      {sourceEmail.sender_name || sourceEmail.sender || '—'}
-                      {sourceEmail.date_received
-                        ? ' · ' + sourceEmail.date_received.slice(0, 10)
-                        : ''}
-                      {sourceEmail.linked_email_count > 1
-                        ? ' · ' +
-                          t('calendar.drawer.sourceEmail.linkedCount', '共 {n} 封', {
-                            n: sourceEmail.linked_email_count
-                          })
-                        : ''}
-                    </span>
-                    <ExternalLink size={11} strokeWidth={2} className="cal-srcmail-ext" />
-                  </button>
-                  </HoverTip>
-                ) : sourceEmailLoading ? (
-                  <span className="skel" style={{ width: '60%' }} />
-                ) : (
-                  <span className="empty-field">
-                    {t('calendar.drawer.noRelatedEmail', '无关联邮件')}
-                  </span>
+                        <ExternalLink
+                          size={14}
+                          strokeWidth={2}
+                          aria-hidden
+                          className="ml-1 inline align-[-2px] text-ink-fg-2"
+                        />
+                      </a>
+                    ) : !meetingLink ? (
+                      <span>{t('calendar.drawer.teamsMeeting', 'Teams 会议')}</span>
+                    ) : joinNow ? (
+                      <span>{MEETING_PROVIDER_LABEL[joinNow.provider]}</span>
+                    ) : null}
+                  </MetaRow>
                 )}
-              </MetaRow>
 
-              {detailFailed ? (
-                <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
-                  <span className="empty-field">
-                    {t('calendar.drawer.detailFailed', '没读到描述和重复规则')}
-                  </span>
-                  <button
-                    type="button"
-                    className="ml-2 text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
-                    onClick={() => void refetchDetail()}
-                  >
-                    {t('common.reload', '重新加载')}
-                  </button>
-                </MetaRow>
-              ) : detailPending ? (
-                <MetaRow label={t('calendar.drawer.meta.rrule', '重复规则')}>
-                  <span className="skel" style={{ width: '70%' }} />
-                </MetaRow>
-              ) : ownDetail?.rrule ? (
-                <MetaRow label={t('calendar.drawer.meta.rrule', '重复规则')}>
-                  <span title={ownDetail.rrule}>{describeRRule(ownDetail.rrule, t)}</span>
-                </MetaRow>
-              ) : null}
+                {teamsEnabled && (
+                  <MetaRow label={t('teams.meeting.sectionLabel', 'Teams 会议')}>
+                    <CalendarTeamsSection
+                      occurrence={occurrence}
+                      onCloseParentDrawer={onClose}
+                    />
+                  </MetaRow>
+                )}
 
-              {detailPending && pendingDescription === undefined ? (
-                <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
-                  <span className="skel" style={{ width: '88%' }} />
-                  <span className="skel" style={{ width: '70%' }} />
+                <MetaRow label={t('calendar.drawer.meta.relatedEmail', '关联邮件')}>
+                  {sourceEmail ? (
+                    // 阶段2·2.3 — 来源邀请邮件: 点击跳 inbox 并选中定位该行
+                    // (F13 阶段0 只回 inbox 不定位, 此处接真联动).
+                    <HoverTip
+                      asChild
+                      text={t('calendar.drawer.sourceEmail.openTitle', '在收件箱中定位该邮件')}
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="-mx-2 h-auto w-[calc(100%+16px)] items-start justify-between px-2 py-0.5 text-left font-normal leading-5"
+                        onClick={() => openSourceEmailInInbox(sourceEmail)}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-ink-fg">
+                            {sourceEmail.subject ||
+                              t('calendar.drawer.sourceEmail.noSubject', '(无主题)')}
+                          </span>
+                          <span className="block truncate text-ink-fg-2">
+                            {sourceEmail.sender_name || sourceEmail.sender || '—'}
+                            {sourceEmail.date_received
+                              ? ' · ' + sourceEmail.date_received.slice(0, 10)
+                              : ''}
+                            {sourceEmail.linked_email_count > 1
+                              ? ' · ' +
+                                t('calendar.drawer.sourceEmail.linkedCount', '共 {n} 封', {
+                                  n: sourceEmail.linked_email_count
+                                })
+                              : ''}
+                          </span>
+                        </span>
+                        <ExternalLink className="mt-0.5 !size-3.5 text-ink-fg-2" />
+                      </Button>
+                    </HoverTip>
+                  ) : sourceEmailLoading ? (
+                    <span className="skel mt-1.5" style={{ width: '60%' }} />
+                  ) : (
+                    <span className="text-ink-fg-2">
+                      {t('calendar.drawer.noRelatedEmail', '无关联邮件')}
+                    </span>
+                  )}
                 </MetaRow>
-              ) : description ? (
-                <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
-                  <div className="desc-box scrollbar-thin">{description}</div>
-                </MetaRow>
-              ) : null}
+              </MetaGroup>
+
+              <MetaGroup>
+                {detailFailed ? (
+                  <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
+                    <span>{t('calendar.drawer.detailFailed', '没读到描述和重复规则')}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="-my-0.5 ml-1 align-top"
+                      onClick={() => void refetchDetail()}
+                    >
+                      {t('common.reload', '重新加载')}
+                    </Button>
+                  </MetaRow>
+                ) : detailPending ? (
+                  <MetaRow label={t('calendar.drawer.meta.rrule', '重复规则')}>
+                    <span className="skel mt-1.5" style={{ width: '70%' }} />
+                  </MetaRow>
+                ) : ownDetail?.rrule ? (
+                  <MetaRow label={t('calendar.drawer.meta.rrule', '重复规则')}>
+                    <span title={ownDetail.rrule}>{describeRRule(ownDetail.rrule, t)}</span>
+                  </MetaRow>
+                ) : null}
+
+                {detailPending && pendingDescription === undefined ? (
+                  <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
+                    <span className="skel mt-1.5" style={{ width: '88%' }} />
+                    <span className="skel" style={{ width: '70%' }} />
+                  </MetaRow>
+                ) : description ? (
+                  <MetaRow label={t('calendar.drawer.meta.description', '描述')}>
+                    <div className="scrollbar-thin max-h-40 overflow-y-auto whitespace-pre-wrap break-words">
+                      {description}
+                    </div>
+                  </MetaRow>
+                ) : null}
+              </MetaGroup>
             </div>
 
-            {/* ═══ Phase 2.5 §11.6 — dw-foot RSVP vs owner 分流 ═══
-                阶段 3 (#11) — 能力表门控: owner 编辑/删除区走 caps.write,
+            {/* 阶段 3 (#11) — 能力表门控: owner 编辑/删除区走 caps.write,
                 attendee RSVP 区走 caps.rsvp (写端点就绪后两端 true). */}
-            <div className="dw-foot">
+            <div
+              data-testid="event-detail-foot"
+              className="shrink-0 space-y-2 border-t border-[var(--hairline)] px-5 py-3"
+            >
               {joinNow && (
                 <HoverTip
                   asChild
@@ -973,56 +900,45 @@ export function EventDetailDrawer({
                     p: MEETING_PROVIDER_LABEL[joinNow.provider]
                   })}
                 >
-                  <button
+                  <Button
                     type="button"
-                    className="cal-join-btn w-full justify-center"
+                    className="w-full"
                     onClick={() => openMeetingLink(joinNow)}
                   >
-                    <Video size={13} strokeWidth={2.2} />
+                    <Video />
                     {t('calendar.join.button', '加入会议')}
-                  </button>
+                  </Button>
                 </HoverTip>
               )}
               {isOwner
                 ? caps.write && (
-                    /* owner: 单行 [编辑.btn-op.edit] [删除.btn-op.delete] */
-                    <div className="owner-ops-row">
-                      {seriesUnknown ? (
-                        <HoverTip
-                          asChild
-                          text={t(
-                            'calendar.drawer.ops.editPending',
-                            '还没读到这场日程的完整信息，暂时不能编辑'
-                          )}
+                    <div className="flex gap-2">
+                      <HoverTip
+                        asChild
+                        text={
+                          seriesUnknown
+                            ? t(
+                                'calendar.drawer.ops.editPending',
+                                '还没读到这场日程的完整信息，暂时不能编辑'
+                              )
+                            : t(
+                                'calendar.drawer.ops.editTitle',
+                                '编辑这个日程，保存到 Exchange 日历'
+                              )
+                        }
+                        shortcut={seriesUnknown ? undefined : 'calEditEvent'}
+                      >
+                        <Button
+                          type="button"
+                          variant={joinNow ? 'outline' : 'default'}
+                          className={cn('flex-1', BLOCKED)}
+                          aria-disabled={seriesUnknown || undefined}
+                          onClick={openEdit}
                         >
-                          <button
-                            type="button"
-                            className={cn('btn-op', !joinNow && 'edit')}
-                            aria-disabled
-                          >
-                            <Pencil size={13} strokeWidth={2} />
-                            {t('calendar.drawer.ops.edit', '编辑')}
-                          </button>
-                        </HoverTip>
-                      ) : (
-                        <HoverTip
-                          asChild
-                          text={t(
-                            'calendar.drawer.ops.editTitle',
-                            '编辑这个日程，保存到 Exchange 日历'
-                          )}
-                          shortcut="calEditEvent"
-                        >
-                          <button
-                            type="button"
-                            className={cn('btn-op', !joinNow && 'edit')}
-                            onClick={openEdit}
-                          >
-                            <Pencil size={13} strokeWidth={2} />
-                            {t('calendar.drawer.ops.edit', '编辑')}
-                          </button>
-                        </HoverTip>
-                      )}
+                          <Pencil />
+                          {t('calendar.drawer.ops.edit', '编辑')}
+                        </Button>
+                      </HoverTip>
                       <HoverTip
                         asChild
                         text={
@@ -1040,25 +956,24 @@ export function EventDetailDrawer({
                         }
                         shortcut="calDeleteEvent"
                       >
-                        <button
+                        <Button
                           type="button"
-                          className="btn-op delete"
+                          variant="outline"
+                          className={cn('flex-1', BLOCKED)}
                           aria-disabled={deletePending || undefined}
                           onClick={requestDelete}
                         >
-                          <Trash2 size={13} strokeWidth={2} />
+                          <Trash2 />
                           {isSeries
                             ? t('calendar.drawer.ops.deleteScoped', '删除…')
                             : t('calendar.drawer.ops.delete', '删除')}
-                        </button>
+                        </Button>
                       </HoverTip>
                     </div>
                   )
-                : /* attendee: RSVP 高亮 + 第二行 disabled owner ops + 🔒 note */
-                  caps.rsvp && (
+                : caps.rsvp && (
                     <>
-                      <div className="rsvp-label">
-                        <Check size={11} strokeWidth={2} />
+                      <div className="text-aux text-ink-fg-2">
                         {t('calendar.drawer.rsvp.label', '我的回复')}
                         {isNeedsAction
                           ? ' ' + t('calendar.drawer.rsvp.labelPending', '· 待回复')
@@ -1072,44 +987,65 @@ export function EventDetailDrawer({
                           originIso={isSeries && target ? occurrenceOriginIso(target) : null}
                           serverStatus={target?.response_status ?? ''}
                           scope={isSeries ? 'choose' : null}
-                          rowClassName="rsvp-row"
+                          rowClassName="flex gap-2"
                           shortcuts={userEmail !== null}
                         />
                       </div>
-                      <div className="owner-ops-row secondary">
-                        {/* 为什么不能改写在下面的 ops-note 里，按钮本身不再挂提示。 */}
-                        <button type="button" className="btn-op" disabled>
-                          <Pencil size={13} strokeWidth={2} />
+                      <div className="flex gap-2">
+                        {/* 为什么不能改写在下面那行，按钮本身不再挂提示。 */}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="flex-1 font-normal"
+                          disabled
+                        >
+                          <Pencil />
                           {t('calendar.drawer.ops.edit', '编辑')}
-                        </button>
-                        <button type="button" className="btn-op" disabled>
-                          <Trash2 size={13} strokeWidth={2} />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="flex-1 font-normal"
+                          disabled
+                        >
+                          <Trash2 />
                           {t('calendar.drawer.ops.delete', '删除')}
-                        </button>
+                        </Button>
                       </div>
-                      <div className="ops-note">
-                        <Lock size={11} strokeWidth={2} />
+                      <div className="text-aux text-ink-fg-2">
                         {t('calendar.drawer.ops.ownerOnly', '只能由组织者修改')}
                       </div>
                     </>
                   )}
 
-              <div className="mt-2.5 flex items-center gap-2">
-                <button type="button" onClick={() => askAi('followUp')} className={AI_BUTTON}>
-                  <Sparkles size={13} strokeWidth={2} />
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="flex-1"
+                  onClick={() => askAi('followUp')}
+                >
+                  <Sparkles />
                   <span>{t('calendar.drawer.aiFollowUp', 'AI 跟进这场会')}</span>
-                </button>
+                </Button>
                 {!started && (
-                  <button type="button" onClick={() => askAi('prep')} className={AI_BUTTON}>
-                    <Sparkles size={13} strokeWidth={2} />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="flex-1"
+                    onClick={() => askAi('prep')}
+                  >
+                    <Sparkles />
                     <span>{t('calendar.drawer.meetingPrep', '会前准备')}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
 
-              <Disclosure className="mt-2.5" title={t('calendar.drawer.techDetails', '技术详情')}>
-                <div className="fm">
-                  UID: {occurrence.ical_uid}
+              <Disclosure title={t('calendar.drawer.techDetails', '技术详情')}>
+                <div className="break-all text-aux text-ink-fg-2">
+                  UID: <span className="font-mono text-meta">{occurrence.ical_uid}</span>
                   <br />
                   {t('calendar.drawer.sourceLabel', '来源')}: {occurrence.source}
                   {occurrence.is_recurrence_instance &&
@@ -1117,7 +1053,7 @@ export function EventDetailDrawer({
                   {ownDetail?.rrule && (
                     <>
                       <br />
-                      {ownDetail.rrule}
+                      <span className="font-mono text-meta">{ownDetail.rrule}</span>
                     </>
                   )}
                 </div>

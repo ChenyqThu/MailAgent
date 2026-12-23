@@ -77,7 +77,8 @@ function renderDrawer(first: CalendarEventOccurrence): (next: CalendarEventOccur
   return (next) => rerender(ui(next))
 }
 
-const foot = (): HTMLElement => document.querySelector<HTMLElement>('.dw-foot')!
+const foot = (): HTMLElement =>
+  document.querySelector<HTMLElement>('[data-testid="event-detail-foot"]')!
 /** 底部按钮的文字，按从上到下的顺序。 */
 const actions = (): string[] =>
   within(foot())
@@ -180,16 +181,20 @@ describe('重复规则和技术详情', () => {
     expect(region.textContent).toContain(rrule)
     expect(region.textContent).toContain('uid-1')
     expect(region.textContent).toContain('周期会议中的一场')
-    expect(document.querySelector('.dw-body')!.textContent).not.toContain(rrule)
+    expect(document.querySelector('[data-testid="event-detail-body"]')!.textContent).not.toContain(
+      rrule
+    )
   })
 })
 
 test('换到另一场：正文滚回顶部', () => {
   const show = renderDrawer(occ())
-  const body = document.querySelector<HTMLElement>('.dw-body')!
+  const body = document.querySelector<HTMLElement>('[data-testid="event-detail-body"]')!
   body.scrollTop = 240
   show(occ({ id: 2, ical_uid: 'uid-2', summary: '下一场' }))
-  expect(document.querySelector<HTMLElement>('.dw-body')!.scrollTop).toBe(0)
+  expect(document.querySelector<HTMLElement>('[data-testid="event-detail-body"]')!.scrollTop).toBe(
+    0
+  )
 })
 
 test('连着快速换场：内容直接显示，不停在淡入的半路', () => {
@@ -201,7 +206,9 @@ test('连着快速换场：内容直接显示，不停在淡入的半路', () =>
     removeEventListener: () => {}
   } as unknown as MediaQueryList)
   const show = renderDrawer(occ())
-  const content = document.querySelector<HTMLElement>('.dw-body')!.parentElement!
+  const content = document.querySelector<HTMLElement>(
+    '[data-testid="event-detail-body"]'
+  )!.parentElement!
   clock.mockReturnValue(2000)
   show(occ({ id: 2, ical_uid: 'uid-2' }))
   expect(content.style.opacity).toBe('0')

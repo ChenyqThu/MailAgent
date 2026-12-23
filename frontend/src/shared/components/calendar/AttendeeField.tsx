@@ -10,7 +10,7 @@
 // 🔴 没有整体复用 compose 的 `RecipientField`：它的取值是 `string[]`、外壳是表头那一行
 // （`.folder-field-row` + `.field-label`），还带内外部染色、跨字段去重、chip 详情浮层与
 // 键盘选 chip 模式。这里的取值是 `EventAttendeeInput[]`（带 CN 名字，直接进 ICS），外壳
-// 是模态里的 `.ef-field`/`.chip-field`，也没有第二个收件人字段可去重。把这些差异塞进
+// 是模态里的一个表单字段，也没有第二个收件人字段可去重。把这些差异塞进
 // RecipientField 就是靠 prop 分叉出第二种组件，所以只共用上面四件，壳各写各的。
 //
 // 手输一个通讯录里没有的合法邮箱仍然直接能加（补全没命中时下拉给「添加 xxx」那一行，
@@ -18,11 +18,12 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
-import { HoverTip } from '@shared/components/ui/HoverTip'
+import { PlusIcon } from '@shared/components/icons'
+import { Chip } from '@shared/components/ui/Chip'
+import { Label } from '@shared/components/ui/label'
 import { useAnchoredPosition } from '@shared/hooks/useAnchoredPosition'
 import {
   ContactSuggestAddRow,
@@ -171,58 +172,47 @@ export function AttendeeField({ value, onChange }: Props): React.ReactElement {
     : undefined
 
   return (
-    <div className="ef-field">
-      <label className="ef-label" htmlFor="ef-att-input">
+    <div>
+      <Label className="mb-1.5 block" htmlFor="ef-att-input">
         {t('calendar.form.attendees.label', '与会者')}
-      </label>
+      </Label>
       <div
         ref={fieldRef}
-        className={cn('chip-field', focused && 'focus', invalid && 'invalid')}
-        onClick={() => inputRef.current?.focus()}
+        className={cn(
+          'flex min-h-8 cursor-text flex-wrap items-center gap-1 rounded-[var(--r-ctl)] border border-ink-border input-surface px-[3px] py-[3px]',
+          'transition-colors duration-fast ease-standard',
+          focused && 'border-coral/60 ring-2 ring-coral/70',
+          invalid && 'border-fail ring-2 ring-fail/40'
+        )}
+        onClick={(e) => {
+          if (!(e.target as Element).closest('button')) inputRef.current?.focus()
+        }}
       >
         {value.map((a, idx) => {
           // 通讯录 display_name 权威 > 事件里带的 CN > 裸邮箱。名字是显示口径，
           // 地址才是真值，所以 title 恒带完整地址。
           const name = directoryNames.get(a.email.trim().toLowerCase()) ?? a.name ?? ''
-          const removeLabel = t('calendar.form.attendees.removeChip', '移除 {email}', {
-            email: a.email
-          })
           return (
-            <span key={a.email} className="chip" title={name ? `${name} <${a.email}>` : a.email}>
-              <RecipientAvatar name={name} email={a.email} size={16} />
-              <span className="max-w-[200px] truncate">{name || a.email}</span>
-              <HoverTip asChild text={removeLabel}>
-                <button
-                  type="button"
-                  className="chip-x"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    removeAt(idx)
-                  }}
-                  aria-label={removeLabel}
-                >
-                  <svg
-                    width="11"
-                    height="11"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                  >
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              </HoverTip>
-            </span>
+            <Chip
+              key={a.email}
+              title={name ? `${name} <${a.email}>` : a.email}
+              leading={<RecipientAvatar name={name} email={a.email} size={16} />}
+              onRemove={() => removeAt(idx)}
+              removeLabel={t('calendar.form.attendees.removeChip', '移除 {email}', {
+                email: a.email
+              })}
+              className="max-w-[240px]"
+            >
+              {name || a.email}
+            </Chip>
           )
         })}
+        {/* eslint-disable-next-line mailagent/no-raw-control -- 和标签排在同一个框里，框由外层画 */}
         <input
           ref={inputRef}
           id="ef-att-input"
           type="text"
-          className="chip-input"
+          className="h-6 min-w-[120px] flex-1 border-0 bg-transparent px-2 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3"
           value={input}
           onChange={(e) => {
             setInput(e.target.value)
@@ -247,11 +237,11 @@ export function AttendeeField({ value, onChange }: Props): React.ReactElement {
           aria-activedescendant={activeDescendant}
         />
       </div>
-      <div className="chip-hint">
+      <div className="mt-1.5 text-aux text-ink-fg-2">
         {t('calendar.form.attendees.hint', 'Enter 添加 · ⌫ 删除上一个 · 点 × 移除')}
       </div>
 
-      {/* 🔴 下拉 portal 到 body：`.efm-body` 是 `overflow-y: auto` 的滚动容器，
+      {/* 🔴 下拉 portal 到 body：表单主体是 `overflow-y: auto` 的滚动容器，
           absolute 浮层会被它齐边裁掉（同 useAnchoredPosition 的来由）。 */}
       {dropdownOpen &&
         position &&
@@ -266,7 +256,7 @@ export function AttendeeField({ value, onChange }: Props): React.ReactElement {
               width: DROPDOWN_WIDTH,
               maxHeight: position.maxHeight
             }}
-            className="glass-pop fixed z-[100] overflow-y-auto py-1"
+            className="glass-pop fixed z-[100] overflow-y-auto rounded-[var(--r-pop)] p-1"
           >
             {suggestions.map((c, idx) => (
               <ContactSuggestRow
@@ -287,7 +277,7 @@ export function AttendeeField({ value, onChange }: Props): React.ReactElement {
                 optionId={`${listboxId}-rawadd`}
                 onPick={() => add({ email: trimmed })}
                 onHover={() => setHighlightedIndex(rawOptionIndex)}
-                icon={<Plus size={15} />}
+                icon={<PlusIcon size={16} active={false} />}
               />
             )}
           </ul>,

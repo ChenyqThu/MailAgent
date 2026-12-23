@@ -261,8 +261,13 @@ test('form', async ({ app }) => {
   await app.click(form.getByRole('button', { name: '创建' }))
   await app.capture('form-invalid')
   await form.getByRole('textbox', { name: '标题' }).fill('Launch dry run')
-  await form.getByRole('combobox', { name: '重复' }).selectOption('WEEKLY')
-  await form.getByRole('combobox', { name: '结束方式' }).selectOption('count')
+  for (const [name, option] of [
+    ['重复', '周'],
+    ['结束方式', '次数后结束']
+  ]) {
+    await app.click(form.getByRole('combobox', { name }))
+    await app.click(page.getByRole('option', { name: option }))
+  }
   await form.getByRole('textbox', { name: '地点' }).fill('Room 2')
   const people = form.getByRole('combobox', { name: '与会者' })
   await people.fill('ada')

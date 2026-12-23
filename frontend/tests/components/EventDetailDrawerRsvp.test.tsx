@@ -246,10 +246,15 @@ describe('EventDetailDrawer — 回复邀请', () => {
 // 渲染 (自建事件经 Exchange 回读 organizer 为空的形态), organizer=自己 owner,
 // organizer=他人才有 RSVP 三键。
 describe('EventDetailDrawer — RSVP 门控 (空/自身 organizer)', () => {
-  test('organizer 为空 → 按 owner 渲染: 无 .btn-rsvp, 编辑/删除可用', async () => {
-    const { container } = renderDrawer(() => {}, makeOccurrence({ organizer: '' }))
-    await waitFor(() => expect(container.querySelector('.dw-role.owner')).toBeTruthy())
-    expect(container.querySelector('.btn-rsvp')).toBeNull()
+  /** 标题上面写的身份。 */
+  const roleText = (): string | null | undefined =>
+    screen.getByRole('heading', { level: 2 }).previousElementSibling?.textContent
+
+  test('organizer 为空 → 按 owner 渲染: 没有回复三键, 编辑/删除可用', async () => {
+    renderDrawer(() => {}, makeOccurrence({ organizer: '' }))
+    await screen.findByRole('heading', { level: 2 })
+    expect(roleText()).toBe('组织者')
+    expect(screen.queryByRole('button', { name: '接受' })).toBeNull()
     const edit = screen.getByRole('button', { name: '编辑' }) as HTMLButtonElement
     const del = screen.getByRole('button', { name: '删除' }) as HTMLButtonElement
     expect(edit.disabled).toBe(false)
@@ -257,18 +262,17 @@ describe('EventDetailDrawer — RSVP 门控 (空/自身 organizer)', () => {
   })
 
   test('organizer = 自己 → owner, 无 RSVP 三键', async () => {
-    const { container } = renderDrawer(
-      () => {},
-      makeOccurrence({ organizer: 'mailto:ME@example.test' })
-    )
+    renderDrawer(() => {}, makeOccurrence({ organizer: 'mailto:ME@example.test' }))
     // settings 异步返回 me@example.test 后翻 owner (未加载完的瞬时 attendee 态豁免)
-    await waitFor(() => expect(container.querySelector('.dw-role.owner')).toBeTruthy())
-    expect(container.querySelector('.btn-rsvp')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('button', { name: '接受' })).toBeNull())
+    expect(roleText()).toBe('组织者')
   })
 
   test('organizer = 他人 → attendee, RSVP 三键在 (行为不变红线)', async () => {
-    const { container } = renderDrawer() // 默认 fixture organizer=boss@example.test
-    await waitFor(() => expect(container.querySelectorAll('.btn-rsvp').length).toBe(3))
-    expect(container.querySelector('.dw-role.attendee')).toBeTruthy()
+    renderDrawer() // 默认 fixture organizer=boss@example.test
+    for (const name of ['接受', '暂定', '拒绝']) {
+      expect(await screen.findByRole('button', { name })).toBeTruthy()
+    }
+    expect(roleText()).toBe('与会者')
   })
 })

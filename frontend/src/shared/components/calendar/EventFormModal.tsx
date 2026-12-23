@@ -1,8 +1,7 @@
 // Phase 2.5 §11.1 — EventFormModal 1:1 mockup-event-form.html 复刻.
 //
 // 变化 vs Phase 2.2/2.3 初版:
-// - 视觉切到 mockup class (.efm-* / .ef-* / .chip-*), 抽到 index.css
-// - 验证改 inline .ef-err.show, 不再 toastError 干扰用户
+// - 验证错误写在字段下面, 不再 toastError 干扰用户
 // - Esc 关闭 + Tab focus-trap (a11y), 关闭时 restore focus
 //
 // 08-27 P4d: 与会者整块搬到 ./AttendeeField (chip 输入 + 通讯录补全); 重复规则改
@@ -16,10 +15,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { AttendeeField } from './AttendeeField'
+import { FormSelect } from './FormSelect'
 import { CALENDAR_EVENTS_KEY, useCalendarEvent, useCalendarNames } from './hooks/useCalendarEvents'
 import { RRuleEditor } from './RRuleEditor'
 import { RecurrenceScopeDialog } from './RecurrenceScopeDialog'
@@ -50,10 +49,15 @@ import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor } from '@shared/lib/deferredCommit'
 import { asWriteError } from '@shared/lib/ipcErrors'
+import { CircleAlert, X } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
+import { Label } from '@shared/components/ui/label'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { Disclosure } from '@shared/components/ui/Disclosure'
+import { Surface } from '@shared/components/ui/Surface'
 import { qk } from '@shared/lib/queryKeys'
 import { usePendingCalendarCreates } from '@shared/state/calendar-pending-creates'
 import { dropOverrideAtStart, useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
@@ -94,6 +98,24 @@ interface Props {
   onResume?: () => void
   /** 保存之后这一场换了身份（整个系列改了时间，或从这一场起拆成新系列）时调用。 */
   onReplaced?: (occ: CalendarEventOccurrence) => void
+}
+
+/** 「默认日历」在表单里是空串，Radix 的选项不收空值。 */
+const DEFAULT_CALENDAR = '__default__'
+
+const LABEL = 'mb-1.5 block'
+const INVALID = 'data-[invalid]:border-fail data-[invalid]:ring-2 data-[invalid]:ring-fail/40'
+
+function FieldError({ show, children }: { show: boolean; children: string }): React.ReactElement {
+  return (
+    <div
+      className={cn('mt-1.5 items-center gap-1.5 text-aux text-fail', show ? 'flex' : 'hidden')}
+      role="alert"
+    >
+      <CircleAlert size={14} strokeWidth={2} aria-hidden className="shrink-0" />
+      <span>{children}</span>
+    </div>
+  )
 }
 
 // datetime-local 接受 'YYYY-MM-DDTHH:MM' (本地时区). 转换 helpers:
@@ -273,10 +295,9 @@ export function EventFormModal({
   const startRef = useRef<HTMLInputElement>(null)
   const modalRef = useRef<HTMLDivElement>(null)
   const lastFocusRef = useRef<HTMLElement | null>(null)
-  // 退场延迟卸载：backdrop 淡入 + .efm-modal 位移缩放。GSAP 接管进/退两端，
-  // index.css 已移除 .efm-backdrop .open 过渡（含旧第二曲线）。
+  // 退场延迟卸载：遮罩淡入、卡片位移缩放，进退两端都归 GSAP。
   const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open, {
-    card: '.efm-modal'
+    card: '[data-form-card]'
   })
 
   function applyValues(v: EventFormDraft): void {
@@ -668,7 +689,7 @@ export function EventFormModal({
     if (!savingRef.current) closeRef.current()
   }, [])
 
-  // inline validate — 失败时 setErrTitle/setErrTime 让 .ef-err.show + .invalid 描边
+  // inline validate — 失败时 setErrTitle/setErrTime 让字段下面的说明和红框出来
   const validate = useCallback((): boolean => {
     let ok = true
     if (!summary.trim()) {
@@ -879,7 +900,7 @@ export function EventFormModal({
     if (mut.isPending || scopeDialogOpen) return
     if (!validate()) {
       requestAnimationFrame(() => {
-        const invalidInputs = modalRef.current?.querySelectorAll<HTMLElement>('.ef-input.invalid')
+        const invalidInputs = modalRef.current?.querySelectorAll<HTMLElement>('[data-invalid]')
         invalidInputs?.forEach((input) => {
           input.classList.remove('ef-invalid-shake')
           void input.offsetWidth
@@ -942,6 +963,8 @@ export function EventFormModal({
     const onEsc = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.isComposing) return
       const target = e.target instanceof Element ? e.target : null
+      // 下拉展开着：这一下 Esc 只收起它。
+      if (target?.closest('[role="listbox"]')) return
       // 与会者候选列表开着：AttendeeField 自己收起来。
       if (target?.closest('[role="combobox"][aria-expanded="true"]')) return
       // 焦点在叠在上面的弹层（如 ⌘K）里：归它。
@@ -993,82 +1016,90 @@ export function EventFormModal({
     // 改过内容时点到外面不关，免得手滑；取消、×、Esc 照常关，内容存成草稿。
     <OverlayScrim
       ref={scopeRef}
-      className="efm-backdrop"
+      className="z-[100] flex items-center justify-center bg-black/40"
+      data-testid="event-form-backdrop"
       dismiss={{ dirty: isDirty() }}
       onDismiss={requestClose}
       role="presentation"
     >
       <div
         ref={modalRef}
-        className="efm-modal glass-pop"
+        data-form-card
+        className="glass-pop flex max-h-[90vh] w-[500px] max-w-[94vw] flex-col rounded-[var(--r-pop)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="efm-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="efm-head">
-          <span className="efm-accent" aria-hidden />
-          <h2 id="efm-title" className="efm-title">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[var(--hairline)] py-3 pl-5 pr-3">
+          <h2 id="efm-title" className="min-w-0 flex-1 text-lead font-semibold text-ink-fg">
             {isEdit
               ? t('calendar.form.titleEdit', '编辑日程')
               : t('calendar.form.titleCreate', '新建日程')}
           </h2>
           <HoverTip asChild text={t('calendar.shared.close', '关闭')} shortcut="calClose">
-            <button
+            <Button
               type="button"
-              className="efm-close"
+              variant="ghost"
+              size="sm"
+              className="w-7 shrink-0 px-0 text-ink-fg-2"
               onClick={requestClose}
               aria-label={t('calendar.shared.close', '关闭')}
             >
-              <X size={16} strokeWidth={2} />
-            </button>
+              <X />
+            </Button>
           </HoverTip>
         </div>
 
-        <div className="efm-body scrollbar-thin">
+        <div className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {draftOffer && (
-            <div
+            <Surface
               role="status"
-              className="mb-3 flex items-center gap-2 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-3 py-2 text-meta text-ink-fg-2"
+              className="flex items-center gap-1 py-1.5 pl-3 pr-1.5 text-aux text-ink-fg-1"
             >
               <span className="min-w-0 flex-1">
                 {t('calendar.form.draft.offer', '上次关掉时有没保存的内容')}
               </span>
-              <button
+              <Button
                 type="button"
-                className="font-medium text-ink-fg hover:underline"
+                variant="ghost"
+                size="sm"
+                className="text-ink-fg"
                 onClick={() => {
                   applyValues(draftOffer)
                   setDraftOffer(null)
                 }}
               >
                 {t('calendar.form.draft.restore', '恢复上次没保存的内容')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="text-ink-fg-3 hover:text-ink-fg"
+                variant="ghost"
+                size="sm"
+                className="font-normal text-ink-fg-2"
                 onClick={() => {
                   clearEventDraft(draftKey)
                   setDraftOffer(null)
                 }}
               >
                 {t('calendar.form.draft.discard', '丢弃')}
-              </button>
-            </div>
+              </Button>
+            </Surface>
           )}
           {/* 标题 */}
-          <div className="ef-field">
-            <label className="ef-label" htmlFor="ef-title">
+          <div>
+            <Label className={LABEL} htmlFor="ef-title">
               {t('calendar.form.labelTitle', '标题')}
-              <span className="req" aria-hidden>
+              <span className="ml-1 text-fail" aria-hidden>
                 *
               </span>
-            </label>
-            <input
+            </Label>
+            <Input
               ref={titleRef}
               id="ef-title"
               type="text"
-              className={cn('ef-input', errTitle && 'invalid')}
+              className={INVALID}
+              data-invalid={errTitle || undefined}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
               onKeyDown={(e) => {
@@ -1084,34 +1115,35 @@ export function EventFormModal({
               aria-invalid={errTitle || undefined}
               maxLength={200}
             />
-            <div className={cn('ef-err', errTitle && 'show')} role="alert">
-              <AlertCircle size={13} strokeWidth={2} />
-              <span>{t('calendar.form.errTitle', '请输入日程标题')}</span>
-            </div>
+            <FieldError show={errTitle}>
+              {t('calendar.form.errTitle', '请输入日程标题')}
+            </FieldError>
           </div>
 
           {/* 起止时间 (Phase 4·#2 — 全天 toggle 切 date input) */}
-          <div className="ef-field">
-            <div className="flex items-center justify-between">
-              <label className="ef-label">{t('calendar.form.labelTime', '起止时间')}</label>
-              <label className="flex items-center gap-1.5 text-aux text-ink-fg-1 cursor-pointer select-none">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <Label>{t('calendar.form.labelTime', '起止时间')}</Label>
+              <label className="flex cursor-pointer select-none items-center gap-1.5 text-aux text-ink-fg-1">
                 <Checkbox checked={isAllDay} onCheckedChange={setIsAllDay} />
                 <span>{t('calendar.form.allDayToggle', '全天')}</span>
               </label>
             </div>
-            <div className="ef-grid2">
+            <div className="grid grid-cols-2 gap-2">
               {isAllDay ? (
                 <>
-                  <input
+                  <Input
                     ref={startRef}
-                    className={cn('ef-input mono', errTime && 'invalid')}
+                    className={cn('tabular-nums', INVALID)}
+                    data-invalid={errTime || undefined}
                     type="date"
                     value={startDate}
                     onChange={(e) => setStartDate(e.target.value)}
                     aria-label={t('calendar.form.ariaStart', '开始时间')}
                   />
-                  <input
-                    className={cn('ef-input mono', errTime && 'invalid')}
+                  <Input
+                    className={cn('tabular-nums', INVALID)}
+                    data-invalid={errTime || undefined}
                     type="date"
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
@@ -1120,16 +1152,18 @@ export function EventFormModal({
                 </>
               ) : (
                 <>
-                  <input
+                  <Input
                     ref={startRef}
-                    className={cn('ef-input mono', errTime && 'invalid')}
+                    className={cn('tabular-nums', INVALID)}
+                    data-invalid={errTime || undefined}
                     type="datetime-local"
                     value={startLocal}
                     onChange={(e) => setStartLocal(e.target.value)}
                     aria-label={t('calendar.form.ariaStart', '开始时间')}
                   />
-                  <input
-                    className={cn('ef-input mono', errTime && 'invalid')}
+                  <Input
+                    className={cn('tabular-nums', INVALID)}
+                    data-invalid={errTime || undefined}
                     type="datetime-local"
                     value={endLocal}
                     onChange={(e) => setEndLocal(e.target.value)}
@@ -1138,37 +1172,36 @@ export function EventFormModal({
                 </>
               )}
             </div>
-            <div className={cn('ef-err', errTime && 'show')} role="alert">
-              <AlertCircle size={13} strokeWidth={2} />
-              <span>{t('calendar.form.errTime', '结束时间需晚于开始时间')}</span>
-            </div>
+            <FieldError show={errTime}>
+              {t('calendar.form.errTime', '结束时间需晚于开始时间')}
+            </FieldError>
           </div>
 
           {/* Phase 4·#1 — 日历归属 (仅多 calendar 显示; edit 置灰) */}
           {calendars.length > 1 && (
-            <div className="ef-field">
-              <label className="ef-label" htmlFor="ef-cal">
+            <div>
+              <Label className={LABEL} htmlFor="ef-cal">
                 {t('calendar.form.labelCalendar', '日历')}
-              </label>
+              </Label>
               {/* 编辑态明确置灰：更新走 CalDAV PUT 原地替换，calendar 只是查这条
                   事件用的定位提示，不是移动目标（src/calendar_sync/caldav_writer.py
                   ::update_event）。下面那行说清为什么，别让人对着一个点不动的控件猜。 */}
-              <select
+              <FormSelect
                 id="ef-cal"
-                className={cn('ef-input', isEdit && 'opacity-60 cursor-not-allowed')}
-                value={calendarName}
+                aria-label={t('calendar.form.labelCalendar', '日历')}
+                value={calendarName || DEFAULT_CALENDAR}
                 disabled={isEdit}
-                onChange={(e) => setCalendarName(e.target.value)}
-              >
-                <option value="">{t('calendar.form.calendarDefault', '默认日历')}</option>
-                {calendars.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                onChange={(name) => setCalendarName(name === DEFAULT_CALENDAR ? '' : name)}
+                options={[
+                  {
+                    value: DEFAULT_CALENDAR,
+                    label: t('calendar.form.calendarDefault', '默认日历')
+                  },
+                  ...calendars.map((name) => ({ value: name, label: name }))
+                ]}
+              />
               {isEdit && (
-                <div className="mt-1.5 text-aux text-ink-fg-3">
+                <div className="mt-1.5 text-aux text-ink-fg-2">
                   {t(
                     'calendar.form.calendarEditLocked',
                     '换日历等于删掉再建一次，与会者已经给的回复会丢。要换日历，请新建一个日程。'
@@ -1181,25 +1214,28 @@ export function EventFormModal({
           {/* Phase 4·#3 — 重复规则 (RRULE builder)。表单表达不了的规则只读显示：控件一碰就会
               把它换成简化后的规则。 */}
           {lockedRRule ? (
-            <div className="ef-field">
-              <span className="ef-label">{t('calendar.form.repeat.label', '重复')}</span>
+            <div>
+              <div className="mb-1.5 text-aux font-medium text-ink-fg">
+                {t('calendar.form.repeat.label', '重复')}
+              </div>
               <div className="flex flex-wrap items-center gap-2 text-aux text-ink-fg-1">
                 <span>
                   {t('calendar.form.repeat.locked', '{rule}（这里不能修改）', {
                     rule: describeRRule(lockedRRule, (key, dflt) => t(key, dflt))
                   })}
                 </span>
-                <button
+                <Button
                   type="button"
-                  className="font-medium text-ink-fg hover:underline"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setRruleUnlocked(true)}
                 >
                   {t('calendar.form.repeat.simplify', '改成简单规则')}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
-            <>
+            <div>
               <RRuleEditor
                 value={rruleState}
                 onChange={(next) => {
@@ -1209,22 +1245,21 @@ export function EventFormModal({
                 seriesHint={isEdit && !!seriesRRule}
               />
               {rruleUnlocked && (
-                <div className="-mt-2 text-aux text-ink-fg-3">
+                <div className="mt-1 text-aux text-ink-fg-2">
                   {t('calendar.form.repeat.simplifyHint', '保存后会替换原来的重复规则。')}
                 </div>
               )}
-            </>
+            </div>
           )}
 
           {/* 地点 */}
-          <div className="ef-field">
-            <label className="ef-label" htmlFor="ef-loc">
+          <div>
+            <Label className={LABEL} htmlFor="ef-loc">
               {t('calendar.form.labelLocation', '地点')}
-            </label>
-            <input
+            </Label>
+            <Input
               id="ef-loc"
               type="text"
-              className="ef-input"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder={t('calendar.form.placeholderLocation', '会议室 / Teams 链接 / 地址')}
@@ -1237,13 +1272,14 @@ export function EventFormModal({
           <AttendeeField value={chips} onChange={handleAttendeesChange} />
 
           {/* 描述 */}
-          <div className="ef-field">
-            <label className="ef-label" htmlFor="ef-desc">
+          <div>
+            <Label className={LABEL} htmlFor="ef-desc">
               {t('calendar.form.labelDescription', '描述')}
-            </label>
+            </Label>
+            {/* eslint-disable-next-line mailagent/no-raw-control -- ui/ 里没有多行输入框，外观和 Input 一致 */}
             <textarea
               id="ef-desc"
-              className="ef-textarea"
+              className="block min-h-[76px] w-full resize-y rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-1.5 text-aux leading-relaxed text-ink-fg transition-colors duration-fast ease-standard placeholder:text-ink-fg-3 focus-visible:border-coral/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               value={description}
               onChange={(e) => {
                 setDescription(e.target.value)
@@ -1255,35 +1291,28 @@ export function EventFormModal({
           </div>
         </div>
 
-        <div className="efm-foot">
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={requestClose}
-            disabled={mut.isPending}
-          >
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--hairline)] px-5 py-3">
+          <Button type="button" variant="outline" onClick={requestClose} disabled={mut.isPending}>
             {t('calendar.form.actions.cancel', '取消')}
-          </button>
+          </Button>
           <HoverTip asChild text={submitLabel} shortcut="calSubmitEvent">
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={handleSubmit}
-              disabled={mut.isPending}
-            >
+            <Button type="button" onClick={handleSubmit} disabled={mut.isPending}>
               {mut.isPending
                 ? isEdit
                   ? t('calendar.form.actions.saving', '保存中…')
                   : t('calendar.form.actions.creating', '创建中…')
                 : submitLabel}
-            </button>
+            </Button>
           </HoverTip>
         </div>
 
         {isEdit && occurrence && (
-          <Disclosure className="px-5 pb-3" title={t('calendar.drawer.techDetails', '技术详情')}>
-            <div className="text-[11px] text-ink-fg-3 font-mono break-all">
-              UID: {occurrence.ical_uid}
+          <Disclosure
+            className="shrink-0 px-5 pb-3"
+            title={t('calendar.drawer.techDetails', '技术详情')}
+          >
+            <div className="break-all text-aux text-ink-fg-2">
+              UID: <span className="font-mono text-meta">{occurrence.ical_uid}</span>
             </div>
           </Disclosure>
         )}

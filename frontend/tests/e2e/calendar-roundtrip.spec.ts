@@ -149,7 +149,7 @@ test('键盘: n 开新建事件表单, Esc 关闭', async () => {
   // 桌面构建 IS_WEB_BUILD=false → n 快捷键接 handleNewEvent。EventFormModal
   // role=dialog aria-labelledby=efm-title (标题「新建事件」)。
   await win.keyboard.press('n')
-  const modal = win.locator('.efm-modal[role="dialog"]')
+  const modal = win.locator('[role="dialog"][aria-labelledby="efm-title"]')
   await expect(modal).toBeVisible({ timeout: 5_000 })
   await expect(modal.locator('#efm-title')).toBeVisible()
   // Esc 关 (表单 title input 已 autofocus, 走 modal 自身 Esc handler)。
@@ -165,10 +165,10 @@ test('事件点击开抽屉, Esc 关闭 (数据韧性)', async () => {
     '真实 DB agenda 未来 14 天无事件 — 数据韧性跳过 (dogfood 真日历有事件时行使)'
   )
   await ev!.click()
-  // Drawer 打开 = [data-ui-drawer] 就位 + .dw-title 有内容。
+  // Drawer 打开 = [data-ui-drawer] 就位 + 标题有内容。
   const drawer = win.locator('[data-ui-drawer]')
   await expect(drawer).toBeVisible({ timeout: 5_000 })
-  await expect(drawer.locator('.dw-title')).toBeVisible()
+  await expect(drawer.locator('h2')).toBeVisible()
   await win.keyboard.press('Escape')
   await expect(drawer).not.toBeVisible({ timeout: 5_000 })
 })
@@ -188,7 +188,7 @@ test('键盘: j 移动选中锚点, Enter 开抽屉 (数据韧性)', async () =>
 
 test('回复邀请后立即撤销 — 绝不发送 iTIP REPLY (数据韧性)', async () => {
   await gotoCalendar(win)
-  // 需要一个 attendee 事件 (非 owner) 的抽屉才有 .btn-rsvp。遍历 agenda 前若干
+  // 需要一个 attendee 事件 (非 owner) 的抽屉才有回复三键。遍历 agenda 前若干
   // 事件找命中, 预算限制避免长跑; 找不到就跳过。
   const rows = win.locator('.cal-agenda .ag-row')
   await switchView(win, VIEW.agenda)
@@ -203,8 +203,8 @@ test('回复邀请后立即撤销 — 绝不发送 iTIP REPLY (数据韧性)', a
   for (let i = 0; i < budget; i++) {
     await rows.nth(i).click()
     await expect(drawer).toBeVisible({ timeout: 5_000 })
-    // dw-foot 的 RSVP 三键仅 attendee (非 owner) 事件渲染。
-    const candidate = drawer.locator('.btn-rsvp').first()
+    // 底部的 RSVP 三键仅 attendee (非 owner) 事件渲染。
+    const candidate = drawer.getByRole('button', { name: /^(接受|Accept)$/ })
     if (await candidate.isVisible().catch(() => false)) {
       rsvpBtn = candidate
       break
@@ -290,12 +290,11 @@ test('真日历 roundtrip: 新建 → 出现 → 删除 → 消失 (CAL_E2E_LIVE
   try {
     // ── 新建: n 开表单 → 填标题 → 保存 (CalDAV PUT) ──
     await win.keyboard.press('n')
-    const modal = win.locator('.efm-modal[role="dialog"]')
+    const modal = win.locator('[role="dialog"][aria-labelledby="efm-title"]')
     await expect(modal).toBeVisible({ timeout: 5_000 })
     await modal.locator('#ef-title').fill(summary)
-    // 保存/创建: efm-foot 主按钮 .btn-primary (create 态文案「创建」, 用 class
-    // 避开 创建/创建中 文案切换) → handleSubmit → CalDAV PUT。
-    await modal.locator('.efm-foot .btn-primary').click()
+    // 创建 → handleSubmit → CalDAV PUT。
+    await modal.getByRole('button', { name: /^(创建|Create)/ }).click()
     await expect(modal).not.toBeVisible({ timeout: 15_000 })
     created = true
 
@@ -307,7 +306,7 @@ test('真日历 roundtrip: 新建 → 出现 → 删除 → 消失 (CAL_E2E_LIVE
     // ── 删除: 开抽屉 → 删除 → 8 秒撤销提示 → 提交后消失 ──
     await row.click()
     await expect(drawer).toBeVisible({ timeout: 5_000 })
-    await drawer.locator('.btn-op.delete').click()
+    await drawer.getByRole('button', { name: /^(删除|Delete)/ }).click()
     // 删除关抽屉 + push undo toast; 等 undo 窗口 (8 秒) 过, 事件真 CalDAV DELETE。
     await expect(drawer).not.toBeVisible({ timeout: 5_000 })
     await expect(win.locator('.cal-agenda .ag-row', { hasText: summary })).toHaveCount(0, {
@@ -331,7 +330,7 @@ test('真日历 roundtrip: 新建 → 出现 → 删除 → 消失 (CAL_E2E_LIVE
           .click()
           .catch(() => {})
         await drawer
-          .locator('.btn-op.delete')
+          .getByRole('button', { name: /^(删除|Delete)/ })
           .click({ timeout: 3_000 })
           .catch(() => {})
         await win.waitForTimeout(10_000)

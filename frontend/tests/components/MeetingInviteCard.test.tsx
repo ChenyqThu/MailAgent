@@ -455,9 +455,9 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
   // 失败)。organizer=他人的行为不变红线由上方「REQUEST 全要素」用例覆盖。
   test('organizer 为空 → RSVP 三键整体不渲染, 信息区/在日历中查看保留', async () => {
     emailCalendarLink.mockResolvedValue(makeLink({ event: makeEvent({ organizer: '' }) }))
-    const { container } = renderCard()
+    renderCard()
     expect(await screen.findByText('会议邀请')).toBeTruthy()
-    await waitFor(() => expect(container.querySelector('.btn-rsvp')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: '接受' })).toBeNull())
     expect(screen.getByRole('button', { name: /在日历中查看/ })).toBeTruthy()
   })
 
@@ -465,9 +465,9 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     emailCalendarLink.mockResolvedValue(
       makeLink({ event: makeEvent({ organizer: 'mailto:ME@example.test' }) })
     )
-    const { container } = renderCard()
+    renderCard()
     expect(await screen.findByText('会议邀请')).toBeTruthy()
     // settings 异步返回 me@example.test 后三键消失 (加载完成前的瞬时态豁免)
-    await waitFor(() => expect(container.querySelector('.btn-rsvp')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: '接受' })).toBeNull())
   })
 })

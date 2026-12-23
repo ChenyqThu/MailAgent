@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Check } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
@@ -17,7 +18,16 @@ import { useEventRsvp, type RsvpScope } from './hooks/useEventRsvp'
 import { pendingReplyStatus } from './lib/pendingWrites'
 
 /** 负边距抵掉勾和间距的宽度：选中前后文字不挪位。 */
-const selectedMark = <Check size={14} strokeWidth={2} aria-hidden className="-ml-[19px]" />
+const selectedMark = <Check aria-hidden className="-ml-5" />
+
+/** 当前的回复用浅底加勾，另外两个只有描边。 */
+const replyClass = (selected: boolean): string =>
+  cn(
+    'min-w-0 flex-1 gap-1.5 [&_svg]:size-3.5',
+    selected
+      ? 'border-transparent bg-ink-fg/[0.08] hover:bg-ink-fg/[0.08]'
+      : 'font-normal text-ink-fg-1'
+  )
 
 interface Props {
   uid: string
@@ -92,48 +102,51 @@ export function RsvpButtons({
           text={t('calendar.drawer.rsvp.acceptTitle', '接受邀请，并发邮件告诉组织者')}
           shortcut={shortcuts ? 'calAccept' : undefined}
         >
-          <button
+          <Button
             type="button"
-            className={cn('btn-rsvp', status === 'ACCEPTED' && 'sel')}
+            variant="outline"
+            className={replyClass(status === 'ACCEPTED')}
             aria-pressed={status === 'ACCEPTED'}
             disabled={disabled}
             onClick={() => onReply('accept')}
           >
             {status === 'ACCEPTED' && selectedMark}
             {t('calendar.drawer.rsvp.accept', '接受')}
-          </button>
+          </Button>
         </HoverTip>
         <HoverTip
           asChild
           text={t('calendar.drawer.rsvp.tentativeTitle', '暂定参加，并发邮件告诉组织者')}
           shortcut={shortcuts ? 'calTentative' : undefined}
         >
-          <button
+          <Button
             type="button"
-            className={cn('btn-rsvp', status === 'TENTATIVE' && 'sel')}
+            variant="outline"
+            className={replyClass(status === 'TENTATIVE')}
             aria-pressed={status === 'TENTATIVE'}
             disabled={disabled}
             onClick={() => onReply('tentative')}
           >
             {status === 'TENTATIVE' && selectedMark}
             {t('calendar.drawer.rsvp.tentative', '暂定')}
-          </button>
+          </Button>
         </HoverTip>
         <HoverTip
           asChild
           text={t('calendar.drawer.rsvp.declineTitle', '拒绝邀请，并发邮件告诉组织者')}
           shortcut={shortcuts ? 'calDecline' : undefined}
         >
-          <button
+          <Button
             type="button"
-            className={cn('btn-rsvp', status === 'DECLINED' && 'sel')}
+            variant="outline"
+            className={replyClass(status === 'DECLINED')}
             aria-pressed={status === 'DECLINED'}
             disabled={disabled}
             onClick={() => onReply('decline')}
           >
             {status === 'DECLINED' && selectedMark}
             {t('calendar.drawer.rsvp.decline', '拒绝')}
-          </button>
+          </Button>
         </HoverTip>
       </div>
     </>

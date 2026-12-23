@@ -3,18 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import {
-  BookOpen,
-  FileText,
-  Link2,
-  Link2Off,
-  MessageSquare,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  X
-} from 'lucide-react'
-
-import {
   getTeamsApi,
   type TeamsConversationListResponse,
   type TeamsMeetingByEventResponse
@@ -23,7 +11,20 @@ import type { CalendarEventOccurrence } from '@shared/api/types'
 import { TeamsConversationView } from '@shared/components/teams/TeamsConversationView'
 import { TeamsTranscriptViewer } from '@shared/components/teams/TeamsTranscriptViewer'
 import { formatTeamsTimestamp } from '@shared/components/teams/teamsMessageHelpers'
+import {
+  BookOpenIcon,
+  FileText,
+  Link2,
+  MessageSquare,
+  RefreshCwIcon,
+  SearchIcon,
+  ShieldAlert,
+  Unlink,
+  X
+} from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
+import { Surface } from '@shared/components/ui/Surface'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useTeamsWorkspace } from '@shared/state/teams'
@@ -117,72 +118,62 @@ export function CalendarTeamsSection({
   const isForbidden = link?.accessStatus === 'external_forbidden'
 
   return (
-    <div data-testid="calendar-teams-section" className="space-y-2.5">
+    <div data-testid="calendar-teams-section">
       {meetingQ.isLoading ? (
-        <span className="skel" style={{ width: '65%' }} />
+        <span className="skel mt-1.5" style={{ width: '65%' }} />
       ) : isLinked && link ? (
-        <>
-          <div className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <p
-                  data-testid="calendar-teams-chat-title"
-                  className="truncate text-aux font-medium text-ink-fg"
-                >
-                  {data?.conversation?.displayName || link.threadId}
-                </p>
-                <p className="text-aux text-ink-fg-3">
-                  {
-                    enumLabel(t, 'teams.meeting.linkSource', link.linkSource, {
-                      onUnknown: 'generic'
-                    }).text
-                  }
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  data-testid="calendar-teams-open-chat-btn"
-                  onClick={() => setChatDrawerOpen(true)}
-                  className="h-7 gap-1 px-2.5 text-aux"
-                >
-                  <MessageSquare size={12} aria-hidden="true" />
-                  <span>{t('teams.meeting.openChat')}</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  data-testid="calendar-teams-unlink-btn"
-                  pending={unlinkMutation.isPending}
-                  onClick={() => unlinkMutation.mutate(link.threadId)}
-                  className="h-7 gap-1 px-2 text-aux text-ink-fg-2"
-                >
-                  <Link2Off size={12} aria-hidden="true" />
-                  <span>{t('teams.meeting.unlink')}</span>
-                </Button>
-              </div>
-            </div>
-
+        <div className="space-y-3">
+          <div>
+            <p data-testid="calendar-teams-chat-title" className="truncate text-ink-fg">
+              {data?.conversation?.displayName || link.threadId}
+            </p>
+            <p className="text-ink-fg-2">
+              {
+                enumLabel(t, 'teams.meeting.linkSource', link.linkSource, {
+                  onUnknown: 'generic'
+                }).text
+              }
+            </p>
             {isForbidden && (
-              <div
+              <p
                 data-testid="calendar-teams-external-forbidden"
-                className="mt-2 flex items-center gap-1.5 rounded bg-warn/12 px-2 py-1.5 text-aux text-warn"
+                className="flex items-start gap-1.5 text-warn"
               >
-                <ShieldAlert size={13} aria-hidden="true" />
+                <span className="flex h-6 shrink-0 items-center">
+                  <ShieldAlert size={14} strokeWidth={2} aria-hidden />
+                </span>
                 <span>{t('teams.meeting.externalForbidden')}</span>
-              </div>
+              </p>
             )}
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                data-testid="calendar-teams-open-chat-btn"
+                onClick={() => setChatDrawerOpen(true)}
+              >
+                <MessageSquare />
+                <span>{t('teams.meeting.openChat')}</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-testid="calendar-teams-unlink-btn"
+                pending={unlinkMutation.isPending}
+                onClick={() => unlinkMutation.mutate(link.threadId)}
+              >
+                <Unlink />
+                <span>{t('teams.meeting.unlink')}</span>
+              </Button>
+            </div>
           </div>
 
           {/* Recordings & Transcripts */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-aux font-medium text-ink-fg-2">
-                {t('teams.meeting.transcriptsTitle')}
-              </span>
+              <span className="text-ink-fg-2">{t('teams.meeting.transcriptsTitle')}</span>
               {!isForbidden && (
                 <Button
                   type="button"
@@ -191,42 +182,35 @@ export function CalendarTeamsSection({
                   data-testid="calendar-teams-sync-transcripts-btn"
                   pending={syncTranscriptsMutation.isPending}
                   onClick={() => syncTranscriptsMutation.mutate(link.threadId)}
-                  className="h-6 gap-1 px-2 text-aux text-ink-fg-2"
+                  className="-mr-2.5"
                 >
-                  <RefreshCw size={11} aria-hidden="true" />
+                  <RefreshCwIcon />
                   <span>{t('teams.meeting.syncTranscripts')}</span>
                 </Button>
               )}
             </div>
 
             {data?.transcripts.map((tr) => (
-              <div
-                key={tr.id}
-                data-testid="calendar-teams-transcript-row"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2/70 px-2.5 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-aux font-medium text-ink-fg">
-                    {tr.meetingTitle ||
-                      formatTeamsTimestamp(tr.recordingStartMs, i18n?.language ?? 'en-US')}
-                  </p>
-                  <p className="text-aux text-ink-fg-3">
-                    {t('teams.meeting.transcriptMeta', {
-                      count: tr.entryCount,
-                      speakers: tr.speakers.length
-                    })}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+              <div key={tr.id} data-testid="calendar-teams-transcript-row">
+                <p className="truncate text-ink-fg">
+                  {tr.meetingTitle ||
+                    formatTeamsTimestamp(tr.recordingStartMs, i18n?.language ?? 'en-US')}
+                </p>
+                <p className="text-ink-fg-2">
+                  {t('teams.meeting.transcriptMeta', {
+                    count: tr.entryCount,
+                    speakers: tr.speakers.length
+                  })}
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-1">
                   <Button
                     type="button"
                     size="sm"
                     variant="secondary"
                     data-testid="calendar-teams-view-transcript-btn"
                     onClick={() => setActiveTranscriptId(tr.id)}
-                    className="h-6 gap-1 px-2 text-aux"
                   >
-                    <FileText size={11} aria-hidden="true" />
+                    <FileText />
                     <span>{t('teams.meeting.viewTranscript')}</span>
                   </Button>
                   {tr.libraryFileId != null && (
@@ -242,9 +226,8 @@ export function CalendarTeamsSection({
                         })
                         onCloseParentDrawer()
                       }}
-                      className="h-6 gap-1 px-2 text-aux text-coral"
                     >
-                      <BookOpen size={11} aria-hidden="true" />
+                      <BookOpenIcon />
                       <span>{t('teams.meeting.openInLibrary')}</span>
                     </Button>
                   )}
@@ -252,53 +235,48 @@ export function CalendarTeamsSection({
               </div>
             ))}
           </div>
-        </>
+        </div>
       ) : (
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="empty-field text-aux">{t('teams.meeting.notLinked')}</span>
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <span className="text-ink-fg-2">{t('teams.meeting.notLinked')}</span>
             <Button
               type="button"
               size="sm"
               variant="secondary"
               data-testid="calendar-teams-link-picker-btn"
               onClick={() => setPickerOpen((v) => !v)}
-              className="h-7 gap-1 px-2.5 text-aux"
             >
-              <Link2 size={12} aria-hidden="true" />
+              <Link2 />
               <span>{t('teams.meeting.linkChat')}</span>
             </Button>
           </div>
 
           {pickerOpen && (
-            <div
-              data-testid="calendar-teams-link-picker"
-              className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-2.5"
-            >
-              <div className="relative mb-2">
-                <Search
-                  size={12}
-                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-fg-3"
+            <Surface data-testid="calendar-teams-link-picker" className="space-y-1.5 p-2">
+              <div className="relative">
+                <SearchIcon
+                  size={14}
+                  active={false}
+                  className="pointer-events-none absolute inset-y-0 left-2.5 my-auto text-ink-fg-2"
                 />
-                <input
+                <Input
                   type="search"
                   data-testid="calendar-teams-picker-search"
                   value={pickerQuery}
                   onChange={(e) => setPickerQuery(e.target.value)}
                   placeholder={t('teams.meeting.linkPickerPlaceholder')}
-                  className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-3 py-1 pl-7 pr-2 text-aux text-ink-fg placeholder:text-ink-fg-3 focus:border-coral focus:outline-none"
+                  className="pl-8 pr-2"
                 />
               </div>
 
-              <div className="max-h-40 space-y-1 overflow-y-auto scrollbar-thin">
+              <div className="scrollbar-thin max-h-40 overflow-y-auto">
                 {pickerQ.isPending ? (
-                  <p className="py-2 text-center text-aux text-ink-fg-3">{t('common.loading')}</p>
+                  <p className="py-1.5 text-center text-ink-fg-2">{t('common.loading')}</p>
                 ) : pickerQ.isError ? (
-                  <p className="py-2 text-center text-aux text-fail">
-                    {t('teams.meeting.linkFailed')}
-                  </p>
+                  <p className="py-1.5 text-center text-fail">{t('teams.meeting.linkFailed')}</p>
                 ) : (pickerQ.data?.items ?? []).length === 0 ? (
-                  <p className="py-2 text-center text-aux text-ink-fg-3">
+                  <p className="py-1.5 text-center text-ink-fg-2">
                     {t('teams.meeting.linkPickerEmpty')}
                   </p>
                 ) : (
@@ -306,21 +284,20 @@ export function CalendarTeamsSection({
                     <div
                       key={conv.conversationId}
                       data-testid="calendar-teams-picker-item"
-                      className="flex items-center justify-between gap-2 rounded px-2 py-1 text-aux hover:bg-ink-3"
+                      className="flex items-center justify-between gap-2 rounded-[var(--r-ctl)] pl-2 hover:bg-ink-fg/[0.04]"
                     >
-                      <span className="min-w-0 truncate text-ink-fg-1">
+                      <span className="min-w-0 truncate">
                         {conv.displayName || conv.conversationId}
                       </span>
                       <Button
                         type="button"
                         size="sm"
-                        variant="secondary"
+                        variant="ghost"
                         data-testid="calendar-teams-picker-select-btn"
                         pending={
                           linkMutation.isPending && linkMutation.variables === conv.conversationId
                         }
                         onClick={() => linkMutation.mutate(conv.conversationId)}
-                        className="h-6 shrink-0 px-2 text-aux"
                       >
                         {t('teams.meeting.linkAction')}
                       </Button>
@@ -328,7 +305,7 @@ export function CalendarTeamsSection({
                   ))
                 )}
               </div>
-            </div>
+            </Surface>
           )}
         </div>
       )}
@@ -345,31 +322,34 @@ export function CalendarTeamsSection({
             }
           }}
         >
+          {/* eslint-disable-next-line mailagent/no-raw-control -- 遮罩：铺满整屏的点击区，没有控件外观 */}
           <button
             type="button"
             tabIndex={-1}
             aria-label={t('common.close')}
             onClick={() => setChatDrawerOpen(false)}
-            className="absolute inset-0 bg-black/35"
+            className="absolute inset-0 cursor-default bg-black/40"
           />
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t('teams.drawer.evidenceTitle')}
-            className="absolute inset-y-0 right-0 flex w-[480px] max-w-[92vw] flex-col border-l border-[var(--hairline)] bg-ink-2 shadow-md"
+            className="absolute inset-y-0 right-0 flex w-[480px] max-w-[92vw] flex-col border-l border-[var(--hairline)] bg-ink-2 text-body [box-shadow:var(--pop-shadow)]"
           >
-            <header className="flex items-center justify-between gap-2 border-b border-ink-border-soft px-4 py-3">
+            <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] pl-4 pr-2.5">
               <h2 className="text-body font-semibold text-ink-fg">
                 {t('teams.drawer.evidenceTitle')}
               </h2>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 aria-label={t('common.close')}
                 onClick={() => setChatDrawerOpen(false)}
-                className="rounded-[var(--r-ctl)] p-1.5 hover:bg-ink-3"
+                className="w-7 shrink-0 px-0 text-ink-fg-2"
               >
-                <X size={15} />
-              </button>
+                <X />
+              </Button>
             </header>
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin">
               <TeamsConversationView

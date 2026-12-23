@@ -110,7 +110,9 @@ function AgendaChip({
             <span className="sr-only">{respText}</span>
           </>
         )}
-        <span className="m-evt-time">{entry.allDay ? allDayLabel : shortTime(entry.startIso)}</span>
+        <span className={cn('m-evt-time', entry.allDay && 'is-text')}>
+          {entry.allDay ? allDayLabel : shortTime(entry.startIso)}
+        </span>
       </button>
     </HoverTip>
   )
@@ -283,8 +285,8 @@ export function MonthView({
                     data-resp={(occ?.response_status || '').toUpperCase() || undefined}
                     data-status={(occ?.status || '').toUpperCase() || undefined}
                     style={{
-                      left: `calc(${(band.startCol * 100) / 7}% + 4px)`,
-                      width: `calc(${(band.span * 100) / 7}% - 8px)`,
+                      left: `calc(${(band.startCol * 100) / 7}% + 2px)`,
+                      width: `calc(${(band.span * 100) / 7}% - 4px)`,
                       top: 4 + band.lane * 20
                     }}
                     onClick={() => handleEntryClick(band.entry)}

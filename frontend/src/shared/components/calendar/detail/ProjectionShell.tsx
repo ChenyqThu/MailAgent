@@ -1,22 +1,24 @@
 // task 08-27 P4d —— matter / agent 两个投影形态共用的抽屉外壳。
 //
-// 与 mail 形态共用 Drawer 本体与 .dw-* 那套版式，差三处：
-//   ① dw-accent 与角色徽标取**源色**（--cal-src-matter / --cal-src-agent），与月/周/日
-//      视图确立的三源色语言同一套（token 在 index.css，此处只引用不新造）；
+// 与 mail 形态共用 Drawer 本体、DetailHeader 和 MetaRow，差三处：
+//   ① 标题上面那行带一个来源色的圆点（--cal-src-matter / --cal-src-agent），与月/周/日
+//      视图里的圆点同色；
 //   ② 脚上只有一条「去源头」按钮 —— 投影**不给编辑与删除**，为什么写在按钮下面那行，
 //      否则用户找不到删除会当成 bug；
 //   ③ 时间行的标签随源变（截止时间 / 计划时刻），值恒是一个时间点（投影没有跨度）。
 // 「去源头」同时登记到 ⌘K。
 
-import { ArrowUpRight, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { AgendaEntry } from '@shared/api/types'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import { ArrowUpRight } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
-import { MetaRow } from './MetaRow'
+import { DetailHeader } from './DetailHeader'
+import { MetaGroup, MetaRow } from './MetaRow'
 import { pad, ymd } from '../lib/format'
 
 /** 投影条目恒是时间点（endIso 为 null）—— `YYYY-MM-DD  HH:MM`，与 mail 形态同排版。 */
@@ -40,7 +42,6 @@ interface ProjectionShellProps {
   note: string
   jumpLabel: string
   jumpTitle: string
-  jumpIcon: React.ReactNode
   onJump: () => void
   /** 时间行之后的主体行。 */
   children: React.ReactNode
@@ -54,12 +55,10 @@ export function ProjectionShell({
   note,
   jumpLabel,
   jumpTitle,
-  jumpIcon,
   onJump,
   children
 }: ProjectionShellProps): React.ReactElement {
   const { t } = useTranslation()
-  const cssVar = sourceVar(entry)
   useRegisterPaletteCommands(
     'calendar-event',
     [
@@ -79,65 +78,44 @@ export function ProjectionShell({
   )
   return (
     <>
-      <div className="dw-head">
-        <span
-          className="dw-accent"
-          style={{ background: `rgb(var(${cssVar}))` }}
-          aria-hidden
-          data-src={entry.source}
-        />
-        <div className="flex-1 min-w-0">
-          <span
-            className="dw-role"
-            data-src={entry.source}
-            style={{
-              color: `rgb(var(${cssVar}))`,
-              background: `rgb(var(${cssVar}) / 0.13)`,
-              border: `1px solid rgb(var(${cssVar}) / 0.3)`
-            }}
-          >
+      <DetailHeader
+        role={
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              aria-hidden
+              data-src={entry.source}
+              className="size-1.5 rounded-full"
+              style={{ background: `rgb(var(${sourceVar(entry)}))` }}
+            />
             {roleLabel}
           </span>
-          <h2 className="dw-title outline-none" tabIndex={-1} data-autofocus>
-            {entry.title || (
-              <span className="empty-field">{t('calendar.shared.untitled', '未命名日程')}</span>
-            )}
-          </h2>
-        </div>
-        <HoverTip asChild text={t('calendar.drawer.closeTitle', '关闭')} shortcut="calClose">
-          <button
-            type="button"
-            className="dw-close"
-            onClick={onClose}
-            aria-label={t('calendar.shared.closeAria', '关闭')}
-          >
-            <X size={16} strokeWidth={2} />
-          </button>
-        </HoverTip>
+        }
+        title={entry.title}
+        onClose={onClose}
+      />
+
+      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-5">
+        <MetaGroup>
+          <MetaRow label={timeLabel}>
+            <span className="tabular-nums text-ink-fg">{formatMoment(entry.startIso)}</span>
+          </MetaRow>
+          {children}
+        </MetaGroup>
       </div>
 
-      <div className="dw-body scrollbar-thin">
-        <MetaRow label={timeLabel}>
-          <span className="meta-v mono">{formatMoment(entry.startIso)}</span>
-        </MetaRow>
-        {children}
-      </div>
-
-      <div className="dw-foot">
-        <div className="owner-ops-row">
-<HoverTip asChild text={jumpTitle}>
-          <button type="button" className="btn-op edit" onClick={onJump}>
-            {jumpIcon}
+      <div className="shrink-0 space-y-2 border-t border-[var(--hairline)] px-5 py-3">
+        <HoverTip asChild text={jumpTitle}>
+          <Button type="button" className="w-full" onClick={onJump}>
+            <ArrowUpRight />
             {jumpLabel}
-          </button>
-          </HoverTip>
-        </div>
-        <div className="ops-note">{note}</div>
-        <Disclosure className="mt-2.5" title={t('calendar.drawer.techDetails', '技术详情')}>
-          <div className="fm">
+          </Button>
+        </HoverTip>
+        <div className="text-aux text-ink-fg-2">{note}</div>
+        <Disclosure title={t('calendar.drawer.techDetails', '技术详情')}>
+          <div className="break-all text-aux text-ink-fg-2">
             {t('calendar.drawer.sourceLabel', '来源')}: {entry.source}
             <br />
-            ID: {entry.id}
+            ID: <span className="font-mono text-meta">{entry.id}</span>
           </div>
         </Disclosure>
       </div>

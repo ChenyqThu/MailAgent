@@ -113,6 +113,12 @@ function chip(displayName: string | null, email: string) {
   }
 }
 
+/** 展开一个下拉，选中其中一项。 */
+function choose(label: string, option: string): void {
+  fireEvent.keyDown(screen.getByRole('combobox', { name: label }), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('option', { name: option }))
+}
+
 function attendeeInput(): HTMLInputElement {
   return screen.getByLabelText('与会者') as HTMLInputElement
 }
@@ -279,9 +285,9 @@ describe('与会者 · 接通讯录', () => {
 describe('编辑态的日历选择器', () => {
   test('置灰 + 说清为什么', () => {
     renderModal(makeOccurrence())
-    const select = screen.getByLabelText('日历') as HTMLSelectElement
+    const select = screen.getByLabelText('日历') as HTMLButtonElement
     expect(select.disabled).toBe(true)
-    expect(select.value).toBe('工作')
+    expect(select.textContent).toBe('工作')
     expect(
       screen.getByText(
         '换日历等于删掉再建一次，与会者已经给的回复会丢。要换日历，请新建一个日程。'
@@ -291,22 +297,44 @@ describe('编辑态的日历选择器', () => {
 
   test('新建态照常可选，也不出那句解释', () => {
     renderModal(null)
-    const select = screen.getByLabelText('日历') as HTMLSelectElement
+    const select = screen.getByLabelText('日历') as HTMLButtonElement
     expect(select.disabled).toBe(false)
-    fireEvent.change(select, { target: { value: '个人' } })
-    expect(select.value).toBe('个人')
+    expect(select.textContent).toBe('默认日历')
+    choose('日历', '个人')
+    expect(select.textContent).toBe('个人')
+  })
+})
+
+describe('下拉里的按键', () => {
+  test('展开着按 Esc 只收起下拉，表单还在', () => {
+    renderModal(null)
+    fireEvent.keyDown(screen.getByRole('combobox', { name: '重复' }), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('option', { name: '周' }), { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(screen.getByRole('dialog', { name: '新建日程' })).toBeTruthy()
+  })
+
+  test('焦点在下拉上按 ⌘↩ 是保存，不展开下拉', async () => {
+    renderModal(null)
+    fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '周会' } })
+    fireEvent.keyDown(screen.getByRole('combobox', { name: '重复' }), {
+      key: 'Enter',
+      metaKey: true
+    })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await waitFor(() => expect(eventCreate).toHaveBeenCalledTimes(1))
   })
 })
 
 describe('重复规则 · 一句话 + 回显', () => {
   test('每周一、三，共 10 次', () => {
     renderModal(null)
-    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'WEEKLY' } })
+    choose('重复', '周')
 
     const days = screen.getByRole('group', { name: '每周重复日' })
     fireEvent.click(within(days).getByText('一'))
     fireEvent.click(within(days).getByText('三'))
-    fireEvent.change(screen.getByLabelText('结束方式'), { target: { value: 'count' } })
+    choose('结束方式', '次数后结束')
 
     expect(screen.getByTestId('rrule-summary').textContent).toBe('每周一、三，共 10 次')
   })
@@ -320,7 +348,7 @@ describe('重复规则 · 一句话 + 回显', () => {
   test('改了规则 → 提交带上 RRULE（回显与真正发出去的是同一份状态）', async () => {
     renderModal(null)
     fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '周会' } })
-    fireEvent.change(screen.getByLabelText('重复'), { target: { value: 'WEEKLY' } })
+    choose('重复', '周')
     const days = screen.getByRole('group', { name: '每周重复日' })
     fireEvent.click(within(days).getByText('一'))
     fireEvent.click(within(days).getByText('三'))
