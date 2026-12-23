@@ -10,7 +10,7 @@
 // 🔴 只返回**真有消费者**的字段（PRD D1）。本任务调研在同一张表上撞到三个死键：
 //   1. `preprocess.prompt` —— v1.1.0 起 persona 层已移除，运行时「一律忽略」
 //      （src/llm_agent/preprocess_config.py 模块注释）。
-//   2. `preprocess.enabled` —— 运行时读配置的 SELECT 压根不含该列；设置页那个开关绑的是
+//   2. `preprocess.enabled` —— 运行时读配置的 SELECT 压根不含该列；团队页那个开关绑的是
 //      env `LLM_AGENT_ENABLED`。
 //   3. `report` 顶层 `cadence` / `hours` / `weekday` —— 新形状下 `cadence_of` 以 `rule.freq`
 //      为权威，顶层是「降级镜像、运行时死数据」（src/reports/store.py）。
@@ -188,9 +188,10 @@ export function isInternalAgentType(type: string): type is InternalAgentType {
  *  然后把猜测当事实报给模型，比明说「我读不到」更糟。 */
 const PREPROCESS_ENABLED_NOTE =
   'The row-level `enabled` column is DEAD for this agent: the runtime never reads it, and the ' +
-  'real switch is the env flag LLM_AGENT_ENABLED (surfaced in 设置 → AI). This tool does not ' +
-  'read env, so the on/off state is deliberately not reported here — do not guess it, and do ' +
-  'not offer to toggle it: direct the owner to 设置 → AI instead.'
+  'real switch is the env flag LLM_AGENT_ENABLED, which the owner turns on or off in ' +
+  '团队 → AI 邮件预处理 → 设置. This tool does not read env, so the on/off state is deliberately ' +
+  'not reported here — do not guess it, and do not offer to toggle it: direct the owner there ' +
+  'instead.'
 
 /** report 的排程摘要。新形状（`kind:'schedule'`）复用 `triggerSummary` —— 两处的 `rule` 都是
  *  同一个 `ScheduleRuleWire`，所以这里是复用而不是第二份格式化器。老形状如实标注。 */
@@ -342,7 +343,7 @@ function assertTypeFieldWhitelist(input: InternalAgentUpdateInput): void {
       (deadPreprocessKey
         ? '. The preprocessor has NO prompt of its own (the persona layer was removed in v1.1.0) ' +
           'and its on/off is the env flag LLM_AGENT_ENABLED, which only the owner can change in ' +
-          '设置 → AI'
+          '团队 → AI 邮件预处理 → 设置'
         : '')
   )
 }
@@ -482,7 +483,7 @@ export function createInternalAgentTools(
             'project_progress → title/enabled/email_filter. ' +
             '🔴 The preprocessor has NO prompt and NO usable enabled here — its persona is ' +
             'context_docs, and its on/off is the env flag LLM_AGENT_ENABLED which only the owner ' +
-            'can change in 设置 → AI; say so instead of attempting either. ' +
+            'can change in 团队 → AI 邮件预处理 → 设置; say so instead of attempting either. ' +
             'For a report, changing schedule.rule.freq changes the KIND of report produced (daily/' +
             'weekly/monthly decide its aggregation window and its report id), not just when it ' +
             'runs — call that out before proposing it. ' +

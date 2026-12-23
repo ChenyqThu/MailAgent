@@ -607,17 +607,16 @@ function toolDescription(
  *  errors a model cannot fix by retrying or reshaping its input: the fix is an owner action.
  *  Without this the model reads "not connected" and burns steps re-calling the tool.
  *
- *  🔴 08-06 — the landing address must stay true: the editable surface moved out of Settings
- *  into the standalone **Connectors** console (sidebar → Connectors → External connections);
- *  the Settings → AI section is now a signpost card that can change nothing. Sending the owner
+ *  🔴 The landing address must be the page that holds the controls: the connectors card in
+ *  设置 → 模型与 AI → 系统能力 only links there and can change nothing. Sending the owner
  *  to a read-only card and having them find no controls reads as "the feature is broken". */
 const CONNECTOR_ERROR_HINTS: Readonly<Record<string, string>> = {
   E_CONNECTOR_NOT_CONNECTED:
     'This connector is not authorized. Retrying will not help — tell the user to connect it in ' +
-    'the Connectors console (sidebar → Connectors → External connections).',
+    '设置 → 工具与 MCP → 连接器.',
   E_CONNECTOR_OAUTH:
-    'The connector needs re-authorization — the owner can reconnect it in the Connectors ' +
-    'console (sidebar → Connectors → External connections). Retrying will not help.',
+    'The connector needs re-authorization — the owner can reconnect it in ' +
+    '设置 → 工具与 MCP → 连接器. Retrying will not help.',
   E_CONNECTOR_DISABLED:
     'MCP connectors are turned off on this machine. Retrying will not help — tell the user to ' +
     'enable them before asking for this again.'

@@ -30,7 +30,7 @@ describe('imageGenerationFailureMessage', () => {
     expect(out).toContain('HTTP 404')
     expect(out).toContain(ENDPOINT)
     expect(out).toContain('该 provider 未提供 OpenAI 图像端点')
-    expect(out).toContain('设置 → AI')
+    expect(out).toContain('设置 → 模型与 AI → 默认模型')
   })
 
   test('凭证不外泄：上游正文与 URL 查询串都不带出去', () => {

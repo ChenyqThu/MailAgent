@@ -231,7 +231,7 @@ function resolveFromRegistry(built: BuiltProviderRegistry, ref: string): Resolve
   const poolKeys = normalizeProviderKeys(provider.apiKey, provider.apiKeys)
   if (poolKeys.length === 0 && !KEY_OPTIONAL_PROTOCOLS.has(provider.protocol)) {
     throw new ProviderCredentialsError(
-      `LLM provider ${parsed.providerId} 缺少 API key（Settings → 模型服务中补全后重试）`
+      `LLM provider ${parsed.providerId} 缺少 API key（在「设置 → 模型与 AI → 模型服务商」补全后重试）`
     )
   }
 
@@ -298,7 +298,7 @@ export function resolveImageModel(built: BuiltProviderRegistry, ref: string): Im
   const poolKeys = normalizeProviderKeys(provider.apiKey, provider.apiKeys)
   if (poolKeys.length === 0 && !KEY_OPTIONAL_PROTOCOLS.has(provider.protocol)) {
     throw new ProviderCredentialsError(
-      `LLM provider ${parsed.providerId} 缺少 API key（Settings → 模型服务中补全后重试）`
+      `LLM provider ${parsed.providerId} 缺少 API key（在「设置 → 模型与 AI → 模型服务商」补全后重试）`
     )
   }
   // 0903 dogfood — 图像模型两种协议都用**原生 openai 腿**现造，不取共享 registry 里的实例。

@@ -27,8 +27,8 @@ import type { ToolSet } from 'ai'
  *  skill 读族正常门控）；无 skill 归属的 core（kos/memory/write/send）仍永不门控（见下两个集合）；
  *  calendar skill 在 gateway 无工具，无需列。
  *
- *  🔴 notion_agent（task 07-21）不同于 CORE_UNGATED 的 web/calendar：它是**skill-gated** —— Settings →
- *  Custom AI → Skills 的 notion_agent 开关（advertisedSkills）就是用户的开/关。skill default_enabled=False，
+ *  🔴 notion_agent（task 07-21）不同于 CORE_UNGATED 的 web/calendar：它是**skill-gated** ——
+ *  设置 → 模型与 AI → 技能 的 notion_agent 开关（advertisedSkills）就是用户的开/关。skill default_enabled=False，
  *  故默认不 advertised → 关掉即不注册（其余工具家族的 master flag 只是应急 kill-switch，此处同理由
  *  MAILAGENT_NOTION_AGENT_TOOL 兜底）。 */
 export const GATEWAY_SKILL_TOOLS: Record<string, readonly string[]> = {

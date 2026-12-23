@@ -981,16 +981,15 @@ describe('connector invoke errors — readable code + actionable follow-up (PR5)
 
   // 🔴 The three codes an owner (not the model) must fix. Without the follow-up the model
   //    re-calls the same tool until the step budget runs out.
-  // 🔴 08-06 — the follow-up must name the surface that can actually FIX it. The editable
-  //    surface moved to the standalone Connectors console; Settings → AI is now a signpost
-  //    card with no controls, so "go to Settings" would send the owner to a dead end and read
-  //    as "the feature is broken". These two assertions are the address, not decoration.
-  test('E_CONNECTOR_NOT_CONNECTED → code in the message + "connect it in Connectors" follow-up', async () => {
+  // 🔴 The follow-up must name the page that can actually FIX it. The connectors card in
+  //    设置 → 模型与 AI → 系统能力 has no controls, so pointing there would send the owner to a
+  //    dead end and read as "the feature is broken". These two assertions are the address, not
+  //    decoration.
+  test('E_CONNECTOR_NOT_CONNECTED → code in the message + "connect it in 连接器" follow-up', async () => {
     const m = await messageOf('E_CONNECTOR_NOT_CONNECTED', 'no credentials')
     expect(m).toContain('E_CONNECTOR_NOT_CONNECTED')
     expect(m).toContain('no credentials')
-    expect(m).toContain('Connectors')
-    expect(m).not.toContain('Settings')
+    expect(m).toContain('设置 → 工具与 MCP → 连接器')
     expect(m).toContain('Retrying will not help')
   })
 
@@ -999,8 +998,7 @@ describe('connector invoke errors — readable code + actionable follow-up (PR5)
     expect(m).toContain('E_CONNECTOR_OAUTH')
     expect(m).toContain('refresh token revoked')
     expect(m).toContain('re-authorization')
-    expect(m).toContain('Connectors')
-    expect(m).not.toContain('Settings')
+    expect(m).toContain('设置 → 工具与 MCP → 连接器')
   })
 
   test('E_CONNECTOR_DISABLED → code in the message + "turned off on this machine" follow-up', async () => {

@@ -499,7 +499,7 @@ describe('custom_agent_create / update (edit-tier capability_change writes)', ()
         agent_id: 'dms-approver',
         trigger: { kind: 'email_filter', folders: ['收件箱'] }
       })
-    ).rejects.toThrow(/E_INVALID_ARG|multiple triggers|edit in Settings/)
+    ).rejects.toThrow(/E_INVALID_ARG.*multiple triggers, edit in 团队/)
     expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(0)
   })
 
