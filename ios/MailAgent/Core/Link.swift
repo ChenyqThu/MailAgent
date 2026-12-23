@@ -53,7 +53,7 @@ actor Link {
     private static let alpn = Data("mailagent/1".utf8)
 
     /// 界面随时会改的两样，放在锁里，改完立刻对下一个请求生效。
-    private struct Wanted { var pairing: Pairing?, asleep: ContinuousClock.Instant?, doubt = false }
+    private struct Wanted { var pairing: Pairing?, asleep: ContinuousClock.Instant?, doubt = false, moved = false }
     private let wanted = Mutex(Wanted())
 
     private var pairing: Pairing?
@@ -63,6 +63,8 @@ actor Link {
     private var probing: Task<Void, Never>?
     private var retrying: Task<Void, Never>?
     private(set) var recovery: Double?
+    /// 最近一次恢复时，问旧连接和重新接通各用了几秒。
+    private var spent = (asking: 0.0, dialing: 0.0)
     private let network = NWPathMonitor()
 
     private init() {
@@ -70,7 +72,7 @@ actor Link {
         network.pathUpdateHandler = { path in
             let kind = path.status != .satisfied ? "没有网络" : path.usesInterfaceType(.cellular) ? "手机流量" : "Wi-Fi"
             let old = last.withLock { last in defer { last = kind }; return last }
-            if path.status == .satisfied, let old, old != kind { Link.shared.resume(after: "换了网络") }
+            if path.status == .satisfied, let old, old != kind { Link.shared.resume(after: "换了网络", moved: true) }
         }
         network.start(queue: .global())
     }
@@ -87,8 +89,8 @@ actor Link {
     nonisolated func suspend() { wanted.withLock { ($0.asleep, $0.doubt) = (.now, true) } }
 
     /// 回到前台或换了网络：马上确认连接，不等它自己超时，也不等用户去刷新。
-    nonisolated func resume(after event: String) {
-        wanted.withLock { $0.doubt = true }
+    nonisolated func resume(after event: String, moved: Bool = false) {
+        wanted.withLock { if moved { $0.moved = true } else { $0.doubt = true } }
         Task { await recover(event) }
     }
 
@@ -117,16 +119,20 @@ actor Link {
 
     private func connection() async throws -> Connection {
         settle()
-        let (asleep, doubt) = wanted.withLock { wanted in
-            defer { (wanted.asleep, wanted.doubt) = (nil, false) }
-            return (wanted.asleep, wanted.doubt)
+        let now = wanted.withLock { wanted in
+            defer { (wanted.asleep, wanted.doubt, wanted.moved) = (nil, false, false) }
+            return wanted
         }
-        if let asleep, asleep.duration(to: .now) > .seconds(20) {
-            // Mac 过 30 秒没有回应就会挂断，离开久了直接重连比先问一声快
+        if now.moved || now.asleep.map({ $0.duration(to: .now) > .seconds(20) }) == true {
+            // 换了网络，旧连接要十几秒才发现自己断了；离开久了，Mac 已经挂断。直接重连都比先问一声快
+            probing?.cancel()
+            probing = nil
             hangUp()
-        } else if doubt, let live {
+        } else if now.doubt, let live {
             probing = Task {
+                let start = ContinuousClock.now
                 if (try? await within(1.5) { try await Self.ping(live, note: "") }) == nil, self.live === live { hangUp() }
+                spent.asking = start.duration(to: .now) / .seconds(1)
             }
         }
         if let probing { await probing.value; self.probing = nil }
@@ -145,12 +151,14 @@ actor Link {
     private func dial() async throws -> Connection {
         guard let pairing else { throw Failure.unreachable }
         hangUp()
+        let start = ContinuousClock.now
         let address = EndpointAddr(id: try .fromString(s: pairing.mac), relayUrl: pairing.relay, addresses: [])
         let fresh = try await Endpoint.bind(options: EndpointOptions(preset: presetN0(), secretKey: pairing.key))
         do {
             let found = try await within(8) { try await fresh.connect(addr: address, alpn: Self.alpn) }
             try Task.checkCancellation()
             (endpoint, live) = (fresh, found)
+            spent.dialing = start.duration(to: .now) / .seconds(1)
             watch(found)
             return found
         } catch {
@@ -199,7 +207,10 @@ actor Link {
 
     private func recover(_ event: String) async {
         let start = ContinuousClock.now
-        guard wanted.withLock({ $0.pairing }) != nil, let connection = try? await connection() else { return }
+        guard let pairing = wanted.withLock({ $0.pairing }) else { return }
+        spent = (0, 0)
+        async let system = Self.reach(pairing.relay)
+        guard let connection = try? await connection() else { return }
         try? await Self.ping(connection, note: "")
         let time = start.duration(to: .now) / .seconds(1)
         recovery = time
@@ -209,8 +220,23 @@ actor Link {
             await Self.tell(online: true)
         }
         guard let status else { return }
-        let net = network.currentPath.usesInterfaceType(.cellular) ? "手机流量" : "Wi-Fi"
-        try? await Self.ping(connection, note: String(format: "%@后 %.2f 秒恢复，%@，%@，来回 %d 毫秒", event, time, net, status.direct ? "直连" : "经中继", status.delay))
+        let path = network.currentPath
+        let net = (path.usesInterfaceType(.cellular) ? "手机流量" : "Wi-Fi") + (path.supportsIPv4 ? "" : "（只有 IPv6）")
+        let note = String(format: "%@后 %.2f 秒恢复，%@，%@，来回 %d 毫秒", event, time, net, status.direct ? "直连" : "经中继", status.delay)
+        let parts = String(format: "；问旧连接 %.2f，接通 %.2f，系统连中继 ", spent.asking, spent.dialing)
+        let reached = await system.map { String(format: "%.2f", $0) } ?? "失败"
+        try? await Self.ping(connection, note: note + parts + reached)
+    }
+
+    /// 用系统的网络连一次中继，和直连的用时对比，分清是网络慢还是连接库慢。
+    private static func reach(_ relay: String?) async -> Double? {
+        guard var parts = relay.flatMap({ URLComponents(string: $0) }), let host = parts.host else { return nil }
+        parts.host = host.trimmingCharacters(in: ["."])
+        let start = ContinuousClock.now
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        guard let url = parts.url, (try? await session.data(for: URLRequest(url: url, timeoutInterval: 8))) != nil else { return nil }
+        return start.duration(to: .now) / .seconds(1)
     }
 
     private static func ping(_ connection: Connection, note: String) async throws {
