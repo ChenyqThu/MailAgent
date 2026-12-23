@@ -24,7 +24,7 @@ src/
 ├─ content/
 │  ├─ landing/{zh-CN,en}.yaml          # 首页全部文案，结构由 content.config.ts 校验
 │  ├─ docs/{101,agent}/<slug>.md       # 101 文档（zh root）
-│  ├─ docs/en/{101,agent}/<slug>.md    # en（关键页，其余缺译自动 fallback 到 zh）
+│  ├─ docs/en/{101,agent}/<slug>.md    # en（101 全译；agent 只译了关键页，其余自动 fallback 到 zh）
 │  └─ i18n/zh-CN.json                  # Starlight 没翻译的几句（搜索结果）
 ├─ components/shared/Palette.astro     # 整页配色，首页和指南共用；首次绘制前就定好颜色
 ├─ components/docs/                    # 指南换掉的几块 Starlight 组件：顶栏、标题、日夜切换、页脚
