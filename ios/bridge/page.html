@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <meta charset="utf-8" />
+  <title>添加手机</title>
+  <style>
+    :root { color-scheme: light dark; --line: light-dark(#0001, #fff2); --dim: light-dark(#656973, #969aa4); --fill: #be4e18; }
+    body { font: 15px/1.6 system-ui; max-width: 560px; margin: 48px auto; padding: 0 24px; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    h2 { font-size: 15px; margin: 32px 0 8px; }
+    p { margin: 0 0 16px; color: var(--dim); }
+    button { font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 99px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; }
+    button.main { background: var(--fill); border-color: var(--fill); color: #fff; }
+    #qr svg { display: block; background: #fff; border-radius: 12px; margin-bottom: 12px; }
+    .digits { font: 600 44px/1.2 ui-monospace; letter-spacing: 0.06em; margin: 8px 0 16px; }
+    .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+    .row span { flex: 1; }
+    pre { font: 12px/1.7 ui-monospace; color: var(--dim); white-space: pre-wrap; border-top: 1px solid var(--line); padding-top: 8px; }
+  </style>
+  <h1>添加手机</h1>
+  <p>连上后手机看到的是虚构数据，不是你的邮件。</p>
+  <main id="box"></main>
+  <h2>已配对的手机</h2>
+  <div id="list"></div>
+  <h2>记录</h2>
+  <pre id="log"></pre>
+  <script>
+    const el = (tag, props = {}, ...kids) => {
+      const node = Object.assign(document.createElement(tag), props)
+      node.append(...kids)
+      return node
+    }
+    const act = async (body) => {
+      await fetch('/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      await draw()
+    }
+    const button = (textContent, body, className = '') => el('button', { textContent, className, onclick: () => act(body) })
+    let shown = ''
+    async function draw() {
+      const s = await (await fetch('/state')).json()
+      const key = JSON.stringify([s.url, s.ask, s.devices])
+      if (key !== shown) {
+        shown = key
+        const box = document.querySelector('#box')
+        if (s.ask) {
+          box.replaceChildren(
+            el('p', { textContent: `「${s.ask.name}」想连接这台 Mac。手机上显示同样的数字时再允许。` }),
+            el('div', { className: 'digits', textContent: s.ask.digits.replace(/(..)(?=.)/g, '$1 ') }),
+            button('允许', { do: 'decide', allow: true }, 'main'), ' ', button('不允许', { do: 'decide', allow: false })
+          )
+        } else if (s.url) {
+          const copy = el('button', { textContent: '复制配对链接', onclick: () => navigator.clipboard.writeText(s.url) })
+          box.replaceChildren(el('div', { id: 'qr', innerHTML: s.qr }), el('p', { id: 'left' }), copy)
+        } else {
+          box.replaceChildren(button('显示二维码', { do: 'invite' }, 'main'))
+        }
+        document.querySelector('#list').replaceChildren(...(s.devices.length
+          ? s.devices.map((d) => el('div', { className: 'row' }, el('span', { textContent: `${d.name} ${d.id.slice(0, 6)}，${d.live ? '在线' : '不在线'}` }), button('断开', { do: 'forget', id: d.id })))
+          : [el('p', { textContent: '还没有。' })]))
+      }
+      const left = document.querySelector('#left')
+      if (left) left.textContent = `用手机上的 MailAgent 扫一扫。还有 ${s.left} 秒失效，只能用一次。`
+      document.querySelector('#log').textContent = s.log.join('\n')
+    }
+    draw()
+    setInterval(draw, 1000)
+  </script>
+</html>

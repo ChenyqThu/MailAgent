@@ -14,8 +14,16 @@
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>MAServerHost</key><string>$(MA_SERVER_HOST)</string>
+	<key>NSCameraUsageDescription</key><string>扫描 Mac 上的二维码，把手机和 Mac 连起来。</string>
+	<key>NSLocalNetworkUsageDescription</key><string>手机和 Mac 在同一个网络时直接连接，更快。不允许也能用，会改走外网。</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key><array><string>mailagent</string></array>
+		</dict>
+	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key><true/>
-	<key>ITSAppUsesNonExemptEncryption</key><false/>
 	<key>UILaunchScreen</key><dict/>
 	<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 	<key>UIApplicationSceneManifest</key>

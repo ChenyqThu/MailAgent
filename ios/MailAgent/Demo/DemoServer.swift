@@ -23,16 +23,7 @@ nonisolated final class DemoServer: URLProtocol, @unchecked Sendable {
 
     override func stopLoading() { stopped = true }
 
-    private var body: [String: Any] {
-        var data = request.httpBody ?? Data()
-        if let stream = request.httpBodyStream {
-            stream.open()
-            var buffer = [UInt8](repeating: 0, count: 4096)
-            while case let n = stream.read(&buffer, maxLength: buffer.count), n > 0 { data.append(buffer, count: n) }
-            stream.close()
-        }
-        return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
-    }
+    private var body: [String: Any] { (try? JSONSerialization.jsonObject(with: request.sentBody) as? [String: Any]) ?? [:] }
 
     private func head(_ status: Int, _ type: String) {
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": type])!
