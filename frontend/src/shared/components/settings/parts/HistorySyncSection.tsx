@@ -8,13 +8,13 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 
 import type { HistorySyncCounts, HistorySyncJob, HistorySyncState } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
+import { Loader2 } from '@shared/components/icons'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
@@ -177,7 +177,7 @@ export function HistorySyncSection(): React.ReactElement {
             onRetry={() => void query.refetch()}
           />
         ) : (
-          <div className="px-4 py-3.5 text-aux text-ink-fg-2">
+          <div className="py-2.5 text-aux text-ink-fg-2">
             <Loader2
               className="size-4 animate-spin text-ink-fg-3"
               aria-label={t('common.loading')}
@@ -204,7 +204,7 @@ export function HistorySyncSection(): React.ReactElement {
   if (view === 'unsupported') {
     return (
       <Section title={title} helper={helper}>
-        <div data-testid="history-sync-unsupported" className="px-4 py-3.5 text-aux text-ink-fg-2">
+        <div data-testid="history-sync-unsupported" className="py-2.5 text-aux text-ink-fg-2">
           {data.unsupported_reason === 'backend_applescript'
             ? t('settings.sync.history.unsupported.backend_applescript')
             : t('settings.sync.history.unsupported.generic')}
@@ -353,11 +353,11 @@ export function HistorySyncSection(): React.ReactElement {
           ) : null}
           <Button
             size="sm"
-            variant="outline"
+            variant="secondary"
             onClick={() => void handleStart()}
-            disabled={active || starting}
+            disabled={active}
+            pending={starting}
           >
-            {starting ? <Loader2 className="size-3 animate-spin" /> : null}
             {t('settings.sync.history.start')}
           </Button>
         </div>
@@ -374,12 +374,12 @@ export function HistorySyncSection(): React.ReactElement {
         </Row>
       ) : null}
       {job && !active ? (
-        <div data-testid="history-sync-summary" className="px-4 py-3.5 space-y-2">
+        <div data-testid="history-sync-summary" className="space-y-2 py-2.5">
           <dl className="grid grid-cols-3 gap-x-6 gap-y-1.5 text-aux">
             {SUMMARY_FIELDS.map(([field, labelKey]) => (
               <div key={field} className="flex items-baseline justify-between gap-2">
                 <dt className="text-ink-fg-2">{t(labelKey)}</dt>
-                <dd className="font-mono text-ink-fg" data-field={field}>
+                <dd className="tabular-nums text-ink-fg" data-field={field}>
                   {job.counts[field]}
                 </dd>
               </div>

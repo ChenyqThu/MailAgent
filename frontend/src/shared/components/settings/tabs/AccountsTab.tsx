@@ -21,14 +21,15 @@ import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Info } from 'lucide-react'
-
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
 import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
+import { TriangleAlert } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Surface } from '@shared/components/ui/Surface'
 import { DavMailManagedCard } from '@shared/components/davmail/DavMailManagedCard'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { SegmentedControl } from '@shared/components/ui/segmented'
@@ -86,17 +87,16 @@ function NotionDisabledNotice(): React.ReactElement | null {
   const dbId = useEnvValue('EMAIL_DATABASE_ID')
   if (!ready || (token.trim() !== '' && dbId.trim() !== '')) return null
   return (
-    <div
-      role="status"
-      className="flex items-start gap-2.5 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2.5"
-    >
-      <AlertTriangle size={14} className="shrink-0 mt-0.5 text-warn" aria-hidden="true" />
-      <p className="text-aux text-ink-fg-1 leading-relaxed">
-        {t('settings.accounts.notion.disabledNotice', {
-          defaultValue:
-            'Notion 未配置：镜像同步 / 项目周报 / 日历同步已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。'
-        })}
-      </p>
+    <div className="py-2.5">
+      <Surface role="status" className="flex items-start gap-2 text-aux text-warn">
+        <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+        <p>
+          {t('settings.accounts.notion.disabledNotice', {
+            defaultValue:
+              'Notion 未配置：镜像同步 / 项目周报 / 日历同步已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。'
+          })}
+        </p>
+      </Surface>
     </div>
   )
 }
@@ -111,7 +111,11 @@ function NotionDisabledNotice(): React.ReactElement | null {
  *  状态源 = sync_state davmail.folder_size_limit.*, 经 admin.davmailHealth 读
  *  (与 DavMailHealthCard 同 queryKey, 同页不重复请求)。后端没跑过同步 (老版本 /
  *  非 davmail 模式) → 字段为空 → 不渲染。 */
-function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): React.ReactElement | null {
+function FolderSizeLimitStatus({
+  managed = false
+}: {
+  managed?: boolean
+}): React.ReactElement | null {
   const { t } = useTranslation()
   const api = useMailApi()
   const { data } = useQuery({
@@ -172,24 +176,38 @@ function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): Reac
   }
 
   return (
-    <div className="pb-2.5 -mt-1">
-      <div
-        role="status"
-        className={cn(
-          'flex items-start gap-2 rounded-lg border px-2.5 py-2',
-          problem ? 'border-warn/30 bg-warn/10' : 'border-ink-border bg-ink-2/50'
-        )}
-      >
-        {problem ? (
-          <AlertTriangle size={13} className="shrink-0 mt-0.5 text-warn" aria-hidden="true" />
-        ) : (
-          <Info size={13} className="shrink-0 mt-0.5 text-ink-fg-2" aria-hidden="true" />
-        )}
-        <p className={cn('text-aux leading-relaxed', problem ? 'text-ink-fg-1' : 'text-ink-fg-2')}>
-          {text}
-        </p>
-      </div>
-    </div>
+    <Surface
+      role="status"
+      className={cn(
+        'mb-2.5 flex items-start gap-2 text-aux',
+        problem ? 'text-warn' : 'text-ink-fg-2'
+      )}
+    >
+      {problem ? (
+        <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+      ) : null}
+      <p className="min-w-0 break-words">{text}</p>
+    </Surface>
+  )
+}
+
+/** 到期天数；知道具体时间时，悬停说明里给出。 */
+function AuthExpiry({
+  expiresAt,
+  className,
+  children
+}: {
+  expiresAt: string | undefined
+  className: string | undefined
+  children: React.ReactNode
+}): React.ReactElement {
+  const text = <span className={className}>{children}</span>
+  return expiresAt ? (
+    <HoverTip asChild text={expiresAt}>
+      {text}
+    </HoverTip>
+  ) : (
+    text
   )
 }
 
@@ -215,14 +233,14 @@ function DavMailAuthRow(): React.ReactElement {
       helper={
         // 数据没到之前不出到期行：先闪一句「未记录」再变成天数会让人误以为没记录。
         data ? (
-          <span
-            className={cn(
+          <AuthExpiry
+            expiresAt={data.auth_expires_at ?? undefined}
+            className={
               level === 'critical' ? 'text-fail' : level === 'warning' ? 'text-warn' : undefined
-            )}
-            title={data.auth_expires_at ?? undefined}
+            }
           >
             {authExpiryLabel(t, daysLeft)}
-          </span>
+          </AuthExpiry>
         ) : undefined
       }
     >
@@ -333,35 +351,30 @@ function MailSourceSection(): React.ReactElement {
     <Section
       title={t('settings.accounts.source.title', { defaultValue: '邮件账户与连接' })}
       helper={t('settings.accounts.source.helper', {
-        defaultValue:
-          '选择 MailAgent 如何读写你的邮件。切换源或连接方式需重启后端生效。'
+        defaultValue: '选择 MailAgent 如何读写你的邮件。切换源或连接方式需重启后端生效。'
       })}
     >
-      <div className="py-2.5">
-        <div className="flex items-center gap-3">
-          <span className="text-aux font-medium text-ink-fg shrink-0">
-            {t('settings.accounts.source.pickLabel', { defaultValue: '邮件源选择:' })}
-          </span>
-          <SegmentedControl<MailBackend>
-            value={backend}
-            onChange={(v) => void onSourceChange(v)}
-            fluid
-            tone="accent"
-            ariaLabel={t('settings.accounts.source.ariaLabel', { defaultValue: '邮件源' })}
-            options={availableBackendsForPlatform(platform).map((v) => ({
-              value: v,
-              label:
-                v === 'applescript'
-                  ? t('settings.accounts.source.applescript', { defaultValue: 'Mail.app' })
-                  : v === 'davmail'
-                    ? t('settings.accounts.source.davmail', { defaultValue: 'DavMail' })
-                    : t('settings.accounts.source.outlookCom')
-            }))}
-            className={isWeb ? 'pointer-events-none opacity-60' : undefined}
-          />
-          <SavedIndicator status={sourceStatus} />
-        </div>
-      </div>
+      <Row
+        label={t('settings.accounts.source.pickLabel', { defaultValue: '邮件源选择:' })}
+        status={<SavedIndicator status={sourceStatus} />}
+      >
+        <SegmentedControl<MailBackend>
+          value={backend}
+          onChange={(v) => void onSourceChange(v)}
+          fluid
+          ariaLabel={t('settings.accounts.source.ariaLabel', { defaultValue: '邮件源' })}
+          options={availableBackendsForPlatform(platform).map((v) => ({
+            value: v,
+            label:
+              v === 'applescript'
+                ? t('settings.accounts.source.applescript', { defaultValue: 'Mail.app' })
+                : v === 'davmail'
+                  ? t('settings.accounts.source.davmail', { defaultValue: 'DavMail' })
+                  : t('settings.accounts.source.outlookCom')
+          }))}
+          className={isWeb ? 'pointer-events-none opacity-60' : undefined}
+        />
+      </Row>
 
       {backend === 'applescript' ? (
         <>
@@ -401,9 +414,7 @@ function MailSourceSection(): React.ReactElement {
             helper={t('settings.accounts.outlookCom.userEmail.helper')}
           />
           <div className="py-2.5">
-            <p className="text-aux text-ink-fg-1 leading-relaxed">
-              {t('settings.accounts.outlookCom.notice')}
-            </p>
+            <p className="text-aux text-ink-fg-2">{t('settings.accounts.outlookCom.notice')}</p>
           </div>
         </>
       ) : (
@@ -429,14 +440,15 @@ function MailSourceSection(): React.ReactElement {
                   '内置托管模式已自动管理本机监听地址、端口与加密密钥；仅当你自行运维外部 DavMail 时才需要切换。'
               })}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-                <span className="text-aux text-ink-fg-2">
+              <div className="flex items-center gap-4 py-2.5">
+                <span className="min-w-0 flex-1 text-aux text-ink-fg-2">
                   {t('settings.accounts.davmail.managed.legacyCredentialsHelper')}
                 </span>
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
+                  className="shrink-0"
                   disabled={switchingExternal || isWeb}
                   onClick={() => void handleSwitchToExternalDavmail()}
                 >
@@ -455,13 +467,16 @@ function MailSourceSection(): React.ReactElement {
                   defaultValue: '外部 DavMail 连接（Host / 端口）'
                 })}
                 helper={t('settings.accounts.davmail.advanced.helper', {
-                  defaultValue: '外部自建 DavMail 桥的 host 与端口；默认 127.0.0.1 / 1143 / 1025 / 1080。'
+                  defaultValue:
+                    '外部自建 DavMail 桥的 host 与端口；默认 127.0.0.1 / 1143 / 1025 / 1080。'
                 })}
               >
                 <EnvField
                   envKey="DAVMAIL_HOST"
                   control="text"
-                  label={t('settings.accounts.davmail.host.label', { defaultValue: 'DavMail Host' })}
+                  label={t('settings.accounts.davmail.host.label', {
+                    defaultValue: 'DavMail Host'
+                  })}
                   helper={t('settings.accounts.davmail.host.helper', {
                     defaultValue: 'davmail 桥监听地址，默认 127.0.0.1。'
                   })}
@@ -471,7 +486,9 @@ function MailSourceSection(): React.ReactElement {
                   envKey="DAVMAIL_IMAP_PORT"
                   control="number"
                   format="port"
-                  label={t('settings.accounts.davmail.imapPort.label', { defaultValue: 'IMAP 端口' })}
+                  label={t('settings.accounts.davmail.imapPort.label', {
+                    defaultValue: 'IMAP 端口'
+                  })}
                   helper={t('settings.accounts.davmail.imapPort.helper', {
                     defaultValue: '默认 1143。'
                   })}
@@ -482,7 +499,9 @@ function MailSourceSection(): React.ReactElement {
                   envKey="DAVMAIL_SMTP_PORT"
                   control="number"
                   format="port"
-                  label={t('settings.accounts.davmail.smtpPort.label', { defaultValue: 'SMTP 端口' })}
+                  label={t('settings.accounts.davmail.smtpPort.label', {
+                    defaultValue: 'SMTP 端口'
+                  })}
                   helper={t('settings.accounts.davmail.smtpPort.helper', {
                     defaultValue: '默认 1025。'
                   })}
@@ -539,14 +558,11 @@ function MailSyncSection(): React.ReactElement | null {
         />
       ) : (
         <>
-          <div
-            id={SETTINGS_ANCHORS.folderSync}
-            className={`py-2.5 ${AI_TAB_ANCHOR_SCROLL_MT}`}
-          >
-            <div className="text-aux font-medium text-ink-fg">
+          <div id={SETTINGS_ANCHORS.folderSync} className={`py-2.5 ${AI_TAB_ANCHOR_SCROLL_MT}`}>
+            <div className="text-body text-ink-fg">
               {t('settings.folder.section.title', { defaultValue: '自定义文件夹同步' })}
             </div>
-            <div className="text-aux text-ink-fg-2 mt-0.5 mb-3 leading-relaxed">
+            <div className="mb-2 text-aux text-ink-fg-2">
               {t('settings.folder.section.helper', {
                 defaultValue:
                   '选择要同步进 MailAgent 的文件夹；邮件将享受 AI 分类、Notion 同步、全文搜索等完整能力。默认一个不选。'
@@ -576,15 +592,18 @@ function MailSyncSection(): React.ReactElement | null {
                 '在 Outlook 或网页版 Outlook 里把邮件标为已读后，本地收件箱的未读数会跟着更新（仅收件箱，仅「未读→已读」单向，不影响已读→未读或旗标）。每 5 分钟检查一次，默认关闭。'
             })}
           />
-          <EnvField
-            envKey="DAVMAIL_FOLDER_SIZE_LIMIT"
-            control="number"
-            label={t('settings.accounts.davmail.folderSizeLimit.label')}
-            helper={t('settings.accounts.davmail.folderSizeLimit.helper')}
-            min={0}
-            max={100000}
-          />
-          <FolderSizeLimitStatus managed={davmailManaged} />
+          {/* 生效状态和上面的输入框是一项，中间不画分隔线。 */}
+          <div>
+            <EnvField
+              envKey="DAVMAIL_FOLDER_SIZE_LIMIT"
+              control="number"
+              label={t('settings.accounts.davmail.folderSizeLimit.label')}
+              helper={t('settings.accounts.davmail.folderSizeLimit.helper')}
+              min={0}
+              max={100000}
+            />
+            <FolderSizeLimitStatus managed={davmailManaged} />
+          </div>
           <AdvancedDisclosure
             label={t('settings.accounts.davmail.mailSyncMore.title', {
               defaultValue: '更多文件夹与发件设置'
@@ -872,51 +891,61 @@ function SignatureSection(): React.ReactElement {
         defaultValue: '撰写邮件时点工具栏「签名」按钮，在光标处插入。支持纯文本或 HTML。'
       })}
     >
-      <textarea
-        value={value}
-        disabled={saved === null}
-        readOnly={isWeb || status === 'saving'}
-        onChange={(e) => {
-          setValue(e.target.value)
-          setStatus('idle')
-        }}
-        onBlur={() => void save()}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
-          if (matchesKeymap(e, 'fieldSubmit')) {
-            e.preventDefault()
-            void save()
-          } else if (e.key === 'Escape' && saved !== null && value !== saved) {
-            e.preventDefault()
-            setValue(saved)
+      <div className="py-2.5">
+        <textarea
+          value={value}
+          disabled={saved === null}
+          readOnly={isWeb || status === 'saving'}
+          onChange={(e) => {
+            setValue(e.target.value)
             setStatus('idle')
+          }}
+          onBlur={() => void save()}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (matchesKeymap(e, 'fieldSubmit')) {
+              e.preventDefault()
+              void save()
+            } else if (e.key === 'Escape' && saved !== null && value !== saved) {
+              e.preventDefault()
+              setValue(saved)
+              setStatus('idle')
+            }
+          }}
+          rows={5}
+          placeholder={
+            saved === null
+              ? undefined
+              : t('settings.accounts.signature.placeholder', {
+                  defaultValue: '例如：\n<用户姓名>\n<公司或团队名称>'
+                })
           }
-        }}
-        rows={5}
-        placeholder={
-          saved === null
-            ? undefined
-            : t('settings.accounts.signature.placeholder', {
-                defaultValue: '例如：\n<用户姓名>\n<公司或团队名称>'
-              })
-        }
-        aria-label={t('settings.accounts.signature.title', { defaultValue: '邮件签名' })}
-        className="w-full rounded-lg border border-ink-border bg-ink-2/60 px-3 py-2.5 text-aux text-ink-fg placeholder:text-ink-fg-3 leading-relaxed resize-y outline-none transition-colors duration-fast focus:border-coral/40 scrollbar-thin disabled:opacity-60"
-      />
-      {loadFailed ? (
-        <div role="alert" className="flex items-center justify-between gap-3 px-3 py-2">
-          <span className="text-aux text-fail">{t('settings.accounts.signature.loadFailed')}</span>
-          <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>
-            {t('common.reload')}
-          </Button>
-        </div>
-      ) : (
-        <p className="px-3 py-2 text-aux text-ink-fg-2">
-          {isWeb
-            ? t('settings.accounts.signature.readonly')
-            : t('settings.accounts.signature.saveHint', { keys: shortcutDisplay('fieldSubmit') })}
-        </p>
-      )}
+          aria-label={t('settings.accounts.signature.title', { defaultValue: '邮件签名' })}
+          className={cn(
+            'block w-full resize-y rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-2.5',
+            'text-aux text-ink-fg placeholder:text-ink-fg-3 scrollbar-thin',
+            'transition-colors duration-fast ease-standard',
+            'focus-visible:border-coral/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+            'disabled:cursor-not-allowed disabled:opacity-50'
+          )}
+        />
+        {loadFailed ? (
+          <div role="alert" className="flex items-center justify-between gap-3 pt-2">
+            <span className="text-aux text-fail">
+              {t('settings.accounts.signature.loadFailed')}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+              {t('common.reload')}
+            </Button>
+          </div>
+        ) : (
+          <p className="pt-2 text-aux text-ink-fg-2">
+            {isWeb
+              ? t('settings.accounts.signature.readonly')
+              : t('settings.accounts.signature.saveHint', { keys: shortcutDisplay('fieldSubmit') })}
+          </p>
+        )}
+      </div>
     </Section>
   )
 }

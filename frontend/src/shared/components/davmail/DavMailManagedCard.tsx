@@ -2,10 +2,18 @@
 
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, Play, RefreshCw, Server, Square } from 'lucide-react'
+// 图标库里没有方形「停止」，单独从 lucide 引。
+import { Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { DavMailReauthResult, DavMailReauthStart, MailApi } from '@shared/api/types'
+import {
+  Check,
+  CircleAlert,
+  PlayIcon,
+  RefreshCwIcon,
+  TriangleAlert
+} from '@shared/components/icons'
 import { AdvancedDisclosure } from '@shared/components/settings/parts/AdvancedDisclosure'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
@@ -13,6 +21,8 @@ import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { Switch } from '@shared/components/ui/switch'
 import {
   DAVMAIL_MANAGED_IPC,
@@ -66,8 +76,7 @@ function isManagedAuthReady(
   if (!deployedFp || deployedFp !== targetFingerprint) return false
   if (!status.config?.hasToken || !targetEmail) return false
   return (
-    status.verifiedAccount === targetEmail &&
-    status.verifiedConfigFingerprint === targetFingerprint
+    status.verifiedAccount === targetEmail && status.verifiedConfigFingerprint === targetFingerprint
   )
 }
 
@@ -106,21 +115,14 @@ function StatusBadge({
   tip: string | null
 }): React.ReactElement {
   const badge = (
-    <span
+    <StatusText
       role="status"
       tabIndex={tip ? 0 : undefined}
-      className={cn(
-        'shrink-0 rounded-md border px-2 py-0.5 text-aux',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
-        running
-          ? 'border-ok/30 bg-ok/10 text-ok'
-          : installed
-            ? 'border-ink-border bg-ink-2 text-ink-fg-2'
-            : 'border-warn/30 bg-warn/10 text-warn'
-      )}
+      tone={running || installed ? 'neutral' : 'warn'}
+      className="shrink-0 rounded-[var(--r-tag)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
     >
       {label}
-    </span>
+    </StatusText>
   )
   return tip ? (
     <HoverTip portal text={tip} className="shrink-0">
@@ -410,16 +412,14 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
   return (
     <div className="py-2.5 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <Server size={15} className="text-ink-fg-2 shrink-0" aria-hidden="true" />
-            <span className="text-aux font-medium text-ink-fg">
-              {t('settings.accounts.davmail.managed.title', {
-                version: status?.version ?? '7.1.0-4498'
-              })}
-            </span>
+        {/* 最小宽度：窗口窄时让右边的状态和按钮换到下一行，而不是把说明挤成一窄条。 */}
+        <div className="min-w-[260px] flex-1">
+          <div className="text-body text-ink-fg">
+            {t('settings.accounts.davmail.managed.title', {
+              version: status?.version ?? '7.1.0-4498'
+            })}
           </div>
-          <p className="text-aux text-ink-fg-2 mt-0.5 leading-relaxed">
+          <p className="text-aux text-ink-fg-2">
             {t('settings.accounts.davmail.managed.subtitle')}
           </p>
         </div>
@@ -437,7 +437,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
                 loadStatus()
               }}
             >
-              <RefreshCw size={13} />
+              <RefreshCwIcon />
               {t('settings.accounts.davmail.managed.recheckAction')}
             </Button>
           </div>
@@ -464,65 +464,57 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
 
       {/* Java 运行环境状态 */}
       {statusState === 'loading' ? (
-        <Skeleton rows={1} className="rounded-lg border border-ink-border-soft px-3 py-3" />
-      ) : statusState === 'ready' ? (
-        <div className="rounded-lg border border-ink-border-soft bg-ink-2/50 px-3 py-2 space-y-2">
-          {status?.java?.found ? (
-            <div className="flex items-center gap-2 text-aux text-ok">
-              <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
-              <span>
-                {t('settings.accounts.davmail.managed.javaReady', {
-                  version: status.java?.version ?? String(status.java?.major ?? ''),
-                  source: javaSourceLabel
-                })}
-              </span>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-2 text-aux text-warn">
-                <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
-                <span>{t('settings.accounts.davmail.managed.javaMissing')}</span>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <label
-                  htmlFor="davmail-download-jre"
-                  className="text-aux text-ink-fg-1 cursor-pointer"
-                >
-                  {t('settings.accounts.davmail.managed.downloadJreLabel')}
-                </label>
-                <Switch
-                  id="davmail-download-jre"
-                  checked={downloadJreIfMissing}
-                  onCheckedChange={setDownloadJreIfMissing}
-                />
-              </div>
-            </>
-          )}
+        <Skeleton rows={1} className="py-1" />
+      ) : statusState !== 'ready' ? null : status?.java?.found ? (
+        <div className="flex items-start gap-1.5 text-aux text-ink-fg-2">
+          <Check size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">
+            {t('settings.accounts.davmail.managed.javaReady', {
+              version: status.java?.version ?? String(status.java?.major ?? ''),
+              source: javaSourceLabel
+            })}
+          </span>
         </div>
-      ) : null}
+      ) : (
+        <Surface className="space-y-2">
+          <div className="flex items-start gap-1.5 text-aux text-warn">
+            <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+            <span>{t('settings.accounts.davmail.managed.javaMissing')}</span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="davmail-download-jre" className="cursor-pointer text-aux text-ink-fg">
+              {t('settings.accounts.davmail.managed.downloadJreLabel')}
+            </label>
+            <Switch
+              id="davmail-download-jre"
+              checked={downloadJreIfMissing}
+              onCheckedChange={setDownloadJreIfMissing}
+            />
+          </div>
+        </Surface>
+      )}
 
       {status?.externalBridgeUp ? (
-        <div className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-aux text-ink-fg-1">
-          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+        <Surface className="flex items-start gap-2 text-aux text-warn">
+          <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
           <span>
             {t('settings.accounts.davmail.managed.externalDetected', {
               imapPort: status.ports?.imapPort ?? 1143,
               smtpPort: status.ports?.smtpPort ?? 1025
             })}
           </span>
-        </div>
+        </Surface>
       ) : null}
 
       {/* O365 Graph 模式选择 */}
       <div className="space-y-2">
-        <div className="text-aux font-medium text-ink-fg">
+        <div className="text-body text-ink-fg">
           {t('settings.accounts.davmail.managed.presetLabel')}
         </div>
         <SegmentedControl<DavmailAuthPreset>
           value={authPreset}
           onChange={setAuthPreset}
-          fluid
-          tone="accent"
+          className="[&_button]:whitespace-nowrap"
           ariaLabel={t('settings.accounts.davmail.managed.presetLabel')}
           options={[
             {
@@ -535,7 +527,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
             }
           ]}
         />
-        <p className="text-aux text-ink-fg-2 leading-relaxed">
+        <p className="text-aux text-ink-fg-2">
           {authPreset === 'official_oidc'
             ? t('settings.accounts.davmail.managed.presetOfficialDesc')
             : t('settings.accounts.davmail.managed.presetOutlookDesc')}{' '}
@@ -549,7 +541,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
           >
             <span
               tabIndex={0}
-              className="rounded text-ink-fg-3 underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              className="rounded-[var(--r-small)] underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
             >
               {t('settings.accounts.davmail.managed.techDetails')}
             </span>
@@ -559,7 +551,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
 
       {authPreset === 'official_oidc' ? (
         <AdvancedDisclosure label={t('settings.accounts.davmail.managed.oidcOptionsTitle')}>
-          <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 py-2.5 sm:grid-cols-2">
             <label className="space-y-1">
               <span className="block text-aux text-ink-fg-2">
                 {t('settings.accounts.davmail.managed.clientIdLabel')}
@@ -615,6 +607,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
         <Button
           type="button"
           size="sm"
+          // 已经部署过的，这里只是改配置；主按钮让给下面的登录授权。
+          variant={status?.installed ? 'secondary' : 'default'}
           disabled={(busyAction !== null && busyAction !== 'setup') || statusState !== 'ready'}
           pending={busyAction === 'setup'}
           pendingLabel={t('settings.accounts.davmail.managed.deploying')}
@@ -634,7 +628,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
             pending={busyAction === 'start'}
             onClick={() => void handleLifecycle('start')}
           >
-            <Play size={13} />
+            <PlayIcon />
             {t('settings.accounts.davmail.managed.startAction')}
           </Button>
         ) : null}
@@ -649,7 +643,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
               pending={busyAction === 'restart'}
               onClick={() => void handleLifecycle('restart')}
             >
-              <RefreshCw size={13} />
+              <RefreshCwIcon />
               {t('settings.accounts.davmail.managed.restartAction')}
             </Button>
             <Button
@@ -660,7 +654,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
               pending={busyAction === 'stop'}
               onClick={() => void handleLifecycle('stop')}
             >
-              <Square size={12} />
+              <Square />
               {t('settings.accounts.davmail.managed.stopAction')}
             </Button>
           </>
@@ -668,35 +662,30 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       </div>
 
       {busyAction === 'setup' && progress ? (
-        <div className="rounded-lg border border-ink-border-soft bg-ink-2/60 px-3 py-2 text-aux text-ink-fg-1">
-          {progress.message}
-        </div>
+        <Surface className="break-words text-aux text-ink-fg-1">{progress.message}</Surface>
       ) : null}
 
       {deployError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-fail/30 bg-fail/10 px-3 py-2 text-aux text-fail"
-        >
-          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1">{deployError.message}</span>
+        <Surface role="alert" className="flex items-start gap-2 text-aux text-fail">
+          <CircleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 break-words">{deployError.message}</span>
           {deployError.detail ? <CopyDetailsButton details={deployError.detail} /> : null}
-        </div>
+        </Surface>
       ) : null}
 
       {/* 内置授权引导（部署并启动后立即可做首次登录或切换授权） */}
       {status?.running ? (
         <div className="space-y-2.5 pt-1">
           {!configMatches ? (
-            <div className="flex items-start gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-aux text-warn">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <Surface className="flex items-start gap-2 text-aux text-warn">
+              <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
               <span>{t('settings.accounts.davmail.managed.configChangedPending')}</span>
-            </div>
+            </Surface>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn('text-aux', authReady ? 'text-ok' : 'text-warn')}>
+                  <span className={cn('text-aux', authReady ? 'text-ink-fg' : 'text-warn')}>
                     {authReady
                       ? t('settings.accounts.davmail.managed.tokenReady')
                       : t('settings.accounts.davmail.managed.tokenMissing')}
@@ -714,10 +703,13 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
                     >
                       ·{' '}
                       {authExpiresAt ? (
-                        <HoverTip portal text={t('admin.davmail.expiresAt', { time: authExpiresAt })}>
+                        <HoverTip
+                          portal
+                          text={t('admin.davmail.expiresAt', { time: authExpiresAt })}
+                        >
                           <span
                             tabIndex={0}
-                            className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+                            className="rounded-[var(--r-small)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                           >
                             {authExpiryLabel(t, authDaysLeft)}
                           </span>
@@ -766,8 +758,8 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
       ) : null}
 
       {needsServiceRestart && api.services?.restart ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2">
-          <span className="text-aux text-ink-fg-1">
+        <Surface className="flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 flex-1 text-aux text-warn">
             {t('settings.accounts.davmail.managed.restartBackendNow')}
           </span>
           <Button
@@ -780,7 +772,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
           >
             {t('settings.accounts.davmail.managed.restartBackendAction')}
           </Button>
-        </div>
+        </Surface>
       ) : null}
     </div>
   )

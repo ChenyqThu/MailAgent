@@ -14,6 +14,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
+import { CircleAlert } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import {
   Dialog,
@@ -76,22 +77,22 @@ function CandidateRow({
   }
 
   return (
-    <div className={cn('flex items-start gap-2.5 py-1.5', !selectable && 'opacity-60')}>
+    <div className="flex items-start gap-2.5 py-2">
       <RadioGroupItem value={candidate.id} id={id} disabled={!selectable} className="mt-1" />
       <div className="min-w-0 flex-1">
         <label
           htmlFor={id}
           className={cn(
-            'block text-aux text-ink-fg',
-            selectable ? 'cursor-pointer' : 'cursor-not-allowed'
+            'block text-body',
+            selectable ? 'cursor-pointer text-ink-fg' : 'cursor-not-allowed text-ink-fg-3'
           )}
         >
           {candidate.title ||
             t('settings.accounts.notion.oauth.select.untitled', { defaultValue: '（未命名）' })}
         </label>
-        {reason ? <div className="text-meta text-fail mt-0.5 leading-relaxed">{reason}</div> : null}
+        {reason ? <div className="text-aux text-fail">{reason}</div> : null}
         {selectable && candidate.warnings.length > 0 ? (
-          <div className="text-meta text-warn mt-0.5 leading-relaxed">
+          <div className="text-aux text-warn">
             {t('settings.accounts.notion.oauth.select.warnings', {
               fields: candidate.warnings.join('、'),
               defaultValue: '缺少可选字段：{fields}（只影响 AI 分类等可选功能，可以先用）'
@@ -149,17 +150,21 @@ export function NotionDbSelectDialog({
 
         <div className="max-h-[52vh] overflow-y-auto scrollbar-thin flex flex-col gap-4">
           <div>
-            <div className="text-aux font-medium text-ink-fg mb-1">
+            <div className="mb-1 text-aux font-semibold text-ink-fg-2">
               {t('settings.accounts.notion.oauth.select.emailGroup', { defaultValue: '邮件库' })}
             </div>
             {candidates.length === 0 ? (
-              <div className="text-meta text-ink-fg-2">
+              <div className="text-aux text-ink-fg-2">
                 {t('settings.accounts.notion.oauth.select.empty', {
                   defaultValue: '没有可用的候选。'
                 })}
               </div>
             ) : (
-              <RadioGroup value={emailId} onValueChange={setEmailId} className="gap-0">
+              <RadioGroup
+                value={emailId}
+                onValueChange={setEmailId}
+                className="gap-0 divide-y divide-[var(--hairline)]"
+              >
                 {candidates.map((c) => (
                   <CandidateRow key={c.id} candidate={c} role="email" groupName="notion-db-email" />
                 ))}
@@ -169,13 +174,17 @@ export function NotionDbSelectDialog({
 
           {calendarVisible && (
             <div>
-              <div className="text-aux font-medium text-ink-fg mb-1">
+              <div className="mb-1 text-aux font-semibold text-ink-fg-2">
                 {t('settings.accounts.notion.oauth.select.calendarGroup', {
                   defaultValue: '日历库'
                 })}
               </div>
-              <RadioGroup value={calendarId} onValueChange={setCalendarId} className="gap-0">
-                <div className="flex items-start gap-2.5 py-1.5">
+              <RadioGroup
+                value={calendarId}
+                onValueChange={setCalendarId}
+                className="gap-0 divide-y divide-[var(--hairline)]"
+              >
+                <div className="flex items-start gap-2.5 py-2">
                   <RadioGroupItem
                     value={NO_CALENDAR}
                     id="notion-db-calendar-none"
@@ -183,7 +192,7 @@ export function NotionDbSelectDialog({
                   />
                   <label
                     htmlFor="notion-db-calendar-none"
-                    className="block cursor-pointer text-aux text-ink-fg"
+                    className="block cursor-pointer text-body text-ink-fg"
                   >
                     {t('settings.accounts.notion.oauth.select.noCalendar')}
                   </label>
@@ -202,16 +211,14 @@ export function NotionDbSelectDialog({
         </div>
 
         {errorText ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-fail/30 bg-fail/10 px-3 py-2 text-aux text-ink-fg-1"
-          >
-            {errorText}
+          <div role="alert" className="flex items-start gap-1.5 text-aux text-fail">
+            <CircleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">{errorText}</span>
           </div>
         ) : null}
 
         <DialogFooter>
-          <Button variant="secondary" onClick={onCancel} disabled={busy}>
+          <Button variant="ghost" onClick={onCancel} disabled={busy}>
             {t('settings.accounts.notion.oauth.select.cancelAuth')}
           </Button>
           <Button onClick={() => onSubmit(emailId, calendarDbId)} disabled={!canSubmit}>

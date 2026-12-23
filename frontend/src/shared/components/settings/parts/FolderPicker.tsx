@@ -7,11 +7,12 @@
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { Folder, Loader2, RefreshCw, Server } from 'lucide-react'
 
 import type { FolderDiscoverResult } from '@shared/api/types'
 import type { ReorderItem } from '@shared/components/ui/DragReorderList'
+import { Loader2, RefreshCwIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Surface } from '@shared/components/ui/Surface'
 import { envFlagOn } from '@shared/components/agents/shared'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -22,7 +23,6 @@ import {
   useDeferredHidden
 } from '@shared/lib/deferredCommit'
 import { qk } from '@shared/lib/queryKeys'
-import { cn } from '@shared/lib/cn'
 import { useEmailFilter } from '@shared/state/email-filter'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
@@ -62,7 +62,6 @@ function errorCode(e: unknown): string | undefined {
 
 export function FolderPicker(): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const mailApi = useMailApi()
   const qc = useQueryClient()
   const markRestartRequired = useRestartStore((s) => s.markRestartRequired)
@@ -286,44 +285,35 @@ export function FolderPicker(): React.ReactElement {
 
   if (envGated || gated) {
     return (
-      <div className="flex items-start gap-3 rounded-lg border border-dashed border-ink-border px-4 py-5 bg-ink-2">
-        <Server size={18} strokeWidth={1.75} className="shrink-0 mt-0.5 text-ink-fg-2" />
-        <div>
-          <div className="text-aux font-medium text-ink-fg">
-            {t('settings.folder.picker.gatedTitle', { defaultValue: '需要 davmail 后端' })}
-          </div>
-          <div className="text-meta text-ink-fg-2 mt-1 leading-relaxed">
-            {t('settings.folder.picker.gatedBody', {
-              defaultValue:
-                '多文件夹发现、勾选与同步仅在 davmail 后端可用。请在「账户」切换后端后再启用本区。'
-            })}
-          </div>
+      <Surface>
+        <div className="text-body text-ink-fg">
+          {t('settings.folder.picker.gatedTitle', { defaultValue: '需要 davmail 后端' })}
         </div>
-      </div>
+        <div className="text-aux text-ink-fg-2">
+          {t('settings.folder.picker.gatedBody', {
+            defaultValue:
+              '多文件夹发现、勾选与同步仅在 davmail 后端可用。请在「账户」切换后端后再启用本区。'
+          })}
+        </div>
+      </Surface>
     )
   }
 
   return (
-    <div
-      ref={containerRef}
-      tabIndex={-1}
-      className="relative rounded-lg border border-ink-border-soft overflow-visible outline-none"
-    >
-      <div className="flex items-center gap-2.5 px-3 py-2 border-b border-ink-border-soft">
-        <button
-          type="button"
+    <div ref={containerRef} tabIndex={-1} className="relative overflow-visible outline-none">
+      <div className="flex items-center gap-2.5 border-b border-[var(--hairline)] pb-1.5">
+        {/* 负外边距：按钮的图标和小节标题左对齐。 */}
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => void refresh()}
-          disabled={isFetching}
-          className={cn(
-            'inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-meta',
-            'text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg transition-colors duration-fast',
-            'disabled:opacity-50 disabled:pointer-events-none'
-          )}
+          pending={isFetching}
+          className="-ml-2.5"
         >
-          <RefreshCw size={13} strokeWidth={2} className={cn(isFetching && 'animate-spin')} />
+          <RefreshCwIcon />
           {t('settings.folder.picker.refresh', { defaultValue: '刷新' })}
-        </button>
-        <span className={cn('text-ink-fg-2 truncate', metaCls)}>
+        </Button>
+        <span className="min-w-0 truncate text-aux tabular-nums text-ink-fg-2">
           {isReady
             ? t('settings.folder.picker.summary', {
                 defaultValue: '共 {count} 个文件夹',
@@ -333,7 +323,7 @@ export function FolderPicker(): React.ReactElement {
               ? t('settings.folder.picker.loadingMeta', { defaultValue: '拉取文件夹…' })
               : ''}
           {lastRefresh && isReady ? (
-            <span className="text-ink-fg-3">
+            <span>
               {' · '}
               {t('settings.folder.picker.refreshedAt', {
                 defaultValue: '上次刷新 {time}',
@@ -348,16 +338,13 @@ export function FolderPicker(): React.ReactElement {
       </div>
 
       {isReady && tree.length === 0 ? (
-        <div className="px-4 py-8 flex flex-col items-center gap-2 text-center">
-          <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-ink-3 text-ink-fg-3">
-            <Folder size={18} strokeWidth={1.75} />
-          </span>
-          <div className="text-aux font-medium text-ink-fg">
+        <div className="flex flex-col items-center gap-1 py-6 text-center">
+          <div className="text-body text-ink-fg">
             {t('settings.folder.picker.emptyTitle', {
               defaultValue: '没有可同步的自定义文件夹'
             })}
           </div>
-          <div className="text-meta text-ink-fg-2 max-w-sm leading-relaxed">
+          <div className="max-w-sm text-aux text-ink-fg-2">
             {t('settings.folder.picker.emptyBody', {
               defaultValue:
                 '你的邮箱里暂未发现收件箱 / 发件箱以外的文件夹。在 Outlook 里新建文件夹后点「刷新」重新拉取。'
@@ -366,7 +353,8 @@ export function FolderPicker(): React.ReactElement {
         </div>
       ) : isReady ? (
         <>
-          <div className="max-h-80 overflow-y-auto scrollbar-thin divide-y divide-ink-border-soft/60">
+          {/* 左右各让出 8px 给行的悬停底色，滚动容器才不会把它裁掉。 */}
+          <div className="-mx-2 max-h-80 divide-y divide-[var(--hairline)] overflow-y-auto px-2 scrollbar-thin">
             {tree.map((node) => (
               <FolderRow
                 key={node.imap_name}
@@ -426,7 +414,7 @@ export function FolderPicker(): React.ReactElement {
           onRetry={() => void refresh()}
         />
       ) : (
-        <div className="px-4 py-8 flex items-center justify-center gap-2 text-meta text-ink-fg-2">
+        <div className="flex items-center justify-center gap-2 py-6 text-aux text-ink-fg-2">
           <Loader2 size={14} className="animate-spin" />
           {t('settings.folder.picker.loading', { defaultValue: '加载中…' })}
         </div>

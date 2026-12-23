@@ -4,10 +4,10 @@
 import '@shared/i18n'
 
 import * as React from 'react'
-import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Info, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { DavMailReauthResult, DavMailReauthStart } from '@shared/api/types'
+import { Check, CircleAlert, Copy, ExternalLink } from '@shared/components/icons'
 import { openExternal } from '@shared/components/connectors/consoleShared'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
@@ -19,16 +19,12 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { Kbd } from '@shared/components/ui/Kbd'
+import { Surface } from '@shared/components/ui/Surface'
 import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
 import { redactSecrets } from '@shared/lib/redactSecrets'
 
-import {
-  describeAuthError,
-  formatRemaining,
-  looksLikeCallback,
-  type AuthFailure
-} from './reauthUi'
+import { describeAuthError, formatRemaining, looksLikeCallback, type AuthFailure } from './reauthUi'
 
 /** 授权码过期 —— 换个码也得重新走一遍登录，等同于要重新获取链接。 */
 const CODE_EXPIRED = 'AADSTS70008'
@@ -155,22 +151,15 @@ export function DavMailAuthFlow({
     mode === 'initial' ? t('davmailReauth.initial.success') : t('davmailReauth.dialog.success')
 
   const bodyContent = done ? (
-    <div
-      role="status"
-      className="flex items-start gap-2 rounded-[var(--r-card)] border border-ok/30 bg-ok/10 p-3 text-aux text-ok"
-    >
-      <CheckCircle2 size={14} strokeWidth={2} className="mt-0.5 shrink-0" />
+    <Surface role="status" className="flex items-start gap-2 text-aux text-ink-fg">
+      <Check size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
       <span>{successMessage}</span>
-    </div>
+    </Surface>
   ) : (
     <div className="space-y-3">
       {session === null ? (
-        <Button type="button" size="sm" disabled={starting} onClick={() => void start()}>
-          {starting ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <ExternalLink size={13} strokeWidth={2} />
-          )}
+        <Button type="button" size="sm" pending={starting} onClick={() => void start()}>
+          <ExternalLink />
           {t('davmailReauth.dialog.openLogin')}
         </Button>
       ) : (
@@ -181,18 +170,15 @@ export function DavMailAuthFlow({
             size="sm"
             onClick={() => openExternal(session.url)}
           >
-            <ExternalLink size={13} strokeWidth={2} />
+            <ExternalLink />
             {t('davmailReauth.dialog.reopenLogin')}
           </Button>
           <Button type="button" variant="ghost" size="sm" onClick={copyLink}>
-            <Copy size={13} strokeWidth={2} />
+            <Copy />
             {copied ? t('davmailReauth.dialog.copied') : t('davmailReauth.dialog.copyLink')}
           </Button>
           <span
-            className={cn(
-              'ml-auto text-aux tabular-nums',
-              expired ? 'text-warn' : 'text-ink-fg-3'
-            )}
+            className={cn('ml-auto text-aux tabular-nums', expired ? 'text-warn' : 'text-ink-fg-2')}
           >
             {expired
               ? t('davmailReauth.dialog.expired')
@@ -208,19 +194,16 @@ export function DavMailAuthFlow({
         />
       ) : null}
 
-      <div className="rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2 p-3">
-        <div className="flex items-start gap-2 text-aux leading-relaxed text-ink-fg-2">
-          <Info size={14} strokeWidth={2} className="mt-1 shrink-0" />
-          <ul className="space-y-1">
-            <li>{t('davmailReauth.dialog.hintBlank')}</li>
-            <li>{t('davmailReauth.dialog.hintNoCode')}</li>
-            <li>{t('davmailReauth.dialog.hintTimeout')}</li>
-          </ul>
-        </div>
-      </div>
+      <Surface>
+        <ul className="space-y-1 text-aux text-ink-fg-2">
+          <li>{t('davmailReauth.dialog.hintBlank')}</li>
+          <li>{t('davmailReauth.dialog.hintNoCode')}</li>
+          <li>{t('davmailReauth.dialog.hintTimeout')}</li>
+        </ul>
+      </Surface>
 
       <div>
-        <label htmlFor={inputId} className="mb-1 block text-aux font-medium text-ink-fg-2">
+        <label htmlFor={inputId} className="mb-1 block text-aux text-ink-fg-2">
           {t('davmailReauth.dialog.callbackLabel')}
         </label>
         <textarea
@@ -240,7 +223,11 @@ export function DavMailAuthFlow({
             if (canSubmit) void submit()
           }}
           placeholder={t('davmailReauth.dialog.callbackPlaceholder')}
-          className="scrollbar-thin w-full resize-y break-all rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2.5 py-2 font-mono text-meta leading-relaxed text-ink-fg outline-none placeholder:font-sans placeholder:text-ink-fg-3 focus:border-coral/50"
+          className={cn(
+            'block w-full resize-y break-all rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-2',
+            'font-mono text-aux text-ink-fg placeholder:font-sans placeholder:text-ink-fg-3 scrollbar-thin',
+            'focus-visible:border-coral/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+          )}
         />
         {callbackInvalid ? (
           <p id={invalidHintId} className="mt-1 text-aux text-warn">
@@ -282,11 +269,10 @@ export function DavMailAuthFlow({
           type="button"
           variant={needsNewLink ? 'default' : 'ghost'}
           size="sm"
-          disabled={starting}
+          pending={starting}
           data-emphasis={needsNewLink ? 'primary' : undefined}
           onClick={() => void start()}
         >
-          {starting ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {t('davmailReauth.dialog.refreshLink')}
         </Button>
       ) : null}
@@ -296,10 +282,10 @@ export function DavMailAuthFlow({
         type="button"
         variant={needsNewLink ? 'secondary' : 'default'}
         size="sm"
-        disabled={!canSubmit}
+        disabled={!canSubmit && !submitting}
+        pending={submitting}
         onClick={() => void submit()}
       >
-        {submitting ? <Loader2 className="size-3.5 animate-spin" /> : null}
         {t('davmailReauth.dialog.submit')}
       </Button>
     </>
@@ -309,7 +295,9 @@ export function DavMailAuthFlow({
     return (
       <DialogContent
         // 授权进行到一半（已开登录页或贴了回调链接）时点外面不关，免得要从头再来。
-        dismiss={{ dirty: !done && (starting || submitting || session !== null || callback !== '') }}
+        dismiss={{
+          dirty: !done && (starting || submitting || session !== null || callback !== '')
+        }}
         className="max-w-xl"
       >
         <DialogHeader>
@@ -323,28 +311,25 @@ export function DavMailAuthFlow({
   }
 
   return (
-    <div className="rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/60 p-3.5 space-y-3">
+    <Surface className="space-y-3">
       <div>
-        <div className="text-aux font-medium text-ink-fg">{title}</div>
-        <p className="text-aux text-ink-fg-2 mt-0.5 leading-relaxed">{description}</p>
+        <div className="text-body text-ink-fg">{title}</div>
+        <p className="text-aux text-ink-fg-2">{description}</p>
       </div>
       {bodyContent}
       {actionButtons ? (
         <div className="flex flex-wrap items-center justify-end gap-2 pt-1">{actionButtons}</div>
       ) : null}
-    </div>
+    </Surface>
   )
 }
 
 function ErrorBanner({ text, details }: { text: string; details?: string }): React.ReactElement {
   return (
-    <div
-      role="alert"
-      className="flex items-start gap-1.5 rounded-[var(--r-card)] border border-fail/30 bg-fail/10 p-3 text-aux text-fail"
-    >
-      <AlertTriangle size={14} strokeWidth={2} className="mt-0.5 shrink-0" />
+    <Surface role="alert" className="flex items-start gap-1.5 text-aux text-fail">
+      <CircleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1 break-words">{text}</span>
       {details ? <CopyDetailsButton details={details} /> : null}
-    </div>
+    </Surface>
   )
 }
