@@ -4,7 +4,7 @@
 //
 // 2026-07-24 事故的可配置化：10617 封收件箱 + 未配 folderSizeLimit → 每次
 // SELECT/STATUS 经 EWS 全量枚举 → 整条同步链停摆。这里钉住两件事：
-//   1. 字段只在 davmail 源下出现（applescript 用户不该看到一个对他无意义的开关）。
+//   1. 字段在，说明写清用途与代价（整页只在用 DavMail 收信时出现，见 SettingsByMailSource）。
 //   2. **状态行必须诚实** —— 配置文件找不到时明说「当前不生效」，写进去了明说
 //      「重启 DavMail 后生效」。假装保存成功正是这次改动要根除的东西。
 
@@ -103,14 +103,6 @@ describe('AccountsTab — DAVMAIL_FOLDER_SIZE_LIMIT 字段', () => {
     expect(tip.textContent).toContain('在这里标记或归档也不会同步到邮箱')
     expect(tip.textContent).toContain('已经保存在这台电脑上的不受影响')
     expect(`${helper.textContent}${tip.textContent}`).not.toMatch(/IMAP|EWS/)
-  })
-
-  test('applescript 源下不渲染（该项只对 DavMail 有意义）', () => {
-    davmailHealthMock.mockResolvedValue(health({ folder_size_limit_status: 'unchanged' }))
-    setEnv('applescript')
-    renderTab()
-
-    expect(screen.queryByText(LABEL)).toBeNull()
   })
 })
 
