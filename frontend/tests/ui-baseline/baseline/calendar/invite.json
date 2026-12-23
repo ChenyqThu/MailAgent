@@ -1,0 +1,62 @@
+{
+  "〈人名行〉内": [
+    "button「标旗」",
+    "button「置顶 / 取消置顶」",
+    "button「收起线程」",
+    "button「标记完成」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "收件箱视图": [
+    "tab「重点」",
+    "tab「其他」"
+  ],
+  "邮件": [
+    "button「〈人名〉」",
+    "button「更多属性 · 3」",
+    "button「〈事项行〉」",
+    "button「接受」",
+    "button「暂定」",
+    "button「拒绝」",
+    "button「在日历中查看」",
+    "button「展开」",
+    "button「编辑」",
+    "button「复制」",
+    "button「更多」",
+    "button「用此建议回复」",
+    "button「本线程附件 · 4」",
+    "button「全部下载」",
+    "button「〈文件行〉」",
+    "button「打开」",
+    "button「下载」",
+    "button「〈文件〉 的更多操作」",
+    "button「〈文件〉 图片 · 837 B 本封」",
+    "button「预览」",
+    "button「〈文件〉 Excel 表格 · 30 B 本封」"
+  ],
+  "邮件 / banner": [
+    "button「回复」",
+    "button「选择回复方式」",
+    "button「翻译」",
+    "button「标为已读」",
+    "button「标旗」",
+    "button「置顶」",
+    "button「归档」",
+    "button「标记完成」",
+    "button「已在事项中」",
+    "button「更多」",
+    "button「上一封」",
+    "button「下一封」"
+  ],
+  "页面": [
+    "button「收件箱 切换文件夹」",
+    "button「写邮件」 快捷键 Meta+N",
+    "button「进入批量模式」 快捷键 X",
+    "button「筛选邮件」",
+    "button「已置顶 1」",
+    "button「〈人名行〉」",
+    "button「今天 1」",
+    "button「昨天 7」"
+  ]
+}

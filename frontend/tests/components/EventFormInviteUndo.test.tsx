@@ -4,7 +4,7 @@
 //   ① 标题框的回车不再直接保存，只把焦点移到时间框（保存认 ⌘↩ 和按钮）；
 //   ② 保存走 8 秒延迟提交：撤销 = 请求从未发出；到点才真正 eventCreate；
 //   ③ 等待期间日历上先按表单内容显示这一场。
-// 没有与会者的新建保持原样（回车保存、立即创建）。
+// 没有与会者的新建保持原样（回车保存、立即创建），同步回来之前日历也先显示这一场。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -195,14 +195,27 @@ describe('有与会者时', () => {
 })
 
 describe('没有与会者时', () => {
-  test('标题框回车照旧立即创建，按钮仍叫「创建」', async () => {
+  test('标题框回车照旧立即创建，按钮仍叫「创建」；创建好就先显示在日历上', async () => {
     renderModal(undefined)
     expect(screen.getByRole('button', { name: '创建' })).toBeTruthy()
     fireEvent.change(title(), { target: { value: '写周报' } })
     fireEvent.keyDown(title(), { key: 'Enter' })
     await flush()
     expect(eventCreate).toHaveBeenCalledTimes(1)
+    expect(usePendingCalendarCreates.getState().creates).toMatchObject([
+      { title: '写周报', allDay: false }
+    ])
+  })
+
+  test('创建失败不会在日历上留一条', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    eventCreate.mockRejectedValue(Object.assign(new Error('boom'), { code: 'E_NETWORK' }))
+    renderModal(undefined)
+    fireEvent.change(title(), { target: { value: '写周报' } })
+    fireEvent.keyDown(title(), { key: 'Enter' })
+    await flush()
     expect(usePendingCalendarCreates.getState().creates).toHaveLength(0)
+    expect(title().value).toBe('写周报')
   })
 })
 

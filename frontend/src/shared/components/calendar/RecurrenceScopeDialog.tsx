@@ -1,11 +1,12 @@
 // 周期会议的范围选择：编辑、删除共用。只负责选，选完由调用方决定怎么提交。
 //
-// 叠在抽屉和表单之上（z-110，表单遮罩是 100）。Esc 在 capture 阶段拦下，只关这一层，不连带
-// 关掉下面的抽屉或表单。
+// 叠在侧栏和表单之上（z-110，表单遮罩是 100）。Esc 在 capture 阶段拦下，只关这一层，不连带
+// 关掉下面的侧栏或表单。
 
 import { useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@shared/components/ui/button'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
@@ -49,6 +50,7 @@ export function RecurrenceScopeDialog({
   const hintId = useId()
   const partialId = useId()
   const preferSeries = partialHint !== undefined && !seriesDisabled
+  const primary = verb === 'delete' ? 'destructive' : 'default'
   const name = title.trim() || t('calendar.shared.untitled', '未命名日程')
   const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open, {
     card: '[data-anim-card]'
@@ -72,7 +74,7 @@ export function RecurrenceScopeDialog({
   const day = date.toLocaleDateString(i18n?.language, { month: 'short', day: 'numeric' })
 
   return (
-    // 点击不往上冒：下面表单的遮罩、抽屉所在的页面都不该收到这次点击。
+    // 点击不往上冒：下面表单的遮罩、侧栏所在的页面都不该收到这次点击。
     <div className="contents" role="presentation" onClick={(e) => e.stopPropagation()}>
       <OverlayScrim
         ref={scopeRef}
@@ -84,17 +86,20 @@ export function RecurrenceScopeDialog({
         aria-labelledby={titleId}
         onKeyDown={handleTab}
       >
-        <div data-anim-card className="glass-pop p-5 rounded-[var(--r-pop)] max-w-[340px] mx-4">
-          <div id={titleId} className="text-lead text-ink-fg font-medium mb-1">
+        <div
+          data-anim-card
+          className="glass-pop mx-4 w-[340px] max-w-[calc(100%-32px)] rounded-[var(--r-pop)] p-5"
+        >
+          <div id={titleId} className="mb-1 break-words text-lead font-semibold text-ink-fg">
             {verb === 'delete'
               ? t('calendar.recurrenceScope.titleDelete', '删除「{title}」', { title: name })
               : t('calendar.recurrenceScope.titleSave', '保存对「{title}」的修改', { title: name })}
           </div>
-          <div className="text-aux text-ink-fg-2 mb-4">{body}</div>
+          <div className="mb-4 text-aux text-ink-fg-1">{body}</div>
           <div className="flex flex-col gap-2">
-            <button
+            <Button
               type="button"
-              className={preferSeries ? 'btn-ghost' : 'btn-primary'}
+              variant={preferSeries ? 'outline' : primary}
               data-autofocus={preferSeries ? undefined : true}
               aria-describedby={partialHint ? partialId : undefined}
               onClick={() => onSelect('this')}
@@ -102,25 +107,25 @@ export function RecurrenceScopeDialog({
               {verb === 'delete'
                 ? t('calendar.recurrenceScope.deleteThis', '删除 {date} 这一场', { date: day })
                 : t('calendar.recurrenceScope.saveThis', '只改 {date} 这一场', { date: day })}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn-ghost"
+              variant="outline"
               aria-describedby={partialHint ? partialId : undefined}
               onClick={() => onSelect('future')}
             >
               {verb === 'delete'
                 ? t('calendar.recurrenceScope.deleteFuture', '删除这一场及以后')
                 : t('calendar.recurrenceScope.saveFuture', '改这一场及以后')}
-            </button>
+            </Button>
             {partialHint && (
-              <div id={partialId} className="text-meta text-ink-fg-2 text-center">
+              <div id={partialId} className="text-center text-aux text-ink-fg-2">
                 {partialHint}
               </div>
             )}
-            <button
+            <Button
               type="button"
-              className={preferSeries ? 'btn-primary' : 'btn-ghost'}
+              variant={preferSeries ? primary : 'outline'}
               data-autofocus={preferSeries ? true : undefined}
               disabled={seriesDisabled}
               aria-describedby={seriesHint ? hintId : undefined}
@@ -129,15 +134,15 @@ export function RecurrenceScopeDialog({
               {verb === 'delete'
                 ? t('calendar.recurrenceScope.deleteSeries', '删除整个系列')
                 : t('calendar.recurrenceScope.saveSeries', '改整个系列')}
-            </button>
+            </Button>
             {seriesHint && (
-              <div id={hintId} className="text-meta text-ink-fg-3 text-center">
+              <div id={hintId} className="text-center text-aux text-ink-fg-2">
                 {seriesHint}
               </div>
             )}
-            <button type="button" className="text-aux text-ink-fg-3 mt-1" onClick={onCancel}>
+            <Button type="button" variant="ghost" onClick={onCancel}>
               {t('calendar.shared.cancel', '取消')}
-            </button>
+            </Button>
           </div>
         </div>
       </OverlayScrim>

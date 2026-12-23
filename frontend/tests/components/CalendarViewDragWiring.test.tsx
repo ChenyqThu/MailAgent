@@ -7,7 +7,7 @@
 //   ② 拖拽把**原始** occurrence 上抛给 Layout (提交链要靠它算 recurrenceId);
 //   ③ 乐观 override 期内块按新时间定位 (P5 起主数据是 agenda 条目, 块渲染
 //      走缓存解析回的 occurrence — override 必须仍然生效)。
-// 外加时间轴自己的两件事: 双击空白处新建, 翻页时保持滚动位置。
+// 外加时间轴自己的两件事: 在空白处拖一段或双击弹出新建小卡片, 翻页时保持滚动位置。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
@@ -94,6 +94,15 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
   return { ...actual, useNavigate: () => vi.fn() }
 })
+
+// 小卡片自己的行为在 CalendarQuickCreate.test.tsx，这里只看视图交给它的那一段时间。
+vi.mock('@shared/components/calendar/views/QuickCreate', () => ({
+  QuickCreate: ({ range }: { range: { start: Date; end: Date; allDay: boolean } }) => (
+    <output data-testid="quick-create">
+      {JSON.stringify([range.start, range.end, range.allDay])}
+    </output>
+  )
+}))
 
 import { DayView } from '../../src/shared/components/calendar/views/DayView'
 import { WeekView } from '../../src/shared/components/calendar/views/WeekView'
@@ -190,8 +199,10 @@ describe('WeekView 拖拽接线', () => {
 
     fireEvent.pointerDown(block, { button: 0, clientX: 300, clientY: 100 })
     fireEvent.pointerMove(window, { clientX: 410, clientY: 112 })
-    expect(block.querySelector('.e-time')!.textContent).toContain('7/16 周四 10:15')
-    expect(block.style.transform).toBe('translateX(100px)')
+    const preview = block.querySelector('.e-time')!
+    expect(preview.querySelector('.e-day')!.textContent!.trim()).toBe('7/16 周四')
+    expect(preview.textContent).toContain('10:15 – 11:15')
+    expect(block.style.transform).toBe('translate(110px, 12px)')
     fireEvent.pointerUp(window)
     const next = onReschedule.mock.calls[0]![1] as { startIso: string; endIso: string }
     expect(new Date(next.startIso).getTime()).toBe(new Date(2026, 6, 16, 10, 15).getTime())
@@ -257,8 +268,10 @@ describe('WeekView 拖拽接线', () => {
 })
 
 describe('时间轴', () => {
-  test('双击空白处 → 从那个时段新建; 双击日程块不新建', () => {
-    const onCreate = vi.fn()
+  const quick = (root: Element): string | null =>
+    root.querySelector('[data-testid="quick-create"]')?.textContent ?? null
+
+  test('双击空白处 → 弹出从那个时段起一小时的小卡片; 双击日程块不弹', () => {
     const day = new Date(2026, 11, 17)
     hookState.data = [
       makeOccurrence({
@@ -266,13 +279,66 @@ describe('时间轴', () => {
         occurrence_end_iso: new Date(2026, 11, 17, 11).toISOString()
       })
     ]
-    const { container } = render(<DayView date={day} onSelect={vi.fn()} onCreate={onCreate} />)
+    const { container } = render(<DayView date={day} onSelect={vi.fn()} onCreate={vi.fn()} />)
     fireEvent.doubleClick(container.querySelector('.evt')!)
-    expect(onCreate).not.toHaveBeenCalled()
+    expect(quick(container)).toBeNull()
     fireEvent.doubleClick(container.querySelectorAll('.hour-cell')[14], {
       clientY: HOUR_PX / 2 + 1
     })
-    expect(onCreate).toHaveBeenCalledWith({ start: new Date(2026, 11, 17, 14, 30), allDay: false })
+    expect(quick(container)).toBe(
+      JSON.stringify([new Date(2026, 11, 17, 14, 30), new Date(2026, 11, 17, 15, 30), false])
+    )
+  })
+
+  describe('在空白处拖出一段', () => {
+    const day = new Date(2026, 11, 17)
+    const renderDay = (onCreate?: () => void): HTMLElement =>
+      render(<DayView date={day} onSelect={vi.fn()} onCreate={onCreate} />).container
+    // happy-dom 不排版，每一格的 top 都是 0：clientY 从按下的那一格算起。
+    const press = (root: Element, from: number, to: number, pointerType = 'mouse'): void => {
+      const hour = Math.floor(from)
+      const cell = root.querySelectorAll('.hour-cell')[hour]!
+      fireEvent.pointerDown(cell, { button: 0, clientY: (from - hour) * HOUR_PX, pointerType })
+      fireEvent.pointerMove(window, { clientY: (to - hour) * HOUR_PX, pointerType })
+    }
+
+    beforeEach(() => {
+      hookState.data = []
+    })
+
+    test('拖动时草稿块写着起止时间，松手才弹小卡片；往上拖也行', () => {
+      const root = renderDay(vi.fn())
+      press(root, 15.4, 14.1)
+      expect(root.querySelector('.evt-draft')!.textContent).toBe('14:00 – 15:30')
+      expect(quick(root)).toBeNull()
+      fireEvent.pointerUp(window)
+      expect(root.querySelector('.evt-draft')).not.toBeNull()
+      expect(quick(root)).toBe(
+        JSON.stringify([new Date(2026, 11, 17, 14), new Date(2026, 11, 17, 15, 30), false])
+      )
+    })
+
+    test('手抖几 px 不算；拖动中按 Esc 取消', () => {
+      const root = renderDay(vi.fn())
+      press(root, 14, 14 + 3 / HOUR_PX)
+      fireEvent.pointerUp(window)
+      expect(root.querySelector('.evt-draft')).toBeNull()
+      press(root, 14, 15)
+      fireEvent.keyDown(window, { key: 'Escape' })
+      fireEvent.pointerUp(window)
+      expect(root.querySelector('.evt-draft')).toBeNull()
+    })
+
+    test('触控拖动是在滚动；不能写日历时也拖不出来', () => {
+      const touch = renderDay(vi.fn())
+      press(touch, 14, 15, 'touch')
+      expect(touch.querySelector('.evt-draft')).toBeNull()
+      fireEvent.pointerUp(window)
+      cleanup()
+      const readOnly = renderDay()
+      press(readOnly, 14, 15)
+      expect(readOnly.querySelector('.evt-draft')).toBeNull()
+    })
   })
 
   test('翻到别的一周 → 滚动位置不变; 中间隔了空的一周也一样', () => {

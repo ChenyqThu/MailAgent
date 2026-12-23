@@ -3,9 +3,6 @@ import WebKit
 
 /// 首次使用：先连上 Mac。
 final class ConnectController: UIViewController {
-    private var host = (Bundle.main.object(forInfoDictionaryKey: "MAServerHost") as? String ?? "").trimmingCharacters(in: .whitespaces)
-    private let address = UIButton(configuration: .plain())
-
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.canvas
@@ -14,15 +11,15 @@ final class ConnectController: UIViewController {
         let top = UIStackView(.vertical, 12, .leading, [BotView(76), title, text])
         top.setCustomSpacing(28, after: top.arrangedSubviews[0])
 
-        address.contentHorizontalAlignment = .leading
-        address.configuration?.contentInsets = .init(top: 12, leading: 0, bottom: 12, trailing: 0)
-        address.addAction(UIAction { [weak self] _ in self?.edit() }, for: .touchUpInside)
-        showAddress()
-        top.addArrangedSubview(address)
-
-        let bottom = UIStackView(.vertical, 6, .fill, [
-            UIButton("登录并连接", .primary) { [weak self] in self?.connect() },
-            UIButton("先用示例数据看看", .plain) { SceneDelegate.current?.enter(.demo) }
+        let others = UIStackView(.horizontal, 8, .center, [
+            small("用网页登录") { [weak self] in self?.login() },
+            small("看示例") { SceneDelegate.current?.enter(.demo) }
+        ])
+        others.distribution = .fillEqually
+        let bottom = UIStackView(.vertical, 8, .fill, [
+            UIButton("扫 Mac 上的二维码", .primary, icon: "qrcode.viewfinder") { [weak self] in self.map(ScanController.open) },
+            UIButton("粘贴配对链接", .plain) { [weak self] in self.map(PairController.paste) },
+            others
         ])
         for stack in [top, bottom] {
             stack.translatesAutoresizingMaskIntoConstraints = false
@@ -35,40 +32,34 @@ final class ConnectController: UIViewController {
             top.centerYAnchor.constraint(equalTo: guide.centerYAnchor, constant: -60),
             bottom.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 24),
             bottom.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -24),
-            bottom.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -12)
+            bottom.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -4)
         ])
     }
 
-    private func showAddress() {
-        var text = AttributedString(host.isEmpty ? "填写 Mac 的访问地址" : "连接到 \(host)")
-        text.font = UIFont.text(.subheadline, .medium)
-        address.configuration?.attributedTitle = text
-        address.configuration?.image = .symbol("pencil", .footnote)
-        address.configuration?.imagePlacement = .trailing
-        address.configuration?.imagePadding = 6
+    private func small(_ title: String, _ action: @escaping () -> Void) -> UIButton {
+        var config = UIButton.Configuration.plain()
+        config.attributedTitle = AttributedString(title, attributes: .init([.font: UIFont.text(.subheadline, .medium)]))
+        config.baseForegroundColor = Theme.fg2
+        config.contentInsets = .init(top: 12, leading: 12, bottom: 12, trailing: 12)
+        return UIButton(configuration: config, primaryAction: UIAction { _ in action() })
     }
 
-    private func edit() {
+    private func login() {
         let box = UIAlertController(title: "Mac 的访问地址", message: "就是在浏览器里打开 MailAgent 网页版用的域名。", preferredStyle: .alert)
-        box.addTextField { [host] in
-            $0.text = host
+        box.addTextField {
+            $0.text = (Bundle.main.object(forInfoDictionaryKey: "MAServerHost") as? String)?.trimmingCharacters(in: .whitespaces)
             $0.placeholder = "mail.example.com"
             $0.keyboardType = .URL
             $0.autocapitalizationType = .none
             $0.autocorrectionType = .no
         }
         box.addAction(UIAlertAction(title: "取消", style: .cancel))
-        box.addAction(UIAlertAction(title: "好", style: .default) { [weak self, weak box] _ in
+        box.addAction(UIAlertAction(title: "登录", style: .default) { [weak self, weak box] _ in
             let typed = box?.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
-            self?.host = URL(string: typed)?.host() ?? typed
-            self?.showAddress()
+            let host = URL(string: typed)?.host() ?? typed
+            if !host.isEmpty { self?.present(LoginController.wrapped(host), animated: true) }
         })
         present(box, animated: true)
-    }
-
-    private func connect() {
-        if host.isEmpty { return edit() }
-        present(LoginController.wrapped(host), animated: true)
     }
 }
 

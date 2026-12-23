@@ -5,7 +5,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Calendar as CalendarIcon, RefreshCw } from 'lucide-react'
 
 import type { RecurringInviteItem } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -15,6 +14,8 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { Calendar, Loader2, RefreshCwIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { toastSuccess } from '@shared/state/toast'
 import { CalendarQueryError } from './CalendarQueryError'
@@ -71,12 +72,14 @@ function Row({ item, onReplay, pending }: RowProps): React.ReactElement {
           {item.subject ?? '—'}
         </span>
       </td>
-      <td className="font-mono text-[12px] text-ink-fg-2" title={item.organizer ?? ''}>
+      <td className="rec-organizer truncate text-ink-fg-2" title={item.organizer ?? ''}>
         {item.organizer ?? '—'}
       </td>
       <td>
         {item.rrule ? (
-          <span title={item.rrule}>{describeRRule(item.rrule, t)}</span>
+          <span className="whitespace-nowrap" title={item.rrule}>
+            {describeRRule(item.rrule, t)}
+          </span>
         ) : (
           <span className="empty-field">—</span>
         )}
@@ -93,8 +96,10 @@ function Row({ item, onReplay, pending }: RowProps): React.ReactElement {
             asChild
             text={t('calendar.recurring.replayTitle', '把这个周期会议重新写入 Notion')}
           >
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               disabled={pending}
               onClick={() =>
                 onReplay({
@@ -102,19 +107,14 @@ function Row({ item, onReplay, pending }: RowProps): React.ReactElement {
                   title: item.subject || t('calendar.shared.untitled', '未命名日程')
                 })
               }
-              className={cn(
-                'inline-flex items-center gap-1 text-[12px] cursor-pointer',
-                'text-coral hover:underline',
-                'disabled:opacity-60 disabled:cursor-wait disabled:no-underline'
-              )}
             >
-              {pending && <RefreshCw size={11} strokeWidth={2} className="animate-spin" />}
+              {pending && <Loader2 className="animate-spin" />}
               {t('calendar.replay', '写入 Notion')}
-            </button>
+            </Button>
           </HoverTip>
         ) : (
           <span
-            className="text-ink-fg-3 text-[12px]"
+            className="px-2.5 text-ink-fg-3"
             title={t('calendar.recurring.replayNoUid', '这个会议缺少唯一标识，没法写入 Notion')}
           >
             {t('calendar.replay', '写入 Notion')}
@@ -170,11 +170,8 @@ export function CalendarPage(): React.ReactElement {
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* mockup §recurring 顶部 row: range chips (.view-chip 复用 toolbar
-          视觉规范) + ml-auto 扫描按钮 (.today-btn 灰底 + svg). 删去之前的
-          'since {date}' 标签 (mockup 没有, 跟扫描动作信息冗余). */}
-      <div className="flex items-center gap-2 px-4 pt-3 pb-2 shrink-0">
-        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-ink-2/40 border border-ink-border/50">
+      <div className="flex shrink-0 items-center gap-2 px-3 py-2">
+        <div className="flex items-center gap-0.5">
           {RANGES.map((r) => {
             const label = t(`calendar.recurring.range.${r.key}`)
             return (
@@ -185,13 +182,17 @@ export function CalendarPage(): React.ReactElement {
                   range: label
                 })}
               >
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setDays(r.offsetDays)}
-                  className={cn('view-chip', r.offsetDays === days && 'is-active')}
+                  className={cn(
+                    r.offsetDays === days ? 'bg-ink-fg/[0.08] text-ink-fg' : 'text-ink-fg-2'
+                  )}
                 >
                   {label}
-                </button>
+                </Button>
               </HoverTip>
             )
           })}
@@ -203,34 +204,32 @@ export function CalendarPage(): React.ReactElement {
             asChild
             text={t('calendar.recurring.scanTitle', '重新读取周期会议列表')}
           >
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 if (!listQ.isFetching) void listQ.refetch()
               }}
               aria-disabled={listQ.isFetching || undefined}
               aria-busy={listQ.isFetching || undefined}
-              className="today-btn ml-auto"
+              className="ml-auto"
             >
-              <RefreshCw
-                size={13}
-                strokeWidth={2}
-                className={cn(listQ.isFetching && 'animate-spin')}
-              />
+              {listQ.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCwIcon />}
               {listQ.isFetching
                 ? t('calendar.recurring.scanning', '扫描中…')
                 : t('calendar.recurring.scan', '扫描')}
-            </button>
+            </Button>
           </HoverTip>
         )}
       </div>
 
       {/* table — sticky header via .rec-table th CSS */}
-      <div className="flex-1 min-h-0 overflow-auto scrollbar-thin">
+      <div className="flex-1 min-h-0 overflow-auto scrollbar-thin [container-type:inline-size]">
         {!caps.discover ? (
           // 网页版读不到周期会议列表（接口只在桌面端有）：说清楚，不显示成「加载失败」。
           <EmptyState
-            icon={<CalendarIcon size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
+            icon={<Calendar size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
             title={capReason('calendarDiscover', t) ?? ''}
           />
         ) : listQ.isFetching && !listQ.data ? (
@@ -246,7 +245,7 @@ export function CalendarPage(): React.ReactElement {
           <CalendarQueryError onRetry={() => void listQ.refetch()} error={listQ.error} />
         ) : !listQ.data || listQ.data.length === 0 ? (
           <EmptyState
-            icon={<CalendarIcon size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
+            icon={<Calendar size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
             title={t('calendar.empty.recurring', '未发现周期会议')}
             hint={t('calendar.emptyHint', '换个时间范围试试，或点「扫描」重新读取。')}
           />

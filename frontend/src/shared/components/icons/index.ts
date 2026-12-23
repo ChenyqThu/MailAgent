@@ -60,6 +60,18 @@ export {
   Sparkles,
   Trash2
 } from 'lucide-react'
+// 日历：翻页箭头、日程块和列表行上的状态，同样每一块都有；还有日程详情登记到 ⌘K 的几条命令。
+export {
+  ArrowUpRight,
+  CalendarArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  CircleDashed,
+  CircleX,
+  Info,
+  Pencil,
+  Video
+} from 'lucide-react'
 // 写邮件、写 Teams 消息的格式工具栏和表格菜单：动态图标里只有其中几枚，一排里有的动有的不动更乱，整组用静态的。
 export {
   ALargeSmall,

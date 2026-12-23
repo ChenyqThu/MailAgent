@@ -71,10 +71,10 @@ const EXITS: Readonly<Record<string, Exit>> = {
     status: 'queued',
     note: '新建带与会者的日程'
   },
-  'shared/components/calendar/EventFormModal.tsx::mutationFn::calendar.eventCreate': {
+  'shared/components/calendar/hooks/useCreateEvent.ts::mutationFn::calendar.eventCreate': {
     count: 1,
     status: 'not_outbound',
-    note: '新建没有与会者的日程，只写自己的日历'
+    note: '没有与会者的新建：完整表单里带与会者的走上面的 onCommit，拖动新建的小卡片填不了与会者'
   },
   'shared/components/calendar/EventFormModal.tsx::onCommit::calendar.eventUpdate': {
     count: 1,

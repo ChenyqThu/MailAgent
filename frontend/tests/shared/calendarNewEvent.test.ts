@@ -9,7 +9,13 @@ import type { CalendarEventOccurrence } from '../../src/shared/api/types'
 import { calendarSyncErrorText } from '../../src/shared/components/calendar/lib/calendarErrorText'
 import { nextJoinableMeeting } from '../../src/shared/components/calendar/lib/meeting-link'
 import {
+  createOptsOf,
+  newEventValues
+} from '../../src/shared/components/calendar/lib/eventFormValues'
+import {
+  newEventAcrossDays,
   newEventAtOffset,
+  newEventBetween,
   newEventDefaults,
   newEventOnDay
 } from '../../src/shared/components/calendar/lib/newEventDefaults'
@@ -48,10 +54,54 @@ describe('新建日程的默认时间', () => {
 
   test('双击时间轴：落在所在的 15 分钟格子，越界收回当天', () => {
     const day = new Date(2026, 11, 17)
-    expect(newEventAtOffset(day, 10 * HOUR_PX + HOUR_PX * 0.4).start).toEqual(
-      new Date(2026, 11, 17, 10, 15)
-    )
-    expect(newEventAtOffset(day, 25 * HOUR_PX).start).toEqual(new Date(2026, 11, 17, 23, 45))
+    expect(newEventAtOffset(day, 10 * HOUR_PX + HOUR_PX * 0.4)).toEqual({
+      start: new Date(2026, 11, 17, 10, 15),
+      end: new Date(2026, 11, 17, 11, 15),
+      allDay: false
+    })
+    expect(newEventAtOffset(day, 25 * HOUR_PX)).toEqual({
+      start: new Date(2026, 11, 17, 23, 45),
+      end: new Date(2026, 11, 18),
+      allDay: false
+    })
+  })
+
+  test('在时间轴上拖一段：按下和松手的两格都算，往上往下一样，不出当天', () => {
+    const day = new Date(2026, 11, 17)
+    const range = {
+      start: new Date(2026, 11, 17, 14),
+      end: new Date(2026, 11, 17, 15, 30),
+      allDay: false
+    }
+    expect(newEventBetween(day, 14.05 * HOUR_PX, 15.4 * HOUR_PX)).toEqual(range)
+    expect(newEventBetween(day, 15.4 * HOUR_PX, 14.05 * HOUR_PX)).toEqual(range)
+    expect(newEventBetween(day, 23.5 * HOUR_PX, 30 * HOUR_PX).end).toEqual(new Date(2026, 11, 18))
+  })
+
+  test('月视图里拖过几天：全天，从较早那天到较晚那天', () => {
+    const [from, to] = [new Date(2026, 11, 17), new Date(2026, 11, 21)]
+    expect(newEventAcrossDays(to, from, NOW)).toEqual(newEventAcrossDays(from, to, NOW))
+    const range = newEventAcrossDays(from, to, NOW)
+    expect(range.allDay).toBe(true)
+    // 结束日在 iCalendar 里不含当天。
+    expect(createOptsOf(newEventValues({ ...range, summary: '团建' }))).toMatchObject({
+      summary: '团建',
+      startIso: '2026-12-17T00:00:00Z',
+      endIso: '2026-12-22T00:00:00Z',
+      isAllDay: true
+    })
+  })
+
+  test('带着起止打开表单：终点照用；只给起点就是一小时', () => {
+    const start = new Date(2026, 11, 17, 14)
+    expect(newEventValues({ start, end: new Date(2026, 11, 17, 15, 30) })).toMatchObject({
+      startLocal: '2026-12-17T14:00',
+      endLocal: '2026-12-17T15:30',
+      startDate: '2026-12-17',
+      endDate: '2026-12-17',
+      isAllDay: false
+    })
+    expect(newEventValues({ start }).endLocal).toBe('2026-12-17T15:00')
   })
 })
 

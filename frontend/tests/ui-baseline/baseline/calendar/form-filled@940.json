@@ -1,0 +1,34 @@
+{
+  "新建日程": [
+    "button「关闭」 快捷键 Escape",
+    "textbox「标题」",
+    "checkbox「全天」",
+    "textbox「开始时间」",
+    "textbox「结束时间」",
+    "combobox「日历」",
+    "textbox「重复间隔」",
+    "combobox「重复」",
+    "combobox「结束方式」",
+    "textbox「重复次数」",
+    "textbox「地点」",
+    "button「移除 ada.lin@example.com」",
+    "button「移除 guest@example.com」",
+    "combobox「与会者」",
+    "textbox「描述」",
+    "button「取消」",
+    "button「创建并邀请 2 人」 快捷键 Meta+Enter"
+  ],
+  "新建日程 / 每周重复日": [
+    "button「一」",
+    "button「二」",
+    "button「三」",
+    "button「四」",
+    "button「五」",
+    "button「六」",
+    "button「日」"
+  ],
+  "日历": [
+    "button「还有 6 项」",
+    "button「还有 4 项」"
+  ]
+}

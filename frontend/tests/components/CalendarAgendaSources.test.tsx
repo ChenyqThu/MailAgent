@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 //
-// task 08-27 P4d — 日程视图接三源: ① 每行按源着色 (data-src: mail/hot/matter/agent)
-// 且事项 / Agent 条目带来源标; ② 点击分流复用 useAgendaEntryClick (mail 上抛同
+// task 08-27 P4d — 日程视图接三源: ① 每行带 data-src (mail/hot/matter/agent),
+// 事项 / Agent 条目带来源标, 重要邮件的日程标「重要」; ② 点击分流复用 useAgendaEntryClick (mail 上抛同
 // 窗口缓存里的 occurrence 开抽屉, matter / agent 落投影槽位同样开抽屉); ③ 勾选接线
 // —— 组开关与成员排除集都从 calendar-view store 传进 useCalendarAgenda, 否则日历
 // 树上勾掉的东西在日程视图还看得见。
 
+import { createRef } from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 
@@ -88,7 +89,10 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   return { ...actual, useNavigate: () => vi.fn() }
 })
 
-import { AgendaView } from '../../src/shared/components/calendar/views/AgendaView'
+import {
+  AgendaView,
+  type AgendaViewHandle
+} from '../../src/shared/components/calendar/views/AgendaView'
 import { useAgendaDetail } from '../../src/shared/state/calendar-agenda-detail'
 import {
   useCalendarView,
@@ -158,7 +162,7 @@ afterEach(() => {
 })
 
 describe('AgendaView 三源渲染', () => {
-  test('每行按源着色; 事项 / Agent 带来源标, 邮箱日程不带', () => {
+  test('事项 / Agent 带来源标, 重要的标「重要」, 普通邮箱日程不带', () => {
     agendaState.data = [
       mkEntry({ title: '普通会', eventId: 7, icalUid: 'uid-ag-7', calendarName: 'Work' }),
       mkEntry({
@@ -188,10 +192,9 @@ describe('AgendaView 三源渲染', () => {
     const rows = Array.from(container.querySelectorAll('.ag-row'))
     expect(rows.map((r) => r.getAttribute('data-src'))).toEqual(['agent', 'mail', 'hot', 'matter'])
     const tagged = Array.from(container.querySelectorAll('.ag-tag'))
-    expect(tagged.map((el) => el.textContent)).toEqual(['Agent', '事项'])
-    // 邮箱日程 (含 hot) 不挂来源标 —— 整屏多数是它, 每行都标就是噪音
+    expect(tagged.map((el) => el.textContent)).toEqual(['Agent', '重要', '事项'])
+    // 普通邮箱日程不挂标 —— 整屏多数是它, 每行都标就是噪音
     expect(container.querySelectorAll('.ag-row[data-src="mail"] .ag-tag')).toHaveLength(0)
-    expect(container.querySelectorAll('.ag-row[data-src="hot"] .ag-tag')).toHaveLength(0)
   })
 
   test('mail 行的状态形态化 attr / 地点 / Join 经同窗口缓存解析回填', () => {
@@ -226,7 +229,7 @@ describe('AgendaView 三源渲染', () => {
 
     const rows = container.querySelectorAll('.ag-row')
     expect(rows[0].getAttribute('data-resp')).toBe('TENTATIVE')
-    expect(rows[0].querySelector('.ag-loc')?.textContent).toBe('3 楼会议室')
+    expect(rows[0].querySelector('.ag-note')?.textContent).toBe('暂定 · 3 楼会议室')
     expect(rows[0].querySelector('.ag-join')).toBeTruthy()
     expect(rows[1].getAttribute('data-status')).toBe('CANCELLED')
     expect(rows[1].querySelector('.ag-join')).toBeNull()
@@ -283,10 +286,27 @@ describe('AgendaView 点击分流', () => {
     expect(useAgendaDetail.getState().entry?.agentId).toBe('agent-1')
     expect(navSpy).not.toHaveBeenCalled()
 
+    // 详情里打开的那一条画成选中
+    expect(Array.from(rows, (r) => r.classList.contains('is-selected'))).toEqual([
+      false,
+      false,
+      true
+    ])
+
     // 回头点邮件条目 → 投影让位 (两个槽位同时有值时投影在前, 不让位就永远看不到邮件详情)
     fireEvent.click(rows[0])
     expect(useAgendaDetail.getState().entry).toBeNull()
   })
+})
+
+test('scrollToTop 把列表滚回顶部', () => {
+  agendaState.data = [mkEntry()]
+  const ref = createRef<AgendaViewHandle>()
+  const { container } = render(<AgendaView ref={ref} onSelect={vi.fn()} />)
+  const list = container.querySelector<HTMLElement>('.cal-agenda')!
+  list.scrollTop = 400
+  ref.current!.scrollToTop()
+  expect(list.scrollTop).toBe(0)
 })
 
 describe('AgendaView 勾选接线', () => {

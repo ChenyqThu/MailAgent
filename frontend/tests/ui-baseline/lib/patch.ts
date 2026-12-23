@@ -12,12 +12,14 @@ export async function patch(
   page: Page,
   path: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 各接口的响应形状不同
-  edit: (data: any) => void
+  edit: (data: any, url: URL) => void
 ): Promise<void> {
   await page.route(matching(path), async (route) => {
+    // 同一个地址上的写请求照旧由 network.ts 拦下。
+    if (route.request().method() !== 'GET') return route.fallback()
     const response = await route.fetch()
     const body = (await response.json()) as { data: unknown }
-    edit(body.data)
+    edit(body.data, new URL(route.request().url()))
     await route.fulfill({ response, json: body })
   })
 }

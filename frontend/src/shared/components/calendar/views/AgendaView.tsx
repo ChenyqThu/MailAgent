@@ -4,45 +4,47 @@
 // 月/周/日同一份数据 (useCalendarAgenda) 同一套源色 (data-src → --src),
 // 组级开关与成员排除集经 hook select 生效, 切勾选不重发请求。
 //
-// 形态: 按日成组 (组头 sticky) + 行 grid 110px/1fr (time / main)。跨天条目按
+// 形态: 内容居中一列, 按日成组 (组头 sticky); 每行是时间 / 标题和说明 / 入会。跨天条目按
 // overlap 展开到覆盖的每一天, 时间列显当日实际覆盖段 (首日 `10:00 →` / 中间
 // 「全天」/ 末日 `→ 16:00`); 连续空日折叠成一行。分组与排序在 lib/agendaList。
 //
-// 点击分流复用 useAgendaEntryClick, 三源都开 EventDetailDrawer: mail → 同窗口
-// events 缓存解析回 occurrence 上抛给 Layout (状态形态化 attr / 地点 / Join 也取自
-// 这条解析链); matter / agent → 投影槽位, 抽屉里渲染投影形态并在那儿给「去源头」。
+// 点击分流复用 useAgendaEntryClick, 三源都开 EventDetailPanel: mail → 同窗口
+// events 缓存解析回 occurrence 上抛给 Layout (回复状态 / 地点 / 入会链接也取自
+// 这条解析链); matter / agent → 投影槽位, 侧栏里渲染投影形态并在那儿给「去源头」。
 
-import { useRef } from 'react'
-import { Video } from 'lucide-react'
+import { useImperativeHandle, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import { addDays, todayStartLocal, useCalendarEventsInWindow } from '../hooks/useCalendarEvents'
 import { useAgendaEntryClick } from '../hooks/useAgendaEntryClick'
 import { useCalendarAgenda } from '../hooks/useCalendarAgenda'
+import { useEntrySelected } from '../hooks/useEntrySelected'
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
 import { CalendarQueryError } from '../CalendarQueryError'
 import { extractMeetingLink, MEETING_PROVIDER_LABEL, openMeetingLink } from '../lib/meeting-link'
 import { agendaSrc, resolveMailOccurrence } from '../lib/agendaLayout'
 import { buildAgendaSections, type AgendaRow } from '../lib/agendaList'
 import { ConflictMark } from '../ConflictMark'
-import { RespMark } from '../RespMark'
 import { respStateOf, respStateText } from '../lib/respState'
 import { candidateFromEntry, detectConflicts } from '../lib/conflict'
-import { shortTime } from '../lib/format'
-import { isAgendaEntrySelected } from '../lib/monthGrid'
+import { dayText, shortTime } from '../lib/format'
 import { weekdayLong } from '../lib/weekdays'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { cn } from '@shared/lib/cn'
-import { DUR, gsap, useGSAP } from '@shared/lib/gsap'
-import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { useCalendarView } from '@shared/state/calendar-view'
 
 import { CalendarViewEmpty } from './CalendarViewEmpty'
 
+export interface AgendaViewHandle {
+  scrollToTop: () => void
+}
+
 interface Props {
+  ref?: React.Ref<AgendaViewHandle>
   rangeDays?: number // default 14 天
   /** F5 — view 上提选中事件给 CalendarLayout (仅 mail 源)。 */
   onSelect: (occ: CalendarEventOccurrence) => void
@@ -53,39 +55,30 @@ interface Props {
   onCreate?: () => void
 }
 
-function mdLabel(d: Date): string {
-  return `${d.getMonth() + 1}/${d.getDate()}`
-}
-
-/** 组头: 今天 / 明天 / 周几 + M/D。 */
-function headerLabels(
-  t: TFunction,
-  date: Date,
-  today: Date
-): { ahDay: string; ahDate: string; isToday: boolean } {
+/** 组头第一段: 今天 / 明天 / 周几。 */
+function headDay(t: TFunction, date: Date, today: Date): string {
   const offset = Math.round((date.getTime() - today.getTime()) / 86_400_000)
-  const ahDate = mdLabel(date)
-  if (offset === 0) return { ahDay: t('calendar.view.agenda.today', '今天'), ahDate, isToday: true }
-  if (offset === 1)
-    return { ahDay: t('calendar.view.agenda.tomorrow', '明天'), ahDate, isToday: false }
-  return { ahDay: weekdayLong(t, date.getDay()), ahDate, isToday: false }
+  if (offset === 0) return t('calendar.view.agenda.today', '今天')
+  if (offset === 1) return t('calendar.view.agenda.tomorrow', '明天')
+  return weekdayLong(t, date.getDay())
 }
 
-/** 事项 / Agent 条目的来源标 —— 一眼认出它不是普通会议。mail 源不挂 (整屏
- *  多数是邮箱日程, 每行都标反而是噪音, 源色已经区分)。 */
+/** 标题旁的小标签：事项、Agent 和重要邮件带来的日程。普通邮箱日程占多数，不标。 */
 function sourceTag(t: TFunction, entry: AgendaEntry): string | null {
-  if (entry.source === 'matter') return t('calendar.view.agenda.tagMatter', '事项')
-  if (entry.source === 'agent') return t('calendar.view.agenda.tagAgent', 'Agent')
-  return null
-}
-
-function hasMeetingLink(occ: CalendarEventOccurrence): boolean {
-  if (occ.url && occ.url.length > 0) return true
-  if (occ.location && occ.location.toLowerCase().includes('teams.microsoft.com')) return true
-  return false
+  switch (agendaSrc(entry)) {
+    case 'matter':
+      return t('calendar.view.agenda.tagMatter', '事项')
+    case 'agent':
+      return t('calendar.view.agenda.tagAgent', 'Agent')
+    case 'hot':
+      return t('calendar.view.agenda.tagHot', '重要')
+    default:
+      return null
+  }
 }
 
 export function AgendaView({
+  ref,
   rangeDays = 14,
   onSelect,
   selectedKey = null,
@@ -105,26 +98,12 @@ export function AgendaView({
   // query-optional: 只用来给邮箱日程补回复状态、冲突和能不能拖；读不到时日程照常列出。
   const { data: windowEvents } = useCalendarEventsInWindow({ fromIso, toIso })
   const handleEntryClick = useAgendaEntryClick(onSelect, windowEvents)
+  const isSelected = useEntrySelected(selectedKey)
 
-  // 议程条目挂载/数据变化时逐条 autoAlpha 淡入 (克制 stagger)。stagger 总跨度封顶
-  // 0.2s (amount), 条目再多总时长也 ≤ DUR.base+0.2 ≈ DUR.slow 量级。
-  // reduced-motion no-op。useGSAP({scope}) 自动 cleanup。
   const agendaRef = useRef<HTMLDivElement>(null)
-  const reduce = useReducedMotion()
-  useGSAP(
-    () => {
-      if (reduce || !agendaRef.current) return
-      const items = agendaRef.current.querySelectorAll('.ag-row')
-      if (items.length === 0) return
-      gsap.from(items, {
-        autoAlpha: 0,
-        y: 6,
-        duration: DUR.base,
-        stagger: { each: 0.03, amount: 0.2 }
-      })
-    },
-    { dependencies: [data, reduce], scope: agendaRef }
-  )
+  useImperativeHandle(ref, () => ({
+    scrollToTop: () => agendaRef.current?.scrollTo({ top: 0 })
+  }))
 
   const allDayLabel = t('calendar.shared.allDay', '全天')
   const untitled = t('calendar.shared.untitled', '未命名日程')
@@ -170,7 +149,7 @@ export function AgendaView({
 
   const sections = buildAgendaSections(entries, start, rangeDays)
   const occs = windowEvents ?? []
-  // P5 — 时间冲突标识, 判据单源 lib/conflict.ts (与日/周事件块、详情抽屉同一把
+  // P5 — 时间冲突标识, 判据单源 lib/conflict.ts (与日/周事件块、详情侧栏同一把
   // 尺子)。用未展开的 entries 算: 跨天条目本来就不参与, 展开出来的日行只是同一
   // 条目的分身, 拿它们两两比会自己跟自己冲突。
   const conflicts = detectConflicts(
@@ -204,20 +183,19 @@ export function AgendaView({
           return (
             <div key={section.key} className="ag-gap">
               {section.days === 1
-                ? t('calendar.view.agenda.gapDay', '{d} 无日程', { d: mdLabel(section.from) })
+                ? t('calendar.view.agenda.gapDay', '{d} 无日程', { d: dayText(t, section.from) })
                 : t('calendar.view.agenda.gapRange', '{from} – {to} 无日程', {
-                    from: mdLabel(section.from),
-                    to: mdLabel(section.to)
+                    from: dayText(t, section.from),
+                    to: dayText(t, section.to)
                   })}
             </div>
           )
         }
-        const lbl = headerLabels(t, section.date, start)
         return (
           <section key={section.key} className="ag-group">
-            <div className={cn('ag-head', lbl.isToday && 'is-today')}>
-              <span className="ah-day">{lbl.ahDay}</span>
-              <span className="ah-date">{lbl.ahDate}</span>
+            <div className="ag-head">
+              <span>{headDay(t, section.date, start)}</span>
+              <span>{dayText(t, section.date)}</span>
             </div>
             {section.rows.map((row) => {
               const entry = row.entry
@@ -233,6 +211,7 @@ export function AgendaView({
               const conflictCount = conflicts.get(entry.id) ?? 0
               const resp = respStateOf(occ)
               const respText = resp && respStateText(resp, t)
+              const note = [respText, showLoc && occ.location].filter(Boolean).join(' · ')
               return (
                 // 2.5 — 行根从 <button> 改 <div role="button"> (EmailRow 同款):
                 // 行尾 Join 是真 <button>, 嵌套 button 非法.
@@ -244,10 +223,7 @@ export function AgendaView({
                   <div
                     role="button"
                     tabIndex={0}
-                    className={cn(
-                      'ag-row',
-                      isAgendaEntrySelected(entry, selectedKey) && 'is-selected'
-                    )}
+                    className={cn('ag-row', isSelected(entry) && 'is-selected')}
                     data-src={agendaSrc(entry)}
                     data-resp={(occ?.response_status || '').toUpperCase() || undefined}
                     data-status={(occ?.status || '').toUpperCase() || undefined}
@@ -261,43 +237,36 @@ export function AgendaView({
                   >
                     <div className="ag-time">{timeLabel(row)}</div>
                     <div className="ag-main">
-                      <span className="ag-bar" aria-hidden />
-                      <span className={cn('ag-title', !entry.title && 'empty-field')}>
-                        {entry.title || untitled}
-                      </span>
-                      {tag && <span className="ag-tag">{tag}</span>}
-                      {conflictCount > 0 && <ConflictMark count={conflictCount} />}
-                      {resp && (
-                        <>
-                          <RespMark state={resp} />
-                          <span className="sr-only">{respText}</span>
-                        </>
-                      )}
-                      {occ && hasMeetingLink(occ) && (
-                        <Video className="teams-i" size={11} strokeWidth={2} aria-hidden />
-                      )}
-                      {showLoc && <span className="ag-loc">{occ.location}</span>}
-                      {joinLink && (
-                        <HoverTip
-                          asChild
-                          text={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
-                            p: MEETING_PROVIDER_LABEL[joinLink.provider]
-                          })}
-                        >
-                          <button
-                            type="button"
-                            className="ag-join"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              openMeetingLink(joinLink)
-                            }}
-                          >
-                            <Video size={10} strokeWidth={2.4} aria-hidden />
-                            {t('calendar.join.short', '入会')}
-                          </button>
-                        </HoverTip>
-                      )}
+                      <div className="ag-line">
+                        <span className={cn('ag-title', !entry.title && 'empty-field')}>
+                          {entry.title || untitled}
+                        </span>
+                        {tag && <span className="ag-tag">{tag}</span>}
+                        {conflictCount > 0 && <ConflictMark count={conflictCount} />}
+                      </div>
+                      {note && <div className="ag-note">{note}</div>}
                     </div>
+                    {joinLink && (
+                      <HoverTip
+                        asChild
+                        text={t('calendar.join.title', '加入会议 — 在 {p} 中打开', {
+                          p: MEETING_PROVIDER_LABEL[joinLink.provider]
+                        })}
+                      >
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="ag-join"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openMeetingLink(joinLink)
+                          }}
+                        >
+                          {t('calendar.join.short', '入会')}
+                        </Button>
+                      </HoverTip>
+                    )}
                   </div>
                 </HoverTip>
               )

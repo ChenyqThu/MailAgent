@@ -12,9 +12,9 @@
 // agenda 的 agent 源只展开 custom 与 report 两型（src/calendar_sync/agenda.py），所以这里
 // 也只认这两型的执行记录。
 
-import { ArrowUpRight } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
 import type { AgendaEntry, ReportAgentConfig, ReportStatus } from '@shared/api/types'
 import { useAgentRuns, useLatestReport, useReportConfig } from '@shared/components/agents/hooks'
@@ -25,6 +25,7 @@ import { runErrorText } from '@shared/lib/runErrorText'
 import { sentenceText } from '@shared/components/agents/schedule/sentence'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 
+import { momentText } from '../lib/format'
 import { MetaRow } from './MetaRow'
 import { ProjectionShell } from './ProjectionShell'
 
@@ -111,10 +112,10 @@ function fmtDuration(seconds: number): string {
   return rest > 0 ? `${minutes}m ${rest}s` : `${minutes}m`
 }
 
-function fmtTime(ts: number | null | undefined): string {
+function fmtTime(t: TFunction, ts: number | null | undefined): string {
   if (ts == null) return ''
   const ms = ts < 1e12 ? ts * 1000 : ts
-  return new Date(ms).toLocaleString()
+  return momentText(t, new Date(ms).toISOString())
 }
 
 /** 自定义 agent 的最近一次 run（`GET /api/agent-runs` 第一行）。没有 run → 不渲染。 */
@@ -128,17 +129,15 @@ function LastCustomRun({ agentId }: { agentId: string }): React.ReactElement | n
       <div>
         <div className="flex items-center gap-2">
           <RunStateBadge state={run.state} />
-          <span className="font-mono text-[11px] text-ink-fg-3">
-            {fmtTime(run.finishedAt ?? run.createdAt)}
+          <span className="tabular-nums text-ink-fg-2">
+            {fmtTime(t, run.finishedAt ?? run.createdAt)}
             {typeof run.durationSeconds === 'number'
               ? ` · ${fmtDuration(run.durationSeconds)}`
               : ''}
           </span>
         </div>
         {(run.summary || run.error) && (
-          <div className="mt-1 text-[12.5px] text-ink-fg-1">
-            {run.summary || (run.error && runErrorText(run.error, t))}
-          </div>
+          <div>{run.summary || (run.error && runErrorText(run.error, t))}</div>
         )}
       </div>
     </MetaRow>
@@ -154,14 +153,12 @@ function LastReport({ agentId }: { agentId: string }): React.ReactElement | null
   return (
     <MetaRow label={t('calendar.detail.lastRun', '上次跑的结果')}>
       <div>
-        <div className="font-mono text-[11px] text-ink-fg-3">
+        <div className="tabular-nums text-ink-fg-2">
           {t(...REPORT_STATUS_LABELS[report.status])}
-          {report.generated_at ? ` · ${fmtTime(report.generated_at)}` : ''}
+          {report.generated_at ? ` · ${fmtTime(t, report.generated_at)}` : ''}
         </div>
         {(report.headline || report.error) && (
-          <div className="mt-1 text-[12.5px] text-ink-fg-1">
-            {report.headline || t('agents.reports.failedHint')}
-          </div>
+          <div>{report.headline || t('agents.reports.failedHint')}</div>
         )}
       </div>
     </MetaRow>
@@ -200,7 +197,6 @@ export function AgentEntryDetail({
       )}
       jumpLabel={t('calendar.detail.goAgent', '去 Agent')}
       jumpTitle={t('calendar.detail.goAgentTitle', '在「团队」里打开这个 Agent')}
-      jumpIcon={<ArrowUpRight size={13} strokeWidth={2} />}
       onJump={handleJump}
     >
       <MetaRow label={t('calendar.detail.whatRuns', '这次要跑什么')}>
@@ -208,11 +204,13 @@ export function AgentEntryDetail({
           <div>
             <div>{cfg.title}</div>
             {summaryText && (
-              <div className="desc-box scrollbar-thin mt-1.5">{summaryText.slice(0, 320)}</div>
+              <div className="scrollbar-thin max-h-40 overflow-y-auto whitespace-pre-wrap text-ink-fg-2">
+                {summaryText.slice(0, 320)}
+              </div>
             )}
           </div>
         ) : (
-          <span className="empty-field">
+          <span className="text-ink-fg-2">
             {t('calendar.detail.agentMissing', '这个 Agent 的配置没取到')}
           </span>
         )}
@@ -222,7 +220,7 @@ export function AgentEntryDetail({
         <MetaRow label={t('calendar.detail.triggerRules', '触发规则')}>
           <div>
             {triggerLines(cfg, t, i18n.language || 'zh-CN').map((line) => (
-              <div key={line.key} className={line.disabled ? 'text-ink-fg-3' : undefined}>
+              <div key={line.key} className={line.disabled ? 'text-ink-fg-2' : undefined}>
                 {line.text}
                 {line.disabled && ` · ${t('calendar.detail.triggerDisabled', '已停用')}`}
               </div>

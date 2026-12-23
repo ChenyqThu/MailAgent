@@ -3,8 +3,8 @@
 // 日历面是 2026-05 mockup 复刻交付后从未进过 e2e 网的面。这里补两层验证:
 //
 //   ①【UI smoke — 默认跑】驱动打包 .app, 对真实 userData DB 做数据韧性冒烟:
-//      日历面可达 / 5 视图切换渲染 / 事件点击开抽屉 + Esc 关 / 键盘巡航
-//      (G 前缀视图 · T · ←→ · n 新建 · j/k 锚点 · Enter 开抽屉) / 回复邀请
+//      日历面可达 / 5 视图切换渲染 / 事件点击开侧栏 + Esc 关 / 键盘巡航
+//      (G 前缀视图 · T · ←→ · n 新建 · j/k 锚点 · Enter 开侧栏) / 回复邀请
 //      后立即撤销 (绝不真发 iTIP REPLY) / 邮件详情 MeetingInviteCard「在日历中查看」跳转。
 //      —— 本仓 e2e fixture (electron-fixture.ts) 无 seed 注入机制, 既有 smoke/
 //      screenshots 同样对真实 DB 跑 (screenshots.spec.ts ②「rows OR empty-state」),
@@ -14,14 +14,14 @@
 //      新建表单开合) 不依赖数据, 恒定跑。
 //
 //   ②【真日历 roundtrip — env-gated, 默认 skip】CAL_E2E_LIVE==='1' 才跑:
-//      经新建表单真写 Exchange (CalDAV PUT) → 出现在视图 → 抽屉删除 → 消失。
+//      经新建表单真写 Exchange (CalDAV PUT) → 出现在视图 → 侧栏删除 → 消失。
 //      SUMMARY 用与 Lane B (#9 scripts/dev harness) 同款前缀约定 `[MailAgent 测试] `
 //      便于人工辨识 + finally 清理。UID 前缀 `mailagent-caltest-` 是 Lane B 直连
 //      CalDAV harness 的域 (UI 新建的 UID 由后端生成, 这里凭唯一 SUMMARY 定位)。
 //      默认 CI/本地全 skip, 保护真日历不被误建。
 //
 // selector 纪律: 优先 role/aria/结构型 class (main[aria-label="日历"] /
-// [data-ui-drawer] / role=tab / role=dialog), 视图根用稳定结构 class
+// [data-testid="event-detail-panel"] / role=tab / role=dialog), 视图根用稳定结构 class
 // (.cal-week/.cal-month/.cal-agenda), 不依赖易碎的视觉 class。
 // 文本 selector 前统一 setLocale('zh-CN') 锁定语言。每个用例独立可重跑
 // (beforeEach 冷启 .app, afterEach close)。零新依赖。
@@ -149,7 +149,7 @@ test('键盘: n 开新建事件表单, Esc 关闭', async () => {
   // 桌面构建 IS_WEB_BUILD=false → n 快捷键接 handleNewEvent。EventFormModal
   // role=dialog aria-labelledby=efm-title (标题「新建事件」)。
   await win.keyboard.press('n')
-  const modal = win.locator('.efm-modal[role="dialog"]')
+  const modal = win.locator('[role="dialog"][aria-labelledby="efm-title"]')
   await expect(modal).toBeVisible({ timeout: 5_000 })
   await expect(modal.locator('#efm-title')).toBeVisible()
   // Esc 关 (表单 title input 已 autofocus, 走 modal 自身 Esc handler)。
@@ -157,7 +157,7 @@ test('键盘: n 开新建事件表单, Esc 关闭', async () => {
   await expect(modal).not.toBeVisible({ timeout: 5_000 })
 })
 
-test('事件点击开抽屉, Esc 关闭 (数据韧性)', async () => {
+test('事件点击开侧栏, Esc 关闭 (数据韧性)', async () => {
   await gotoCalendar(win)
   const ev = await firstAgendaEvent(win)
   test.skip(
@@ -165,30 +165,30 @@ test('事件点击开抽屉, Esc 关闭 (数据韧性)', async () => {
     '真实 DB agenda 未来 14 天无事件 — 数据韧性跳过 (dogfood 真日历有事件时行使)'
   )
   await ev!.click()
-  // Drawer 打开 = [data-ui-drawer] 就位 + .dw-title 有内容。
-  const drawer = win.locator('[data-ui-drawer]')
-  await expect(drawer).toBeVisible({ timeout: 5_000 })
-  await expect(drawer.locator('.dw-title')).toBeVisible()
+  // 侧栏打开 = [data-testid="event-detail-panel"] 就位 + 标题有内容。
+  const panel = win.locator('[data-testid="event-detail-panel"]')
+  await expect(panel).toBeVisible({ timeout: 5_000 })
+  await expect(panel.locator('h2')).toBeVisible()
   await win.keyboard.press('Escape')
-  await expect(drawer).not.toBeVisible({ timeout: 5_000 })
+  await expect(panel).not.toBeVisible({ timeout: 5_000 })
 })
 
-test('键盘: j 移动选中锚点, Enter 开抽屉 (数据韧性)', async () => {
+test('键盘: j 移动选中锚点, Enter 开侧栏 (数据韧性)', async () => {
   await gotoCalendar(win)
   const ev = await firstAgendaEvent(win)
   test.skip(ev === null, '真实 DB agenda 无事件 — 数据韧性跳过')
-  // j 只动锚点 (不开抽屉): 某行获得 .is-selected。
+  // j 只动锚点 (不开侧栏): 某行获得 .is-selected。
   await win.keyboard.press('j')
   await expect(win.locator('.cal-agenda .ag-row.is-selected')).toHaveCount(1, { timeout: 5_000 })
-  // Enter 把锚点提升为 active → 开抽屉。
+  // Enter 把锚点提升为 active → 开侧栏。
   await win.keyboard.press('Enter')
-  await expect(win.locator('[data-ui-drawer]')).toBeVisible({ timeout: 5_000 })
+  await expect(win.locator('[data-testid="event-detail-panel"]')).toBeVisible({ timeout: 5_000 })
   await win.keyboard.press('Escape')
 })
 
 test('回复邀请后立即撤销 — 绝不发送 iTIP REPLY (数据韧性)', async () => {
   await gotoCalendar(win)
-  // 需要一个 attendee 事件 (非 owner) 的抽屉才有 .btn-rsvp。遍历 agenda 前若干
+  // 需要一个 attendee 事件 (非 owner) 的侧栏才有回复三键。遍历 agenda 前若干
   // 事件找命中, 预算限制避免长跑; 找不到就跳过。
   const rows = win.locator('.cal-agenda .ag-row')
   await switchView(win, VIEW.agenda)
@@ -197,20 +197,20 @@ test('回复邀请后立即撤销 — 绝不发送 iTIP REPLY (数据韧性)', a
   const total = await rows.count().catch(() => 0)
   test.skip(total === 0, '真实 DB agenda 无事件 — 数据韧性跳过')
 
-  const drawer = win.locator('[data-ui-drawer]')
+  const panel = win.locator('[data-testid="event-detail-panel"]')
   let rsvpBtn: Locator | null = null
   const budget = Math.min(total, 8)
   for (let i = 0; i < budget; i++) {
     await rows.nth(i).click()
-    await expect(drawer).toBeVisible({ timeout: 5_000 })
-    // dw-foot 的 RSVP 三键仅 attendee (非 owner) 事件渲染。
-    const candidate = drawer.locator('.btn-rsvp').first()
+    await expect(panel).toBeVisible({ timeout: 5_000 })
+    // RSVP 三键仅 attendee (非 owner) 事件渲染。
+    const candidate = panel.getByRole('button', { name: /^(接受|Accept)$/ })
     if (await candidate.isVisible().catch(() => false)) {
       rsvpBtn = candidate
       break
     }
     await win.keyboard.press('Escape')
-    await expect(drawer).not.toBeVisible({ timeout: 5_000 })
+    await expect(panel).not.toBeVisible({ timeout: 5_000 })
   }
   test.skip(
     rsvpBtn === null,
@@ -227,7 +227,7 @@ test('回复邀请后立即撤销 — 绝不发送 iTIP REPLY (数据韧性)', a
   await expect(rsvpBtn!).toHaveAttribute('aria-pressed', 'true')
   await undo.click()
   await expect(rsvpBtn!).toHaveAttribute('aria-pressed', 'false')
-  await expect(drawer).toBeVisible()
+  await expect(panel).toBeVisible()
 })
 
 test('邮件详情 MeetingInviteCard「在日历中查看」跳日历面 (数据韧性/降级)', async () => {
@@ -285,17 +285,16 @@ test('真日历 roundtrip: 新建 → 出现 → 删除 → 消失 (CAL_E2E_LIVE
   const summary = `[MailAgent 测试] roundtrip ${Date.now()}`
   await gotoCalendar(win)
 
-  const drawer = win.locator('[data-ui-drawer]')
+  const panel = win.locator('[data-testid="event-detail-panel"]')
   let created = false
   try {
     // ── 新建: n 开表单 → 填标题 → 保存 (CalDAV PUT) ──
     await win.keyboard.press('n')
-    const modal = win.locator('.efm-modal[role="dialog"]')
+    const modal = win.locator('[role="dialog"][aria-labelledby="efm-title"]')
     await expect(modal).toBeVisible({ timeout: 5_000 })
     await modal.locator('#ef-title').fill(summary)
-    // 保存/创建: efm-foot 主按钮 .btn-primary (create 态文案「创建」, 用 class
-    // 避开 创建/创建中 文案切换) → handleSubmit → CalDAV PUT。
-    await modal.locator('.efm-foot .btn-primary').click()
+    // 创建 → handleSubmit → CalDAV PUT。
+    await modal.getByRole('button', { name: /^(创建|Create)/ }).click()
     await expect(modal).not.toBeVisible({ timeout: 15_000 })
     created = true
 
@@ -304,12 +303,12 @@ test('真日历 roundtrip: 新建 → 出现 → 删除 → 消失 (CAL_E2E_LIVE
     const row = win.locator('.cal-agenda .ag-row', { hasText: summary })
     await expect(row).toBeVisible({ timeout: 20_000 })
 
-    // ── 删除: 开抽屉 → 删除 → 8 秒撤销提示 → 提交后消失 ──
+    // ── 删除: 开侧栏 → 删除 → 8 秒撤销提示 → 提交后消失 ──
     await row.click()
-    await expect(drawer).toBeVisible({ timeout: 5_000 })
-    await drawer.locator('.btn-op.delete').click()
-    // 删除关抽屉 + push undo toast; 等 undo 窗口 (8 秒) 过, 事件真 CalDAV DELETE。
-    await expect(drawer).not.toBeVisible({ timeout: 5_000 })
+    await expect(panel).toBeVisible({ timeout: 5_000 })
+    await panel.getByRole('button', { name: /^(删除|Delete)/ }).click()
+    // 删除收起侧栏 + push undo toast; 等 undo 窗口 (8 秒) 过, 事件真 CalDAV DELETE。
+    await expect(panel).not.toBeVisible({ timeout: 5_000 })
     await expect(win.locator('.cal-agenda .ag-row', { hasText: summary })).toHaveCount(0, {
       timeout: 20_000
     })
@@ -330,8 +329,8 @@ test('真日历 roundtrip: 新建 → 出现 → 删除 → 消失 (CAL_E2E_LIVE
           .first()
           .click()
           .catch(() => {})
-        await drawer
-          .locator('.btn-op.delete')
+        await panel
+          .getByRole('button', { name: /^(删除|Delete)/ })
           .click({ timeout: 3_000 })
           .catch(() => {})
         await win.waitForTimeout(10_000)

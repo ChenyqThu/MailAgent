@@ -4,12 +4,12 @@
 // lane 堆叠) + wk-body (56px 时刻槽 + N 日列 × 24h 网格)。日视图 = dayCount 1,
 // 周视图 = dayCount 7, 除列数外零分叉。
 //
-// 数据: 三源聚合 useCalendarAgenda (窗口 = 本地日/周);
+// 数据: 三源聚合 useCalendarAgenda (窗口 = 本地日/周)。同一天带时刻的条目不分来源
+// 一起分列 (lib/dayColumns), 卡片互不重叠; 一列放不下时最后一列合成「+N」。
 //   - mail 定时条目 → 同窗口 events 缓存解析成 occurrence (与 Layout j/k 巡航
 //     同 queryKey, 零额外 IPC) 交给 EventBlock —— 拖拽改期 / Join / 状态形态化
-//     (斜纹=暂定 / 空心=待回复 / 删除线=拒绝取消) 全部保留;
-//   - matter/agent 时间点 (endIso=null) → .evt-mark 时刻标记 (不撑假时长,
-//     月视图胶囊件语言), 点击分流走 useAgendaEntryClick;
+//     (斜纹=暂定 / 空心=待回复 / 删除线=拒绝取消);
+//   - 只有时刻的条目 → MomentBlock (不撑假时长), 点击分流走 useAgendaEntryClick;
 //   - 全天/跨天 → 置顶色带, 点击同分流。
 // 组级开关与成员级勾选 (calendar-view store: sources + excluded) 经 hook select
 // 生效, 切勾选不重发请求。二级栏日历源树与工具条「按日历筛选」写的是同一份
@@ -19,40 +19,60 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CalendarQueryError } from '../CalendarQueryError'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { EventBlock, type EventRescheduleInput } from '../EventBlock'
+import { EventBlock, FoldBlock, MomentBlock, type EventRescheduleInput } from '../EventBlock'
 import {
   agendaSrc,
   groupEntriesByLocalDay,
-  layoutDayMoments,
+  isMoment,
   layoutTimelineBands,
   resolveMailOccurrence,
   splitTimelineEntries
 } from '../lib/agendaLayout'
+import { agendaPopAt, type AgendaPopState } from '../lib/agendaPop'
+import { columnCapacity, drawnBox, layoutDayColumns, placeStyle } from '../lib/dayColumns'
 import { respStateOf, respStateText } from '../lib/respState'
 import { candidateFromEntry, detectConflicts } from '../lib/conflict'
-import { isTodayLocal, pad, shortTime, ymd } from '../lib/format'
+import { clockRangeText, dayText, isSameDay, isTodayLocal, ymd } from '../lib/format'
 import { occurrenceKey } from '../lib/key-nav'
-import { isAgendaEntrySelected } from '../lib/monthGrid'
-import { newEventAtOffset, type NewEventDefaults } from '../lib/newEventDefaults'
+import { newEventAtOffset, newEventBetween } from '../lib/newEventDefaults'
 import { canRsvpFor } from '../lib/rsvp'
-import { HOUR_PX } from '../lib/timeGrid'
+import { HOUR_PX, minutesToPx } from '../lib/timeGrid'
 import { weekdayShort } from '../lib/weekdays'
-import { addDays, layoutDay, useCalendarEventsInWindow } from '../hooks/useCalendarEvents'
+import { addDays, useCalendarEventsInWindow } from '../hooks/useCalendarEvents'
 import { useAgendaEntryClick } from '../hooks/useAgendaEntryClick'
 import { useCalendarAgenda } from '../hooks/useCalendarAgenda'
+import type { DropPoint } from '../hooks/useDropLanding'
+import { useEntrySelected } from '../hooks/useEntrySelected'
+import { useMeasured } from '../hooks/useMeasured'
+import { useNewEventDraft, type NewEventDraft } from '../hooks/useNewEventDraft'
+import { usePageTurn } from '../hooks/usePageTurn'
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { cn } from '@shared/lib/cn'
 import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { useCalendarView } from '@shared/state/calendar-view'
 
+import { AgendaPop } from './AgendaPop'
 import { CalendarViewEmpty } from './CalendarViewEmpty'
+import { QuickCreate } from './QuickCreate'
 import { TimelineSkeleton } from './TimelineSkeleton'
 
-/** 色带条高 18 + 2 间距 (月视图 lane 步进同款)。 */
-const BAND_STEP_PX = 20
+/** 色带条高 20 + 2 间距。 */
+const BAND_STEP_PX = 22
+const BAND_TOP_PX = 3
+/** 全天行超过这么多行就收起: 最后一行让给「还有 N 项」。 */
+const MAX_BAND_ROWS = 3
+
+/** 翻页时移动的内容：卡片和全天行。 */
+const PAGE_CONTENT = '.day-cards, .wk-bandarea > *'
+/** 小卡片从草稿块左端这一段旁边展开：日视图里草稿块有一整屏宽。 */
+const DRAFT_ANCHOR: React.CSSProperties = { left: 0, width: 'min(100%, 160px)' }
+
+const msToPx = (ms: number): number => minutesToPx(ms / 60_000)
+const widthOf = (el: HTMLElement): number => el.clientWidth
 
 interface Props {
   /** 区起点 (本地 00:00): 日视图 = 当日, 周视图 = 周一。 */
@@ -67,8 +87,8 @@ interface Props {
   onReschedule?: (occ: CalendarEventOccurrence, next: EventRescheduleInput) => void
   /** 判组织者用 — 与 drawer 的编辑门控同一判据 (非组织者只能 RSVP, 不能改期)。 */
   userEmail?: string | null
-  /** 打开新建弹窗；`at` 是双击的时段，不给就用正在看的日期。不传 = 不能新建。 */
-  onCreate?: (at?: NewEventDefaults) => void
+  /** 打开完整的新建表单，先填正在看的日期。不传 = 不能新建，格子里也拖不出新日程。 */
+  onCreate?: () => void
 }
 
 export function TimelineView({
@@ -82,13 +102,17 @@ export function TimelineView({
   onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
-  const dowClass = useCjkMonoSwap('wk-dow', 'wk-dow is-cjk')
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [now, setNow] = useState(() => new Date())
   // Lane C (#5) — 拖完 10s 内以本地 override 定位/显示 (服务端还没回填)。
   const timeOverrides = useCalendarTimeOverrides((s) => s.overrides)
   const sources = useCalendarView((s) => s.sources)
   const excluded = useCalendarView((s) => s.excluded)
+  // 几个日列一样宽, 量第一列就够; 窗口或详情栏改变宽度时重算放得下几列。
+  const [dayColRef, dayWidthPx] = useMeasured(widthOf)
+  const [pop, setPop] = useState<AgendaPopState | null>(null)
+  const [allBandsOpen, setAllBandsOpen] = useState(false)
+  const { draft, draw, place: placeDraft, discard } = useNewEventDraft()
 
   const gridStartMs = gridStart.getTime()
   const days = useMemo(
@@ -99,19 +123,30 @@ export function TimelineView({
   const fromIso = new Date(gridStartMs).toISOString()
   const toIso = addDays(new Date(gridStartMs), dayCount).toISOString()
 
-  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } =
-    useCalendarAgenda({ fromIso, toIso }, sources, true, excluded)
+  const agenda = useCalendarAgenda({ fromIso, toIso }, sources, true, excluded)
+  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } = agenda
   // mail 条目解析用的同窗口 occurrences — 与 Layout j/k 巡航同 queryKey,
   // react-query 缓存命中, 零额外 IPC。
   // query-optional: 只用来给邮箱日程补回复状态、冲突和能不能拖；读不到时日程照常列出。
   const { data: windowEvents } = useCalendarEventsInWindow({ fromIso, toIso })
   const handleEntryClick = useAgendaEntryClick(onSelect, windowEvents)
+  const isSelected = useEntrySelected(selectedKey)
 
   // refresh now-line each minute
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000)
     return () => clearInterval(timer)
   }, [])
+
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  usePageTurn(rootRef, PAGE_CONTENT, gridStartMs, !agenda.isPlaceholderData)
+
+  // 松手的位置只给紧接着画出来的那张卡片用：它要是被收进了「+N」，这个位置就作废。
+  const dropsRef = useRef<DropPoint | null>(null)
+  const reduceMotion = useReducedMotion()
+  useLayoutEffect(() => {
+    dropsRef.current = null
+  })
 
   // 第一次出现网格时定位: 含今天 → 当前时间往前 1 小时, 否则 8:00。之后翻页保持滚动位置;
   // 加载或失败时网格卸掉, 再出现时回到卸掉之前的位置。
@@ -149,34 +184,59 @@ export function TimelineView({
   }
   const entries = data ?? []
 
-  const { bands: bandEntries, timed, moments } = splitTimelineEntries(entries)
+  const { bands: bandEntries, timed } = splitTimelineEntries(entries)
   const { bands, laneCount } = layoutTimelineBands(bandEntries, new Date(gridStartMs), dayCount)
   const timedByDay = groupEntriesByLocalDay(timed)
-  const momentsByDay = groupEntriesByLocalDay(moments)
   const occs = windowEvents ?? []
   const listed = new Set(occs)
+  const occOf = (entry: AgendaEntry): CalendarEventOccurrence | null =>
+    entry.source === 'mail' ? resolveMailOccurrence(entry, occs) : null
 
-  // now line — 区内含今天才画
-  const showNow = days.some(isTodayLocal)
-  const nowTopPx = ((now.getHours() * 60 + now.getMinutes()) / 60) * HOUR_PX
+  // 收起时选中的那条正好在看不见的行里, 就照展开画, 不然找不到选中的是哪条。
+  const collapsible = laneCount > MAX_BAND_ROWS
+  const revealsSelected = bands.some((b) => b.lane >= MAX_BAND_ROWS - 1 && isSelected(b.entry))
+  const collapsed = collapsible && !allBandsOpen && !revealsSelected
+  const shownLanes = collapsed ? MAX_BAND_ROWS - 1 : laneCount
+  const hiddenBands = bands.filter((b) => b.lane >= shownLanes)
+
+  const nowTopPx = minutesToPx(now.getHours() * 60 + now.getMinutes())
+  const maxCols = columnCapacity(dayWidthPx)
+
+  /** 这张卡片拖不动的原因。列表数据还没到、刚建还没同步回来时 occ 是临时拼的，看不出是不是
+   *  周期会议，改期会改到整个系列。 */
+  const dragRefusalOf = (
+    entry: AgendaEntry,
+    occ: CalendarEventOccurrence | null
+  ): string | null => {
+    if (occ === null || entry.source !== 'mail') {
+      return t('calendar.view.dragRefused', '不能在日历上改时间，点开可以看详情')
+    }
+    if (canRsvpFor(occ.organizer, userEmail)) {
+      return t('calendar.drawer.ops.ownerOnly', '只能由组织者修改')
+    }
+    if (!listed.has(occ)) {
+      return t('calendar.drawer.ops.editPending', '还没读到这场日程的完整信息，暂时不能编辑')
+    }
+    return null
+  }
 
   return (
-    <div className="cal-week">
+    <div ref={rootRef} className="cal-week">
       {/* 表头 + 浮在网格顶部的提示层：空态和刷新失败的提示不占网格高度，出现或消失时
           表头和时间轴不上下跳。无日程 / 被筛选藏起来 / 从未同步 / 同步失败由
-          CalendarViewEmpty 判定；网格照常画，双击新建仍可用。 */}
+          CalendarViewEmpty 判定；网格照常画，照样能在上面新建。 */}
       <div className="relative shrink-0">
         <div className="wk-headrow" style={{ gridTemplateColumns: gridCols }}>
           <div className="wk-corner" />
           {days.map((d) => (
             <div key={ymd(d)} className={cn('wk-dayhead', isTodayLocal(d) && 'is-today')}>
-              <div className={dowClass}>{weekdayShort(t, d.getDay())}</div>
+              <div className="wk-dow">{weekdayShort(t, d.getDay())}</div>
               <div className="wk-dn">{d.getDate()}</div>
             </div>
           ))}
         </div>
         {(isError || entries.length === 0) && (
-          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm">
+          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1">
             {isError && (
               <StaleDataNotice
                 updatedAt={dataUpdatedAt}
@@ -202,30 +262,66 @@ export function TimelineView({
         <div className="wk-alldayrow" style={{ gridTemplateColumns: '56px 1fr' }}>
           <div className="allday-gutter">
             <span>{t('calendar.shared.allDay', '全天')}</span>
+            {collapsible && allBandsOpen && !revealsSelected && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-5 px-1 font-normal text-ink-fg-2"
+                onClick={() => setAllBandsOpen(false)}
+              >
+                {t('calendar.view.allDay.collapse', '收起')}
+              </Button>
+            )}
           </div>
-          <div className="wk-bandarea" style={{ height: laneCount * BAND_STEP_PX + 4 }}>
+          <div
+            className="wk-bandarea"
+            style={{ height: Math.min(laneCount, shownLanes + 1) * BAND_STEP_PX + 4 }}
+          >
+            {collapsed &&
+              days.map((d, i) => {
+                const n = hiddenBands.filter(
+                  (b) => b.startCol <= i && i < b.startCol + b.span
+                ).length
+                if (n === 0) return null
+                return (
+                  <Button
+                    key={ymd(d)}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="absolute h-5 justify-start overflow-hidden rounded-[var(--r-tag)] px-[7px] font-normal text-ink-fg-2"
+                    style={{
+                      left: `calc(${(i * 100) / dayCount}% + 3px)`,
+                      width: `calc(${100 / dayCount}% - 6px)`,
+                      top: BAND_TOP_PX + shownLanes * BAND_STEP_PX
+                    }}
+                    onClick={() => setAllBandsOpen(true)}
+                  >
+                    {t('calendar.view.month.moreItems', '还有 {n} 项', { n })}
+                  </Button>
+                )
+              })}
             {bands.map((band) => {
-              const occ =
-                band.entry.source === 'mail' ? resolveMailOccurrence(band.entry, occs) : null
+              if (band.lane >= shownLanes) return null
+              const occ = occOf(band.entry)
               const resp = respStateOf(occ)
               const bandLabel = [band.entry.title, resp && respStateText(resp, t)]
                 .filter(Boolean)
                 .join(' · ')
               return (
                 <HoverTip key={band.entry.id} asChild text={bandLabel}>
+                  {/* eslint-disable-next-line mailagent/no-raw-control -- 日程色带：位置和宽度按日期算，底色按来源和回复状态变 */}
                   <button
                     type="button"
-                    className={cn(
-                      'm-band',
-                      isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
-                    )}
+                    className={cn('m-band', isSelected(band.entry) && 'is-selected')}
                     data-src={agendaSrc(band.entry)}
                     data-resp={(occ?.response_status || '').toUpperCase() || undefined}
                     data-status={(occ?.status || '').toUpperCase() || undefined}
                     style={{
-                      left: `calc(${(band.startCol * 100) / dayCount}% + 4px)`,
-                      width: `calc(${(band.span * 100) / dayCount}% - 8px)`,
-                      top: 3 + band.lane * BAND_STEP_PX
+                      left: `calc(${(band.startCol * 100) / dayCount}% + 3px)`,
+                      width: `calc(${(band.span * 100) / dayCount}% - 6px)`,
+                      top: BAND_TOP_PX + band.lane * BAND_STEP_PX
                     }}
                     onClick={() => handleEntryClick(band.entry)}
                     aria-label={bandLabel}
@@ -245,6 +341,8 @@ export function TimelineView({
         className="wk-body scrollbar-thin"
         onScroll={(e) => {
           scrollTopRef.current = e.currentTarget.scrollTop
+          // 浮层钉在窗口上, 网格滚走后它就不挨着「+N」了。
+          setPop(null)
         }}
       >
         <div className="wk-grid" style={{ gridTemplateColumns: gridCols }}>
@@ -252,110 +350,177 @@ export function TimelineView({
           <div className="hour-gutter">
             {Array.from({ length: 24 }, (_, h) => (
               <div key={h} className="hour-label">
-                <span>{h === 0 ? '' : `${pad(h)}:00`}</span>
+                <span>{h === 0 ? '' : `${h}:00`}</span>
               </div>
             ))}
           </div>
 
           {/* day columns */}
-          {days.map((d) => {
+          {days.map((d, dayIndex) => {
             const dayKey = ymd(d)
             const dayMs = d.getTime()
-            const resolved = (timedByDay.get(dayKey) ?? []).map((entry) => ({
-              entry,
-              occ: resolveMailOccurrence(entry, occs)
-            }))
-            const entryOf = new Map<CalendarEventOccurrence, AgendaEntry>(
-              resolved.map((r) => [r.occ, r.entry])
-            )
+            const items = (timedByDay.get(dayKey) ?? []).map((entry) => {
+              const occ = occOf(entry)
+              const own = isMoment(entry) ? null : occ
+              // 恒走 occurrenceKey: override 是 useEventReschedule 用它写进去的,
+              // 手抄一份就等于用两把尺子 — 形状一变 override 静默失配。
+              const key = occ ? occurrenceKey(occ) : entry.id
+              const override = timeOverrides[key] ?? null
+              const startMs = Date.parse(
+                override?.startIso ?? own?.occurrence_start_iso ?? entry.startIso
+              )
+              const endMs =
+                own === null ? startMs : Date.parse(override?.endIso ?? own.occurrence_end_iso)
+              const topPx = msToPx(startMs - dayMs)
+              const heightPx = msToPx(endMs - startMs)
+              return { entry, occ: own, key, override, topPx, heightPx }
+            })
             // P5 — 时间冲突只在同一天的定时块之间成立 (跨天条目走置顶色带,
-            // 不参与); 判据单源 lib/conflict.ts, 与议程行 / 抽屉同一把尺子。
+            // 不参与); 判据单源 lib/conflict.ts, 与议程行 / 详情同一把尺子。
             const conflicts = detectConflicts(
-              resolved
-                .map((r) => candidateFromEntry(r.entry, r.occ))
+              items
+                .map((it) => candidateFromEntry(it.entry, it.occ))
                 .filter((c): c is NonNullable<typeof c> => c !== null)
             )
-            const laid = layoutDay(resolved.map((r) => r.occ))
-            const dayMoments = layoutDayMoments(momentsByDay.get(dayKey) ?? [], dayMs, HOUR_PX)
+            const cards = layoutDayColumns(
+              items.map((item) => ({ item, box: drawnBox(item.topPx, item.heightPx) })),
+              maxCols
+            )
             return (
-              <div key={dayKey} className={cn('day-col', isTodayLocal(d) && 'is-today')}>
+              <div key={dayKey} ref={dayIndex === 0 ? dayColRef : undefined} className="day-col">
                 {/* 24 hour cells for visual grid */}
                 {Array.from({ length: 24 }, (_, h) => (
                   <div
                     key={h}
                     className="hour-cell"
-                    title={
-                      onCreate ? t('calendar.shared.dblClickToCreate', '双击新建日程') : undefined
-                    }
+                    onPointerDown={(e) => {
+                      if (!onCreate) return
+                      const from =
+                        h * HOUR_PX + e.clientY - e.currentTarget.getBoundingClientRect().top
+                      draw(e, scrollRef.current, ({ dyPx }) =>
+                        newEventBetween(d, from, from + dyPx)
+                      )
+                    }}
                     onDoubleClick={(e) => {
+                      if (!onCreate) return
                       const offset = e.clientY - e.currentTarget.getBoundingClientRect().top
-                      onCreate?.(newEventAtOffset(d, h * HOUR_PX + offset))
+                      placeDraft(newEventAtOffset(d, h * HOUR_PX + offset))
                     }}
                   />
                 ))}
-                {/* mail 定时块 — EventBlock (拖拽/Join/形态化全保留), 按源着色 */}
-                {laid.map(({ occ, col, totalCols }) => {
-                  // 恒走 occurrenceKey: override 是 useEventReschedule 用它写进去的,
-                  // 手抄一份就等于用两把尺子 — 形状一变 override 静默失配。
-                  const key = occurrenceKey(occ)
-                  const override = timeOverrides[key] ?? null
-                  const startMs = Date.parse(override?.startIso ?? occ.occurrence_start_iso)
-                  const endMs = Date.parse(override?.endIso ?? occ.occurrence_end_iso)
-                  const topPx = ((startMs - dayMs) / 3_600_000) * HOUR_PX
-                  const heightPx = ((endMs - startMs) / 3_600_000) * HOUR_PX
-                  const entry = entryOf.get(occ)
-                  // 非组织者改不动 (服务端也会拒), 不给必失败的拖拽手感。
-                  // 列表数据还没到时 occ 是临时拼的, 看不出是周期会议, 改期会改到整个系列。
-                  const canDrag =
-                    !!onReschedule && listed.has(occ) && !canRsvpFor(occ.organizer, userEmail)
-                  return (
-                    <EventBlock
-                      key={`b-${key}`}
-                      event={occ}
-                      src={entry && agendaSrc(entry) === 'hot' ? 'hot' : 'mail'}
-                      topPx={topPx}
-                      heightPx={heightPx}
-                      col={col}
-                      totalCols={totalCols}
-                      selected={selectedKey === key}
-                      conflictCount={entry ? (conflicts.get(entry.id) ?? 0) : 0}
-                      onClick={() => onSelect(occ)}
-                      timeOverride={override}
-                      onReschedule={canDrag ? (next) => onReschedule?.(occ, next) : undefined}
-                    />
-                  )
-                })}
-                {/* 时刻标记 — matter/agent 时间点, 不撑假时长 (月视图胶囊件语言) */}
-                {dayMoments.map(({ entry, topPx }) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    className="evt-mark"
-                    data-src={agendaSrc(entry)}
-                    style={{ top: topPx }}
-                    onClick={() => handleEntryClick(entry)}
-                    title={entry.title}
-                  >
-                    <span className="m-evt-dot" aria-hidden />
-                    <span className="m-evt-title">{entry.title}</span>
-                    <span className="m-evt-time">{shortTime(entry.startIso)}</span>
-                  </button>
-                ))}
+                <div className="day-cards">
+                  {cards.map(({ items: shown, group, box, place }) => {
+                    const { entry, occ, key, override, topPx, heightPx } = shown[0]
+                    if (shown.length > 1) {
+                      return (
+                        <FoldBlock
+                          key={`fold-${key}`}
+                          items={shown.map((it) => it.entry)}
+                          box={box}
+                          place={place}
+                          selected={shown.some((it) => isSelected(it.entry))}
+                          onOpen={(anchor) =>
+                            setPop(
+                              agendaPopAt(
+                                anchor,
+                                group.map((it) => it.entry),
+                                dayText(t, d)
+                              )
+                            )
+                          }
+                        />
+                      )
+                    }
+                    if (occ === null) {
+                      return (
+                        <MomentBlock
+                          key={entry.id}
+                          entry={entry}
+                          box={box}
+                          place={place}
+                          selected={isSelected(entry)}
+                          dragRefusal={onReschedule && (dragRefusalOf(entry, null) ?? undefined)}
+                          onClick={() => handleEntryClick(entry)}
+                        />
+                      )
+                    }
+                    const refusal = dragRefusalOf(entry, occ)
+                    return (
+                      <EventBlock
+                        key={`b-${key}`}
+                        event={occ}
+                        src={agendaSrc(entry) === 'hot' ? 'hot' : 'mail'}
+                        topPx={topPx}
+                        heightPx={heightPx}
+                        place={place}
+                        selected={isSelected(entry)}
+                        conflictCount={conflicts.get(entry.id) ?? 0}
+                        onClick={() => handleEntryClick(entry)}
+                        timeOverride={override}
+                        onReschedule={
+                          onReschedule && refusal === null
+                            ? (next) => onReschedule(occ, next)
+                            : undefined
+                        }
+                        dragRefusal={onReschedule && (refusal ?? undefined)}
+                        dropsRef={reduceMotion ? undefined : dropsRef}
+                      />
+                    )
+                  })}
+                </div>
+                {draft && isSameDay(draft.range.start, d) && (
+                  <DraftBlock
+                    key={draft.id}
+                    draft={draft}
+                    dayMs={dayMs}
+                    onClosed={() => discard(draft.id)}
+                  />
+                )}
+                {isTodayLocal(d) && (
+                  <div className="now-line" style={{ top: `${nowTopPx}px` }} aria-hidden />
+                )}
               </div>
             )
           })}
-
-          {/* now line + bubble — 区内含今天才画 */}
-          {showNow && (
-            <>
-              <div className="now-bubble" style={{ top: `${nowTopPx}px` }}>
-                {pad(now.getHours())}:{pad(now.getMinutes())}
-              </div>
-              <div className="now-line" style={{ top: `${nowTopPx}px` }} aria-hidden />
-            </>
-          )}
         </div>
       </div>
+      <AgendaPop
+        pop={pop}
+        occOf={occOf}
+        isSelected={isSelected}
+        onPick={handleEntryClick}
+        onClose={() => setPop(null)}
+      />
+    </div>
+  )
+}
+
+/** 还没建的一段：虚线框里写起止时刻，松手后旁边弹出小卡片。 */
+function DraftBlock({
+  draft,
+  dayMs,
+  onClosed
+}: {
+  draft: NewEventDraft
+  dayMs: number
+  onClosed: () => void
+}): React.ReactElement {
+  const { start, end } = draft.range
+  const topPx = msToPx(start.getTime() - dayMs)
+  const box = drawnBox(topPx, msToPx(end.getTime() - dayMs) - topPx)
+  return (
+    <div
+      className="evt-draft"
+      style={{
+        top: `${box.topPx}px`,
+        height: `${box.heightPx}px`,
+        ...placeStyle({ col: 0, span: 1, cols: 1 })
+      }}
+    >
+      <span>{clockRangeText(start, end)}</span>
+      {!draft.drawing && (
+        <QuickCreate range={draft.range} anchorStyle={DRAFT_ANCHOR} onClosed={onClosed} />
+      )}
     </div>
   )
 }

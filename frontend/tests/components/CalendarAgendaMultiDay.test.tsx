@@ -192,8 +192,8 @@ describe('AgendaView 空日折叠', () => {
     const gaps = container.querySelectorAll('.ag-gap')
     // 中间空 1 天 (明天) + 尾部空 2 天
     expect(gaps).toHaveLength(2)
-    expect(gaps[0].textContent).toMatch(/^\d+\/\d+ 无日程$/)
-    expect(gaps[1].textContent).toMatch(/^\d+\/\d+ – \d+\/\d+ 无日程$/)
+    expect(gaps[0].textContent).toMatch(/^\d+ 月 \d+ 日 无日程$/)
+    expect(gaps[1].textContent).toMatch(/^\d+ 月 \d+ 日 – \d+ 月 \d+ 日 无日程$/)
     // 折叠的是空白日, 有条目的两天照常成组
     expect(container.querySelectorAll('.ag-group')).toHaveLength(2)
   })

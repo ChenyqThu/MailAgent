@@ -52,11 +52,10 @@ export function aggregateSourceMembers(
     .sort((a, b) => a.label.localeCompare(b.label))
 }
 
-/** 排除集 → 「按日历筛选」下拉要的**选中集**。
+/** 排除集 → `filterOccurrencesByCalendars` 要的**选中集**。
  *
- *  下拉的既有语义是「空数组 = 全部」（`filterOccurrencesByCalendars` 也是这么读的），
- *  排除集为空时就返回空数组，别返回全量清单 —— 那会在日历名还没加载完的一瞬间
- *  变成「一个都没选中」。反方向（选中集 → 排除集）在 store 的 `setSelectedMembers`。 */
+ *  那边把空数组读成「全部」，排除集为空时就返回空数组，别返回全量清单 —— 那会在日历名
+ *  还没加载完的一瞬间变成「一个都没选中」。 */
 export function selectionFromExclusions(
   allIds: readonly string[],
   excluded: ReadonlySet<string>

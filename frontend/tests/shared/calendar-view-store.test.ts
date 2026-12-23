@@ -3,7 +3,6 @@
 // task 08-27 P3 / dogfood 轮 2 — calendar-view store 单测:
 //   · currentDate 联动 (store 侧)
 //   · 组级开关 setGroupAll + 成员级排除集 toggleMember 的持久化回读与形状校验
-//   · 「按日历筛选」下拉写回 setSelectedMembers (选中集 → 排除集)
 //   · v1 老形状 (只有三个 bool) 迁移 → 排除集为空
 // freshStore() 用 vi.resetModules 模拟 "重启后回读 localStorage"。
 
@@ -113,7 +112,6 @@ describe('calendar-view store — 成员排除集 (dogfood 轮 2)', () => {
   test('陈旧排除 id (已不在成员里) 不算进「是不是全关了」', async () => {
     const { useCalendarView } = await freshStore()
     // 老的排除集里有两个已经不存在的事项
-    useCalendarView.getState().setSelectedMembers('matter', ['旧-1', '旧-2'], [])
     useCalendarView.getState().toggleMember('matter', '旧-1', ['旧-1', '旧-2'])
     useCalendarView.getState().toggleMember('matter', '旧-2', ['旧-1', '旧-2'])
     // 现在成员换成了另外两条, 勾掉其中一条不该把整组关掉
@@ -129,27 +127,6 @@ describe('calendar-view store — 成员排除集 (dogfood 轮 2)', () => {
     useCalendarView.getState().toggleMember('agent', 'a2', ['a1', 'a2', 'a3'])
     expect(useCalendarView.getState().sources.agent).toBe(true)
     expect([...useCalendarView.getState().excluded.agent].sort()).toEqual(['a1', 'a3'])
-  })
-})
-
-describe('calendar-view store — 「按日历筛选」下拉写回 (dogfood 轮 2)', () => {
-  test('选中集 → 排除集; 空选中集 = 全选 (下拉既有语义)', async () => {
-    const { useCalendarView } = await freshStore()
-    const all = ['Work', 'Home', 'Shared']
-    useCalendarView.getState().setSelectedMembers('mail', all, ['Work'])
-    expect([...useCalendarView.getState().excluded.mail].sort()).toEqual(['Home', 'Shared'])
-    expect(useCalendarView.getState().sources.mail).toBe(true)
-
-    useCalendarView.getState().setSelectedMembers('mail', all, [])
-    expect(useCalendarView.getState().excluded.mail.size).toBe(0)
-  })
-
-  test('组关着时在下拉里选日历 → 组一并打开', async () => {
-    const { useCalendarView } = await freshStore()
-    useCalendarView.getState().setGroupAll('mail', false)
-    useCalendarView.getState().setSelectedMembers('mail', ['Work', 'Home'], ['Work'])
-    expect(useCalendarView.getState().sources.mail).toBe(true)
-    expect([...useCalendarView.getState().excluded.mail]).toEqual(['Home'])
   })
 })
 

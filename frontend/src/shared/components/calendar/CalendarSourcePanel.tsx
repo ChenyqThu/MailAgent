@@ -18,15 +18,19 @@
 //
 // 树只读**未过滤**的 agenda（不传 sources / excluded）：勾掉的那条必须留在树上，
 // 否则取消勾选后就再也点不回来了。
+//
+// 树在上面自己滚动，最下面两行小字（日程数、上次同步）固定不动：CalendarSourceFooter。
 
 import { useTranslation } from 'react-i18next'
-import { Check, Minus } from 'lucide-react'
 
 import type { AgendaSource } from '@shared/api/types'
+import { Check, Minus } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { cn } from '@shared/lib/cn'
 import { useQueryView, type QueryView } from '@shared/hooks/useQueryView'
 import { useCalendarView } from '@shared/state/calendar-view'
 
+import { CalendarSourceFooter } from './CalendarSourceFooter'
 import { addDays, startOfMonth, startOfWeek, useCalendarNames } from './hooks/useCalendarEvents'
 import { useCalendarAgenda } from './hooks/useCalendarAgenda'
 import { MONTH_WEEK_COUNT } from './lib/monthGrid'
@@ -70,20 +74,23 @@ function SourceGroup({
 
   return (
     <div className="cal-srcgroup">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         role="checkbox"
         aria-checked={state === 'mixed' ? 'mixed' : state === 'on'}
         className={cn('cal-src-row is-group', state === 'off' && 'is-off')}
         onClick={() => setGroupAll(source, state !== 'on')}
       >
         <span className="cal-src-check" data-src={source} aria-hidden>
-          {state === 'on' && <Check size={10} strokeWidth={3} />}
-          {state === 'mixed' && <Minus size={10} strokeWidth={3} />}
+          {state === 'on' && <Check strokeWidth={3} className="!size-3" />}
+          {state === 'mixed' && <Minus strokeWidth={3} className="!size-3" />}
         </span>
-        <span className="cal-src-label">{label}</span>
-        <span className="cal-src-hint">{hint}</span>
-      </button>
+        <span className="min-w-0">
+          <span className="cal-src-label">{label}</span>
+          <span className="cal-src-hint">{hint}</span>
+        </span>
+      </Button>
 
       {loading ? (
         <div className="cal-src-empty" aria-busy="true">
@@ -93,22 +100,25 @@ function SourceGroup({
         <div className="cal-src-empty">
           {emptyText}
           {onRetry && (
-            <button
+            <Button
               type="button"
-              className="ml-1.5 text-ink-fg-1 underline underline-offset-2 hover:text-ink-fg"
+              variant="ghost"
+              size="sm"
+              className="ml-1 h-6 px-1.5"
               onClick={onRetry}
             >
               {t('common.reload', '重新加载')}
-            </button>
+            </Button>
           )}
         </div>
       ) : (
         members.map((m) => {
           const checked = on && !excluded.has(m.id)
           return (
-            <button
+            <Button
               key={m.id}
               type="button"
+              variant="ghost"
               role="checkbox"
               aria-checked={checked}
               className={cn('cal-src-row is-member', !checked && 'is-off')}
@@ -116,10 +126,10 @@ function SourceGroup({
               title={m.label}
             >
               <span className="cal-src-check" data-src={source} aria-hidden>
-                {checked && <Check size={10} strokeWidth={3} />}
+                {checked && <Check strokeWidth={3} className="!size-3" />}
               </span>
               <span className="cal-src-label">{m.label}</span>
-            </button>
+            </Button>
           )
         })
       )}
@@ -176,24 +186,27 @@ export function CalendarSourcePanel(): React.ReactElement {
   }
 
   return (
-    <div
-      className="cal-srctree flex-1 overflow-y-auto scrollbar-thin px-1.5 pt-1.5 pb-2"
-      role="group"
-      aria-label={t('calendar.sources.legend', '日历源')}
-      data-calendar-sources
-    >
-      {SOURCE_ORDER.map((s) => (
-        <SourceGroup
-          key={s}
-          source={s}
-          label={LABELS[s]}
-          hint={HINTS[s]}
-          emptyText={failed(s) ? t('calendar.sources.loadFailed', '没能读取') : EMPTY[s]}
-          members={membersOf[s]}
-          loading={viewOf[s].status === 'pending'}
-          onRetry={failed(s) ? (s === 'mail' ? names.refetch : agenda.refetch) : undefined}
-        />
-      ))}
-    </div>
+    <>
+      <div
+        className="cal-srctree flex-1 overflow-y-auto scrollbar-thin px-2 pt-1.5 pb-2"
+        role="group"
+        aria-label={t('calendar.sources.legend', '日历源')}
+        data-calendar-sources
+      >
+        {SOURCE_ORDER.map((s) => (
+          <SourceGroup
+            key={s}
+            source={s}
+            label={LABELS[s]}
+            hint={HINTS[s]}
+            emptyText={failed(s) ? t('calendar.sources.loadFailed', '没能读取') : EMPTY[s]}
+            members={membersOf[s]}
+            loading={viewOf[s].status === 'pending'}
+            onRetry={failed(s) ? (s === 'mail' ? names.refetch : agenda.refetch) : undefined}
+          />
+        ))}
+      </div>
+      <CalendarSourceFooter />
+    </>
   )
 }

@@ -4,6 +4,8 @@ import UIKit
 /// 真机检查用的启动参数，只在调试版里有：
 /// `-demo YES` 直接进示例，`-open teams` 打开某一页，`-style dark` 指定深浅色，
 /// `-bulk 5000` 造出很多行，`-scroll YES` 自动滚动并报告掉帧，
+/// `-pair 配对链接` 等于粘贴链接，配对好以后再执行其他参数，
+/// `-wake 30` 当作切到后台，三十秒后回到前台，检查重连，
 /// `-tap 发送,撤销` 依次点按钮，`-shot 名字` 把画面存到临时目录。
 @MainActor
 enum Bench {
@@ -29,9 +31,22 @@ enum Bench {
                 say("SHOT \(file.path())")
             }
         }
-        guard let root = window.rootViewController as? RootController else { Task { await taps(window) }; return }
-        let parts = (defaults.string(forKey: "open") ?? "").split(separator: "/").map(String.init)
+        if defaults.double(forKey: "wake") > 0 {
+            Task {
+                try? await Task.sleep(for: .seconds(5))
+                Link.shared.suspend()
+                try? await Task.sleep(for: .seconds(defaults.double(forKey: "wake")))
+                Link.shared.resume(after: "回到前台")
+            }
+        }
         Task {
+            if let invite = defaults.string(forKey: "pair").flatMap(Invite.init) {
+                try? await Task.sleep(for: .seconds(0.5))
+                window.rootViewController?.present(PairController.wrapped(invite), animated: false)
+                while !(window.rootViewController is RootController) { try? await Task.sleep(for: .seconds(0.2)) }
+            }
+            guard let root = window.rootViewController as? RootController else { return await taps(window) }
+            let parts = (defaults.string(forKey: "open") ?? "").split(separator: "/").map(String.init)
             try? await Task.sleep(for: .seconds(1))
             if let tab = parts.first.flatMap({ id in id == "search" ? root.tabs.last : root.tabs.first { $0.identifier == id } }) { root.selectedTab = tab }
             if parts.first == "ask" { root.ask() }

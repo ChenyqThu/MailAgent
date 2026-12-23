@@ -421,11 +421,6 @@ export function RestScenes(): React.ReactElement {
           name="Onboarding 的原生 select ×2"
           reason="onboarding 是独立渲染入口、不吃主 index.css 的 token，迁过去会一起把整套主题变量拖进去。优先级最低。"
         />
-        <ShowcaseNote
-          code="38 / 39"
-          name="CSS-only :hover 浮层（.cal-legend-tip）"
-          reason="恒挂载、零 JS。换成受控组件是净增运行时成本；键盘可达已用 :focus-within 解决。"
-        />
       </ShowcaseSection>
     </>
   )

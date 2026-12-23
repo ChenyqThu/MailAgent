@@ -187,7 +187,7 @@ export function useEmailListRows(): UseEmailListRowsReturn {
   const sortKey = useEmailFilter((s) => s.sortKey)
   const sortDir = useEmailFilter((s) => s.sortDir)
 
-  // 「收件人是我」判据 —— 与 Sidebar / EventDetailDrawer 同 query key, 走同一份
+  // 「收件人是我」判据 —— 与 Sidebar / EventDetailPanel 同 query key, 走同一份
   // react-query 缓存 (settings 不会因为列表重渲反复重拉)。
   const settingsQ = useQuery({
     queryKey: qk.settings.all(),

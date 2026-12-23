@@ -549,7 +549,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ef-input.invalid.ef-invalid-shake { animation: none; }
+  .ef-invalid-shake { animation: none; }
   .spin > *, .shimmer, .email-flash, .think-caret { animation: none !important; }
   /* 字形流光停帧：ShimmerText 在 reduce 下已渲染 shimmer-text-static
      （无 win/hi 层），此处再兜底关掉动画（防 reduce 运行时切换残留）。 */
@@ -576,8 +576,6 @@
   .btn-cta:active,
   .acc-cta:active,
   .evt:active,
-  .btn-rsvp:active:not(:disabled),
-  .btn-op:active:not(:disabled),
   .qchip:active,
   .gbtn:active:not(:disabled),
   [class*='active:scale-']:active {

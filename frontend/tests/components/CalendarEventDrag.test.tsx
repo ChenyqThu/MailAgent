@@ -8,7 +8,7 @@
 //   ③ Escape 取消 = 不提交且也不开抽屉;
 //   ④ resize 手柄只动结束时间;
 //   ⑤ 乐观 override 期内, 显示与「再拖一次」的基准都以 override 为准;
-//   ⑥ 不给 onReschedule (非组织者/只读) = 无手柄、拖不动。
+//   ⑥ 不给 onReschedule (非组织者/只读) = 无手柄、拖不动, 拖一下说明原因。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
@@ -31,6 +31,7 @@ vi.mock('react-i18next', () => ({
 
 import { EventBlock } from '../../src/shared/components/calendar/EventBlock'
 import { HOUR_PX } from '../../src/shared/components/calendar/lib/timeGrid'
+import { __resetToastStore, useToastStore } from '../../src/shared/state/toast'
 
 /** 本地日 10:00 → 11:00 的样本 occurrence (拖拽 clamp 以本地日为界)。 */
 const DAY = new Date(2026, 7, 24).getTime()
@@ -74,11 +75,12 @@ interface Rendered {
 function renderBlock(
   opts: {
     draggable?: boolean
+    dragRefusal?: string
     timeOverride?: { startIso: string; endIso: string } | null
     event?: CalendarEventOccurrence
   } = {}
 ): Rendered {
-  const { draggable = true, timeOverride = null, event = makeOccurrence() } = opts
+  const { draggable = true, dragRefusal, timeOverride = null, event = makeOccurrence() } = opts
   const onClick = vi.fn()
   const onReschedule = vi.fn()
   const { container } = render(
@@ -89,6 +91,7 @@ function renderBlock(
       onClick={onClick}
       timeOverride={timeOverride}
       onReschedule={draggable ? onReschedule : undefined}
+      dragRefusal={dragRefusal}
     />
   )
   return {
@@ -115,6 +118,7 @@ function hhmm(iso: string): string {
 
 afterEach(() => {
   cleanup()
+  __resetToastStore()
   vi.restoreAllMocks()
 })
 
@@ -137,17 +141,26 @@ describe('EventBlock 拖拽改期', () => {
     expect(r.onClick).not.toHaveBeenCalled()
   })
 
-  test('拖拽中块跟手位移 (预览与提交同源)', () => {
+  test('拖拽中块跟手位移 (预览与提交同源), 原位留影子', () => {
     const r = renderBlock()
-    fireEvent.pointerDown(r.block, { button: 0, clientY: 200 })
+    const block = r.block as HTMLElement
+    const ghost = (): HTMLElement | null =>
+      block.parentElement!.querySelector<HTMLElement>('.evt.is-ghost')
+    fireEvent.pointerDown(block, { button: 0, clientY: 200 })
+    expect(ghost()).toBeNull()
     fireEvent.pointerMove(window, { clientY: 212 })
-    expect((r.block as HTMLElement).style.top).toBe(`${TOP_PX + 12}px`)
+    // 横向按日列宽收住; 这里没有日列, 只看竖向
+    expect(block.style.transform).toMatch(/, 12px\)$/)
     // 块里写的时间跟着变, 松手前就知道会落在哪
-    expect(r.block.querySelector('.e-time')?.textContent).toContain('10:15 – 11:15')
+    expect(block.querySelector('.e-time')?.textContent).toContain('10:15 – 11:15')
+    expect(ghost()!.style.top).toBe(`${TOP_PX}px`)
+    expect(ghost()!.textContent).toContain('10:00')
+    expect(ghost()!.getAttribute('aria-hidden')).toBe('true')
     fireEvent.pointerUp(window, { clientY: 212 })
     // 松手后预览归零, 位置交回视图 (视图那边由 override 顶上)
-    expect((r.block as HTMLElement).style.top).toBe(`${TOP_PX}px`)
-    expect(r.block.querySelector('.e-time')?.textContent).not.toContain('11:15')
+    expect(block.style.transform).toBe('')
+    expect(block.querySelector('.e-time')?.textContent).not.toContain('11:15')
+    expect(ghost()).toBeNull()
   })
 
   test('Escape 取消 → 不提交, 也不开抽屉', () => {
@@ -194,6 +207,20 @@ describe('EventBlock 拖拽改期', () => {
     expect(r.handle).toBeNull()
     drag(r.block, 24)
     expect(r.onReschedule).not.toHaveBeenCalled()
+    expect(r.onClick).toHaveBeenCalledTimes(1)
+  })
+
+  test('拖不动的日程 → 拖一下说一次原因, 不开详情; 单纯点击照常打开', () => {
+    const r = renderBlock({ draggable: false, dragRefusal: '只能由组织者修改' })
+    fireEvent.pointerDown(r.block, { button: 0, clientY: 200 })
+    fireEvent.pointerMove(window, { clientY: 212 })
+    fireEvent.pointerMove(window, { clientY: 240 })
+    fireEvent.pointerUp(window, { clientY: 240 })
+    fireEvent.click(r.block)
+    expect(useToastStore.getState().items.map((i) => i.title)).toEqual(['只能由组织者修改'])
+    expect(r.onClick).not.toHaveBeenCalled()
+    drag(r.block, 0)
+    expect(useToastStore.getState().items).toHaveLength(1)
     expect(r.onClick).toHaveBeenCalledTimes(1)
   })
 })

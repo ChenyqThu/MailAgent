@@ -9,8 +9,9 @@
 //
 // 文案复用邀请卡的既有键 calendar.invite.conflictCount (同一件事只有一种说法)。
 
-import { AlertTriangle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+
+import { TriangleAlert } from '@shared/components/icons'
 
 interface Props {
   /** 冲突对手数 (≥1; 0 时调用方不渲染本组件)。 */
@@ -22,7 +23,7 @@ export function ConflictMark({ count }: Props): React.ReactElement {
   const label = t('calendar.invite.conflictCount', '与 {n} 场日程重叠', { n: count })
   return (
     <span className="cal-conflict inline-flex shrink-0 text-warn" title={label} aria-label={label}>
-      <AlertTriangle size={11} strokeWidth={2.2} aria-hidden />
+      <TriangleAlert size={12} strokeWidth={2} aria-hidden />
     </span>
   )
 }

@@ -1,9 +1,9 @@
 // task 08-27 P5 —— 日/周时间轴视图的三源聚合布局纯函数 (月视图语言的延展)。
 //
 // 与 monthGrid.ts 的分工: 那边是月视图「每周一行」网格; 这里是日/周 timeline
-// 需要的三件事 —— ① 条目三分 (置顶色带 / 定时块 / 时刻标记), ② 置顶条区的
-// 色带列区间 + lane 堆叠 (复用 monthGrid 的 entryDayRange / assignBandLanes),
-// ③ 时刻标记 (endIso=null, 不撑假时长) 的纵向定位与同刻级联避让。
+// 需要的两件事 —— ① 条目分成置顶色带和带时刻的卡片, ② 置顶条区的色带列区间 +
+// lane 堆叠 (复用 monthGrid 的 entryDayRange / assignBandLanes)。卡片在一天里
+// 怎么分列见 dayColumns.ts。
 //
 // resolveMailOccurrence / agendaSrc 原在 MonthView 内, 日/周同构消费后上提到
 // 这里 (纯函数 + 零 hooks import 链, node 环境直接单测)。
@@ -61,23 +61,18 @@ export function resolveMailOccurrence(
 export interface TimelineSplit {
   /** 置顶条区: 全天或跨天 (月视图色带同判据)。 */
   bands: AgendaEntry[]
-  /** 时间轴事件块: 有始有终的 mail 定时条目 (EventBlock 渲染)。 */
+  /** 时间轴里的卡片: 当天内的日程, 以及只有时刻的条目 (见 isMoment)。 */
   timed: AgendaEntry[]
-  /** 时刻标记: 时间点条目 (matter 截止 / agent 排程 / 无 DTEND 的 mail),
-   *  不撑假时长。 */
-  moments: AgendaEntry[]
 }
 
 export function splitTimelineEntries(entries: AgendaEntry[]): TimelineSplit {
-  const bands: AgendaEntry[] = []
-  const timed: AgendaEntry[] = []
-  const moments: AgendaEntry[] = []
-  for (const e of entries) {
-    if (e.allDay || e.multiDay) bands.push(e)
-    else if (e.source === 'mail' && e.endIso) timed.push(e)
-    else moments.push(e)
-  }
-  return { bands, timed, moments }
+  const isBand = (e: AgendaEntry): boolean => e.allDay || e.multiDay
+  return { bands: entries.filter(isBand), timed: entries.filter((e) => !isBand(e)) }
+}
+
+/** 只有时刻、没有时长的条目: 事项截止、Agent 排程、没写结束时间的邮箱日程。 */
+export function isMoment(entry: AgendaEntry): boolean {
+  return entry.source !== 'mail' || !entry.endIso
 }
 
 export interface TimelineBand {
@@ -112,7 +107,7 @@ export function layoutTimelineBands(
   return assignBandLanes(placements)
 }
 
-/** 按本地开始日分组 (定时块 / 时刻标记进各自日列用), 键 = YYYY-MM-DD。 */
+/** 按本地开始日分组 (卡片进各自日列用), 键 = YYYY-MM-DD。 */
 export function groupEntriesByLocalDay(entries: AgendaEntry[]): Map<string, AgendaEntry[]> {
   const m = new Map<string, AgendaEntry[]>()
   for (const e of entries) {
@@ -122,36 +117,4 @@ export function groupEntriesByLocalDay(entries: AgendaEntry[]): Map<string, Agen
     m.set(key, arr)
   }
   return m
-}
-
-/** 时刻标记条高 (px) —— 与月视图胶囊 19px 同族取 18 (色带同高)。 */
-export const MOMENT_HEIGHT_PX = 18
-const MOMENT_GAP_PX = 2
-
-export interface TimelineMoment {
-  entry: AgendaEntry
-  /** 相对日列 00:00 的纵向偏移 (px)。 */
-  topPx: number
-}
-
-/** 时刻标记纵向定位: top 按时刻换算; 同刻/近刻标记会重叠, 依序向下级联避让
- *  (20px 步进) —— 时间由标记自带的文本承载, 位置微移不撒谎。底部越界钳到
- *  最后一格 (重叠可接受, hover title 仍可辨)。 */
-export function layoutDayMoments(
-  entries: AgendaEntry[],
-  dayStartMs: number,
-  hourPx: number
-): TimelineMoment[] {
-  const sorted = [...entries].sort((a, b) => {
-    const d = Date.parse(a.startIso) - Date.parse(b.startIso)
-    return d !== 0 ? d : a.id.localeCompare(b.id)
-  })
-  const maxTop = 24 * hourPx - MOMENT_HEIGHT_PX
-  let prevBottom = -Infinity
-  return sorted.map((entry) => {
-    const raw = ((Date.parse(entry.startIso) - dayStartMs) / 3_600_000) * hourPx
-    const top = Math.min(Math.max(raw, 0, prevBottom), maxTop)
-    prevBottom = top + MOMENT_HEIGHT_PX + MOMENT_GAP_PX
-    return { entry, topPx: top }
-  })
 }

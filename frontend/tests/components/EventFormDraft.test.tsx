@@ -161,11 +161,11 @@ describe('没保存就关掉', () => {
   test('改过内容时点遮罩不关；没改过时点遮罩照常关', () => {
     renderHost()
     act(() => openNewEvent())
-    fireEvent.click(document.querySelector('.efm-backdrop')!)
+    fireEvent.click(document.querySelector('[data-testid="event-form-backdrop"]')!)
     expect(isOpen()).toBe(false)
     act(() => openNewEvent())
     type(title(), '周会')
-    fireEvent.click(document.querySelector('.efm-backdrop')!)
+    fireEvent.click(document.querySelector('[data-testid="event-form-backdrop"]')!)
     expect(isOpen()).toBe(true)
   })
 

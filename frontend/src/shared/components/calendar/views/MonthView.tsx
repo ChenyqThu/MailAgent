@@ -2,28 +2,28 @@
 //
 // 形态: 每周一行 (不是一整块 42 格 grid —— 跨天色带要在行内绝对定位横跨若干列)。
 // 数据: 三源聚合 GET /api/calendar/agenda (邮箱 / 事项 / Agent), 布局纯函数在
-// lib/monthGrid.ts。日期数字在格子右下角, 今天 accent 实心圆; 单日事件是淡 wash
-// 胶囊, 跨天是横跨列的整条色带; 每格容量 4 − 该周色带条数, 超出「还有 N 项」
-// (溢出弹层沿用旧 .more-pop 交互)。
+// lib/monthGrid.ts。日期数字在格子左上角, 今天 accent 方块; 单日事件是一行字
+// (来源色竖条 + 时间 + 标题), 全天和跨天是横跨列的色带; 每格放几行按量到的格子
+// 高度算, 放不下的写「还有 N 项」, 点开 AgendaPop。
 //
-// 点击一律开 EventDetailDrawer (P4d 起三源同此, 见 useAgendaEntryClick):
+// 点击一律开 EventDetailPanel (P4d 起三源同此, 见 useAgendaEntryClick):
 // mail 从同窗口 events 缓存解析成 occurrence (未命中兜底合成); matter / agent 走
-// 投影槽位, 在抽屉里渲染投影形态, 「去事项」「去 Agent」在抽屉内。
+// 投影槽位, 在侧栏里渲染投影形态, 「去事项」「去 Agent」在侧栏内。
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CalendarQueryError } from '../CalendarQueryError'
-import { RespMark } from '../RespMark'
 import { agendaSrc, resolveMailOccurrence } from '../lib/agendaLayout'
-import { isTodayLocal, shortTime, ymd } from '../lib/format'
+import { agendaPopAt, type AgendaPopState } from '../lib/agendaPop'
+import { dayText, isTodayLocal, ymd } from '../lib/format'
 import { respStateOf, respStateText } from '../lib/respState'
 import { MONTH_COLUMN_DAYS, weekdayShort } from '../lib/weekdays'
 import {
-  isAgendaEntrySelected,
+  diffLocalDays,
   layoutMonthWeeks,
-  MONTH_WEEK_COUNT,
-  type MonthWeekLayout
+  MONTH_DEFAULT_ROWS,
+  MONTH_WEEK_COUNT
 } from '../lib/monthGrid'
 import {
   useCalendarEventsInWindow,
@@ -33,19 +33,21 @@ import {
 } from '../hooks/useCalendarEvents'
 import { useAgendaEntryClick } from '../hooks/useAgendaEntryClick'
 import { useCalendarAgenda } from '../hooks/useCalendarAgenda'
-import { useBlockCalendarKeys } from '../hooks/useCalendarShortcuts'
-import { newEventOnDay, type NewEventDefaults } from '../lib/newEventDefaults'
+import { useEntrySelected } from '../hooks/useEntrySelected'
+import { useMeasured } from '../hooks/useMeasured'
+import { useNewEventDraft } from '../hooks/useNewEventDraft'
+import { usePageTurn } from '../hooks/usePageTurn'
+import { newEventAcrossDays } from '../lib/newEventDefaults'
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
-import { useExitAnimation } from '@shared/hooks/useExitAnimation'
-import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
-import { DUR } from '@shared/lib/gsap'
 import { useCalendarView } from '@shared/state/calendar-view'
 
+import { AgendaChip, AgendaPop } from './AgendaPop'
 import { CalendarViewEmpty } from './CalendarViewEmpty'
+import { QuickCreate } from './QuickCreate'
 
 interface Props {
   date?: Date
@@ -54,64 +56,32 @@ interface Props {
   onSelect: (occ: CalendarEventOccurrence) => void
   /** F4/Q13 — selected event key (= ``${id}-${occurrence_start_iso}``)。 */
   selectedKey?: string | null
-  /** 打开新建弹窗；`at` 是双击的那一天，不给就用正在看的日期。不传 = 不能新建。 */
-  onCreate?: (at?: NewEventDefaults) => void
+  /** 打开完整的新建表单，先填正在看的日期。不传 = 不能新建，格子里也拖不出新日程。 */
+  onCreate?: () => void
 }
 
-interface PopState {
-  top?: number
-  bottom?: number
-  left: number
-  maxHeight: number
-  flip: boolean
-  items: AgendaEntry[]
-  dayLabel: string
+/** 一行条目的高度加间距；色带和单日条目同一套行。 */
+const ROW_PX = 20
+/** 日期数字占的高度，条目从它下面开始。 */
+const CELL_TOP_PX = 28
+/** 翻页时移动的内容。 */
+const PAGE_CONTENT = '.m-evt, .m-band, .m-more'
+/** 小卡片从圈出来的最后一天旁边展开。 */
+const DRAFT_ANCHOR: React.CSSProperties = { right: 0, width: 'min(100%, 160px)' }
+
+function rowsPerCell(weeks: HTMLElement): number {
+  if (weeks.clientHeight === 0) return 0
+  const cell = weeks.clientHeight / MONTH_WEEK_COUNT
+  return Math.max(1, Math.floor((cell - CELL_TOP_PX) / ROW_PX))
 }
 
-/** more-pop 高度估算 (flip 判定用): padding 20 + head ~24 + 每行 24. */
-function estimatePopHeight(itemCount: number): number {
-  return 44 + itemCount * 24
-}
-
-/** 单日条目胶囊 (r2: 高 19 圆角 5, 左圆点取源色 + 标题 + 灰时间同行)。 */
-function AgendaChip({
-  entry,
-  occ,
-  selected,
-  allDayLabel,
-  onClick
-}: {
-  entry: AgendaEntry
-  /** 邮箱日程解析回来的那一场，带回复状态；事项和 Agent 条目为 null。 */
-  occ: CalendarEventOccurrence | null
-  selected: boolean
-  allDayLabel: string
-  onClick: () => void
-}): React.ReactElement {
-  const { t } = useTranslation()
-  const resp = respStateOf(occ)
-  const respText = resp && respStateText(resp, t)
+/** 窗口里的一点落在从 gridStart 数起的第几天；出了网格按最近的格子算。 */
+function dayIndexAt(weeks: HTMLElement, x: number, y: number): number {
+  const rect = weeks.getBoundingClientRect()
+  const at = (ratio: number, n: number): number =>
+    Math.min(Math.max(Math.floor(ratio * n), 0), n - 1)
   return (
-    <HoverTip asChild text={[entry.title, respText].filter(Boolean).join(' · ')}>
-      <button
-        type="button"
-        className={cn('m-evt', selected && 'is-selected')}
-        data-src={agendaSrc(entry)}
-        data-resp={(occ?.response_status || '').toUpperCase() || undefined}
-        data-status={(occ?.status || '').toUpperCase() || undefined}
-        onClick={onClick}
-      >
-        <span className="m-evt-dot" aria-hidden />
-        <span className="m-evt-title">{entry.title}</span>
-        {resp && (
-          <>
-            <RespMark state={resp} />
-            <span className="sr-only">{respText}</span>
-          </>
-        )}
-        <span className="m-evt-time">{entry.allDay ? allDayLabel : shortTime(entry.startIso)}</span>
-      </button>
-    </HoverTip>
+    at((y - rect.top) / rect.height, MONTH_WEEK_COUNT) * 7 + at((x - rect.left) / rect.width, 7)
   )
 }
 
@@ -123,40 +93,26 @@ export function MonthView({
   onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
-  const dowClass = useCjkMonoSwap('', 'is-cjk')
   const sources = useCalendarView((s) => s.sources)
   const excluded = useCalendarView((s) => s.excluded)
-  const [pop, setPop] = useState<PopState | null>(null)
-  const popRef = useRef<HTMLDivElement | null>(null)
-  // Q11 — 退场动画期间 pop 已置 null, lastPop 保留最后内容渲染到播完。
-  const [lastPop, setLastPop] = useState<PopState | null>(null)
-  const renderPop = pop ?? lastPop
-
-  const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(pop !== null, {
-    backdrop: false,
-    from: {
-      autoAlpha: 0,
-      y: renderPop?.flip ? 6 : -6,
-      scale: 0.97,
-      transformOrigin: renderPop?.flip ? 'bottom left' : 'top left'
-    },
-    enterDuration: DUR.fast
-  })
-  const { dialogRef, handleTab } = useFocusTrap({ open: pop !== null })
-  useBlockCalendarKeys(pop !== null)
+  const [pop, setPop] = useState<AgendaPopState | null>(null)
+  const [weeksRef, rows] = useMeasured(rowsPerCell)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const { draft, draw, place: placeDraft, discard } = useNewEventDraft()
 
   const monthStart = useMemo(() => startOfMonth(date ?? new Date()), [date])
   const gridStart = useMemo(() => startOfWeek(monthStart), [monthStart])
   const gridEnd = useMemo(() => addDays(gridStart, MONTH_WEEK_COUNT * 7), [gridStart])
   const currentMonth = monthStart.getMonth()
 
-  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } =
-    useCalendarAgenda(
-      { fromIso: gridStart.toISOString(), toIso: gridEnd.toISOString() },
-      sources,
-      true,
-      excluded
-    )
+  const agenda = useCalendarAgenda(
+    { fromIso: gridStart.toISOString(), toIso: gridEnd.toISOString() },
+    sources,
+    true,
+    excluded
+  )
+  const { data, hiddenCount, isLoading, isError, error, dataUpdatedAt, refetch } = agenda
+  usePageTurn(rootRef, PAGE_CONTENT, gridStart.getTime(), !agenda.isPlaceholderData)
   // mail 条目点击解析用的同窗口 occurrences — 与 Layout j/k 巡航同 queryKey,
   // react-query 缓存命中, 零额外 IPC。
   const { data: windowEvents } = useCalendarEventsInWindow({
@@ -165,38 +121,12 @@ export function MonthView({
   })
 
   const handleEntryClick = useAgendaEntryClick(onSelect, windowEvents)
+  const isSelected = useEntrySelected(selectedKey)
 
-  // F11 — popover click-outside / Esc to close (capture phase mousedown)。
-  useEffect(() => {
-    if (!pop) return
-    const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setPop(null)
-    }
-    const handleMouseDown = (e: MouseEvent): void => {
-      const target = e.target as (Node & { closest?: (s: string) => Element | null }) | null
-      if (!target) return
-      if (popRef.current && popRef.current.contains(target)) return
-      if (typeof target.closest === 'function') {
-        const inDrawer = target.closest('[data-ui-drawer]')
-        if (inDrawer) return
-      }
-      setPop(null)
-    }
-    window.addEventListener('keydown', esc)
-    document.addEventListener('mousedown', handleMouseDown, true)
-    return () => {
-      window.removeEventListener('keydown', esc)
-      document.removeEventListener('mousedown', handleMouseDown, true)
-    }
-  }, [pop])
-
-  const allDayLabel = t('calendar.shared.allDay', '全天')
   const dowRow = (
     <div className="m-dow">
       {MONTH_COLUMN_DAYS.map((day) => (
-        <div key={day} className={dowClass || undefined}>
-          {weekdayShort(t, day)}
-        </div>
+        <div key={day}>{weekdayShort(t, day)}</div>
       ))}
     </div>
   )
@@ -211,7 +141,7 @@ export function MonthView({
             <div key={`skel-week-${w}`} className="m-week">
               {Array.from({ length: 7 }, (_, i) => (
                 <div key={`skel-cell-${w}-${i}`} className="m-cell">
-                  <span className="m-daynum h-3.5 w-5 rounded bg-ink-3 animate-pulse motion-reduce:animate-none" />
+                  <span className="absolute left-[9px] top-2 h-3.5 w-5 rounded-[var(--r-small)] bg-ink-3 animate-pulse motion-reduce:animate-none" />
                 </div>
               ))}
             </div>
@@ -231,19 +161,23 @@ export function MonthView({
   }
   const entries = data ?? []
 
-  const weeks: MonthWeekLayout[] = layoutMonthWeeks(entries, gridStart)
+  const weeks = layoutMonthWeeks(entries, gridStart, MONTH_WEEK_COUNT, rows ?? MONTH_DEFAULT_ROWS)
   const occs = windowEvents ?? []
   const occOf = (entry: AgendaEntry): CalendarEventOccurrence | null =>
     entry.source === 'mail' ? resolveMailOccurrence(entry, occs) : null
 
+  // 圈出来的头尾两天是网格里的第几天。跨周时每周那一行各画一段。
+  const draftFrom = draft ? diffLocalDays(draft.range.start, gridStart) : -1
+  const draftTo = draft ? diffLocalDays(draft.range.end, gridStart) : -1
+
   return (
-    <div className="cal-month">
-      {/* 没有日程时格子照常画, 双击照样新建; 空态和刷新失败浮在周几表头下方, 不占格子的
+    <div ref={rootRef} className="cal-month">
+      {/* 没有日程时格子照常画, 照样能在上面新建; 空态和刷新失败浮在周几表头下方, 不占格子的
           高度, 出现或消失时格子不上下跳。 */}
       <div className="relative">
         {dowRow}
         {(isError || entries.length === 0) && (
-          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm">
+          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1">
             {isError && (
               <StaleDataNotice
                 updatedAt={dataUpdatedAt}
@@ -262,9 +196,27 @@ export function MonthView({
           </div>
         )}
       </div>
-      <div className="m-weeks">
-        {weeks.map((week) => (
+      <div ref={weeksRef} className="m-weeks">
+        {weeks.map((week, weekIndex) => (
           <div key={ymd(week.start)} className="m-week">
+            {draft && draftFrom < (weekIndex + 1) * 7 && draftTo >= weekIndex * 7 && (
+              <div
+                key={draft.id}
+                className="m-draft"
+                style={{
+                  left: `${(Math.max(draftFrom - weekIndex * 7, 0) * 100) / 7}%`,
+                  right: `${(Math.max((weekIndex + 1) * 7 - 1 - draftTo, 0) * 100) / 7}%`
+                }}
+              >
+                {!draft.drawing && draftTo < (weekIndex + 1) * 7 && (
+                  <QuickCreate
+                    range={draft.range}
+                    anchorStyle={DRAFT_ANCHOR}
+                    onClosed={() => discard(draft.id)}
+                  />
+                )}
+              </div>
+            )}
             {/* 跨天色带 — 行内绝对定位横跨若干列, top 按 lane 序号叠 */}
             {week.bands.map((band) => {
               const occ = occOf(band.entry)
@@ -274,19 +226,17 @@ export function MonthView({
                 .join(' · ')
               return (
                 <HoverTip key={`band-${band.entry.id}-${band.startCol}`} asChild text={bandLabel}>
+                  {/* eslint-disable-next-line mailagent/no-raw-control -- 日程色带：位置和宽度按日期算，底色按来源和回复状态变 */}
                   <button
                     type="button"
-                    className={cn(
-                      'm-band',
-                      isAgendaEntrySelected(band.entry, selectedKey) && 'is-selected'
-                    )}
+                    className={cn('m-band', isSelected(band.entry) && 'is-selected')}
                     data-src={agendaSrc(band.entry)}
                     data-resp={(occ?.response_status || '').toUpperCase() || undefined}
                     data-status={(occ?.status || '').toUpperCase() || undefined}
                     style={{
                       left: `calc(${(band.startCol * 100) / 7}% + 4px)`,
                       width: `calc(${(band.span * 100) / 7}% - 8px)`,
-                      top: 4 + band.lane * 20
+                      top: CELL_TOP_PX + band.lane * ROW_PX
                     }}
                     onClick={() => handleEntryClick(band.entry)}
                     aria-label={bandLabel}
@@ -296,69 +246,70 @@ export function MonthView({
                 </HoverTip>
               )
             })}
-            {week.days.map((cell) => {
+            {week.days.map((cell, col) => {
               const isOther = cell.date.getMonth() !== currentMonth
               const today = isTodayLocal(cell.date)
-              const monthN = cell.date.getMonth() + 1
+              const hidesSelected = cell.items.some(
+                (entry) =>
+                  isSelected(entry) &&
+                  !cell.visible.includes(entry) &&
+                  !week.bands.some((band) => band.entry === entry)
+              )
               return (
                 <div
                   key={cell.key}
                   className={cn('m-cell', isOther && 'is-other', today && 'is-today')}
-                  style={{ paddingTop: 4 + week.laneCount * 20 }}
-                  title={
-                    onCreate ? t('calendar.shared.dblClickToCreate', '双击新建日程') : undefined
-                  }
+                  style={{ paddingTop: CELL_TOP_PX + cell.bandRows * ROW_PX }}
+                  onPointerDown={(e) => {
+                    const host = e.currentTarget.closest<HTMLElement>('.m-weeks')
+                    if (!onCreate || !host || (e.target as Element).closest('button')) return
+                    const from = weekIndex * 7 + col
+                    draw(e, null, ({ clientX, clientY }) => {
+                      const to = dayIndexAt(host, clientX, clientY)
+                      // 没拖出这一天不算：在格子里点一下、手抖一下都不该弹出卡片。
+                      return to === from
+                        ? null
+                        : newEventAcrossDays(cell.date, addDays(gridStart, to), new Date())
+                    })
+                  }}
                   onDoubleClick={(e) => {
-                    if ((e.target as Element).closest('button')) return
-                    onCreate?.(newEventOnDay(cell.date, new Date()))
+                    if (!onCreate || (e.target as Element).closest('button')) return
+                    placeDraft(newEventAcrossDays(cell.date, cell.date, new Date()))
                   }}
                 >
+                  <span className="m-daynum">{cell.date.getDate()}</span>
                   {cell.visible.map((entry) => (
                     <AgendaChip
                       key={entry.id}
                       entry={entry}
                       occ={occOf(entry)}
-                      selected={isAgendaEntrySelected(entry, selectedKey)}
-                      allDayLabel={allDayLabel}
+                      selected={isSelected(entry)}
                       onClick={() => handleEntryClick(entry)}
                     />
                   ))}
                   {cell.moreCount > 0 && (
-                    <button
+                    <Button
                       type="button"
-                      className="more-btn"
+                      variant="ghost"
+                      size="sm"
+                      className={cn(
+                        'm-more h-[18px] shrink-0 justify-start overflow-hidden rounded-[var(--r-small)] px-[5px] font-normal text-ink-fg-2',
+                        hidesSelected && 'is-selected'
+                      )}
                       onClick={(ev) => {
                         ev.stopPropagation()
-                        const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect()
-                        const spaceBelow = window.innerHeight - rect.bottom - 6
-                        const spaceAbove = rect.top - 6
-                        const flip =
-                          estimatePopHeight(cell.items.length) > spaceBelow &&
-                          spaceAbove > spaceBelow
-                        const next: PopState = {
-                          left: Math.min(rect.left, window.innerWidth - 240),
-                          maxHeight: Math.max(
-                            120,
-                            Math.floor((flip ? spaceAbove : spaceBelow) - 8)
-                          ),
-                          flip,
-                          items: cell.items,
-                          dayLabel: t('calendar.view.month.popDayLabel', '{m} 月 {d} 日', {
-                            m: monthN,
-                            d: cell.date.getDate()
-                          }),
-                          ...(flip
-                            ? { bottom: window.innerHeight - rect.top + 6 }
-                            : { top: rect.bottom + 6 })
-                        }
-                        setLastPop(next)
-                        setPop(next)
+                        setPop(
+                          agendaPopAt(
+                            ev.currentTarget,
+                            cell.items,
+                            dayText(t, cell.date)
+                          )
+                        )
                       }}
                     >
                       {t('calendar.view.month.moreItems', '还有 {n} 项', { n: cell.moreCount })}
-                    </button>
+                    </Button>
                   )}
-                  <span className="m-daynum">{cell.date.getDate()}</span>
                 </div>
               )
             })}
@@ -366,49 +317,13 @@ export function MonthView({
         ))}
       </div>
 
-      {shouldRender && renderPop && (
-        <div
-          ref={(el) => {
-            popRef.current = el
-            scopeRef.current = el
-            dialogRef.current = el
-          }}
-          role="dialog"
-          aria-label={renderPop.dayLabel}
-          className="more-pop glass-pop scrollbar-thin"
-          style={{
-            top: renderPop.top,
-            bottom: renderPop.bottom,
-            left: renderPop.left,
-            maxHeight: renderPop.maxHeight
-          }}
-          onKeyDown={(e) => {
-            handleTab(e)
-          }}
-        >
-          <div className="mp-head">
-            <span>{renderPop.dayLabel}</span>
-            <span className="mp-date">
-              {t('calendar.view.month.popEventCount', '{n} 个日程', { n: renderPop.items.length })}
-            </span>
-          </div>
-          <div className="space-y-1">
-            {renderPop.items.map((entry) => (
-              <AgendaChip
-                key={`pop-${entry.id}`}
-                entry={entry}
-                occ={occOf(entry)}
-                selected={isAgendaEntrySelected(entry, selectedKey)}
-                allDayLabel={allDayLabel}
-                onClick={() => {
-                  handleEntryClick(entry)
-                  setPop(null)
-                }}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+      <AgendaPop
+        pop={pop}
+        occOf={occOf}
+        isSelected={isSelected}
+        onPick={handleEntryClick}
+        onClose={() => setPop(null)}
+      />
     </div>
   )
 }

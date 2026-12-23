@@ -2,7 +2,7 @@
 //
 // F23/S7 (阶段 1.13) — Week/Day 空态三语义: 查询成功返回空时按同步链路
 // 状态区分「无事件」(正常空) /「从未同步」(引导点同步) /「同步失败」
-// (说明原因), 各给一个下一步按钮. P5 起日/周主数据 = useCalendarAgenda (三源聚合), 空/错
+// (说明原因, 重试和重新登录在工具栏, 这里不给按钮). P5 起日/周主数据 = useCalendarAgenda (三源聚合), 空/错
 // 判据换到 agenda 侧; DayView rail 已随重做移除, 错误态改断言主区错误屏.
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -14,9 +14,8 @@ import type {
   CalendarSyncStateItem
 } from '../../src/shared/api/types'
 
-const { eventsState, agendaState, syncState, trigger, navigate } = vi.hoisted(() => ({
+const { eventsState, agendaState, syncState, trigger } = vi.hoisted(() => ({
   trigger: vi.fn(),
-  navigate: vi.fn(),
   eventsState: {
     data: [] as CalendarEventOccurrence[] | undefined,
     isLoading: false,
@@ -86,7 +85,7 @@ vi.mock('@shared/components/calendar/hooks/useCalendarAgenda', () => ({
 // useAgendaEntryClick 链上的 useNavigate — 测试无 RouterProvider, 换 no-op。
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
-  return { ...actual, useNavigate: () => navigate }
+  return { ...actual, useNavigate: () => vi.fn() }
 })
 
 import { DayView } from '../../src/shared/components/calendar/views/DayView'
@@ -116,7 +115,6 @@ afterEach(() => {
   syncState.isLoading = false
   syncState.pending = false
   trigger.mockReset()
-  navigate.mockReset()
 })
 
 describe('WeekView 空态三语义 (S7)', () => {
@@ -162,36 +160,26 @@ describe('空态的下一步', () => {
     expect(screen.queryByRole('button', { name: '新建日程' })).toBeNull()
   })
 
-  test('从未同步 → 「立即同步」', () => {
+  test('从未同步 → 「立即同步」, 同步中置灰', () => {
     syncState.data = []
-    render(<WeekView onSelect={() => {}} onCreate={vi.fn()} />)
+    const { rerender } = render(<WeekView onSelect={() => {}} onCreate={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '立即同步' }))
     expect(trigger).toHaveBeenCalledWith({ full: true })
     expect(screen.queryByRole('button', { name: '新建日程' })).toBeNull()
-  })
-
-  test('登录失效 → 主动作是「去重新登录」, 打开「设置 → 账户与同步」, 不再叫人重新同步', () => {
-    syncState.data = [makeSyncRow({ last_error: 'CalDAV 401 Unauthorized' })]
-    render(<WeekView onSelect={() => {}} />)
-    expect(screen.getByText(/邮箱登录已失效/)).toBeTruthy()
-    expect(screen.queryByText(/CalDAV/)).toBeNull()
-    expect(screen.queryByText(/点「重新同步」/)).toBeNull()
-    expect(screen.queryByRole('button', { name: '重新同步' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '去重新登录' }))
-    expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'accounts' } })
-    expect(trigger).not.toHaveBeenCalled()
-  })
-
-  test('同步失败 → 说清原因, 不露原始报错; 「重新同步」同步中置灰', () => {
-    syncState.data = [makeSyncRow({ last_error: 'ConnectionRefusedError: CalDAV down' })]
-    const { rerender } = render(<WeekView onSelect={() => {}} />)
-    expect(screen.getByText(/连不上 Exchange 日历/)).toBeTruthy()
-    expect(screen.queryByText(/CalDAV/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '重新同步' }))
-    expect(trigger).toHaveBeenCalledTimes(1)
     syncState.pending = true
-    rerender(<WeekView onSelect={() => {}} />)
+    rerender(<WeekView onSelect={() => {}} onCreate={vi.fn()} />)
     expect(screen.getByRole('button', { name: '同步中…' })).toHaveProperty('disabled', true)
+  })
+
+  test.each([
+    ['登录失效', 'CalDAV 401 Unauthorized', /邮箱登录已失效/],
+    ['连不上', 'ConnectionRefusedError: CalDAV down', /连不上 Exchange 日历/]
+  ])('%s → 说清原因, 不露原始报错, 不给按钮', (_name, last_error, reason) => {
+    syncState.data = [makeSyncRow({ last_error })]
+    const { container } = render(<WeekView onSelect={() => {}} onCreate={vi.fn()} />)
+    expect(screen.getByText(reason)).toBeTruthy()
+    expect(screen.queryByText(/CalDAV/)).toBeNull()
+    expect(container.querySelector('[data-calendar-notice] button')).toBeNull()
   })
 })
 

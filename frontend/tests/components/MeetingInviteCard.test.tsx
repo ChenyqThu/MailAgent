@@ -7,7 +7,7 @@
 //   4. 回复立即生效, 撤销窗口结束才调 eventRsvp; 周期会议按场次回复;
 //   5. in_calendar=false → 三键禁用 + 「尚未同步到日历」提示;
 //   6. 无重叠 → 「无冲突」chip。
-// mock 模式照 CalendarViewsError.test.tsx / EventDetailDrawerRsvp.test.tsx。
+// mock 模式照 CalendarViewsError.test.tsx / EventDetailPanelRsvp.test.tsx。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -455,9 +455,9 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
   // 失败)。organizer=他人的行为不变红线由上方「REQUEST 全要素」用例覆盖。
   test('organizer 为空 → RSVP 三键整体不渲染, 信息区/在日历中查看保留', async () => {
     emailCalendarLink.mockResolvedValue(makeLink({ event: makeEvent({ organizer: '' }) }))
-    const { container } = renderCard()
+    renderCard()
     expect(await screen.findByText('会议邀请')).toBeTruthy()
-    await waitFor(() => expect(container.querySelector('.btn-rsvp')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: '接受' })).toBeNull())
     expect(screen.getByRole('button', { name: /在日历中查看/ })).toBeTruthy()
   })
 
@@ -465,9 +465,9 @@ describe('MeetingInviteCard (阶段 2.2)', () => {
     emailCalendarLink.mockResolvedValue(
       makeLink({ event: makeEvent({ organizer: 'mailto:ME@example.test' }) })
     )
-    const { container } = renderCard()
+    renderCard()
     expect(await screen.findByText('会议邀请')).toBeTruthy()
     // settings 异步返回 me@example.test 后三键消失 (加载完成前的瞬时态豁免)
-    await waitFor(() => expect(container.querySelector('.btn-rsvp')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: '接受' })).toBeNull())
   })
 })

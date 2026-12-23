@@ -24,7 +24,7 @@ interface ShortcutOpts {
   onNew?: () => void
   onNextEvent: () => void
   onPrevEvent: () => void
-  /** 不传 = ↩ 现在不归页面（详情抽屉开着时 ↩ 是编辑，由抽屉自己接）。 */
+  /** 不传 = ↩ 现在不归页面（详情开着时 ↩ 是编辑，由详情侧栏自己接）。 */
   onOpenSelected?: () => void
   /** 当前视图有没有日期可翻。列表从今天起、周期会议表没有时间轴：T、←、→ 都不接，
    *  否则会悄悄改掉当前日期，切回日、周、月视图时停在别的地方。 */
@@ -50,14 +50,13 @@ function layerOf(target: EventTarget | null): Element | null {
   return target instanceof Element ? target.closest(LAYERS) : null
 }
 
-/** 日历快捷键现在要不要让位。日程详情抽屉不算遮挡：打开它也能继续换场、编辑、回复。 */
+/** 日历快捷键现在要不要让位。日程详情侧栏不是弹层：开着它也能继续换场、编辑、回复。 */
 export function calendarKeysYield(target: EventTarget | null): boolean {
   // 不用 isComposerActive()：邮件页写了一半的回复离开后仍算「打开」，日历的键会一直失效。
   if (useCalendarView.getState().blockingOverlays > 0 || useComposeNewStore.getState().open) {
     return true
   }
-  const layer = layerOf(target)
-  return layer !== null && layer.closest('[data-ui-drawer]') !== layer.parentElement
+  return layerOf(target) !== null
 }
 
 /** 盖在日历上的弹层打开期间，日历快捷键全部让位。 */

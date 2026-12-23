@@ -61,6 +61,11 @@ vi.mock('@shared/components/calendar/hooks/useCalendarEvents', async (importOrig
   }
 })
 
+// 底部两行小字接的是另外几份查询，在 CalendarLayoutNav.test 里和日历页一起测。
+vi.mock('@shared/components/calendar/CalendarSourceFooter', () => ({
+  CalendarSourceFooter: () => null
+}))
+
 import { CalendarSourcePanel } from '../../src/shared/components/calendar/CalendarSourcePanel'
 import {
   useCalendarView,

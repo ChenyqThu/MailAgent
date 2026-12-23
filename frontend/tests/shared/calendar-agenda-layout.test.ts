@@ -1,7 +1,7 @@
 // task 08-27 P5 — 日/周时间轴三源布局纯函数单测 (lib/agendaLayout +
 // calendar-filter 的 agenda 版筛选, node 环境, 零 hooks import 链, 对齐
 // calendar-month-grid.test.ts 惯例)。
-// 覆盖: 条目三分 / 置顶色带列区间裁剪与 lane 堆叠 / 时刻标记定位与同刻级联 /
+// 覆盖: 条目分流 / 置顶色带列区间裁剪与 lane 堆叠 /
 // mail 条目 occurrence 解析 (缓存命中/uid 回退/合成兜底) / 成员级排除过滤
 // (dogfood 轮 2: 二级栏日历源树按 calendar 名 · matterId · agentId 各自勾选)。
 
@@ -10,9 +10,8 @@ import { describe, expect, test } from 'vitest'
 import {
   agendaSrc,
   groupEntriesByLocalDay,
-  layoutDayMoments,
+  isMoment,
   layoutTimelineBands,
-  MOMENT_HEIGHT_PX,
   resolveMailOccurrence,
   splitTimelineEntries
 } from '../../src/shared/components/calendar/lib/agendaLayout'
@@ -33,7 +32,6 @@ function exclusions(
 
 /** 网格原点: 2026-06-01 本地 00:00。 */
 const GRID_START = new Date(2026, 5, 1)
-const HOUR_PX = 48
 
 /** 第 n 天 h 点 m 分的本地时间 ISO。 */
 function iso(day: number, hour = 0, minute = 0): string {
@@ -149,8 +147,8 @@ describe('filterAgendaByMembers — 三组各按自己的成员 id 排除', () =
   })
 })
 
-describe('splitTimelineEntries — 条目三分', () => {
-  test('全天/跨天 → bands; mail 定时 → timed; 时间点 → moments', () => {
+describe('splitTimelineEntries — 条目分流', () => {
+  test('全天/跨天 → bands; 带时刻的不分来源都进 timed, 一起分列', () => {
     const allday = mk({ allDay: true, startIso: utcDay(0), endIso: utcDay(1) })
     const span = mk({ multiDay: true, startIso: iso(0, 22), endIso: iso(1, 8) })
     const timedMail = mk({ startIso: iso(0, 9), endIso: iso(0, 10) })
@@ -159,8 +157,17 @@ describe('splitTimelineEntries — 条目三分', () => {
     const mailNoEnd = mk({ source: 'mail', startIso: iso(0, 11), endIso: null })
     const out = splitTimelineEntries([allday, span, timedMail, matterDue, agentTick, mailNoEnd])
     expect(out.bands.map((e) => e.id)).toEqual([allday.id, span.id])
-    expect(out.timed.map((e) => e.id)).toEqual([timedMail.id])
-    expect(out.moments.map((e) => e.id)).toEqual([matterDue.id, agentTick.id, mailNoEnd.id])
+    expect(out.timed.map((e) => e.id)).toEqual([
+      timedMail.id,
+      matterDue.id,
+      agentTick.id,
+      mailNoEnd.id
+    ])
+    expect(out.timed.filter(isMoment).map((e) => e.id)).toEqual([
+      matterDue.id,
+      agentTick.id,
+      mailNoEnd.id
+    ])
   })
 })
 
@@ -195,31 +202,6 @@ describe('layoutTimelineBands — 置顶条区', () => {
     const span = mk({ multiDay: true, startIso: iso(-2, 9), endIso: iso(2, 17) })
     const { bands } = layoutTimelineBands([span], GRID_START, 1)
     expect(bands[0]).toMatchObject({ startCol: 0, span: 1 })
-  })
-})
-
-describe('layoutDayMoments — 时刻标记定位', () => {
-  const dayMs = GRID_START.getTime()
-
-  test('top 按时刻换算 (HOUR_PX=48: 15:00 → 720, 15:30 → 744)', () => {
-    const a = mk({ source: 'matter', startIso: iso(0, 15), endIso: null })
-    const b = mk({ source: 'agent', startIso: iso(0, 15, 30), endIso: null })
-    const out = layoutDayMoments([a, b], dayMs, HOUR_PX)
-    expect(out.map((m) => m.topPx)).toEqual([15 * HOUR_PX, 15.5 * HOUR_PX])
-  })
-
-  test('同刻标记依序向下级联避让 (20px 步进)', () => {
-    const a = mk({ id: 'm-a', source: 'matter', startIso: iso(0, 8), endIso: null })
-    const b = mk({ id: 'm-b', source: 'agent', startIso: iso(0, 8), endIso: null })
-    const out = layoutDayMoments([a, b], dayMs, HOUR_PX)
-    expect(out[0].topPx).toBe(8 * HOUR_PX)
-    expect(out[1].topPx).toBe(8 * HOUR_PX + MOMENT_HEIGHT_PX + 2)
-  })
-
-  test('底部越界钳到最后一格', () => {
-    const late = mk({ source: 'matter', startIso: iso(0, 23, 59), endIso: null })
-    const out = layoutDayMoments([late], dayMs, HOUR_PX)
-    expect(out[0].topPx).toBe(24 * HOUR_PX - MOMENT_HEIGHT_PX)
   })
 })
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 日 / 周 / 月 / 列表视图的空态、筛选隐藏、刷新失败与表头：
-// - 没有日程时网格照常画（表头、时间轴、双击新建都在），空态是网格上方的一条提示；
+// - 没有日程时网格照常画（表头、时间轴、双击新建都在），空态是网格上方的一条提示；同步失败只说原因；
 // - 日程被二级栏筛选藏起来时说清楚，主按钮是「显示全部日历」；
 // - 刷新失败但手里有旧数据时，旧数据留着并说明它可能过时；没有数据时失败屏带原因和「复制详情」；
 // - 中文界面的周几表头是中文；
@@ -77,6 +77,12 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>()
   return { ...actual, useNavigate: () => vi.fn() }
 })
+
+vi.mock('@shared/components/calendar/views/QuickCreate', () => ({
+  QuickCreate: ({ range }: { range: { start: Date } }) => (
+    <output data-testid="quick-create">{range.start.toISOString()}</output>
+  )
+}))
 
 import { AgendaView } from '../../src/shared/components/calendar/views/AgendaView'
 import { DayView } from '../../src/shared/components/calendar/views/DayView'
@@ -159,17 +165,15 @@ afterEach(() => {
 describe('没有日程时网格照常画', () => {
   test('周视图: 表头、七列和时间轴都在，空态是一条提示，双击时段照样新建', () => {
     syncState.data = [healthy]
-    const onCreate = vi.fn()
-    const { container } = render(<WeekView date={MONDAY} onSelect={() => {}} onCreate={onCreate} />)
+    const { container } = render(<WeekView date={MONDAY} onSelect={() => {}} onCreate={vi.fn()} />)
     expect(container.querySelectorAll('.wk-dayhead')).toHaveLength(7)
     expect(container.querySelectorAll('.day-col')).toHaveLength(7)
     expect(screen.getByText('这一周没有日程')).toBeTruthy()
     const cell = container.querySelectorAll('.day-col')[1]!.querySelectorAll('.hour-cell')[15]!
     fireEvent.doubleClick(cell)
-    expect(onCreate).toHaveBeenCalledTimes(1)
-    const at = onCreate.mock.calls[0]![0] as { start: Date }
-    expect(at.start.getDate()).toBe(14)
-    expect(at.start.getHours()).toBe(15)
+    expect(screen.getByTestId('quick-create').textContent).toBe(
+      new Date(2026, 6, 14, 15).toISOString()
+    )
   })
 
   test('日视图: 「这一天没有日程」', () => {
@@ -186,12 +190,12 @@ describe('没有日程时网格照常画', () => {
     expect(screen.getByText('这个月没有日程')).toBeTruthy()
   })
 
-  test('同步失败时网格也在，提示仍说同步失败并给「重新同步」', () => {
+  test('同步失败时网格也在，提示仍说同步失败，重试在工具栏，这里不给', () => {
     syncState.data = [{ ...healthy, last_error: 'ConnectionError: refused' }]
     const { container } = render(<WeekView date={MONDAY} onSelect={() => {}} />)
     expect(container.querySelectorAll('.day-col')).toHaveLength(7)
     expect(screen.getByText('日历同步失败')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '重新同步' })).toBeTruthy()
+    expect(container.querySelector('[data-calendar-notice] button')).toBeNull()
     expect(screen.queryByText('这一周没有日程')).toBeNull()
   })
 })
@@ -290,7 +294,6 @@ describe('表头与回复状态', () => {
     const { container } = render(<WeekView date={MONDAY} onSelect={() => {}} />)
     const heads = [...container.querySelectorAll('.wk-dow')]
     expect(heads[0]!.textContent).toBe('周一')
-    expect(heads[0]!.className).toContain('is-cjk')
     cleanup()
     const month = render(<MonthView date={MONDAY} onSelect={() => {}} />)
     expect(month.container.querySelector('.m-dow')!.textContent).toBe(

@@ -10,16 +10,14 @@
       "agenda": "No events in the next {n} days",
       "recurring": "No recurring meetings found",
       "syncHint": "Nothing scheduled here. Use New event to add one.",
-      "stripHint": "Double-click an empty spot in the grid, or use New event to add one.",
+      "stripHint": "Drag or double-click an empty spot in the grid, or use New event to add one.",
       "hiddenByFilter": "{n, plural, =1 {# event in this range is} other {# events in this range are}} hidden by your calendar filters",
       "showAll": "Show all calendars",
       "neverSynced": "Calendar hasn't synced yet",
       "neverSyncedHint": "Your calendar hasn't synced yet. Click Sync now to fetch your Exchange calendar.",
       "syncFailed": "Calendar sync failed",
-      "syncFailedHint": "The last sync didn't finish: {cause}. Click Sync again to retry.",
-      "syncFailedAuthHint": "The last sync didn't finish: {cause}.",
+      "syncFailedHint": "The last sync didn't finish: {cause}.",
       "actionSyncNow": "Sync now",
-      "actionResync": "Sync again",
       "syncing": "Syncing…"
     },
     "emptyHint": "Try a wider time range, or click Scan to reload the list.",
@@ -87,6 +85,20 @@
         "sat": "SAT"
       }
     },
+    "month": {
+      "1": "Jan",
+      "2": "Feb",
+      "3": "Mar",
+      "4": "Apr",
+      "5": "May",
+      "6": "Jun",
+      "7": "Jul",
+      "8": "Aug",
+      "9": "Sep",
+      "10": "Oct",
+      "11": "Nov",
+      "12": "Dec"
+    },
     "shared": {
       "untitled": "Untitled event",
       "customRepeat": "Custom repeat",
@@ -96,8 +108,11 @@
       "cancel": "Cancel",
       "close": "Close",
       "closeAria": "Close",
-      "dblClickToCreate": "Double-click to add an event",
-      "yearMonth": "{m}/{y}"
+      "yearMonth": "{m}/{y}",
+      "day": "{month} {d}",
+      "dayWithYear": "{month} {d}, {y}",
+      "dayOfMonth": "{d}",
+      "dayAndWeekday": "{weekday}, {day}"
     },
     "toolbar": {
       "prevAria": "Previous",
@@ -121,30 +136,22 @@
         "agenda": "Next 14 days",
         "recurring": "All recurring meetings"
       },
-      "calendarFilter": {
-        "title": "Filter by calendar",
-        "all": "All calendars",
-        "selected": "{n, plural, =1 {# calendar} other {# calendars}}",
-        "hidden": "Mail calendars hidden",
-        "showMail": "Show mail calendars",
-        "ariaLabel": "Calendar filter"
-      },
       "legend": {
-        "aria": "Event status legend",
         "title": "Event status legend",
         "tentative": "Tentative",
         "tentativeShape": "Striped fill",
         "needsAction": "Needs action",
         "needsActionShape": "Outlined",
         "declined": "Declined",
-        "declinedShape": "Strikethrough + gray",
+        "declinedShape": "Faded, struck through",
         "cancelled": "Cancelled",
-        "cancelledShape": "Strikethrough + dimmed"
-      }
+        "cancelledShape": "Faded, struck through"
+      },
+      "info": "Legend and sync details"
     },
     "statusbar": {
       "autoSync": "Auto sync",
-      "syncFailed": "Sync failed: {cause}",
+      "syncFailed": "Sync failed",
       "rangeCount": {
         "today": "{n, plural, =1 {# event} other {# events}} today",
         "day": "{n, plural, =1 {# event} other {# events}} on that day",
@@ -205,15 +212,16 @@
     },
     "drawer": {
       "closeTitle": "Close",
-      "noRelatedEmail": "No related email",
       "sourceEmail": {
         "openTitle": "Locate this email in the inbox",
         "noSubject": "(no subject)",
         "linkedCount": "{n, plural, =1 {# linked email} other {# linked emails}}"
       },
       "teamsMeeting": "Teams meeting",
+      "providerMeeting": "{p} meeting",
       "me": "(me)",
       "attendeeCount": "{n, plural, =1 {# attendee} other {# attendees}}",
+      "attendeesTitle": "Attendees · {n}",
       "moreAttendees": "… {n} more",
       "techDetails": "Technical details",
       "rruleInstance": "One occurrence of a series",
@@ -246,8 +254,6 @@
         "calendar": "Calendar",
         "location": "Location",
         "organizer": "Organizer",
-        "attendees": "Attendees",
-        "myResponse": "My response",
         "meetingLink": "Meeting link",
         "relatedEmail": "Related email",
         "rrule": "Recurrence",
@@ -470,19 +476,24 @@
       "rsvpReverted": "Reply undone — nothing was sent to the organizer"
     },
     "view": {
+      "dragRefused": "Can't change the time here. Open it for details.",
+      "moreOptions": "More options",
       "month": {
         "moreItems": "{n} more",
         "today": "Today",
-        "popEventCount": "{n, plural, =1 {# event} other {# events}}",
-        "popDayLabel": "{m}/{d}"
+        "popEventCount": "{n, plural, =1 {# event} other {# events}}"
       },
       "agenda": {
         "today": "Today",
         "tomorrow": "Tomorrow",
         "tagMatter": "Matter",
         "tagAgent": "Agent",
+        "tagHot": "Important",
         "gapDay": "Nothing on {d}",
         "gapRange": "Nothing from {from} to {to}"
+      },
+      "allDay": {
+        "collapse": "Show less"
       }
     },
     "palette": {

@@ -401,7 +401,6 @@
       "linkAction": "Link",
       "linkedToast": "Linked Teams meeting chat",
       "linkFailed": "Failed to link Teams chat",
-      "notLinked": "No Teams meeting chat linked",
       "externalForbidden": "Access restricted for external-tenant meeting chat or transcript",
       "linkSource": {
         "ics_xprop": "Matched via invite URL",

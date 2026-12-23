@@ -1,6 +1,6 @@
 // task 08-27 P3 — 月视图「每周一行」布局纯函数单测 (lib/monthGrid, node 环境,
 // 零 hooks import 链, 对齐 calendar-filter.test.ts 惯例)。
-// 覆盖: 周行分组 / 跨天色带跨列与跨周裁剪 / lane 堆叠 / 容量 4−色带 / 溢出计数 /
+// 覆盖: 周行分组 / 色带跨列与跨周裁剪 / lane 堆叠 / 色带下面还剩几行 / 放不下时收起哪些 /
 // 三源开关过滤 / 选中判定 ISO 容差。
 
 import { describe, expect, test } from 'vitest'
@@ -76,16 +76,15 @@ describe('layoutMonthWeeks — 周行分组', () => {
 })
 
 describe('layoutMonthWeeks — 跨天色带', () => {
-  test('周内 3 天色带: startCol/span 与数据一致, 容量降为 3', () => {
+  test('周内 3 天色带: startCol/span 与数据一致, 盖住的几天单日条目从第 2 行起', () => {
     const band = mk({ startIso: iso(2, 9), endIso: iso(4, 17), multiDay: true })
     const weeks = layoutMonthWeeks([band], GRID_START)
     expect(weeks[0].bands).toHaveLength(1)
     expect(weeks[0].bands[0]).toMatchObject({ startCol: 2, span: 3, lane: 0 })
-    expect(weeks[0].laneCount).toBe(1)
-    expect(weeks[0].capacity).toBe(3)
-    // 无色带的周容量回到 4
+    expect(weeks[0].days.map((d) => d.bandRows)).toEqual([0, 0, 1, 1, 1, 0, 0])
+    expect(weeks[0].days[3].items).toEqual([band])
     expect(weeks[1].bands).toHaveLength(0)
-    expect(weeks[1].capacity).toBe(4)
+    expect(weeks[1].days.every((d) => d.bandRows === 0 && d.moreCount === 0)).toBe(true)
   })
 
   test('跨周色带: 两周各出一条, 端点被周边界裁剪', () => {
@@ -97,14 +96,13 @@ describe('layoutMonthWeeks — 跨天色带', () => {
     expect(weeks[2].bands).toHaveLength(0)
   })
 
-  test('重叠色带分 lane 堆叠, 容量 = 4 − lane 数', () => {
+  test('重叠色带分 lane 堆叠, 每天只让出盖住自己的行数', () => {
     const a = mk({ startIso: iso(0, 9), endIso: iso(3, 17), multiDay: true })
     const b = mk({ startIso: iso(2, 9), endIso: iso(5, 17), multiDay: true })
     const weeks = layoutMonthWeeks([a, b], GRID_START)
     const lanes = weeks[0].bands.map((x) => x.lane).sort()
     expect(lanes).toEqual([0, 1])
-    expect(weeks[0].laneCount).toBe(2)
-    expect(weeks[0].capacity).toBe(2)
+    expect(weeks[0].days.map((d) => d.bandRows)).toEqual([1, 1, 2, 2, 2, 2, 0])
   })
 
   test('不重叠色带复用同一 lane', () => {
@@ -112,7 +110,13 @@ describe('layoutMonthWeeks — 跨天色带', () => {
     const b = mk({ startIso: iso(3, 9), endIso: iso(4, 17), multiDay: true })
     const weeks = layoutMonthWeeks([a, b], GRID_START)
     expect(weeks[0].bands.map((x) => x.lane)).toEqual([0, 0])
-    expect(weeks[0].capacity).toBe(3)
+  })
+
+  test('单日全天条目也是色带, 只占当天一列', () => {
+    const allday = mk({ startIso: utcDay(3), endIso: utcDay(4), allDay: true })
+    const weeks = layoutMonthWeeks([allday], GRID_START)
+    expect(weeks[0].bands[0]).toMatchObject({ entry: allday, startCol: 3, span: 1, lane: 0 })
+    expect(weeks[0].days[3].visible).toEqual([])
   })
 
   test('all-day 次日 00:00 结束不占用结束日', () => {
@@ -126,18 +130,61 @@ describe('layoutMonthWeeks — 跨天色带', () => {
   })
 })
 
-describe('layoutMonthWeeks — 溢出计数', () => {
-  test('超出容量的条目进 moreCount ("还有 N 项")', () => {
-    const band = mk({ startIso: iso(0, 9), endIso: iso(2, 17), multiDay: true })
-    const singles = Array.from({ length: 5 }, (_, h) =>
-      mk({ startIso: iso(1, 9 + h), endIso: iso(1, 10 + h) })
+describe('layoutMonthWeeks — 放不下的写「还有 N 项」', () => {
+  const singlesOn = (day: number, count: number): AgendaEntry[] =>
+    Array.from({ length: count }, (_, h) =>
+      mk({ startIso: iso(day, 9 + h), endIso: iso(day, 10 + h) })
     )
-    const weeks = layoutMonthWeeks([band, ...singles], GRID_START)
-    const cell = weeks[0].days[1]
-    expect(weeks[0].capacity).toBe(3)
-    expect(cell.items).toHaveLength(5)
-    expect(cell.visible).toHaveLength(3)
-    expect(cell.moreCount).toBe(2)
+  const bandOn = (from: number, to: number): AgendaEntry =>
+    mk({ startIso: iso(from, 9), endIso: iso(to, 17), multiDay: true })
+
+  test('正好放满就全画出来, 多一条才让出最后一行', () => {
+    const band = bandOn(0, 2)
+    const day = (count: number) =>
+      layoutMonthWeeks([band, ...singlesOn(1, count)], GRID_START, 1, 4)[0].days[1]
+    expect(day(3)).toMatchObject({ bandRows: 1, moreCount: 0 })
+    expect(day(3).visible).toHaveLength(3)
+    expect(day(4)).toMatchObject({ bandRows: 1, moreCount: 2 })
+    expect(day(4).visible).toHaveLength(2)
+    expect(day(4).items).toHaveLength(5)
+  })
+
+  test('格子能放几行由调用方给', () => {
+    const cells = [2, 3, 6].map(
+      (rows) => layoutMonthWeeks(singlesOn(0, 6), GRID_START, 1, rows)[0].days[0]
+    )
+    expect(cells.map((c) => [c.visible.length, c.moreCount])).toEqual([
+      [1, 5],
+      [2, 4],
+      [6, 0]
+    ])
+  })
+
+  test('色带也放不下: 盖住的每一天都计数, 浮层里仍列全', () => {
+    const bands = Array.from({ length: 4 }, () => bandOn(1, 2))
+    const [week] = layoutMonthWeeks([...bands, ...singlesOn(4, 1)], GRID_START, 1, 3)
+    expect(week.bands).toHaveLength(2)
+    expect(week.days.map((d) => d.moreCount)).toEqual([0, 2, 2, 0, 0, 0, 0])
+    expect(week.days[1].items).toHaveLength(4)
+    expect(week.days[4].visible).toHaveLength(1)
+  })
+
+  test('没有条目丢失: 画出来的加上「还有 N 项」等于当天全部', () => {
+    const entries = [
+      bandOn(0, 3),
+      bandOn(2, 5),
+      bandOn(2, 2),
+      ...singlesOn(2, 3),
+      ...singlesOn(5, 5)
+    ]
+    for (const rows of [1, 2, 3, 4, 5, 9]) {
+      const [week] = layoutMonthWeeks(entries, GRID_START, 1, rows)
+      week.days.forEach((d, col) => {
+        const shown = week.bands.filter((b) => b.startCol <= col && col < b.startCol + b.span)
+        expect(shown.length + d.visible.length + d.moreCount).toBe(d.items.length)
+        expect(d.bandRows + d.visible.length + (d.moreCount > 0 ? 1 : 0)).toBeLessThanOrEqual(rows)
+      })
+    }
   })
 })
 

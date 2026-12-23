@@ -9,7 +9,6 @@ import {
   groupCheckState,
   selectionFromExclusions
 } from '../../src/shared/components/calendar/lib/sourceTree'
-import { useCalendarView } from '../../src/shared/state/calendar-view'
 import type { AgendaEntry } from '../../src/shared/api/types'
 
 let seq = 0
@@ -97,10 +96,10 @@ describe('aggregateSourceMembers — 窗口条目 → 成员清单', () => {
   })
 })
 
-describe('selectionFromExclusions — 「按日历筛选」下拉与邮箱组树是同一份状态', () => {
+describe('selectionFromExclusions', () => {
   const all = ['Work', 'Home', 'Shared']
 
-  test('空排除集 → 空选中集 (下拉的「全部日历」语义, 不是逐个列全)', () => {
+  test('空排除集 → 空选中集 (意思是全部, 不是逐个列全)', () => {
     expect(selectionFromExclusions(all, new Set())).toEqual([])
   })
 
@@ -110,15 +109,6 @@ describe('selectionFromExclusions — 「按日历筛选」下拉与邮箱组树
 
   test('排除集里的陈旧 id (已不是任何日历) 不影响结果', () => {
     expect(selectionFromExclusions(all, new Set(['已删掉的日历']))).toEqual(all)
-  })
-
-  test('与 store.setSelectedMembers 互为逆运算 (两处 UI 动的是同一个集合)', () => {
-    useCalendarView.setState({ excluded: { mail: new Set(), matter: new Set(), agent: new Set() } })
-    // 下拉里只勾 Work → 换算成排除集
-    useCalendarView.getState().setSelectedMembers('mail', all, ['Work'])
-    expect([...useCalendarView.getState().excluded.mail].sort()).toEqual(['Home', 'Shared'])
-    // 再读回下拉的选中集, 还是 Work
-    expect(selectionFromExclusions(all, useCalendarView.getState().excluded.mail)).toEqual(['Work'])
   })
 })
 

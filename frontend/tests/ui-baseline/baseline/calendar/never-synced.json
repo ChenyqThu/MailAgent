@@ -1,0 +1,23 @@
+{
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 日历源": [
+    "checkbox「邮箱日历 各账户 + 团队共享」 [已选]",
+    "checkbox「Calendar」 [已选]",
+    "checkbox「Team」 [已选]",
+    "checkbox「事项日历 截止日 + 行动项排期」 [已选]",
+    "checkbox「Agent 日历 Agent 排程」 [已选]"
+  ],
+  "日历": [
+    "button「今天」 快捷键 T",
+    "button「上一段」",
+    "button「下一段」",
+    "button「3 月 16 日 – 22 日」",
+    "button「周」",
+    "button「同步」 快捷键 Meta+R",
+    "button「图例和同步详情」",
+    "button「新建日程」 快捷键 N",
+    "button「立即同步」"
+  ]
+}

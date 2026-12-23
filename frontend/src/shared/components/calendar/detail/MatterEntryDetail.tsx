@@ -11,7 +11,6 @@
 // 🔴 queryKey 与 include 必须与 `MatterDetail.tsx` 那条**逐字一致**（同 key 共享缓存）：
 // include 少一项就会往共享缓存里写一份缺 timeline 的响应，事项域那边的时间线当场空掉。
 
-import { ArrowUpRight } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -22,6 +21,7 @@ import type { MatterItem, MatterProgress } from '@shared/api/types/matter'
 import { useMattersApi } from '@shared/components/matters/hooks'
 import { matterDetailQueryOptions } from '@shared/components/matters/matterDetailQuery'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
+import { Button } from '@shared/components/ui/button'
 import { formatMatterAgo, nextAction } from '@shared/lib/matterDerive'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 
@@ -90,17 +90,16 @@ export function MatterEntryDetail({
       note={t('calendar.detail.matterNote', '这个日期来自事项，要改时间或内容请到事项里改')}
       jumpLabel={t('calendar.detail.goMatter', '去事项')}
       jumpTitle={t('calendar.detail.goMatterTitle', '在「事项」里打开这件事')}
-      jumpIcon={<ArrowUpRight size={13} strokeWidth={2} />}
       onJump={handleJump}
     >
       <MetaRow label={t('calendar.detail.matter', '事项')}>
         {matter ? (
           <span>
             {matter.title}
-            <span className="ml-1.5 font-mono text-[11px] text-ink-fg-3">{matter.public_id}</span>
+            <span className="ml-1.5 font-mono text-meta text-ink-fg-2">{matter.public_id}</span>
           </span>
         ) : (
-          <span className="font-mono text-[12.5px] text-ink-fg-2">{matterId ?? '—'}</span>
+          <span className="font-mono text-meta text-ink-fg-2">{matterId ?? '—'}</span>
         )}
       </MetaRow>
 
@@ -114,17 +113,19 @@ export function MatterEntryDetail({
         // 取不到就说清楚取不到 + 给重新加载，不留一个看着像「这件事什么都没有」的空壳。
         <MetaRow label={t('calendar.detail.loadFailedLabel', '事项详情')}>
           <div className="text-fail">{t('calendar.detail.loadFailed', '没取到这件事的详情')}</div>
-          <button
+          <Button
             type="button"
-            className="link-row cal-linkbtn mt-1"
+            variant="ghost"
+            size="sm"
+            className="-ml-2.5"
             onClick={() => void detail.refetch()}
           >
             {t('common.reload', '重新加载')}
-          </button>
+          </Button>
         </MetaRow>
       ) : matterId !== null && detail.isPending ? (
         <MetaRow label={t('calendar.detail.nextStep', '下一步')}>
-          <span className="skel" style={{ width: '70%' }} />
+          <span className="skel mt-1.5" style={{ width: '70%' }} />
           <span className="skel" style={{ width: '45%' }} />
         </MetaRow>
       ) : (
@@ -137,7 +138,7 @@ export function MatterEntryDetail({
                   : t(`matters.nextAction.${action.kind}`)}
               </span>
             ) : (
-              <span className="empty-field">—</span>
+              <span className="text-ink-fg-2">—</span>
             )}
           </MetaRow>
 
@@ -145,7 +146,7 @@ export function MatterEntryDetail({
             {owner ? (
               <span>{owner}</span>
             ) : (
-              <span className="empty-field">{t('calendar.detail.ownerUnset', '未指定')}</span>
+              <span className="text-ink-fg-2">{t('calendar.detail.ownerUnset', '未指定')}</span>
             )}
           </MetaRow>
 
@@ -158,7 +159,7 @@ export function MatterEntryDetail({
                 {offTrackReason && <div className="text-ink-fg-2">{offTrackReason}</div>}
               </div>
             ) : (
-              <span className="empty-field">{t('calendar.detail.blockersNone', '没有')}</span>
+              <span className="text-ink-fg-2">{t('calendar.detail.blockersNone', '没有')}</span>
             )}
           </MetaRow>
 
@@ -166,14 +167,18 @@ export function MatterEntryDetail({
             {recent ? (
               <div>
                 <div>{recent.title}</div>
-                <div className="text-[11.5px] text-ink-fg-2">
+                <div className="text-ink-fg-2">
                   {formatMatterAgo(recent.happened_at, mountedNow, i18n.language || 'zh-CN')}
                 </div>
               </div>
             ) : matter?.current_summary ? (
-              <div className="desc-box scrollbar-thin">{matter.current_summary}</div>
+              <div className="scrollbar-thin max-h-40 overflow-y-auto whitespace-pre-wrap">
+                {matter.current_summary}
+              </div>
             ) : (
-              <span className="empty-field">{t('calendar.detail.progressNone', '还没有进展')}</span>
+              <span className="text-ink-fg-2">
+                {t('calendar.detail.progressNone', '还没有进展')}
+              </span>
             )}
           </MetaRow>
         </>

@@ -1,25 +1,26 @@
-// 详情抽屉的一行「标签 → 值」。原在 EventDetailDrawer.tsx 内，P4d 起 mail 形态与
-// matter / agent 两个投影形态共用同一行版式（.meta-row 网格），故上提成独立模块 ——
-// 留在 EventDetailDrawer 里就得让投影组件反向 import 抽屉，成环。
+// 详情侧栏里的一行「标签和值」，邮箱日程、事项、Agent 三种详情共用。单独成文件：放在
+// EventDetailPanel 里的话，事项和 Agent 详情要反过来引侧栏，会成环。
+//
+// 和邮件详情的收件人那几行同一种写法：标签列等宽，行间没有分隔线，分组靠 MetaGroup 的留白。
 
-export interface MetaRowProps {
-  icon?: React.ReactNode
+import type { ReactNode } from 'react'
+
+export function MetaRow({
+  label,
+  children
+}: {
   label: string
-  children: React.ReactNode
-}
-
-export function MetaRow({ icon, label, children }: MetaRowProps): React.ReactElement {
+  children: ReactNode
+}): React.ReactElement {
   return (
-    <div className="meta-row">
-      <div className="meta-k">
-        {icon && (
-          <span className="text-ink-fg-3" aria-hidden>
-            {icon}
-          </span>
-        )}
-        {label}
-      </div>
-      <div className="meta-v">{children}</div>
+    <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 text-aux leading-6">
+      <div className="text-ink-fg-2">{label}</div>
+      <div className="min-w-0 break-words text-ink-fg-1">{children}</div>
     </div>
   )
+}
+
+/** 一组相关的行。组里的行都没渲染时不占位。 */
+export function MetaGroup({ children }: { children: ReactNode }): React.ReactElement {
+  return <div className="mb-4 space-y-1 empty:hidden">{children}</div>
 }

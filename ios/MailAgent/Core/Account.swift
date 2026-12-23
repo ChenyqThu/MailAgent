@@ -1,8 +1,8 @@
 import Foundation
 import Security
 
-/// 这台手机和 Mac 的连接凭证，放在钥匙串，不进备份，也不会同步到别的设备。
-struct Account: Codable {
+/// 网页登录的凭证，放在钥匙串。
+nonisolated struct Account: Codable {
     var host: String
     var cookie: String
 
@@ -19,21 +19,29 @@ struct Account: Codable {
         return Data(base64Encoded: body).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
-    private static let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "ink.chenge.mailagent.account"]
+    private static let slot = "ink.chenge.mailagent.account"
+    static func load() -> Account? { Keychain.read(slot) }
+    func save() { Keychain.write(self, Self.slot) }
+    static func delete() { Keychain.delete(slot) }
+}
 
-    static func load() -> Account? {
+/// 只存在这台手机上：不进备份，也不会同步到别的设备。
+nonisolated enum Keychain {
+    private static func query(_ slot: String) -> [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: slot] }
+
+    static func read<T: Decodable>(_ slot: String) -> T? {
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &item) == errSecSuccess,
+        guard SecItemCopyMatching(query(slot).merging([kSecReturnData: true]) { $1 } as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data else { return nil }
-        return try? JSONDecoder().decode(Account.self, from: data)
+        return try? JSONDecoder().decode(T.self, from: data)
     }
 
-    func save() {
-        Self.delete()
-        let item = Self.query.merging([kSecValueData: try! JSONEncoder().encode(self),
-                                       kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 }
+    static func write(_ value: some Encodable, _ slot: String) {
+        delete(slot)
+        let item = query(slot).merging([kSecValueData: try! JSONEncoder().encode(value),
+                                        kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 }
         SecItemAdd(item as CFDictionary, nil)
     }
 
-    static func delete() { SecItemDelete(query as CFDictionary) }
+    static func delete(_ slot: String) { SecItemDelete(query(slot) as CFDictionary) }
 }

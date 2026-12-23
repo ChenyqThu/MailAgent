@@ -242,14 +242,12 @@ describe('useCalendarShortcuts — 让位', () => {
     expectQuiet(h)
   })
 
-  test('日程详情抽屉不算遮挡：J / K 照常换场', () => {
+  test('日程详情侧栏不算遮挡：J / K 照常换场', () => {
     const h = makeHandlers()
     withHook(h, () =>
       press({
         key: 'j',
-        target: buttonIn(
-          '<div data-ui-drawer><aside role="dialog"><button></button></aside></div>'
-        )
+        target: buttonIn('<aside data-testid="event-detail-panel"><button></button></aside>')
       })
     )
     expect(h.onNextEvent).toHaveBeenCalledTimes(1)

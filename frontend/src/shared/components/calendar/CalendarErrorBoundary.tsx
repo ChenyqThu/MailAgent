@@ -9,9 +9,11 @@
 
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import i18n from 'i18next'
-import { AlertCircle, RefreshCw } from 'lucide-react'
 
+import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { CircleAlert, RefreshCwIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 
 // F22 — ErrorBoundary 是 class component, hooks (useTranslation) 不可用.
 // 走 i18next module-level singleton ``i18n.t(...)`` 拿翻译, 第二参 fallback
@@ -53,27 +55,26 @@ export class CalendarErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
-          <div className="w-12 h-12 rounded-full bg-coral/15 flex items-center justify-center">
-            <AlertCircle size={22} strokeWidth={2} className="text-coral" />
-          </div>
-          <div className="text-aux text-ink-fg font-medium">
-            {i18n.t('calendar.errorBoundary.title', '{view} 加载失败', {
-              view: this.props.viewName
-            })}
-          </div>
-          <div className="text-meta text-ink-fg-3">
-            {i18n.t(
-              'calendar.errorBoundary.hint',
-              '这个视图出错了。点「重试」重新加载，或先切换到其他视图。'
-            )}
-          </div>
-          <button type="button" className="today-btn mt-2" onClick={this.handleReset}>
-            <RefreshCw size={13} strokeWidth={2} />
-            {i18n.t('calendar.errorBoundary.retry', '重试')}
-          </button>
-          <CopyDetailsButton details={this.state.details} />
-        </div>
+        <EmptyState
+          fill
+          icon={<CircleAlert size={20} strokeWidth={1.75} className="text-fail" />}
+          title={i18n.t('calendar.errorBoundary.title', '{view} 加载失败', {
+            view: this.props.viewName
+          })}
+          hint={i18n.t(
+            'calendar.errorBoundary.hint',
+            '这个视图出错了。点「重试」重新加载，或先切换到其他视图。'
+          )}
+          action={
+            <div className="flex items-center gap-1.5">
+              <Button type="button" variant="secondary" size="sm" onClick={this.handleReset}>
+                <RefreshCwIcon />
+                {i18n.t('calendar.errorBoundary.retry', '重试')}
+              </Button>
+              <CopyDetailsButton details={this.state.details} />
+            </div>
+          }
+        />
       )
     }
     return this.props.children

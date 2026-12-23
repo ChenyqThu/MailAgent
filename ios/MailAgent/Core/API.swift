@@ -6,7 +6,7 @@ final class API {
     static let shared = API()
 
     enum Failure: LocalizedError, Equatable {
-        case needsLogin, notAllowed, noNetwork, macOffline
+        case needsLogin, notAllowed, unpaired, noNetwork, macOffline
         case server(code: String, message: String)
         case unreadable(String)
 
@@ -14,6 +14,7 @@ final class API {
             switch self {
             case .needsLogin: "需要重新登录"
             case .notAllowed: "这个邮箱不在 Mac 的允许名单里"
+            case .unpaired: "这台手机已经被断开"
             case .noNetwork: "手机没有网络"
             case .macOffline: "连不上你的 Mac"
             case .server(_, let message): message
@@ -22,7 +23,8 @@ final class API {
         }
     }
 
-    enum Mode { case live(host: String, cookie: String), demo }
+    /// `mac` 是扫码直连，`live` 是网页登录。
+    enum Mode { case mac(Pairing), live(host: String, cookie: String), demo }
 
     /// 连接状态变化时发出，界面据此显示顶部提示。
     static let healthChanged = Notification.Name("API.healthChanged")
@@ -30,7 +32,13 @@ final class API {
         didSet { if health != oldValue { NotificationCenter.default.post(name: Self.healthChanged, object: nil) } }
     }
 
-    var mode: Mode = .demo { didSet { session = Self.makeSession(mode); health = nil } }
+    var mode: Mode = .demo {
+        didSet {
+            if case .mac(let pairing) = mode { Link.shared.use(pairing) } else { Link.shared.use(nil) }
+            session = Self.makeSession(mode)
+            health = nil
+        }
+    }
     private lazy var session = Self.makeSession(mode)
     let cache = ResponseCache()
 
@@ -112,7 +120,11 @@ final class API {
                              body: [String: Any]? = nil, headers: [String: String] = [:]) -> URLRequest {
         var parts = URLComponents()
         parts.scheme = "https"
-        parts.host = if case .live(let host, _) = mode { host } else { DemoServer.host }
+        parts.host = switch mode {
+        case .mac(let pairing): pairing.mac.prefix(16) + LinkServer.suffix
+        case .live(let host, _): host
+        case .demo: DemoServer.host
+        }
         // 头像这类地址由后端给出，自带查询参数
         let pieces = path.split(separator: "?", maxSplits: 1).map(String.init)
         parts.percentEncodedPath = pieces[0]
@@ -145,11 +157,17 @@ final class API {
         return (data, http)
     }
 
+    /// 直连断了或连回来了。页面这时可能没在读数据，状态要单独更新。
+    func linkChanged(online: Bool) {
+        health = online ? nil : Link.shared.hasNetwork ? .macOffline : .noNetwork
+    }
+
     private func fail(_ error: Error) -> Error {
         guard let error = error as? URLError else { return error }
         switch error.code {
         case .cancelled: return CancellationError()
         case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: health = .noNetwork
+        case .userAuthenticationRequired: health = .unpaired
         default: health = .macOffline
         }
         return health!
@@ -163,6 +181,8 @@ final class API {
                 health = .needsLogin
                 return .needsLogin
             }
+            if error.code == "E_UNPAIRED" { health = .unpaired; return .unpaired }
+            if error.code == "E_BACKEND_DOWN" { health = .macOffline; return .macOffline }
             return .server(code: error.code, message: error.message ?? error.code)
         }
         // 登录失效时 Cloudflare 会转到登录页；隧道断开时返回 5xx 的网页
@@ -192,7 +212,11 @@ final class API {
         config.httpCookieAcceptPolicy = .never
         config.urlCache = nil
         config.waitsForConnectivity = false
-        if case .demo = mode { config.protocolClasses = [DemoServer.self] }
+        switch mode {
+        case .mac: config.protocolClasses = [LinkServer.self]
+        case .live: break
+        case .demo: config.protocolClasses = [DemoServer.self]
+        }
         return URLSession(configuration: config)
     }
 }
