@@ -702,8 +702,9 @@ describe('任务预算', () => {
     await mounted()
     expect(numberInput('每任务上限').value).toBe('4.5')
     expect(numberInput('任务每日总额').value).toBe('60')
-    expect(screen.getByText(/管「交给助手的任务」/)).toBeTruthy()
-    expect(screen.getAllByText(/和每日主动预算分开算/).length).toBe(2)
+    expect(screen.getByText(/一个任务累计花到这个数就停下.*和「每日主动预算」分开算/)).toBeTruthy()
+    expect(screen.getByText(/当天所有交给助手的任务合计/)).toBeTruthy()
+    expect(screen.getByRole('spinbutton', { name: '每任务上限', description: '美元' })).toBeTruthy()
   })
 
   test('每项只发被改的那一个键', async () => {

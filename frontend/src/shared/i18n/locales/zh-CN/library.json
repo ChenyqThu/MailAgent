@@ -268,7 +268,6 @@
       "absPathNote": "只有这里显示文件夹在电脑上的完整路径；在资料库里它显示为显示名，Agent 看到的是 @标签 开头的路径。"
     },
     "settings": {
-      "title": "资料库",
       "mounted": "挂载的文件夹",
       "mountsLoadError": "挂载的文件夹没加载出来",
       "mountsEmpty": "还没有挂载文件夹。挂载后，AI 可以按你给的权限读写里面的文件。",

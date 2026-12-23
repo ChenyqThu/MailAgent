@@ -52,7 +52,7 @@ afterEach(() => {
   __resetToastStore()
 })
 
-const toggle = (): HTMLElement => screen.getByRole('switch', { name: '启用本机 API 服务' })
+const toggle = (): HTMLElement => screen.getByRole('switch', { name: '运行本机 API 服务' })
 
 describe('本机 API 服务开关', () => {
   test('没设置过时显示为开（后端默认开）', () => {

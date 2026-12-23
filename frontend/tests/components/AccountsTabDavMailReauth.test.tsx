@@ -135,7 +135,6 @@ describe('AccountsTab — DavMail 重新认证入口', () => {
     expect(await screen.findByText('改用外部自建 DavMail')).toBeTruthy()
     expect(screen.queryByText('外部 DavMail 连接（地址和端口）')).toBeNull()
     expect(screen.queryByText('Exchange 账户登录')).toBeNull()
-    expect(screen.getByText(i18n.t('settings.accounts.mailSync.helper'))).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /更多文件夹与发件设置/ }))
     expect(screen.getByText('发送后归档到已发送')).toBeTruthy()
     expect(screen.getByText('草稿箱文件夹名')).toBeTruthy()

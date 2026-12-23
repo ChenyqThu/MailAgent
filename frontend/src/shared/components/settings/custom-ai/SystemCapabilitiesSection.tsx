@@ -314,10 +314,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
   ]
 
   return (
-    <Section
-      title={t('settings.systemCapabilities.title')}
-      helper={t('settings.systemCapabilities.desc')}
-    >
+    <Section helper={t('settings.systemCapabilities.desc')}>
       {capabilityRows.map((cap) => (
         <Row
           key={cap.key}

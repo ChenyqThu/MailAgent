@@ -33,7 +33,7 @@
     "switch「启用或停用技能「Notion Agent」」",
     "combobox「绑定 Agent」 [不可用]",
     "combobox「默认模型」 [不可用]",
-    "button「检查」",
+    "button「测试」",
     "button「这个技能只提供工作流程指引。它用到的 7 个聊天工具，审批方式在「工具与 MCP → Agent 配置」里设置。」",
     "switch「启用或停用技能「Custom Agent Builder」」 [已选]",
     "button「这个技能只提供工作流程指引。它用到的 6 个聊天工具，审批方式在「工具与 MCP → 技能管理」里设置。」",

@@ -308,7 +308,7 @@ describe('新建密钥', () => {
     renderTab()
     const dialog = await openCreateDialog()
     fireEvent.click(within(dialog).getByRole('radio', { name: '只读 + 运行' }))
-    fireEvent.click(extraCheckbox(dialog, '日历写'))
+    fireEvent.click(extraCheckbox(dialog, '修改日程'))
     fireEvent.click(extraCheckbox(dialog, '起草回复'))
     fireEvent.click(extraCheckbox(dialog, '邮件整理'))
     fireEvent.click(extraCheckbox(dialog, '邮件整理')) // 勾了又取消
@@ -334,18 +334,18 @@ describe('新建密钥', () => {
     expect(extraCheckbox(dialog, 'future:write')).toBeTruthy()
   })
 
-  test('高风险项（日历写、发信）的说明用警示色，发信说明提示邮件可能夹带指令', async () => {
+  test('高风险项（修改日程、发信）的说明用警示色，发信说明提示邮件可能夹带指令', async () => {
     setEnv({})
     renderTab()
     const dialog = await openCreateDialog()
     const riskOf = (name: string): HTMLElement =>
       extraCheckbox(dialog, name).closest('[data-risk]') as HTMLElement
-    for (const name of ['日历写', '发信']) {
+    for (const name of ['修改日程', '发信']) {
       const row = riskOf(name)
       expect(row.getAttribute('data-risk')).toBe('high')
       expect(row.querySelector('[id$="-desc"]')?.className).toContain('text-warn')
     }
-    for (const name of ['起草回复', '邮件整理', '事项写']) {
+    for (const name of ['起草回复', '邮件整理', '修改事项']) {
       const row = riskOf(name)
       expect(row.getAttribute('data-risk')).toBe('low')
       expect(row.querySelector('[id$="-desc"]')?.className).not.toContain('text-warn')

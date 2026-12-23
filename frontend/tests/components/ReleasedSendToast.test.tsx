@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 被规则或「本任务内」授权放行的信：全局待发提示跟着这一行实际到点的时刻走（放行窗口 30 到
+// 被规则或「本任务内」授权放行的信：全局待发提示跟着这一行实际到点的时刻走（发出前等待 30 到
 // 300 秒），秒数、撤销入口、到点后的结果查询都按它算；人批准的发送仍是 10 秒。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'

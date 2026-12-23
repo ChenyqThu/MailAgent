@@ -56,7 +56,7 @@ function KosRequireLabeledDeadlockWarning(): React.ReactElement | null {
       <span className="text-warn">
         {t('settings.integrations.kos.requireLabeled.deadlockWarning', {
           defaultValue:
-            '「AI 邮件预处理」当前是关闭的——没有任何邮件会被标注优先级，这个开关会让入库完全停止（不会报错，只是静默推不进去）。请先到 Agents 页开启 AI 邮件预处理，或关闭本开关。'
+            '「AI 邮件预处理」现在是关闭的，没有邮件会被分类，所以不会存入任何邮件，也不会报错。先到团队页打开它，或关闭这个开关。'
         })}{' '}
         <button
           type="button"
@@ -104,31 +104,26 @@ export function IntegrationsKosPage(): React.ReactElement {
       helper={
         <>
           {t('settings.integrations.kos.helper', {
-            defaultValue:
-              'KOS 让 AI 在对话中跨邮件 / 产品知识检索、召回历史事实、找专家。需对接一套自部署的 gbrain 知识库服务：去 '
-          })}
+            defaultValue: '需要先部署 gbrain 服务，再把申请到的 OAuth 凭据填到下面。'
+          })}{' '}
           <a
             href="https://github.com/garrytan/gbrain"
             target="_blank"
             rel="noopener noreferrer"
             className="text-ink-fg underline underline-offset-2"
           >
-            garrytan/gbrain
+            {t('settings.integrations.kos.deployGuide', { defaultValue: '查看部署方法' })}
           </a>
-          {t('settings.integrations.kos.helperSuffix', {
-            defaultValue:
-              ' 部署服务并申请 OAuth 凭据，填入下方。未对接（凭据缺失）时对话 AI 查不到知识大脑，调用会返回未配置错误。'
-          })}
         </>
       }
     >
       <EnvField
         envKey="MAILAGENT_KOS_CONSUMER_ENABLED"
         control="toggle"
-        label={t('settings.integrations.kos.enabled.label', { defaultValue: '启用 KOS 工具' })}
+        label={t('settings.integrations.kos.enabled.label', { defaultValue: '让 AI 查询知识大脑' })}
         helper={t('settings.integrations.kos.enabled.helper', {
           defaultValue:
-            '开启后，对话 AI 可调用 kos_query / kos_search / kos_get_page / kos_find_experts 等知识大脑读工具（需下方凭据齐全）。'
+            'AI 可以在对话里搜索、打开页面和查找专家，不会修改里面的内容。下面的凭据没填好时查不到。'
         })}
       />
       <EnvField
@@ -169,13 +164,13 @@ export function IntegrationsKosPage(): React.ReactElement {
           <span className="text-warn">
             {t('settings.integrations.kos.gateWarning', {
               defaultValue:
-                'KOS 已启用但凭据未配齐 —— 对话 AI 不会被告知有知识大脑可查，调用也会直接失败。补全上方凭据后可用「连接检查」验证。'
+                '已经打开，但凭据没填齐，AI 现在查不到知识大脑。补全上面的凭据后，用「测试连接」确认。'
             })}
           </span>
         </div>
       ) : null}
       <Row
-        label={t('settings.integrations.kos.doctor.label', { defaultValue: '连接检查' })}
+        label={t('settings.integrations.kos.doctor.label', { defaultValue: '测试连接' })}
         helper={t('settings.integrations.kos.doctor.helper', {
           defaultValue: '分步验证：凭据配置 → 服务可达 → OAuth token → 真实调用。'
         })}
@@ -183,11 +178,11 @@ export function IntegrationsKosPage(): React.ReactElement {
         <Button
           onClick={handleKosDoctor}
           pending={kosDoctorRunning}
-          pendingLabel={t('settings.integrations.kos.doctor.running', { defaultValue: '检查中' })}
+          pendingLabel={t('settings.integrations.kos.doctor.running', { defaultValue: '测试中' })}
           variant="secondary"
           size="sm"
         >
-          {t('settings.integrations.kos.doctor.button', { defaultValue: '检查' })}
+          {t('settings.integrations.kos.doctor.button', { defaultValue: '测试' })}
         </Button>
       </Row>
       {kosChecks && kosChecks.length > 0 && (
@@ -222,9 +217,11 @@ export function IntegrationsKosPage(): React.ReactElement {
         <EnvField
           envKey="MAILAGENT_KOS_INGEST_ENABLED"
           control="toggle"
-          label={t('settings.integrations.kos.ingest.label', { defaultValue: '推送邮件入库' })}
+          label={t('settings.integrations.kos.ingest.label', {
+            defaultValue: '把邮件存进知识大脑'
+          })}
           helper={t('settings.integrations.kos.ingest.helper', {
-            defaultValue: '邮件同步完成后异步推送进 KOS（producer），供日后检索。默认关。'
+            defaultValue: '邮件同步完成后自动存入，方便日后搜索。'
           })}
         />
         {/* Lane 2 #2 (issue #49) — 「推什么进知识库」的两半, 紧跟入库开关、在凭据之前:
@@ -235,11 +232,11 @@ export function IntegrationsKosPage(): React.ReactElement {
           envKey="KOS_INGEST_PRIORITY_FLOOR"
           control="select"
           label={t('settings.integrations.kos.priorityFloor.label', {
-            defaultValue: '入库重要度门槛'
+            defaultValue: '只存这一档及以上的邮件'
           })}
           helper={t('settings.integrations.kos.priorityFloor.helper', {
             defaultValue:
-              '只把 AI 判定重要度不低于这一档的邮件推进知识库，挡住广告、系统通知等低价值邮件。注意：AI 从未分类过的邮件会被当作「普通」看待——要把它们也挡掉，请开启下方「仅推送已标注的邮件」。'
+              '按 AI 判定的重要度筛选。没有分类过的邮件按「一般」算，想排除它们，打开下面一项。'
           })}
           options={[
             {
@@ -269,7 +266,7 @@ export function IntegrationsKosPage(): React.ReactElement {
             {
               value: 'low',
               label: t('settings.integrations.kos.priorityFloor.low', {
-                defaultValue: 'Low 及以上（全部推送）'
+                defaultValue: '低及以上（全部）'
               })
             }
           ]}
@@ -282,11 +279,11 @@ export function IntegrationsKosPage(): React.ReactElement {
           envKey="KOS_REQUIRE_LABELED"
           control="toggle"
           label={t('settings.integrations.kos.requireLabeled.label', {
-            defaultValue: '仅推送已标注的邮件'
+            defaultValue: '跳过没有分类过的邮件'
           })}
           helper={t('settings.integrations.kos.requireLabeled.helper', {
             defaultValue:
-              '关闭（默认）时，AI 从未分类过的邮件——包括你启用 AI 分类之前的全部历史邮件——都会被当作「普通」放行入库。开启后只推 AI 明确判定过优先级的邮件；未标注的会被跳过（不是丢弃，日后补跑分类会重新入库）。前置条件：依赖「AI 邮件预处理」在跑，否则不会有任何邮件被标注。'
+              '需要「AI 邮件预处理」在运行，否则不会存入任何邮件。跳过的邮件分类后会再存入。'
           })}
         />
         <KosRequireLabeledDeadlockWarning />
@@ -301,11 +298,11 @@ export function IntegrationsKosPage(): React.ReactElement {
           envKey="MAILAGENT_BULK_CLIENT_ID"
           control="text"
           label={t('settings.integrations.kos.bulkClientId.label', {
-            defaultValue: '入库 Client ID'
+            defaultValue: '存邮件用的 Client ID'
           })}
           helper={t('settings.integrations.kos.bulkClientId.helper', {
             defaultValue:
-              '推送入库用的客户端 ID（gbrain_cl_ 前缀）。与上方对话读取用的 OAuth Client ID 是两套凭据，缺它则邮件推不进知识库。'
+              '不填就存不进邮件。和上面对话用的 OAuth Client ID 不是同一个，以 gbrain_cl_ 开头。'
           })}
           placeholder="gbrain_cl_..."
         />
@@ -313,11 +310,10 @@ export function IntegrationsKosPage(): React.ReactElement {
           envKey="MAILAGENT_BULK_CLIENT_SECRET"
           control="password"
           label={t('settings.integrations.kos.bulkClientSecret.label', {
-            defaultValue: '入库 Client Secret'
+            defaultValue: '存邮件用的 Client Secret'
           })}
           helper={t('settings.integrations.kos.bulkClientSecret.helper', {
-            defaultValue:
-              '推送入库用的客户端密钥（gbrain_cs_ 前缀），仅本机 .env 存储，不回传界面。'
+            defaultValue: '以 gbrain_cs_ 开头。只保存在这台电脑上，保存后不再显示。'
           })}
         />
         <EnvField
@@ -325,7 +321,7 @@ export function IntegrationsKosPage(): React.ReactElement {
           control="toggle"
           label={t('settings.integrations.kos.l1.label', { defaultValue: '发件人热记忆预取' })}
           helper={t('settings.integrations.kos.l1.helper', {
-            defaultValue: '对话开始时按发件人预取 KOS 摘要注入系统提示，让 AI 更懂上下文。默认关。'
+            defaultValue: '对话开始时，先取这位发件人的摘要给 AI 参考。'
           })}
         />
         <EnvField
@@ -334,7 +330,7 @@ export function IntegrationsKosPage(): React.ReactElement {
           defaultOn
           label={t('settings.integrations.kos.timeDecay.label', { defaultValue: '时间衰减重排' })}
           helper={t('settings.integrations.kos.timeDecay.helper', {
-            defaultValue: 'kos_query 命中结果按 14 天半衰期做时间衰减重排（更偏好近期）。默认开。'
+            defaultValue: '越新的内容排得越靠前，每过 14 天权重减半。'
           })}
         />
       </AdvancedDisclosure>
@@ -350,7 +346,6 @@ export function IntegrationsAttachmentsPage(): React.ReactElement {
         id={SETTINGS_ANCHORS.attachmentOcr}
         className={AI_TAB_ANCHOR_SCROLL_MT}
         title={t('settings.integrations.attachments.title')}
-        helper={t('settings.integrations.attachments.helper')}
       >
         {/* Lane 2 #9 — 附件 OCR。默认 ON (config.py 默认 true) → defaultOn 让未设时
             如实显示为开。「本地识别、不联网」对有隐私顾虑的用户是加分项, 写进 helper。 */}
@@ -363,7 +358,7 @@ export function IntegrationsAttachmentsPage(): React.ReactElement {
           })}
           helper={t('settings.integrations.ocr.helper', {
             defaultValue:
-              '识别图片附件和扫描版 PDF 里的中英文字，让它们能被全文搜索到。使用 macOS 内置的本地识别（Vision），内容不会离开这台电脑、不联网。关闭后图片和扫描件将无法被搜索。默认开启。'
+              '识别图片和扫描版 PDF 里的中英文字，全部在这台电脑上完成。关闭后，这些内容搜不到。'
           })}
         />
       </Section>

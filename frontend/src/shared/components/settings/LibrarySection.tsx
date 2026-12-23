@@ -47,7 +47,7 @@ export function LibrarySection(): ReactElement {
 
   return (
     <>
-      <Section title={t('library.settings.title')}>
+      <Section>
         <UsageRow />
         <RescanRow />
         <Row label={t('library.settings.trashPolicy')} helper={t('library.trash.notice')}>

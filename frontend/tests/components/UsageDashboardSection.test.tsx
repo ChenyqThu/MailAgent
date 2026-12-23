@@ -234,7 +234,7 @@ describe('UsageDashboardSection', () => {
       </QueryClientProvider>
     )
 
-    expect(screen.getByRole('heading', { name: 'AI 用量与缓存监控' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'AI 用量' })).toBeTruthy()
     expect(screen.getByText('54.7%')).toBeTruthy()
     expect(screen.getByRole('button', { name: '24 小时' })).toBeTruthy()
   })

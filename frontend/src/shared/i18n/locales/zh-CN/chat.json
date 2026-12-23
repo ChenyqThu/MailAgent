@@ -1282,7 +1282,7 @@
       "previewFailed": "暂时读不到可选项，稍后再试。",
       "notApplicable": "这一类操作不支持建立规则。",
       "created": "已建立规则",
-      "createdHint": "可在设置的「规则与放行」里撤销。",
+      "createdHint": "可在设置的「对外动作的规则」里撤销。",
       "levelLabel": "处理方式",
       "level": {
         "deny": "不做",

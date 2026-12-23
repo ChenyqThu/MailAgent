@@ -4,7 +4,7 @@
 //
 // 覆盖：
 //   1. flag off（/chat/config.providerRegistryEnabled=false，默认）→ 旧「LLM 网关」区在场
-//      （网关 base URL / LLM API Key / 启用模型列表），「模型服务」区不渲染 —— 字节级现状。
+//      （网关地址 / LLM API Key / 可选的模型），「模型服务」区不渲染 —— 字节级现状。
 //   2. flag on → 「模型服务」区渲染；LLM_API_BASE / LLM_API_KEY / 启用模型勾选区消失；
 //      全局默认模型 / 备用模型下拉保留（选项源升级在 EnvField optionGroups 内部）。
 //
@@ -152,9 +152,9 @@ describe('AiTab — providerRegistryEnabled=false（默认，字节级现状）'
     registryEnabled = false
     setReadyEnv()
     renderUi()
-    expect(await screen.findByText('网关 base URL')).toBeTruthy()
+    expect(await screen.findByText('网关地址')).toBeTruthy()
     expect(screen.getByText('LLM API Key')).toBeTruthy()
-    expect(screen.getAllByText('启用模型列表').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('可选的模型').length).toBeGreaterThan(0)
     expect(screen.getByText('全局默认模型')).toBeTruthy()
     expect(screen.queryByText('模型服务商')).toBeNull()
     // 旧网关的请求不经过脱敏，显示规则会让人误以为在保护。
@@ -186,10 +186,10 @@ describe('AiTab — providerRegistryEnabled=true（模型服务取代旧网关�
     expect(await screen.findByText('模型服务商')).toBeTruthy()
     expect(screen.getByText('出站隐私脱敏')).toBeTruthy()
     await waitFor(() => {
-      expect(screen.queryByText('网关 base URL')).toBeNull()
+      expect(screen.queryByText('网关地址')).toBeNull()
     })
     expect(screen.queryByText('LLM API Key')).toBeNull()
-    expect(screen.queryByText('启用模型列表')).toBeNull()
+    expect(screen.queryByText('可选的模型')).toBeNull()
     // 功能位下拉保留（选项源在 EnvField optionGroups 内部升级）
     expect(screen.getByText('全局默认模型')).toBeTruthy()
     expect(screen.getByText('备用模型')).toBeTruthy()

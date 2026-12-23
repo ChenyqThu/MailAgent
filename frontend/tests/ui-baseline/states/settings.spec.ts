@@ -193,7 +193,7 @@ test('ai-rules', async ({ app }) => {
   await fx.standingRules(page)
   await openPage(app, 'ai/rules')
   await app.capture('ai-agent-rules', { tall: true })
-  await page.getByText('放行窗口', { exact: true }).scrollIntoViewIfNeeded()
+  await page.getByText('发出前等待', { exact: true }).scrollIntoViewIfNeeded()
   await app.capture('ai-rule-hits')
   await app.menu('ai-rule-revoke', button(app, '撤销规则 7'))
   await app.click(button(app, '新建规则'))
@@ -370,7 +370,7 @@ test('realtime-expanded', async ({ app }) => {
   await expand(app, /展开高级设置/)
   await app.capture('realtime-expanded', { tall: true })
   await openPage(app, 'realtime/remote')
-  await app.menu('realtime-api-off', page.getByRole('switch', { name: '启用本机 API 服务' }))
+  await app.menu('realtime-api-off', page.getByRole('switch', { name: '运行本机 API 服务' }))
 })
 
 test('realtime-api-failed', async ({ app }) => {

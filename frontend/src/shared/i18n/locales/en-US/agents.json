@@ -1086,7 +1086,7 @@
         "toolLabel": "Tool",
         "toolNone": "None of the tools it can use are write tools. Check some under “Allowed tools” above and save first.",
         "skillLabel": "Skill",
-        "skillNone": "No skills installed yet. Install one in Settings → Models & AI → Install skills first.",
+        "skillNone": "No skills installed yet. Install one in Settings → Models & AI → Skills first.",
         "entryLabel": "Entry script",
         "interpreterPlaceholder": "Absolute interpreter path, e.g. /usr/bin/python3",
         "argsLabel": "Extra arguments",
@@ -1223,7 +1223,7 @@
     },
     "docs": {
       "injected": "Injected identity documents",
-      "sameSource": "The same documents as Settings → Models & AI → Identity & memory documents — editing either place edits the same data."
+      "sameSource": "The same documents as Settings → Models & AI → Memory & identity — editing either place edits the same data."
     },
     "create": {
       "hint": "Write its identity and instructions first, then save; scheduling can come later. Chat becomes available after saving."

@@ -9,7 +9,7 @@
 //      「重启 DavMail 后生效」。假装保存成功正是这次改动要根除的东西。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { DavMailHealthData } from '@shared/api/types'
@@ -28,7 +28,7 @@ import { useEnvStore } from '@shared/state/env'
 
 await i18n.changeLanguage('zh-CN')
 
-const LABEL = '每个文件夹最多读取（封）'
+const LABEL = '每个文件夹最多读取'
 
 function setEnv(backend: string, limit = '500'): void {
   useEnvStore.setState({
@@ -93,12 +93,16 @@ describe('AccountsTab — DAVMAIL_FOLDER_SIZE_LIMIT 字段', () => {
     renderTab()
 
     expect(await screen.findByText(LABEL)).toBeTruthy()
-    const helper = screen.getByText(/只读取每个文件夹里最近的这么多封邮件/)
-    // 不限制的后果（收不到新邮件）+ 代价（更早的邮件读不到，本机已有的不受影响）都要说到
-    expect(helper.textContent).toContain('新邮件会收不进来')
-    expect(helper.textContent).toContain('更早的邮件读不到')
-    expect(helper.textContent).toContain('已经保存在这台电脑上的邮件不受影响')
-    expect(helper.textContent).not.toMatch(/IMAP|EWS/)
+    expect(screen.getByRole('spinbutton', { name: LABEL, description: '封' })).toBeTruthy()
+    const helper = screen.getByText(/只读取每个文件夹里最近的这么多封/)
+    expect(helper.textContent).toContain('更早的不会同步进来')
+    // 不限制的后果（收不到新邮件）+ 代价（更早的邮件改了不同步，本机已有的不受影响）都要说到
+    fireEvent.focus(screen.getByRole('button', { name: `「${LABEL}」的更多说明` }))
+    const tip = await screen.findByRole('tooltip')
+    expect(tip.textContent).toContain('会收不到新邮件')
+    expect(tip.textContent).toContain('在这里标记或归档也不会同步到邮箱')
+    expect(tip.textContent).toContain('已经保存在这台电脑上的不受影响')
+    expect(`${helper.textContent}${tip.textContent}`).not.toMatch(/IMAP|EWS/)
   })
 
   test('applescript 源下不渲染（该项只对 DavMail 有意义）', () => {

@@ -1086,7 +1086,7 @@
         "toolLabel": "工具",
         "toolNone": "它能用的工具里没有写操作工具。先在上方「可用工具」里勾选并保存。",
         "skillLabel": "技能",
-        "skillNone": "还没有安装技能。先到「设置 → 模型与 AI → 安装技能」安装。",
+        "skillNone": "还没有安装技能。先到「设置 → 模型与 AI → 技能」安装。",
         "entryLabel": "入口脚本",
         "interpreterPlaceholder": "解释器绝对路径，如 /usr/bin/python3",
         "argsLabel": "附加参数",
@@ -1223,7 +1223,7 @@
     },
     "docs": {
       "injected": "注入的身份文档",
-      "sameSource": "与「设置 → 模型与 AI → 身份与记忆文档」是同一份，改哪边都一样。"
+      "sameSource": "与「设置 → 模型与 AI → 记忆与身份」是同一份，改哪边都一样。"
     },
     "create": {
       "hint": "先写清身份和指令再保存，要不要定时之后再说；保存后才有对话。"

@@ -25,7 +25,7 @@ export function SyncTab(): React.ReactElement {
 
   return (
     <>
-      <Section title={t('settings.sync.window.title')} helper={t('settings.sync.window.helper')}>
+      <Section title={t('settings.sync.window.title')}>
         <EnvField
           envKey="SYNC_DATE_MODE"
           control="select"
@@ -53,6 +53,7 @@ export function SyncTab(): React.ReactElement {
               control="number"
               label={t('settings.sync.lookbackDays.label')}
               helper={t('settings.sync.lookbackDays.helper')}
+              placeholder="14"
               min={1}
               max={365}
             />
@@ -70,6 +71,8 @@ export function SyncTab(): React.ReactElement {
           control="number"
           label={t('settings.sync.radarInterval.label')}
           helper={t('settings.sync.radarInterval.helper')}
+          unit={t('settings.units.seconds')}
+          placeholder="5"
           min={1}
           max={60}
         />
@@ -78,6 +81,8 @@ export function SyncTab(): React.ReactElement {
           control="number"
           label={t('settings.sync.reverseInterval.label')}
           helper={t('settings.sync.reverseInterval.helper')}
+          unit={t('settings.units.seconds')}
+          placeholder="30"
           min={5}
           max={300}
         />

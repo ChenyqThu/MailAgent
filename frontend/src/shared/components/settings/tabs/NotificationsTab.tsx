@@ -274,11 +274,6 @@ export function NotificationsSystemPage(): React.ReactElement {
               </Button>
             ) : null}
           </div>
-          {isDarwin && sysStatus?.supported !== false && (
-            <div className="text-aux text-ink-fg-2">
-              {t('settings.notifications.desktop.alertStyleHint')}
-            </div>
-          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -387,10 +382,7 @@ export function NotificationsScenariosPage(): React.ReactElement {
 
   return (
     <>
-      <Section
-        title={t('settings.notifications.channels.title')}
-        helper={t('settings.notifications.channels.helper')}
-      >
+      <Section>
         {prefsQuery.data !== undefined ? (
           <ScenarioChannels
             prefs={prefsQuery.data}

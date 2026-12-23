@@ -104,7 +104,7 @@ describe('McpServiceTab — Streamable HTTP 与 HTTP+SSE 端点展示及客户�
     expect(await screen.findByText(LOCAL_URL)).toBeTruthy()
     expect(await screen.findByText(SSE_URL)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: '复制本机 SSE 地址' }))
+    fireEvent.click(screen.getByRole('button', { name: '复制本机地址（旧版客户端用）' }))
     await waitFor(() => expect(clipboardWrite).toHaveBeenCalledWith(SSE_URL))
   })
 

@@ -67,6 +67,9 @@ import { SyncTab } from './SyncTab'
 /** backend 值域/平台过滤单源 = @shared/lib/mailBackend (禁止此处再写字面量表)。 */
 type MailBackend = MailBackendKind
 
+/** 留空时后端用的账户名和文件夹名（src/config.py 的缺省值），是 Mail.app 里的原名，不随界面语言变。 */
+const MAIL_APP_DEFAULTS = { account: 'Exchange', inbox: '收件箱', sent: '已发送' }
+
 /** 读单个 managed-env 值, 不订阅整个 store (仿 FolderPicker/RemoteAccessTab)。 */
 function useEnvValue(key: string): string {
   return useEnvStore((s) =>
@@ -346,11 +349,7 @@ function MailSourceSection(): React.ReactElement {
   )
 
   return (
-    <Section
-      helper={t('settings.accounts.source.helper', {
-        defaultValue: '选择 MailAgent 如何读写你的邮件。切换源或连接方式需重启后端生效。'
-      })}
-    >
+    <Section>
       <Row
         label={t('settings.accounts.source.pickLabel', { defaultValue: '邮件源选择:' })}
         status={<SavedIndicator status={sourceStatus} />}
@@ -386,18 +385,21 @@ function MailSourceSection(): React.ReactElement {
             control="text"
             label={t('settings.accounts.mail.accountName.label')}
             helper={t('settings.accounts.mail.accountName.helper')}
+            placeholder={MAIL_APP_DEFAULTS.account}
           />
           <EnvField
             envKey="MAIL_INBOX_NAME"
             control="text"
             label={t('settings.accounts.mail.inboxName.label')}
             helper={t('settings.accounts.mail.inboxName.helper')}
+            placeholder={MAIL_APP_DEFAULTS.inbox}
           />
           <EnvField
             envKey="MAIL_SENT_NAME"
             control="text"
             label={t('settings.accounts.mail.sentName.label')}
             helper={t('settings.accounts.mail.sentName.helper')}
+            placeholder={MAIL_APP_DEFAULTS.sent}
           />
         </>
       ) : backend === 'outlook_com' ? (
@@ -423,7 +425,7 @@ function MailSourceSection(): React.ReactElement {
               defaultValue: '邮箱登录名'
             })}
             helper={t('settings.accounts.davmail.userEmail.helper', {
-              defaultValue: '登录 DavMail 时用的用户名，通常就是你的邮箱地址'
+              defaultValue: '登录 DavMail 时用的用户名，通常就是你的邮箱地址。'
             })}
           />
           <DavMailManagedCard userEmail={userEmailVal} />
@@ -464,8 +466,7 @@ function MailSourceSection(): React.ReactElement {
                   defaultValue: '外部 DavMail 连接（Host / 端口）'
                 })}
                 helper={t('settings.accounts.davmail.advanced.helper', {
-                  defaultValue:
-                    '外部自建 DavMail 桥的 host 与端口；默认 127.0.0.1 / 1143 / 1025 / 1080。'
+                  defaultValue: '只有改过 DavMail 的地址或端口时，才需要填。'
                 })}
               >
                 <EnvField
@@ -475,7 +476,7 @@ function MailSourceSection(): React.ReactElement {
                     defaultValue: 'DavMail Host'
                   })}
                   helper={t('settings.accounts.davmail.host.helper', {
-                    defaultValue: 'davmail 桥监听地址，默认 127.0.0.1。'
+                    defaultValue: 'DavMail 所在电脑的地址，留空就是这台电脑。'
                   })}
                   placeholder="127.0.0.1"
                 />
@@ -487,8 +488,9 @@ function MailSourceSection(): React.ReactElement {
                     defaultValue: 'IMAP 端口'
                   })}
                   helper={t('settings.accounts.davmail.imapPort.helper', {
-                    defaultValue: '默认 1143。'
+                    defaultValue: '收信用。'
                   })}
+                  placeholder="1143"
                   min={1}
                   max={65535}
                 />
@@ -500,8 +502,9 @@ function MailSourceSection(): React.ReactElement {
                     defaultValue: 'SMTP 端口'
                   })}
                   helper={t('settings.accounts.davmail.smtpPort.helper', {
-                    defaultValue: '默认 1025。'
+                    defaultValue: '发信用。'
                   })}
+                  placeholder="1025"
                   min={1}
                   max={65535}
                 />
@@ -513,8 +516,9 @@ function MailSourceSection(): React.ReactElement {
                     defaultValue: 'CalDAV 端口'
                   })}
                   helper={t('settings.accounts.davmail.caldavPort.helper', {
-                    defaultValue: '日历同步用，默认 1080。'
+                    defaultValue: '日历同步用。'
                   })}
+                  placeholder="1080"
                   min={1}
                   max={65535}
                 />
@@ -539,11 +543,7 @@ function MailSyncSection(): React.ReactElement | null {
   if (backend === 'outlook_com') return null
 
   return (
-    <Section
-      helper={t('settings.accounts.mailSync.helper', {
-        defaultValue: '控制要同步的邮箱文件夹、草稿/已读状态以及单个文件夹曝光上限。'
-      })}
-    >
+    <Section>
       {backend === 'applescript' ? (
         <EnvField
           envKey="SYNC_MAILBOXES"
@@ -560,8 +560,7 @@ function MailSyncSection(): React.ReactElement | null {
             </div>
             <div className="mb-2 text-aux text-ink-fg-2">
               {t('settings.folder.section.helper', {
-                defaultValue:
-                  '选择要同步进 MailAgent 的文件夹；邮件将享受 AI 分类、Notion 同步、全文搜索等完整能力。默认一个不选。'
+                defaultValue: '选中的文件夹也会同步进来，和收件箱一样能分类、搜索、写入 Notion。'
               })}
             </div>
             <FolderPicker />
@@ -585,7 +584,7 @@ function MailSyncSection(): React.ReactElement | null {
             })}
             helper={t('settings.accounts.davmail.readReconcile.helper', {
               defaultValue:
-                '在 Outlook 或网页版 Outlook 里把邮件标为已读后，本地收件箱的未读数会跟着更新（仅收件箱，仅「未读→已读」单向，不影响已读→未读或旗标）。每 5 分钟检查一次，默认关闭。'
+                '在 Outlook 里标为已读后，这里的收件箱也会变成已读，每 5 分钟检查一次。改回未读和加旗标不会同步过来。'
             })}
           />
           {/* 生效状态和上面的输入框是一项，中间不画分隔线。 */}
@@ -595,6 +594,9 @@ function MailSyncSection(): React.ReactElement | null {
               control="number"
               label={t('settings.accounts.davmail.folderSizeLimit.label')}
               helper={t('settings.accounts.davmail.folderSizeLimit.helper')}
+              tip={t('settings.accounts.davmail.folderSizeLimit.tip')}
+              unit={t('settings.units.messages')}
+              placeholder="500"
               min={0}
               max={100000}
             />
@@ -624,6 +626,7 @@ function MailSyncSection(): React.ReactElement | null {
               helper={t('settings.folder.window.pastDays.helper', {
                 defaultValue: '只拉最近 N 天；越大首次越慢、占空间越多。'
               })}
+              placeholder="90"
               min={1}
               max={3650}
             />
@@ -631,11 +634,13 @@ function MailSyncSection(): React.ReactElement | null {
               envKey="FOLDER_SYNC_MAX_MESSAGES"
               control="number"
               label={t('settings.folder.window.maxMessages.label', {
-                defaultValue: '单文件夹上限（封）'
+                defaultValue: '每个文件夹最多同步'
               })}
               helper={t('settings.folder.window.maxMessages.helper', {
-                defaultValue: '防极端大邮箱；超出按时间降序截断。'
+                defaultValue: '超出时只同步较新的邮件，更早的以后也不会补上。'
               })}
+              unit={t('settings.units.messages')}
+              placeholder="2000"
               min={100}
               max={50000}
             />
@@ -694,12 +699,9 @@ function CalendarSyncSection(): React.ReactElement | null {
       helper={
         backend === 'davmail'
           ? davmailManaged
-            ? t('settings.accounts.calendar.helperDavmailManaged', {
-                defaultValue: 'DavMail 经内置托管 CalDAV 自动把 Exchange 日历同步进本地。'
-              })
+            ? undefined
             : t('settings.accounts.calendar.helperDavmail', {
-                defaultValue:
-                  'DavMail 经 CalDAV 把 Exchange 日历同步进本地（端口在「邮件账户与连接」的「外部 DavMail 连接 · CalDAV 端口」里改）。'
+                defaultValue: 'CalDAV 端口在「邮件账户与连接」的「外部 DavMail 连接」里改。'
               })
           : t('settings.accounts.calendar.helperApplescript')
       }
@@ -724,6 +726,7 @@ function CalendarSyncSection(): React.ReactElement | null {
             control="number"
             label={t('settings.sync.calendar.pastDays.label')}
             helper={t('settings.sync.calendar.pastDays.helper')}
+            placeholder="7"
             min={0}
             max={365}
           />
@@ -732,6 +735,7 @@ function CalendarSyncSection(): React.ReactElement | null {
             control="number"
             label={t('settings.sync.calendar.futureDays.label')}
             helper={t('settings.sync.calendar.futureDays.helper')}
+            placeholder="90"
             min={0}
             max={365}
           />
@@ -742,21 +746,23 @@ function CalendarSyncSection(): React.ReactElement | null {
             envKey="CALENDAR_CALDAV_SYNC_ENABLED"
             control="toggle"
             label={t('settings.accounts.calendar.caldav.enabled.label', {
-              defaultValue: '启用 CalDAV 日历同步'
+              defaultValue: '同步 Exchange 日历'
             })}
             helper={t('settings.accounts.calendar.caldav.enabled.helper', {
-              defaultValue: '开启后从 DavMail CalDAV 周期性拉取 Exchange 日历进本地。'
+              defaultValue: '通过 DavMail 读取日历。'
             })}
           />
           <EnvField
             envKey="CALENDAR_CALDAV_SYNC_POLL_INTERVAL_SEC"
             control="number"
             label={t('settings.accounts.calendar.caldav.poll.label', {
-              defaultValue: '轮询间隔（秒）'
+              defaultValue: '检查间隔'
             })}
             helper={t('settings.accounts.calendar.caldav.poll.helper', {
-              defaultValue: '每隔多少秒检查一次日历变化，默认 60。'
+              defaultValue: '隔多久检查一次日历变化。'
             })}
+            unit={t('settings.units.seconds')}
+            placeholder="60"
             min={10}
             max={3600}
           />
@@ -767,8 +773,9 @@ function CalendarSyncSection(): React.ReactElement | null {
               defaultValue: '过去多少天'
             })}
             helper={t('settings.accounts.calendar.caldav.pastDays.helper', {
-              defaultValue: '回溯历史事件窗口，默认 30。'
+              defaultValue: '从今天往前，同步多少天的日程。'
             })}
+            placeholder="30"
             min={0}
             max={3650}
           />
@@ -779,23 +786,25 @@ function CalendarSyncSection(): React.ReactElement | null {
               defaultValue: '未来多少天'
             })}
             helper={t('settings.accounts.calendar.caldav.futureDays.helper', {
-              defaultValue: '向前扩展窗口，默认 180。'
+              defaultValue: '从今天往后，同步多少天的日程。'
             })}
+            placeholder="180"
             min={0}
             max={3650}
           />
-          {/* Lane 2 #4 — 会前提醒提前量。纯偏好、零风险; 提醒挂 CalendarSyncWorker
-              (davmail CalDAV 路径), 故只在 davmail 分支渲染; 无岛时静默不提醒。 */}
+          {/* 提醒挂在 CalendarSyncWorker（davmail CalDAV 路径）上，故只在 davmail 分支渲染；
+              保存过通知偏好后，后台改用偏好里的提前时间，不再读这个键。 */}
           <EnvField
             envKey="CALENDAR_REMINDER_LEAD_MINUTES"
             control="number"
             label={t('settings.accounts.calendar.reminderLead.label', {
-              defaultValue: '会前提醒提前量（分钟）'
+              defaultValue: '会前多久提醒'
             })}
             helper={t('settings.accounts.calendar.reminderLead.helper', {
               defaultValue:
-                '日程开始前多少分钟在灵动岛弹提醒卡，默认 10。需启用上方 CalDAV 日历同步和灵动岛；同一场会议只提醒一次。'
+                '需要先打开上面的日历同步，同一场会议只提醒一次。在「通知与常驻 → 分场景渠道」改过通知设置后，以那里的「提前提醒时间」为准。'
             })}
+            unit={t('settings.units.minutes')}
             min={0}
             max={720}
             placeholder="10"

@@ -367,7 +367,7 @@ export function AiModelsPage(): React.ReactElement {
             registry on 时该区被「模型服务」per-provider 启用勾选取代（P3）。 */}
           {!providerRegistryEnabled && (
             <Row
-              label={t('settings.ai.enabledModels.label', { defaultValue: '启用模型列表' })}
+              label={t('settings.ai.enabledModels.label', { defaultValue: '可选的模型' })}
               helper={t('settings.ai.enabledModels.helper', {
                 defaultValue:
                   '勾选后三处模型选项（chat picker / 报告 agent / 主备模型下拉）同步显示已启用集合；未勾选时自动 fallback 到默认四模型。'
@@ -407,7 +407,7 @@ export function AiModelsPage(): React.ReactElement {
                   {/* Refresh row */}
                   <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--hairline)] pb-2">
                     <span className="text-aux text-ink-fg-2">
-                      {t('settings.ai.enabledModels.label', { defaultValue: '启用模型列表' })}
+                      {t('settings.ai.enabledModels.label', { defaultValue: '可选的模型' })}
                     </span>
                     <Button
                       variant="ghost"
@@ -927,7 +927,8 @@ export function AiRulesPage(): React.ReactElement {
         <Section
           title={t('settings.ai.approval.title', { defaultValue: 'Agent 操作审批' })}
           helper={t('settings.ai.approval.helper', {
-            defaultValue: 'Agent 执行写操作前是否需要逐个确认。发送邮件等不可逆操作始终需要确认。'
+            defaultValue:
+              'AI 改动内容前，要不要逐个等你批准。发送邮件始终要批准，除非收件人全部在白名单内。'
           })}
         >
           <Row
@@ -952,7 +953,7 @@ export function AiRulesPage(): React.ReactElement {
                     })
                   : t('settings.ai.approval.autoReversibleHelper', {
                       defaultValue:
-                        '开启后，标记 / 归档 / 置顶 / 重传 Notion / 记忆读写等可逆操作直接执行，无需确认卡片；起草回复仍需确认，发送邮件（不可逆）始终需要确认。'
+                        '开启后，能撤回的操作直接执行。在「内置工具」里单独设为「需批准」的工具，仍会先等你批准。'
                     })
             }
           >
@@ -976,15 +977,15 @@ export function AiRulesPage(): React.ReactElement {
           helper={t('settings.ai.toolPrefs.helper')}
         >
           <Row
-            label={t('connectorsConsole.settingsLink.movedTitle')}
-            helper={t('connectorsConsole.settingsLink.movedHelper')}
+            label={t('settings.ai.toolPrefs.movedTitle')}
+            helper={t('settings.ai.toolPrefs.movedHelper')}
           >
             <Button
               size="sm"
               variant="secondary"
               onClick={() => openSettingsPage(navigate, 'connectors/tools')}
             >
-              {t('connectorsConsole.settingsLink.open')}
+              {t('settings.ai.toolPrefs.openBuiltin')}
               <ArrowUpRightIcon size={14} aria-hidden="true" />
             </Button>
           </Row>

@@ -343,7 +343,11 @@ export function TeamsSettingsSection(): React.ReactElement {
             placeholder={t('settings.accounts.teams.retention.placeholder')}
             disabled={!enabled || saveRetentionM.isPending}
             className="h-8 w-28 text-aux"
+            aria-describedby="teams-retention-unit"
           />
+          <span id="teams-retention-unit" className="shrink-0 text-aux text-ink-fg-2">
+            {t('settings.units.days')}
+          </span>
           <Button
             type="button"
             variant="secondary"

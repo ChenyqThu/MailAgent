@@ -26,10 +26,11 @@
   ],
   "设置": [
     "switch「（无名称）」",
-    "button「打开「工具与 MCP」」",
+    "button「打开「内置工具」」",
     "button「新建规则」",
     "button「已撤销（最近 30 天）」",
-    "textbox「放行窗口（秒）」",
+    "button「「发出前等待」的更多说明」",
+    "textbox「发出前等待」",
     "switch「启用或停用策略：{\"realpath_prefix\":\"/Users/example/Documents\"}」 [已选]",
     "button「删除策略：{\"realpath_prefix\":\"/Users/example/Documents\"}」",
     "switch「启用或停用策略：{\"origin\":\"https://docs.example.com\"}」",

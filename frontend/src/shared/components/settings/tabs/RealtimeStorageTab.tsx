@@ -67,7 +67,7 @@ export function RealtimeLivePage(): React.ReactElement {
 
   return (
     <>
-      <Section title={t('settings.realtime.sse.title')} helper={t('settings.realtime.sse.helper')}>
+      <Section title={t('settings.realtime.sse.title')}>
         <Row label={t('settings.realtime.label')} helper={t('settings.realtime.hint')}>
           <div className="flex items-center gap-2 flex-wrap">
             <StatusText
@@ -208,6 +208,8 @@ function AdvancedSubsection(): React.ReactElement {
           control="number"
           label={t('settings.advanced.outbox.poll.label')}
           helper={t('settings.advanced.outbox.poll.helper')}
+          unit={t('settings.units.seconds')}
+          placeholder="5"
           min={1}
           max={60}
         />
@@ -216,6 +218,7 @@ function AdvancedSubsection(): React.ReactElement {
           control="number"
           label={t('settings.advanced.outbox.attempts.label')}
           helper={t('settings.advanced.outbox.attempts.helper')}
+          placeholder="5"
           min={1}
           max={20}
         />
@@ -223,7 +226,7 @@ function AdvancedSubsection(): React.ReactElement {
           envKey="MAILAGENT_OUTBOX_CONCURRENCY"
           control="number"
           label={t('settings.advanced.outbox.concurrency.label')}
-          helper={t('settings.advanced.outbox.concurrency.helper')}
+          placeholder="3"
           min={1}
           max={10}
         />

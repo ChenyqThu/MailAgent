@@ -655,8 +655,6 @@ export function SkillsSection(): React.ReactElement {
   })()
 
   return (
-    <Section title={t('settings.skills.title')} helper={t('settings.skills.desc')}>
-      {rows}
-    </Section>
+    <Section helper={t('settings.skills.desc')}>{rows}</Section>
   )
 }

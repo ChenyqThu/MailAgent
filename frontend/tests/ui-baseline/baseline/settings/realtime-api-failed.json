@@ -20,7 +20,8 @@
     "button「实验室」"
   ],
   "设置": [
-    "switch「启用本机 API 服务」 [已选]",
+    "button「「运行本机 API 服务」的更多说明」",
+    "switch「运行本机 API 服务」 [已选]",
     "textbox「Application Audience Tag」",
     "textbox「团队域名」",
     "textbox「本机 API 端口」",

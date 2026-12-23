@@ -5,10 +5,14 @@ import * as React from 'react'
 
 import { cn } from '@shared/lib/cn'
 
+import { InfoTip } from './InfoTip'
+
 interface RowProps {
   label: React.ReactNode
   /** 标题下面的说明，可以折行。 */
   helper?: React.ReactNode
+  /** 标题旁小图标里的补充说明，label 要是字符串。 */
+  tip?: string
   /** 控件左侧的补充信息，例如状态。 */
   trailing?: React.ReactNode
   /** 保存状态（<SavedIndicator>），放在标题那一行的右端：出现时不会让说明重新折行。 */
@@ -25,6 +29,7 @@ interface RowProps {
 export function Row({
   label,
   helper,
+  tip,
   trailing,
   status,
   children,
@@ -39,13 +44,18 @@ export function Row({
     >
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
-          {htmlFor ? (
-            <label htmlFor={htmlFor} className="cursor-pointer text-body text-ink-fg">
-              {label}
-            </label>
-          ) : (
-            <div className="text-body text-ink-fg">{label}</div>
-          )}
+          <div className="text-body text-ink-fg">
+            {htmlFor ? (
+              <label htmlFor={htmlFor} className="cursor-pointer">
+                {label}
+              </label>
+            ) : (
+              label
+            )}
+            {tip !== undefined && typeof label === 'string' ? (
+              <InfoTip about={label} text={tip} />
+            ) : null}
+          </div>
           {status}
         </div>
         {helper ? <div className="text-aux text-ink-fg-2">{helper}</div> : null}

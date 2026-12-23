@@ -23,7 +23,7 @@
     "button「实验室」"
   ],
   "设置": [
-    "switch「启用 Microsoft Teams 集成」 [已选]",
+    "switch「同步 Teams」 [已选]",
     "button「登录 Teams」",
     "switch「暂停 Teams 同步」",
     "switch「查看时自动向 Teams 同步已读状态」",

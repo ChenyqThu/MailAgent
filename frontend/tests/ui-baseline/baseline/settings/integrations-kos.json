@@ -19,13 +19,13 @@
     "button「实验室」"
   ],
   "设置": [
-    "link「garrytan/gbrain」",
-    "switch「启用 KOS 工具」",
+    "link「查看部署方法」",
+    "switch「让 AI 查询知识大脑」",
     "textbox「KOS 服务地址」",
     "textbox「OAuth Client ID」",
     "textbox「OAuth Client Secret」",
     "button「显示」 [不可用]",
-    "button「检查」",
+    "button「测试」",
     "button「高级」"
   ]
 }

@@ -294,7 +294,7 @@ export function NotionAgentSkillConfig(): React.ReactElement {
       <Row
         label={t('settings.ai.notionAgent.agent', { defaultValue: '绑定 Agent' })}
         helper={t('settings.ai.notionAgent.agentHelper', {
-          defaultValue: '主 Agent（个人 persona）+ 工作区 Custom Agent，切换即写入 account.json'
+          defaultValue: '可以选你的通用 Agent，或工作区里的自定义 Agent，选好后自动保存。'
         })}
         trailing={agentsQ.isLoading ? <Loader2 className="size-3.5 animate-spin" /> : undefined}
       >
@@ -347,7 +347,7 @@ export function NotionAgentSkillConfig(): React.ReactElement {
       <Row
         label={t('settings.ai.notionAgent.instructionPage', { defaultValue: 'Instruction Page' })}
         helper={t('settings.ai.notionAgent.instructionPageHelper', {
-          defaultValue: '当前绑定 agent 的指令页 ID（切换后自动更新）'
+          defaultValue: '当前绑定 Agent 的指令页 ID，切换 Agent 后自动更新。'
         })}
       >
         <span className="block max-w-[220px] break-all text-right font-mono text-meta text-ink-fg-2">
@@ -358,7 +358,7 @@ export function NotionAgentSkillConfig(): React.ReactElement {
       <Row
         label={t('settings.ai.notionAgent.model', { defaultValue: '默认模型' })}
         helper={t('settings.ai.notionAgent.modelHelper', {
-          defaultValue: 'chat 未指定模型时使用'
+          defaultValue: '对话里没有指定模型时使用。'
         })}
       >
         <Select
@@ -407,19 +407,19 @@ export function NotionAgentSkillConfig(): React.ReactElement {
       )}
 
       <Row
-        label={t('settings.ai.notionAgent.doctor.label', { defaultValue: '连接检查' })}
+        label={t('settings.ai.notionAgent.doctor.label', { defaultValue: '测试连接' })}
         helper={t('settings.ai.notionAgent.doctor.helper', {
-          defaultValue: '运行 notion-agent doctor 验证账号与 token'
+          defaultValue: '检查账号和登录凭据是否可用。'
         })}
       >
         <Button
           onClick={handleDoctor}
           pending={doctorRunning}
-          pendingLabel={t('settings.ai.notionAgent.doctor.running', { defaultValue: '检查中' })}
+          pendingLabel={t('settings.ai.notionAgent.doctor.running', { defaultValue: '测试中' })}
           variant="secondary"
           size="sm"
         >
-          {t('settings.ai.notionAgent.doctor.button', { defaultValue: '检查' })}
+          {t('settings.ai.notionAgent.doctor.button', { defaultValue: '测试' })}
         </Button>
       </Row>
 
