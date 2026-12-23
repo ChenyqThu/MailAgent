@@ -38,6 +38,7 @@ import { Switch } from '@shared/components/ui/switch'
 import { Button } from '@shared/components/ui/button'
 import { StatusText } from '@shared/components/ui/StatusText'
 
+import { scrollToAnchorWhenReady } from '../aiTabAnchors'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
@@ -46,9 +47,6 @@ import { useOptimisticEnvToggle } from '../parts/useOptimisticEnvToggle'
 import { fetchManagedFeatureFlags, useEnvFlagIntent } from './shared'
 import { SYSTEM_CAP_SCROLL_TARGETS } from './scrollTargets'
 
-// 同页交叉引用滚动锚点（CustomAiSection 里 SkillPacksSection / ExecPolicySection 各裹一个 id div）。
-// 值本身自 08-01 PR4 起下沉到零依赖叶子 ./scrollTargets（锚点导航是第二个消费方，不该为两个
-// 字符串把本文件的依赖树拉进一个常量模块）；此处保留同名 re-export，既有 import 站点不动。
 export { SYSTEM_CAP_SCROLL_TARGETS } from './scrollTargets'
 
 export const WEB_TOOL_COUNT = 2
@@ -57,10 +55,6 @@ export const SESSION_TOOL_COUNT = 3
 export const CONFIG_TOOL_COUNT = 4
 export const SELF_MOUNT_TOOL_COUNT = 3
 export const CALENDAR_TOOL_COUNT = 5
-
-function scrollToSection(id: string): void {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
 
 type CapabilitySource =
   | { kind: 'flag'; flagName: string }
@@ -299,7 +293,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       desc: t('settings.systemCapabilities.crossRef.exec.desc'),
       action: t('settings.systemCapabilities.crossRef.exec.action'),
       enabled: flags.execToolsEnabled,
-      onGo: () => scrollToSection(SYSTEM_CAP_SCROLL_TARGETS.exec)
+      onGo: () => scrollToAnchorWhenReady(SYSTEM_CAP_SCROLL_TARGETS.exec)
     },
     {
       key: 'skillPacks',
@@ -307,7 +301,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       desc: t('settings.systemCapabilities.crossRef.skillPacks.desc'),
       action: t('settings.systemCapabilities.crossRef.skillPacks.action'),
       enabled: managed?.skillInstallEnabled,
-      onGo: () => scrollToSection(SYSTEM_CAP_SCROLL_TARGETS.skillPacks)
+      onGo: () => scrollToAnchorWhenReady(SYSTEM_CAP_SCROLL_TARGETS.skillPacks)
     },
     {
       key: 'customAgents',

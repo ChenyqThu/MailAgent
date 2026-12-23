@@ -219,7 +219,7 @@ function renderPage(item?: string): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   render(
     <QueryClientProvider client={qc}>
-      <ConnectorsConsolePage />
+      <ConnectorsConsolePage view={item?.startsWith('builtin:') ? 'tools' : 'connectors'} />
     </QueryClientProvider>
   )
 }
@@ -277,7 +277,7 @@ describe('内置工具档位', () => {
     expect(pressed(group)).toBe('禁用')
   })
 
-  test('重置所有内置工具：在左栏标题旁，撤销后每个工具回到之前的档', async () => {
+  test('重置所有内置工具：在页标题旁，撤销后每个工具回到之前的档', async () => {
     renderPage('builtin:draft')
     fireEvent.click(await screen.findByRole('button', { name: '内置工具操作' }))
     fireEvent.click(await screen.findByRole('menuitem', { name: '重置所有内置工具' }))
@@ -371,22 +371,22 @@ describe('外部连接', () => {
   })
 })
 
-describe('Composio API Key', () => {
-  const gmail: ConnectorCatalogEntry = {
-    connector_id: 'gmail',
-    display_name: 'Gmail',
-    track: 'composio',
-    server_url: null,
-    description_key: 'settings.connectors.catalog.desc.gmail',
-    category: 'work',
-    logo_text: 'G',
-    logo_color: '#111111',
-    toolkits: [],
-    tool_count: 1,
-    configured: false,
-    superseded: false
-  }
+const gmail: ConnectorCatalogEntry = {
+  connector_id: 'gmail',
+  display_name: 'Gmail',
+  track: 'composio',
+  server_url: null,
+  description_key: 'settings.connectors.catalog.desc.gmail',
+  category: 'work',
+  logo_text: 'G',
+  logo_color: '#111111',
+  toolkits: [],
+  tool_count: 1,
+  configured: false,
+  superseded: false
+}
 
+describe('Composio API Key', () => {
   test('清除 Key：界面先变成未配置，说明影响几个连接；撤销后 Key 一直都在', async () => {
     renderPage('composio')
     fireEvent.click(await screen.findByRole('button', { name: '清除 Key' }))
@@ -443,10 +443,11 @@ describe('Composio API Key', () => {
 })
 
 describe('左栏', () => {
-  test('只有一个 Tab 停留点；方向键跨两段移动、选中并写回 URL，保留其他参数', async () => {
+  test('只有一个 Tab 停留点；方向键移动、选中并写回 URL，仍留在这一页', async () => {
+    entries = [gmail, { ...gmail, connector_id: 'slack', display_name: 'Slack' }]
     router.search = { tab: 'connectors', section: 'connectors' }
     renderPage()
-    await screen.findByRole('option', { name: /Notion/ })
+    await screen.findByRole('option', { name: /Slack/ })
     const rows = screen.getAllByRole('option')
     expect(rows.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1])
 
@@ -459,11 +460,10 @@ describe('左栏', () => {
     expect(rows.filter((r) => r.tabIndex === 0)).toEqual([rows[2]])
 
     const call = router.navigate.mock.lastCall?.[0]
-    expect(call).toMatchObject({ to: '/settings', replace: true })
-    expect(call.search({ tab: 'connectors', section: 'connectors' })).toEqual({
-      tab: 'connectors',
-      section: 'connectors',
-      item: 'connector:notion'
+    expect(call).toEqual({
+      to: '/settings',
+      search: { tab: 'connectors', section: 'connectors', item: 'catalog:slack' },
+      replace: true
     })
 
     // 带修饰键的组合留给全局快捷键。

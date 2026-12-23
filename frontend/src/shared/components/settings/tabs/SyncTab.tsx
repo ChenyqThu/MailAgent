@@ -9,18 +9,12 @@ import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useEnvStore } from '@shared/state/env'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
-import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
 import { HistorySyncSection } from '../parts/HistorySyncSection'
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 
-export interface SyncTabProps {
-  /** 当嵌入「账户与同步」整合页时，由宿主 Tabs 统一渲染 PageHeader，此处跳过重复页头。 */
-  embedded?: boolean
-}
-
-export function SyncTab({ embedded = false }: SyncTabProps = {}): React.ReactElement {
+export function SyncTab(): React.ReactElement {
   const { t } = useTranslation()
   // 后端认的写法：忽略大小写和首尾空格，没设置时用「相对」。
   const fixed = useEnvStore(
@@ -31,12 +25,6 @@ export function SyncTab({ embedded = false }: SyncTabProps = {}): React.ReactEle
 
   return (
     <>
-      {!embedded ? (
-        <PageHeader
-          title={t('settings.sync.page.title')}
-          description={t('settings.sync.page.intro')}
-        />
-      ) : null}
       <Section title={t('settings.sync.window.title')} helper={t('settings.sync.window.helper')}>
         <EnvField
           envKey="SYNC_DATE_MODE"

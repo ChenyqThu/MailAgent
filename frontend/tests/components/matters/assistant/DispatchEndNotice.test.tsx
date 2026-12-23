@@ -434,11 +434,14 @@ describe('每日总额用完', () => {
     await waitFor(() => expect(resumeCalls()).toHaveLength(1))
   })
 
-  test('「去设置」去设置页的事项分节', async () => {
+  test('「去设置」打开设置的助手主动页，每日上限在那里改', async () => {
     mocks.status.spent_usd = 20
     renderWork(entryOf({ end_class: 'truncated', error_code: 'E_BUDGET_DAILY' }))
     fireEvent.click(button('去设置'))
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'matters' } })
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: '/settings',
+      search: { tab: 'matters', section: 'proactive' }
+    })
   })
 })
 

@@ -17,9 +17,11 @@ import { Disclosure } from '@shared/components/ui/Disclosure'
 import { useQueryView } from '@shared/hooks/useQueryView'
 import { qk } from '@shared/lib/queryKeys'
 import { formatMatterDateTime } from '@shared/lib/matterDerive'
+import { STANDING_ACTION_CLASSES } from '@shared/lib/standingRuleVocab'
 import { toastFailure } from '@shared/lib/toastFailure'
 
-import { NewRuleForm } from './NewRuleForm'
+import { usePageDraft } from '../parts/pageDraft'
+import { NewRuleForm, type NewRuleDraft } from './NewRuleForm'
 import { RuleSentence } from './RuleSentence'
 import { ruleSentenceText } from './ruleText'
 
@@ -38,7 +40,7 @@ export function RulesBlock({
     staleTime: STALE_MS
   })
   const view = useQueryView(query)
-  const [creating, setCreating] = React.useState(false)
+  const [draft, setDraft] = usePageDraft<NewRuleDraft | null>('standing-rule', null)
   const [target, setTarget] = React.useState<StandingRuleDto | null>(null)
 
   const revoke = useMutation({
@@ -69,14 +71,33 @@ export function RulesBlock({
         <h3 className="text-body font-semibold text-ink-fg">
           {t('settings.standingRules.rules.title')}
         </h3>
-        {!creating && (
-          <Button type="button" size="sm" variant="secondary" onClick={() => setCreating(true)}>
+        {draft === null && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              setDraft({
+                actionClass: STANDING_ACTION_CLASSES[0],
+                levelChoice: null,
+                scopeChoice: null,
+                recipientsText: ''
+              })
+            }
+          >
             {t('settings.standingRules.rules.new')}
           </Button>
         )}
       </div>
 
-      {creating && <NewRuleForm windowSeconds={windowSeconds} onClose={() => setCreating(false)} />}
+      {draft !== null && (
+        <NewRuleForm
+          draft={draft}
+          onDraftChange={setDraft}
+          windowSeconds={windowSeconds}
+          onClose={() => setDraft(null)}
+        />
+      )}
 
       <QueryBoundary
         view={view}

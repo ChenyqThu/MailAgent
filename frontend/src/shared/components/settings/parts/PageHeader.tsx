@@ -1,23 +1,39 @@
-// 设置分节的页面标题。正文容器已经限宽并留了左右边距，这里只去掉公共页头自带的那一份。
+// 设置子页的页头：标题、一句说明，左边留给插图，右边放整页的操作。
+// 正文容器已经限宽并留了左右边距，这里去掉公共页头自带的那一份。
 
 import * as React from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { PageHeader as UiPageHeader } from '@shared/components/ui/PageHeader'
 import { cn } from '@shared/lib/cn'
+import type { SettingsPageId } from '@shared/lib/settingsPages'
+
+import { settingsPageIntroKey, settingsPageTitleKey } from '../settingsTabMeta'
 
 interface PageHeaderProps {
-  title: React.ReactNode
-  description?: React.ReactNode
+  page: SettingsPageId
+  illustration?: React.ReactNode
+  actions?: React.ReactNode
   className?: string
 }
 
-export function PageHeader({ title, description, className }: PageHeaderProps): React.ReactElement {
+export function PageHeader({
+  page,
+  illustration,
+  actions,
+  className
+}: PageHeaderProps): React.ReactElement {
+  const { t } = useTranslation()
   return (
-    <UiPageHeader
-      width="full"
-      title={title}
-      description={description || undefined}
-      className={cn('mb-6 px-0 pb-0 pt-0', className)}
-    />
+    <div className={cn('flex items-center gap-4', className)}>
+      {illustration}
+      <UiPageHeader
+        width="full"
+        title={t(settingsPageTitleKey(page))}
+        description={t(settingsPageIntroKey(page))}
+        actions={actions}
+        className="min-w-0 flex-1 p-0"
+      />
+    </div>
   )
 }

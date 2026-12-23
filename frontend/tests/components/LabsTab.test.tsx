@@ -88,7 +88,6 @@ describe('LabsTab', () => {
     renderTab()
 
     expect(screen.getByText(/实验性功能可能不稳定/)).toBeTruthy()
-    expect(screen.getByText('实验功能')).toBeTruthy()
     expect(screen.queryByText('群聊多 Agent')).toBeNull()
     expect(screen.queryByText('外部服务连接器')).toBeNull()
     expect(screen.getByText('技能目录提示')).toBeTruthy()

@@ -1,10 +1,9 @@
-// Sprint 18 §PR D — Accounts tab. Notion + 邮件源 (applescript / davmail) + 签名.
+// 「账户与同步」的六页：邮件账户与连接、文件夹、同步、Teams、Notion、签名。
 //
 // 邮件源 Section (重做): 顶部 SegmentedControl 切 MAILAGENT_BACKEND
 // (applescript | davmail), 下方按选中源条件渲染对应字段面板。源切换 + 任何源字段
 // 改动都需重启后端 (config.py 单例化, 不支持热 reload) → markRestartRequired。
-// SYNC_MAILBOXES 两源共享 (从 SyncTab 移来); davmail 面板还吸纳了原 SyncTab 的
-// 「自定义文件夹同步」整段 (FolderPicker 自带 davmail 门控)。
+// SYNC_MAILBOXES 两源共享，和「自定义文件夹同步」(FolderPicker 自带 davmail 门控) 一起在文件夹页。
 //
 // web build (VITE_BUILD_TARGET==='web') 下 env.set 是 notImplemented → 源切换
 // SegmentedControl disabled (同 EnvField 的 isWeb 只读处理); 字段面板里的 EnvField
@@ -53,7 +52,6 @@ import { notionOauthAvailable } from '@shared/lib/notionOauthIpc'
 
 import { fetchNotionOauthEnabled } from '../custom-ai/shared'
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
-import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
@@ -63,8 +61,8 @@ import { NotionConnection } from '../parts/NotionConnection'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
-import { settingsTabLabelKey } from '../settingsTabMeta'
 import { TeamsSettingsSection } from '../TeamsSettingsSection'
+import { SyncTab } from './SyncTab'
 
 /** backend 值域/平台过滤单源 = @shared/lib/mailBackend (禁止此处再写字面量表)。 */
 type MailBackend = MailBackendKind
@@ -349,7 +347,6 @@ function MailSourceSection(): React.ReactElement {
 
   return (
     <Section
-      title={t('settings.accounts.source.title', { defaultValue: '邮件账户与连接' })}
       helper={t('settings.accounts.source.helper', {
         defaultValue: '选择 MailAgent 如何读写你的邮件。切换源或连接方式需重启后端生效。'
       })}
@@ -543,7 +540,6 @@ function MailSyncSection(): React.ReactElement | null {
 
   return (
     <Section
-      title={t('settings.accounts.mailSync.title', { defaultValue: '邮件同步与文件夹' })}
       helper={t('settings.accounts.mailSync.helper', {
         defaultValue: '控制要同步的邮箱文件夹、草稿/已读状态以及单个文件夹曝光上限。'
       })}
@@ -703,7 +699,7 @@ function CalendarSyncSection(): React.ReactElement | null {
               })
             : t('settings.accounts.calendar.helperDavmail', {
                 defaultValue:
-                  'DavMail 经 CalDAV 把 Exchange 日历同步进本地（端口见上方「外部 DavMail 连接 · CalDAV 端口」）。'
+                  'DavMail 经 CalDAV 把 Exchange 日历同步进本地（端口在「邮件账户与连接」的「外部 DavMail 连接 · CalDAV 端口」里改）。'
               })
           : t('settings.accounts.calendar.helperApplescript')
       }
@@ -884,13 +880,7 @@ function SignatureSection(): React.ReactElement {
   }
 
   return (
-    <Section
-      title={t('settings.accounts.signature.title', { defaultValue: '邮件签名' })}
-      meta={<SavedIndicator status={status} />}
-      helper={t('settings.accounts.signature.helper', {
-        defaultValue: '撰写邮件时点工具栏「签名」按钮，在光标处插入。支持纯文本或 HTML。'
-      })}
-    >
+    <Section>
       <div className="py-2.5">
         <textarea
           value={value}
@@ -939,11 +929,16 @@ function SignatureSection(): React.ReactElement {
             </Button>
           </div>
         ) : (
-          <p className="pt-2 text-aux text-ink-fg-2">
-            {isWeb
-              ? t('settings.accounts.signature.readonly')
-              : t('settings.accounts.signature.saveHint', { keys: shortcutDisplay('fieldSubmit') })}
-          </p>
+          <div className="flex items-center justify-between gap-3 pt-2 text-aux text-ink-fg-2">
+            <p>
+              {isWeb
+                ? t('settings.accounts.signature.readonly')
+                : t('settings.accounts.signature.saveHint', {
+                    keys: shortcutDisplay('fieldSubmit')
+                  })}
+            </p>
+            <SavedIndicator status={status} />
+          </div>
         )}
       </div>
     </Section>
@@ -996,7 +991,7 @@ function NotionSection(): React.ReactElement {
   )
 
   return (
-    <Section title={t('settings.accounts.notion.title')}>
+    <Section>
       <NotionDisabledNotice />
       {oauthUi ? (
         <>
@@ -1019,39 +1014,45 @@ function NotionSection(): React.ReactElement {
   )
 }
 
-export interface AccountsTabProps {
-  /** 由 SettingsShell 传入的同步窗口/历史/节拍区块（直接测试 <AccountsTab /> 时省略）。 */
-  syncSlot?: React.ReactNode
+export function AccountsMailPage(): React.ReactElement {
+  return <MailSourceSection />
 }
 
-export function AccountsTab({ syncSlot }: AccountsTabProps = {}): React.ReactElement {
-  const { t } = useTranslation()
+export function AccountsFoldersPage(): React.ReactElement {
+  return <MailSyncSection />
+}
 
+export function AccountsSyncPage(): React.ReactElement {
   return (
     <>
-      <PageHeader
-        title={t(settingsTabLabelKey('accounts'))}
-        description={t('settings.accounts.page.intro')}
-      />
-      <MailSourceSection />
-
-      <div id={SETTINGS_ANCHORS.signature} className={AI_TAB_ANCHOR_SCROLL_MT}>
-        <SignatureSection />
+      <div id={SETTINGS_ANCHORS.sync} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <SyncTab />
       </div>
-
-      <MailSyncSection />
-
-      {syncSlot}
-
       <CalendarSyncSection />
-
-      <div id={SETTINGS_ANCHORS.notion} className={AI_TAB_ANCHOR_SCROLL_MT}>
-        <NotionSection />
-      </div>
-
-      <div id={SETTINGS_ANCHORS.teams} className={AI_TAB_ANCHOR_SCROLL_MT}>
-        <TeamsSettingsSection />
-      </div>
     </>
+  )
+}
+
+export function AccountsTeamsPage(): React.ReactElement {
+  return (
+    <div id={SETTINGS_ANCHORS.teams} className={AI_TAB_ANCHOR_SCROLL_MT}>
+      <TeamsSettingsSection />
+    </div>
+  )
+}
+
+export function AccountsNotionPage(): React.ReactElement {
+  return (
+    <div id={SETTINGS_ANCHORS.notion} className={AI_TAB_ANCHOR_SCROLL_MT}>
+      <NotionSection />
+    </div>
+  )
+}
+
+export function AccountsSignaturePage(): React.ReactElement {
+  return (
+    <div id={SETTINGS_ANCHORS.signature} className={AI_TAB_ANCHOR_SCROLL_MT}>
+      <SignatureSection />
+    </div>
   )
 }

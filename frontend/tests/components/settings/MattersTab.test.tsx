@@ -31,7 +31,9 @@ vi.mock('@shared/api/assistant', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import { MattersTab } from '@shared/components/settings/tabs/MattersTab'
+import { SettingsPageContent } from '@shared/components/settings/SettingsPageContent'
+import { SETTINGS_PAGES } from '@shared/lib/settingsPages'
+import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -48,7 +50,7 @@ describe('事项标签', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={qc}>
-        <MattersTab />
+        <SettingsPageContent page="matters/shared" />
       </QueryClientProvider>
     )
     fireEvent.click(await screen.findByRole('button', { name: '重新加载' }))
@@ -57,36 +59,20 @@ describe('事项标签', () => {
   })
 })
 
-describe('放手程度', () => {
-  test('排在事项页的最上面', () => {
-    listTags.mockResolvedValue({ items: [] })
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+describe('事项的子页', () => {
+  test('放手程度在最前，点「事项」先看到它', () => {
+    expect(SETTINGS_PAGES.matters[0]).toBe('autonomy')
     render(
-      <QueryClientProvider client={qc}>
-        <MattersTab />
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsPageContent page="matters/autonomy" />
       </QueryClientProvider>
     )
-    const autonomy = screen.getByText('放手程度')
-    const workspace = screen.getByText(i18n.t('settings.matters.section'))
-    expect(
-      autonomy.compareDocumentPosition(workspace) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
+    expect(document.getElementById(SETTINGS_ANCHORS.mattersAutonomy)).toBeTruthy()
   })
-})
 
-describe('例行任务', () => {
-  test('挂在「助手主动」一节之后', () => {
-    listTags.mockResolvedValue({ items: [] })
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={qc}>
-        <MattersTab />
-      </QueryClientProvider>
-    )
-    const proactive = screen.getByText('助手主动')
-    const routines = screen.getByTestId('routines-section')
-    expect(
-      proactive.compareDocumentPosition(routines) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy()
+  test('例行任务紧跟在「助手主动」之后', () => {
+    expect(SETTINGS_PAGES.matters.slice(1, 3)).toEqual(['proactive', 'routines'])
+    render(<SettingsPageContent page="matters/routines" />)
+    expect(screen.getByTestId('routines-section')).toBeTruthy()
   })
 })

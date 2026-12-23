@@ -1,10 +1,44 @@
 {
-  "设置": [
-    "button「清除」"
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「清除」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
-  "设置 / listbox": [
+  "全局搜索设置 / 常用设置": [
     "option「外观 通用与外观」",
     "option「邮件签名 账户与同步」",
     "option「系统通知与菜单栏 通知与常驻」"
+  ],
+  "设置": [
+    "radio「陶土」 [已选]",
+    "radio「钴蓝」",
+    "radio「青绿」",
+    "radio「玫红」",
+    "radio「石板灰」",
+    "radio「橄榄」",
+    "radio「琥珀」",
+    "radio「翡翠」",
+    "radio「紫罗兰」",
+    "radio「经典」 [已选]",
+    "radio「石墨」",
+    "radio「陶土」",
+    "radio「海蓝」",
+    "radio「抹茶」",
+    "radio「黄昏」",
+    "radio「墨线」",
+    "radio「蓝图」",
+    "radio「毛绒」",
+    "radio「剪纸」",
+    "radio「像素」",
+    "radio「刺绣」",
+    "radio「简体中文 界面文案 · 工具栏 · 设置 · AI 快捷动作。邮件正文不参与翻译。 zh-CN」 [已选]",
+    "radio「English UI · toolbar · settings · AI quick actions. Email body never auto-translated. en-US」",
+    "radio「跟随系统 macOS 切换浅色或深色时一起切换 推荐」 [已选]",
+    "radio「深色 深色背景，适合光线较暗的环境」",
+    "radio「浅色 浅色背景，强调色偏暖」",
+    "radio「磨砂 顶栏和左侧导航透出桌面，使用系统模糊」 [已选]",
+    "radio「实色 不透明，最省资源」"
   ]
 }

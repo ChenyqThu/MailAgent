@@ -70,6 +70,20 @@ describe('resolveSettingsLocation', () => {
     })
   })
 
+  it('原来写着分区的链接照常打开那一页', () => {
+    expect(resolveSettingsLocation({ tab: 'connectors', section: 'mcp' })).toEqual({
+      tab: 'connectors',
+      section: 'mcp'
+    })
+  })
+
+  it('只写了大类和锚点的旧链接，每一个都落到锚点所在的页', () => {
+    for (const [anchor, page] of Object.entries(SETTINGS_ANCHOR_PAGE)) {
+      const { tab, section } = splitSettingsPageId(page)
+      expect(resolveSettingsLocation({ tab, anchor }), anchor).toEqual({ tab, section, anchor })
+    }
+  })
+
   it('连接器链接里的内置工具组打开内置工具页', () => {
     expect(resolveSettingsLocation({ tab: 'connectors', item: 'builtin:mail_ops' }).section).toBe(
       'tools'

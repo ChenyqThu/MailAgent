@@ -1,12 +1,19 @@
 {
   "主导航": [
+    "combobox「全局搜索设置」",
     "button「v」",
     "link「GitHub」",
     "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
-  "主导航 / navigation": [
+  "主导航 / 设置": [
     "button「通用与外观」",
     "button「账户与同步」",
+    "button「邮件账户与连接」",
+    "button「文件夹」",
+    "button「同步」",
+    "button「Microsoft Teams」",
+    "button「Notion 集成」",
+    "button「邮件签名」",
     "button「模型与 AI」",
     "button「工具与 MCP」",
     "button「事项」",
@@ -16,35 +23,12 @@
     "button「实验室」"
   ],
   "设置": [
-    "combobox「全局搜索设置」",
     "button「重新加载」",
     "button「复制详情」",
     "textbox「用户邮箱」 [不可用]",
     "textbox「Mail.app 账户名」 [不可用]",
     "textbox「收件箱名」 [不可用]",
-    "textbox「发件箱名」 [不可用]",
-    "textbox「邮件签名」",
-    "textbox「监听邮箱」 [不可用]",
-    "combobox「起始模式」 [不可用]",
-    "textbox「回溯天数」 [不可用]",
-    "textbox「起始日期」",
-    "textbox「结束日期」",
-    "button「开始同步」",
-    "textbox「新邮件检测间隔」 [不可用]",
-    "textbox「Notion 回写间隔」 [不可用]",
-    "combobox「读取方式」 [不可用]",
-    "textbox「过去多少天」 [不可用]",
-    "textbox「未来多少天」 [不可用]",
-    "button「连接 Notion」",
-    "button「手动填写 Token 与数据库 ID 用你自己在 Notion 创建的集成，或需要指定其他数据库时用。」",
-    "switch「启用 Microsoft Teams 集成」 [已选]",
-    "button「重新登录」",
-    "button「断开连接」",
-    "switch「暂停 Teams 同步」",
-    "switch「查看时自动向 Teams 同步已读状态」",
-    "switch「将「我发送的」Teams 消息置于右侧」 [已选]",
-    "textbox「本地消息保留天数」",
-    "button「保存」"
+    "textbox「发件箱名」 [不可用]"
   ],
   "设置 / 邮件源": [
     "tab「Mail.app」",

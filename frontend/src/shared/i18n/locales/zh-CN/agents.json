@@ -1,7 +1,5 @@
 {
   "connectorsConsole": {
-    "title": "工具与 MCP",
-    "subtitle": "内置工具的审批设置，和外部服务的连接",
     "sectionBuiltin": "内置工具",
     "sectionExternal": "连接器",
     "externalOff": {

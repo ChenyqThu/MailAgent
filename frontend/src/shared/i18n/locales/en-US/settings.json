@@ -1,7 +1,6 @@
 {
   "settings": {
     "title": "Settings",
-    "appearance": "Appearance",
     "toggleFailed": "Couldn't switch “{name}”. Restored the previous state.",
     "toggledOn": "Turned on “{name}”",
     "toggledOff": "Turned off “{name}”",
@@ -131,9 +130,6 @@
       "pluginItem": "{path}: {status}",
       "pluginUnsupported": "This skill's name can't be turned into a valid skill name, so it wasn't imported. Rename the skill in the plugin and import again.",
       "mcpDetected": "Detected MCP Servers: {names}. This version does not import them yet."
-    },
-    "anchorNav": {
-      "ariaLabel": "Sections on this page"
     },
     "connectors": {
       "title": "Connectors (MCP)",
@@ -744,8 +740,7 @@
       }
     },
     "providers": {
-      "title": "Model providers",
-      "helper": "Manage the model providers the AI uses. Official APIs, OpenAI- or Anthropic-compatible relays and local models can be added side by side. The “Default” provider keeps the gateway settings you entered before, so models you already picked keep working.",
+      "helper": "The “Default” provider keeps the gateway settings you entered before, so models you already picked keep working.",
       "loading": "Loading…",
       "loadError": "Couldn't load the providers. The background service may still be starting.",
       "empty": "No providers yet. Click “Add” in the top-right to create one from a template.",
@@ -970,8 +965,6 @@
       }
     },
     "privacyMask": {
-      "title": "Outbound Privacy Masking",
-      "helper": "Before anything is sent to a model provider, sensitive data is replaced with placeholders on this device and restored in replies and tool arguments. Only applies to services with “Outbound privacy masking” turned on. Only hit counts are recorded, never the original text.",
       "loading": "Loading privacy masking config…",
       "loadFailed": "Failed to load privacy masking config",
       "effectUnknown": "Couldn't load your services, so it's unclear which ones are masked",
@@ -1229,10 +1222,6 @@
     },
     "accent": "Accent",
     "general": {
-      "page": {
-        "intro": "Adjust the look, language and tab workspace, check for updates, or export a diagnostics bundle. Preferences here stay on this computer.",
-        "eyebrow": "GENERAL"
-      },
       "stepper": {
         "decreaseNamed": "Decrease {label}",
         "increaseNamed": "Increase {label}"
@@ -1293,17 +1282,13 @@
         "solidMeta": "Solid · opaque with no blur or glow. Lightest on resources — same as the system “Reduce transparency” setting."
       },
       "tabWorkspace": {
-        "title": "Tab workspace",
-        "meta": "{min}-{max}",
         "limit": {
           "label": "Tab limit per section",
-          "meta": "Mail, Matters, AI Chat, and Library each count on their own: each can keep this many tabs open"
+          "meta": "Mail, Matters, AI Chat, and Library each count on their own: each can keep this many tabs open, from {min} to {max}"
         },
         "note": "Opening one more past the limit closes the least recently viewed tab in that section and leaves the other sections alone. Kept tabs, a reply in progress, and unsaved drafts are never closed automatically; a tab you have chatted with in the AI drawer closes like any other — it just isn't reused when you move to the next or previous email. Lowering the limit does not close anything retroactively — it applies the next time you open a tab."
       },
       "bodyText": {
-        "title": "Body text",
-        "meta": "Email body only",
         "note": "Font, size and line height apply to the email reading area; compose line height applies to the composer and is sent with the email, so recipients see the same spacing you typed. Defaults: 1.15 reading, 1.5 compose. List rows, AI fields and other UI text are unaffected.",
         "font": {
           "label": "Body font",
@@ -1405,38 +1390,185 @@
       "mcp": "MCP Server",
       "labs": "Labs"
     },
+    "pages": {
+      "general": {
+        "appearance": {
+          "title": "Appearance",
+          "intro": "How the app looks: theme, accent color, app icon, language and window material. Saved on this computer only."
+        },
+        "body": {
+          "title": "Message text",
+          "intro": "The font, size and line spacing you read mail in, plus the line spacing you write in. Lists and other interface text stay the same."
+        },
+        "tabs": {
+          "title": "Tab workspace",
+          "intro": "Whether opening a message reuses the current tab or starts a new one, and how many tabs each main menu can keep open."
+        },
+        "about": {
+          "title": "About & updates",
+          "intro": "See your version and check for updates. If something goes wrong, the desktop app can export a diagnostics bundle here."
+        }
+      },
+      "accounts": {
+        "mail": {
+          "title": "Mail account & connection",
+          "intro": "Where MailAgent gets and sends your mail: the mail app on this computer, or the built-in DavMail."
+        },
+        "folders": {
+          "title": "Folders",
+          "intro": "Which folders to sync, and the order and icons they use in the list."
+        },
+        "sync": {
+          "title": "Sync",
+          "intro": "How far back to sync and how often to check, plus calendar sync and catching up on older mail."
+        },
+        "teams": {
+          "title": "Microsoft Teams",
+          "intro": "Sync your Teams chats to this computer. Sign in, pause, or choose whether to send read status back."
+        },
+        "notion": {
+          "title": "Notion integration",
+          "intro": "Write mail and meetings to your own Notion databases. Connect here and pick which databases to use."
+        },
+        "signature": {
+          "title": "Email signature",
+          "intro": "The sign-off that “Signature” inserts at the cursor while you write. Plain text and HTML both work."
+        }
+      },
+      "ai": {
+        "models": {
+          "title": "Default models",
+          "intro": "Which model handles chat, translation, titles and images, and what happens when a chat gets too long."
+        },
+        "providers": {
+          "title": "Model providers",
+          "intro": "Where your models come from. Official APIs, relays and local models can sit side by side, each with its own key."
+        },
+        "privacy": {
+          "title": "Outbound privacy masking",
+          "intro": "Before anything goes to a model, phone numbers, keys and the like are swapped for placeholders on this computer, then restored in the reply. Only hit counts are kept, never the original text."
+        },
+        "rules": {
+          "title": "Approvals & rules",
+          "intro": "What the AI must ask you about first and what it can just do. Review and revoke the rules and temporary grants you have given."
+        },
+        "skills": {
+          "title": "Skills",
+          "intro": "Ready-made ways of working for the AI, such as tidying meeting notes. Install them, turn them off, or publish drafts the AI wrote."
+        },
+        "memory": {
+          "title": "Memory & identity",
+          "intro": "What the AI remembers about your preferences, and how its identity, ground rules and tone are written."
+        },
+        "capabilities": {
+          "title": "System capabilities",
+          "intro": "What the AI can do out of the box: browse the web, look through past chats, query the knowledge base. See which ones you can turn off."
+        },
+        "feishu": {
+          "title": "Feishu chat",
+          "intro": "Message the AI on this computer from a private Feishu chat when you are away. Create a Feishu bot first, then link your account."
+        }
+      },
+      "connectors": {
+        "connectors": {
+          "title": "Connectors",
+          "intro": "Let the AI use tools from outside services such as Notion and Linear, and decide which tools must ask you first."
+        },
+        "tools": {
+          "title": "Built-in tools",
+          "intro": "Tools that come with MailAgent. For each one, choose no approval, ask first, or disabled."
+        },
+        "mcp": {
+          "title": "Outbound MCP server",
+          "intro": "Let other AI apps use MailAgent: look up mail, calendar and matters, and draft or edit once you allow it. Each app gets its own key with its own permissions, and you can revoke it any time."
+        }
+      },
+      "matters": {
+        "autonomy": {
+          "title": "Autonomy",
+          "intro": "When the assistant spots something to do, should it ask first, or do it and show you the result?"
+        },
+        "proactive": {
+          "title": "Proactive assistant",
+          "intro": "When the assistant checks new messages and sends briefings and reminders, how many a day at most, and what it can spend."
+        },
+        "routines": {
+          "title": "Routines",
+          "intro": "Every task that starts on its own, listed in one place. To change one, choose “Open” to go where it is set."
+        },
+        "shared": {
+          "title": "Tags & follow-up",
+          "intro": "Two things all matters share: tags, and the system agent that follows up."
+        }
+      },
+      "notifications": {
+        "system": {
+          "title": "System notifications & menu bar",
+          "intro": "What you see on this computer: notification permission, the menu bar icon, and the unread count on the Dock."
+        },
+        "scenarios": {
+          "title": "Channels by scenario",
+          "intro": "Which mail, meetings, matters and faults should alert you, and where the alert appears."
+        },
+        "feishu": {
+          "title": "Feishu",
+          "intro": "Send alerts to Feishu. There are two bots here: one pushes important mail, the other only reports faults."
+        }
+      },
+      "integrations": {
+        "kos": {
+          "title": "Knowledge brain (KOS)",
+          "intro": "Connect a knowledge brain (KOS) you host yourself. Once mail is stored there, the AI can find old content by meaning and tell you who to ask."
+        },
+        "attachments": {
+          "title": "Attachments & command line",
+          "intro": "Whether to read text in attached images and scans, and the access key for the command-line tool."
+        }
+      },
+      "realtime": {
+        "library": {
+          "title": "Library",
+          "intro": "Mount folders from this computer into the library so search and the AI can use the files in them."
+        },
+        "live": {
+          "title": "Live updates & data",
+          "intro": "How quickly new content appears, where message bodies are stored, and whether to keep the Mac awake while syncing."
+        },
+        "remote": {
+          "title": "Remote access",
+          "intro": "Open MailAgent on this computer from a browser on your phone or another computer when you are out."
+        }
+      },
+      "labs": {
+        "labs": {
+          "title": "Experimental features",
+          "intro": "Features that are still taking shape. They may change, or go away."
+        }
+      }
+    },
     "search": {
-      "placeholder": "Search settings, e.g. “signature”, “notifications”, “API key”",
+      "placeholder": "Search settings",
       "empty": "No matching settings found",
       "suggestions": "Common settings",
       "aria": "Search all settings",
+      "groups": {
+        "page": "Pages",
+        "item": "Settings"
+      },
       "items": {
         "aiCacheTitleCompact": "Prompt cache, auto titles, and context compaction"
       }
     },
     "connectorsTab": {
-      "connectors": "Connectors",
-      "mcp": "Outbound MCP Server",
       "expandWorkspace": "Collapse settings nav",
       "toggleMasterAria": "Toggle connectors sidebar"
-    },
-    "aiSubtabs": {
-      "all": "All",
-      "models": "Models & Routing",
-      "agent": "Agent & Capabilities"
     },
     "labs": {
       "copyConfigName": "Copy config name",
       "copyConfigNameAria": "Copy the config name for “{name}”",
       "configNameCopied": "Config name copied",
       "configNameCopyFailed": "Couldn’t copy. Check clipboard permission.",
-      "page": {
-        "eyebrow": "LABS",
-        "title": "Labs",
-        "intro": "Manage experimental capabilities that are still under validation."
-      },
       "warning": "Experimental features may be unstable. Once promoted, they move into their regular settings area.",
-      "section": "Experimental features",
       "waitingForReopen": "Takes effect after you reopen the app",
       "advanced": {
         "label": "Advanced experiments",
@@ -1464,7 +1596,6 @@
     },
     "accounts": {
       "teams": {
-        "title": "Microsoft Teams",
         "helper": "Sync 1:1 chats, groups, channels, and meeting chats locally as a first-class source. Opt-in only; credentials stay inside MailAgent's isolated app data directory.",
         "enable": {
           "label": "Enable Microsoft Teams",
@@ -1639,7 +1770,6 @@
         "notice": "Reads and writes mail directly in classic Outlook on this computer, with no connection to set up. Install and sign in to classic Outlook first (the new Outlook isn't supported). On first run Outlook shows “A program is trying to access…”: allow it and choose the longest duration. Keep Outlook running while mail syncs."
       },
       "mailSync": {
-        "title": "Mail sync & folders",
         "helper": "Choose which folders to sync, whether drafts and read state sync, and how many messages each folder syncs at most."
       },
       "davmail": {
@@ -1762,9 +1892,9 @@
           "helper": "DavMail reads only this many of the newest messages in each folder. With no limit, a mailbox holding tens of thousands of messages is read in full on every sync, which can time out and stop new mail from arriving. The cost is that older messages are out of reach: they won't be synced in, and flagging or archiving them here won't reach your mailbox. Mail already stored on this computer isn't affected. Default 500; enter 0 to have MailAgent leave this setting alone.",
           "status": {
             "updated": "Changed to {desired} messages. Restart DavMail to apply it. Config file: {path}",
-            "updatedManaged": "Changed to {desired} messages. Restart Built-in DavMail above to apply it. Config file: {path}",
+            "updatedManaged": "Changed to {desired} messages. Restart Built-in DavMail in Mail account & connection to apply it. Config file: {path}",
             "unchanged": "The DavMail config file already has {value} ({path}); nothing to change.",
-            "fileMissing": "Couldn't find DavMail's config file, so this setting has no effect for now and syncing a large mailbox may time out. MailAgent looked here: {path}. If DavMail is installed elsewhere, MailAgent can't change it; you can switch to the built-in DavMail above.",
+            "fileMissing": "Couldn't find DavMail's config file, so this setting has no effect for now and syncing a large mailbox may time out. MailAgent looked here: {path}. If DavMail is installed elsewhere, MailAgent can't change it; you can switch to the built-in DavMail in Mail account & connection.",
             "error": "Failed to write the DavMail config file, so this setting may have no effect: {path} (see the background service log for the reason).",
             "disabled": "Set to 0: MailAgent leaves this key alone and DavMail uses its own config value (currently {value}).",
             "disabledUnset": "Set to 0: MailAgent leaves this key alone, and the DavMail config file doesn't set it either. With a lot of mail, sync may time out and new mail may stop arriving."
@@ -1772,7 +1902,7 @@
         }
       },
       "calendar": {
-        "helperDavmail": "DavMail syncs your Exchange calendar into the local list over CalDAV (port under \"External DavMail connection · CalDAV port\" above).",
+        "helperDavmail": "DavMail syncs your Exchange calendar into the local list over CalDAV (change the port in Mail account & connection, under \"External DavMail connection · CalDAV port\").",
         "helperDavmailManaged": "Built-in DavMail syncs your Exchange calendar into the local list over managed CalDAV.",
         "helperApplescript": "Reads events from the Calendar app on this Mac. Choose how below.",
         "reminderLead": {
@@ -1800,17 +1930,12 @@
       },
       "signature": {
         "title": "Email signature",
-        "helper": "Click the Signature button in the compose toolbar to insert at the cursor. Plain text or HTML.",
         "placeholder": "e.g.\n<Your name>\n<Company or team>",
         "saveFail": "Couldn't save your signature",
         "cleared": "Signature cleared",
         "loadFailed": "Couldn't load your signature. Editing is paused so it isn't overwritten.",
         "readonly": "View only. Edit it in the desktop app.",
         "saveHint": "Click elsewhere or press {keys} to save, Esc to revert"
-      },
-      "page": {
-        "eyebrow": "ACCOUNTS & SYNC",
-        "intro": "Connect your mailbox and Notion, choose which mail to sync and how often to check, and set up the calendar and signature."
       }
     },
     "sync": {
@@ -1866,11 +1991,6 @@
       "reverseInterval": {
         "label": "Notion write-back interval",
         "helper": "How often changes made in Notion are written back to the mailbox, in seconds"
-      },
-      "page": {
-        "eyebrow": "SYNC",
-        "title": "Sync",
-        "intro": "Choose which mail to sync and how often to check."
       },
       "history": {
         "title": "Past mail",
@@ -2142,15 +2262,10 @@
           "agentFailed": "Couldn't switch the bound agent",
           "modelFailed": "Couldn't set the default model"
         }
-      },
-      "page": {
-        "eyebrow": "AI AGENT",
-        "intro": "Choose which models the AI uses, how mail is translated, and which actions need your approval."
       }
     },
     "notifications": {
       "desktop": {
-        "title": "System notifications & menu bar",
         "helper": "The first time, macOS asks you to allow MailAgent to send notifications. To show buttons right on a notification, choose the Alerts style in System Settings.",
         "statusLabel": "System notification permission",
         "supported": "System notifications available",
@@ -2281,10 +2396,6 @@
         "all": "All",
         "off": "Off",
         "failed": "Could not save matter notification setting"
-      },
-      "page": {
-        "eyebrow": "NOTIFICATIONS",
-        "intro": "Decide what alerts you and where: system notifications, in-app notifications, or Feishu."
       }
     },
     "integrations": {
@@ -2303,10 +2414,6 @@
           "label": "Access key",
           "helper": "Stored only on this computer and shared by the app and the command-line tool"
         }
-      },
-      "page": {
-        "eyebrow": "INTEGRATIONS",
-        "intro": "Connect the knowledge brain (KOS) and manage text recognition in attachments, dashboard reporting, and the command-line access key."
       },
       "kos": {
         "title": "Knowledge Brain (KOS)",
@@ -2429,10 +2536,6 @@
           "label": "Keep a copy on this computer",
           "helper": "When off, bodies live only in Notion, and AI processing and resync get much slower"
         }
-      },
-      "page": {
-        "eyebrow": "STORAGE & REMOTE",
-        "intro": "Live updates, keep-awake, the library, and where local data is stored. Remote access is further down this page."
       }
     },
     "keepAlive": {
@@ -2460,10 +2563,6 @@
       }
     },
     "remote": {
-      "page": {
-        "title": "Remote Access",
-        "intro": "Securely reach the mail web UI from outside your network via Cloudflare Access. The local API service listens on 127.0.0.1 only; a Cloudflare tunnel forwards outside requests."
-      },
       "gate": {
         "title": "Remote access",
         "helper": "Remote access forwards outside requests to the local API service through a Cloudflare tunnel. If you only use this computer, you don't need the Cloudflare settings below."
@@ -2548,11 +2647,6 @@
       }
     },
     "mcp": {
-      "page": {
-        "eyebrow": "MCP SERVER",
-        "title": "MCP Server",
-        "intro": "Let external agents (such as Notion Custom Agent or Claude Code) read your mail, calendar, reports and more over MCP. Give each external agent its own access key; permissions are set per key."
-      },
       "connection": {
         "title": "Endpoint",
         "helper": "The address external agents connect to. Cloud services such as Notion can only reach a public HTTPS address."
@@ -2893,7 +2987,6 @@
       "discard": "Discard"
     },
     "update": {
-      "heading": "About & updates",
       "currentVersion": "Current version",
       "idle": "Not yet checked",
       "checkNow": "Check for updates",
@@ -3059,11 +3152,7 @@
       }
     },
     "matters": {
-      "title": "Matters",
-      "eyebrow": "MATTERS",
-      "description": "Global settings for the Matters module. Per-matter follow-up rules and tags stay on the matter page.",
-      "section": "Global configuration",
-      "helper": "Both apply to every matter — there is exactly one of each.",
+      "helper": "Both apply to every matter — there is exactly one of each. Follow-up rules and tags for a single matter stay on the matter page.",
       "tags": {
         "label": "Tag management",
         "helper": "{total} tags, {count} currently in use; rename, recolor or delete them.",
@@ -3078,7 +3167,6 @@
       }
     },
     "routines": {
-      "title": "Routines",
       "helper": "Tasks that start on their own: custom assistants with triggers, and matters with follow-up rules. Listed here only; edit them where they live.",
       "kindAgent": "Custom assistant",
       "kindMatter": "Matter follow-up",
@@ -3143,8 +3231,6 @@
       }
     },
     "proactive": {
-      "title": "Proactive assistant",
-      "helper": "The assistant sorts new mail and messages in the background, makes suggestions, and sends a brief and reminders during work hours. Changes take effect at once.",
       "loadFailed": "Couldn't load the proactive assistant settings",
       "saveFailed": "Couldn't save the proactive assistant settings",
       "rejected": "This setting was not saved: the value is not acceptable, so the previous value was restored",

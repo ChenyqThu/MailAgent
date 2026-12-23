@@ -1,0 +1,50 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「放手程度」",
+    "button「助手主动」",
+    "button「例行任务」",
+    "button「标签与跟进」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "switch「全部暂停」",
+    "button「分诊模型」",
+    "textbox「每日主动预算」",
+    "textbox「每任务上限」",
+    "textbox「任务每日总额」",
+    "textbox「每日通知上限」",
+    "switch「星期一」 [已选]",
+    "switch「星期二」 [已选]",
+    "switch「星期三」 [已选]",
+    "switch「星期四」 [已选]",
+    "switch「星期五」 [已选]",
+    "switch「星期六」",
+    "switch「星期日」",
+    "textbox「工作开始时间」",
+    "textbox「工作结束时间」",
+    "switch「免打扰」 [已选]",
+    "textbox「免打扰开始时间」",
+    "textbox「免打扰结束时间」",
+    "textbox「简报时间」",
+    "combobox「日间查看间隔」",
+    "textbox「指定时区」",
+    "button「跟随系统」 [不可用]",
+    "switch「在场感知」 [已选]",
+    "combobox「补课门槛」",
+    "switch「全局快捷键」 [已选]"
+  ]
+}

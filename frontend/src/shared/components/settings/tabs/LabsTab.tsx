@@ -23,12 +23,10 @@ import { useRestartStore } from '@shared/state/restart'
 
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
-import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
 import { Section } from '../parts/Section'
-import { settingsTabLabelKey } from '../settingsTabMeta'
 
 type LabFlag =
   | 'MAILAGENT_SKILL_CATALOG_PROMPT'
@@ -158,17 +156,12 @@ export function LabsTab(): React.ReactElement {
 
   return (
     <>
-      <PageHeader
-        title={t(settingsTabLabelKey('labs'))}
-        description={t('settings.labs.page.intro')}
-      />
-
       <Surface role="status" className="mb-[var(--settings-block-gap)] flex items-start gap-2.5">
         <TriangleAlert size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
         <p className="text-aux text-ink-fg-1">{t('settings.labs.warning')}</p>
       </Surface>
 
-      <Section title={t('settings.labs.section')}>
+      <Section>
         <ExperimentalFlagRow
           envKey="MAILAGENT_SKILL_CATALOG_PROMPT"
           checked={skillCatalog}

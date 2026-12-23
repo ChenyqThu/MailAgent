@@ -270,7 +270,7 @@
   "src/shared/components/settings/providers/UsageDashboardSection.tsx": 2,
   "src/shared/components/settings/rules/NewRuleForm.tsx": 1,
   "src/shared/components/settings/tabs/AccountsTab.tsx": 1,
-  "src/shared/components/settings/tabs/AiTab.tsx": 4,
+  "src/shared/components/settings/tabs/AiTab.tsx": 3,
   "src/shared/components/settings/tabs/GeneralTab.tsx": 2,
   "src/shared/components/settings/tabs/IntegrationsTab.tsx": 1,
   "src/shared/components/settings/tabs/LabsTab.tsx": 1,

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// AiTab — provider registry 门控（task 07-12 P3）。
+// 模型相关子页 — provider registry 门控（task 07-12 P3）。
 //
 // 覆盖：
 //   1. flag off（/chat/config.providerRegistryEnabled=false，默认）→ 旧「LLM 网关」区在场
@@ -8,8 +8,7 @@
 //   2. flag on → 「模型服务」区渲染；LLM_API_BASE / LLM_API_KEY / 启用模型勾选区消失；
 //      全局默认模型 / 备用模型下拉保留（选项源升级在 EnvField optionGroups 内部）。
 //
-// CustomAiSection 各自带独立取数与门控（非本 task 面）→ mock 成 null。（task 07-21：
-// NotionAgentSection 已从 AiTab 摘除并删除，配置归位到 设置 → Custom AI → Skills，故不再 mock。）
+// 只渲染受门控影响的三个子页：默认模型、模型服务商、出站隐私脱敏。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -28,13 +27,6 @@ vi.mock('@tanstack/react-router', async (importOriginal) => ({
   useNavigate: () => navigateMock
 }))
 
-vi.mock('../../src/shared/components/settings/CustomAiSection', () => ({
-  CustomAiSection: () => null,
-  StandingDocsSection: () => null
-}))
-vi.mock('../../src/shared/components/settings/rules/StandingRulesSection', () => ({
-  StandingRulesSection: () => null
-}))
 vi.mock('@shared/hooks/useMailApi', () => {
   const api = {
     prompts: { list: vi.fn().mockResolvedValue({ inbox: null, sent: null }) },
@@ -48,7 +40,9 @@ vi.mock('@shared/hooks/useMailApi', () => {
 })
 
 import i18n from '@shared/i18n'
-import { AiTab } from '../../src/shared/components/settings/tabs/AiTab'
+import { PageHeader } from '@shared/components/settings/parts/PageHeader'
+import { SettingsPageContent } from '@shared/components/settings/SettingsPageContent'
+import { useVisibleSettingsPages } from '@shared/components/settings/useSettingsPages'
 import { useEnvStore } from '@shared/state/env'
 import { useToastStore } from '@shared/state/toast'
 import { useAgentsNavigation } from '@shared/components/agents/navigation'
@@ -96,9 +90,26 @@ function setReadyEnv(): void {
   })
 }
 
+/** 现在能打开的模型相关子页，逐页列出来。 */
+function ModelPages(): React.ReactElement {
+  const visible = useVisibleSettingsPages()
+  return (
+    <>
+      {(['ai/models', 'ai/providers', 'ai/privacy'] as const)
+        .filter((page) => visible.has(page))
+        .map((page) => (
+          <section key={page}>
+            <PageHeader page={page} />
+            <SettingsPageContent page={page} />
+          </section>
+        ))}
+    </>
+  )
+}
+
 function renderUi() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  return render(createElement(QueryClientProvider, { client: qc }, createElement(AiTab)))
+  return render(createElement(QueryClientProvider, { client: qc }, createElement(ModelPages)))
 }
 
 function autoCompactSwitch(): HTMLElement {

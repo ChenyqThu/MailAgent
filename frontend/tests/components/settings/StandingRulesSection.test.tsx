@@ -16,6 +16,7 @@ import type {
 } from '@shared/api/standingRules'
 import type { ProactiveSettingsDto } from '@shared/api/assistant'
 import type { StandingActionClass } from '@shared/lib/standingRuleVocab'
+import { __resetPageDrafts } from '@shared/components/settings/parts/pageDraft'
 import i18n from '@shared/i18n'
 
 const {
@@ -182,7 +183,10 @@ beforeEach(() => {
     return disposer
   })
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  __resetPageDrafts()
+})
 
 describe('规则列表', () => {
   test('没有规则、没有记录时各有一句说明', async () => {
@@ -431,6 +435,27 @@ describe('新建', () => {
     expect(screen.getByLabelText('收件人清单（可选）')).toBeTruthy()
     chooseOption('动作类别', actionLabelOf('teams.send'))
     expect(screen.queryByLabelText('收件人清单（可选）')).toBeNull()
+  })
+
+  test('填到一半离开这一页，回来还在；取消后不留', async () => {
+    await openForm()
+    await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(2))
+    fireEvent.click(screen.getByRole('radio', { name: '先问我' }))
+    fireEvent.change(screen.getByLabelText('收件人清单（可选）'), {
+      target: { value: 'a@example.test' }
+    })
+    cleanup()
+
+    mount()
+    await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(2))
+    expect(screen.getByRole('radio', { name: '先问我' }).getAttribute('aria-checked')).toBe('true')
+    const recipients = screen.getByLabelText<HTMLTextAreaElement>('收件人清单（可选）')
+    expect(recipients.value).toBe('a@example.test')
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    cleanup()
+
+    await openForm()
+    expect(screen.getByLabelText<HTMLTextAreaElement>('收件人清单（可选）').value).toBe('')
   })
 })
 

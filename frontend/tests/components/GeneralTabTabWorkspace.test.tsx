@@ -11,7 +11,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { I18nextProvider } from 'react-i18next'
 
 import i18n from '@shared/i18n'
-import { GeneralTab } from '@shared/components/settings/tabs/GeneralTab'
+import { GeneralTabsPage } from '@shared/components/settings/tabs/GeneralTab'
 import { MAX_TABS_MAX, MAX_TABS_MIN, useTabWorkspace } from '@shared/state/tab-workspace'
 
 await i18n.changeLanguage('zh-CN')
@@ -34,7 +34,7 @@ function button(
 function renderTab(): void {
   render(
     <I18nextProvider i18n={i18n}>
-      <GeneralTab />
+      <GeneralTabsPage />
     </I18nextProvider>
   )
 }
@@ -48,11 +48,9 @@ afterEach(cleanup)
 describe('设置 · 标签工作区', () => {
   test('显示当前上限，加减写回 store', () => {
     renderTab()
-    // 节标题与可调区间（区间是 ICU 占位符渲染出来的，写错会显示成 `{min}-{max}`）。
-    expect(screen.getByText('标签工作区')).toBeTruthy()
-    expect(screen.getByText(`${MAX_TABS_MIN}-${MAX_TABS_MAX}`)).toBeTruthy()
-
     const row = limitRow()
+    // 可调区间是 ICU 占位符渲染出来的，写错会显示成 `{min} 到 {max}`。
+    expect(row.textContent).toContain(`${MAX_TABS_MIN} 到 ${MAX_TABS_MAX}`)
     // 读屏按 Tab 到 −/+ 时听得出调的是哪一项，数值变化也会读出来。
     expect(within(row).getByText('8').getAttribute('aria-live')).toBe('polite')
 

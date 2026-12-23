@@ -1,7 +1,5 @@
 {
   "connectorsConsole": {
-    "title": "Tools & MCP",
-    "subtitle": "Approval settings for built-in tools, and connections to external services",
     "sectionBuiltin": "Built-in tools",
     "sectionExternal": "Connectors",
     "externalOff": {

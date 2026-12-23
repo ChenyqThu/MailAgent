@@ -274,7 +274,7 @@ export function ModelPicker({
   const openProviderSettings = (providerId: string): void => {
     if (!router) return
     closeMenu()
-    void router.navigate({ to: '/settings', search: { tab: 'ai' } })
+    void router.navigate({ to: '/settings', search: { tab: 'ai', section: 'providers' } })
     scrollToAnchorWhenReady(llmProviderAnchorId(providerId), AI_TAB_ANCHOR_IDS.modelServices)
   }
 

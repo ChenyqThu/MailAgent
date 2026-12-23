@@ -24,7 +24,6 @@ import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { navigateToSettingsTab } from '@shared/navigation/registry'
 
-import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
 import { ConnectionSection } from './mcp-service/McpConnectionSection'
@@ -59,11 +58,6 @@ export function McpServiceTab(): React.ReactElement {
 
   return (
     <>
-      <PageHeader
-        title={t('settings.mcp.page.title')}
-        description={t('settings.mcp.page.intro')}
-      />
-
       {notRunning ? (
         <Section title={t('settings.mcp.connection.title')}>
           <Row label={t('settings.mcp.offline.label')} helper={t('settings.mcp.offline.hint')}>

@@ -63,17 +63,13 @@ vi.mock('@shared/components/settings/parts/EnvField', () => ({
   EnvField: () => createElement('div', { 'data-testid': 'env-field' })
 }))
 
-// useMailApi is imported by other CustomAiSection subsections but not by
-// SystemCapabilitiesSection; stub it so the module import doesn't fault.
-vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => ({ chat: {} }) }))
-
 // Stub global fetch — drives fetchManagedFeatureFlags (/chat/config)
 const mockFetch = vi.fn<typeof fetch>()
 
 // ---------------------------------------------------------------------------
 // Import component AFTER mocks are registered
 // ---------------------------------------------------------------------------
-import { SystemCapabilitiesSection } from '../../src/shared/components/settings/CustomAiSection'
+import { SystemCapabilitiesSection } from '../../src/shared/components/settings/custom-ai/SystemCapabilitiesSection'
 import { applyEnvPatch } from '@shared/state/env'
 import { toastSuccess } from '@shared/state/toast'
 
@@ -353,7 +349,7 @@ describe('SystemCapabilitiesSection — cross-reference rows always render', () 
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/agents' })
   })
 
-  test('exec cross-ref (enabled) → scrollIntoView on the anchor element', async () => {
+  test('exec cross-ref (enabled) → 通知外壳换页，再滚到那一节', async () => {
     setFlags({ flags: { execToolsEnabled: true }, customAgents: false, skillInstall: false })
 
     const scrollSpy = vi.fn()
@@ -367,8 +363,15 @@ describe('SystemCapabilitiesSection — cross-reference rows always render', () 
     await waitFor(() =>
       expect(screen.getByText('settings.systemCapabilities.crossRef.exec.action')).toBeTruthy()
     )
+    const jumps: string[] = []
+    const onJump = (event: Event): void => {
+      jumps.push((event as CustomEvent<string>).detail)
+    }
+    window.addEventListener('mailagent:focus-anchor', onJump)
     fireEvent.click(screen.getByText('settings.systemCapabilities.crossRef.exec.action'))
-    expect(scrollSpy).toHaveBeenCalledTimes(1)
+    window.removeEventListener('mailagent:focus-anchor', onJump)
+    expect(jumps).toEqual(['settings-exec-policy'])
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalledTimes(1))
 
     document.body.removeChild(anchor)
   })

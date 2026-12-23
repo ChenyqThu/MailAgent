@@ -31,8 +31,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 // 身份文档编辑器是 设置 → AI 里那同一个组件（自带数据依赖）—— 打桩成可辨认的标记，
-// 只验「它被内联进来了」，它自己的行为归 CustomAiSection 的测试。
-vi.mock('@shared/components/settings/CustomAiSection', () => ({
+// 只验「它被内联进来了」，它自己的行为归 StandingDocsSection 的测试。
+vi.mock('@shared/components/settings/custom-ai/StandingDocsSection', () => ({
   StandingDocsSection: () => <div data-testid="standing-docs-section" />
 }))
 

@@ -75,11 +75,7 @@ export function AutonomySection(): React.ReactElement {
   })
   const view = useQueryView(settingsQuery)
   return (
-    <Section
-      id={SETTINGS_ANCHORS.mattersAutonomy}
-      title={t('settings.autonomy.title')}
-      helper={t('settings.autonomy.helper')}
-    >
+    <Section id={SETTINGS_ANCHORS.mattersAutonomy} helper={t('settings.autonomy.helper')}>
       <QueryBoundary view={view} errorTitle={t('settings.autonomy.loadFailed')} empty={null}>
         {(settings) => <AutonomyBlocks settings={settings} />}
       </QueryBoundary>

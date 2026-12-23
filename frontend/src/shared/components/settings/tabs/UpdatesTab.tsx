@@ -1,4 +1,4 @@
-// 「关于与更新」：当前版本、检查与下载更新。挂在「通用」页底部。
+// 「关于与更新」页的更新部分：当前版本、检查与下载更新。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -123,7 +123,7 @@ export function UpdatesTab(): React.ReactElement {
     status.state === 'error' ? describeError({ message: status.message ?? '' }, t) : null
 
   return (
-    <Section title={t('settings.update.heading')}>
+    <Section>
       <Row label={t('settings.update.currentVersion')}>
         <span className="text-aux tabular-nums text-ink-fg">v{status.currentVersion}</span>
       </Row>

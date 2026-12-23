@@ -3,7 +3,7 @@
 // TRANSITIONAL fallback survives: the backend agent_config.db is the SSoT for skill
 // toggles (GET /agent/skills), and the Settings panel reads this local map once to
 // migrate an un-migrated user's prior per-surface toggles, then clears it
-// (CustomAiSection). New code should never write here.
+// (SkillsSection). New code should never write here.
 
 const SKILL_OVERRIDES_KEY = 'mailagent.skills.enabled'
 

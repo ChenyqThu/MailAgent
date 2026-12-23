@@ -34,7 +34,7 @@ test.each([
       }
     }
   })
-  render(<SyncTab embedded />)
+  render(<SyncTab />)
   expect(screen.getByLabelText(shown).closest('[inert]')).toBeNull()
   expect(screen.getByLabelText(hidden).closest('[inert]')).not.toBeNull()
   if (mode === '') expect(screen.getByText('相对天数')).toBeTruthy()

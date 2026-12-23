@@ -567,7 +567,7 @@ export function ImFeishuSection(): React.ReactElement {
   })()
 
   return (
-    <Section title={t('settings.imFeishu.title')} helper={t('settings.imFeishu.desc')}>
+    <Section helper={t('settings.imFeishu.desc')}>
       {/* ① 连接状态 */}
       <Row label={t('settings.imFeishu.connection')} helper={connectionBody}>
         <StatusText tone={STATUS_TONE[effectiveStatus]}>

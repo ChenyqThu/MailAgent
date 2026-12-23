@@ -1,34 +1,30 @@
-// @vitest-environment happy-dom
+// 设置的旧地址与搜索索引。搜索框本身的操作在 settings/SettingsNav.test.tsx。
 
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-
-const { navigateMock } = vi.hoisted(() => ({
-  navigateMock: vi.fn()
-}))
-
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => navigateMock,
-  useSearch: () => ({})
-}))
-
-vi.mock('@shared/components/connectors/ConnectorsConsolePage', () => ({
-  ConnectorsConsolePage: () => (
-    <div data-testid="connectors-console-mock">ConnectorsConsoleMock</div>
-  )
-}))
-
-vi.mock('../../src/shared/components/settings/tabs/McpServiceTab', () => ({
-  McpServiceTab: () => <div data-testid="mcp-service-mock">McpServiceMock</div>
-}))
+import { describe, expect, test } from 'vitest'
 
 import i18n from '@shared/i18n'
 import { clampSettingsTab, legacyAnchorForTab } from '@shared/lib/settingsTabs'
-import { searchSettingsItems } from '@shared/components/settings/settingsSearchIndex'
-import { SettingsSearchBar } from '@shared/components/settings/SettingsSearchBar'
-import { ConnectorsTab } from '@shared/components/settings/tabs/ConnectorsTab'
+import {
+  searchSettingsItems,
+  SETTINGS_SEARCH_ITEMS,
+  settingsEntryPlace,
+  type SettingsSearchEntry
+} from '@shared/components/settings/settingsSearchIndex'
+import {
+  ALL_SETTINGS_PAGES,
+  SETTINGS_ANCHOR_PAGE,
+  splitSettingsPageId,
+  type SettingsPageId
+} from '@shared/lib/settingsPages'
 
 await i18n.changeLanguage('zh-CN')
+
+const ALL = new Set(ALL_SETTINGS_PAGES)
+const WITHOUT_MATTERS = new Set(
+  ALL_SETTINGS_PAGES.filter((page) => splitSettingsPageId(page).tab !== 'matters')
+)
+const find = (query: string, visible: ReadonlySet<SettingsPageId> = ALL): SettingsSearchEntry[] =>
+  searchSettingsItems(query, visible, i18n.t)
 
 describe('Phase 2 — Settings tabs legacy redirects', () => {
   test('clampSettingsTab maps legacy tabs and clamps unknown values', () => {
@@ -51,23 +47,22 @@ describe('Phase 2 — Settings tabs legacy redirects', () => {
   })
 })
 
-describe('Phase 2 — Global settings search index & bar', () => {
-  beforeEach(() => {
-    navigateMock.mockReset()
-  })
-
-  afterEach(() => {
-    cleanup()
+describe('设置搜索的索引', () => {
+  test('每个子页有且只有一条页面条目，id 不重复', () => {
+    const pages = SETTINGS_SEARCH_ITEMS.filter((entry) => entry.kind === 'page')
+    expect(pages.map((entry) => entry.page)).toEqual(ALL_SETTINGS_PAGES)
+    const ids = SETTINGS_SEARCH_ITEMS.map((entry) => entry.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 
   test('每条设置在两种语言里都有显示名，按英文显示名也能搜到', () => {
-    for (const entry of searchSettingsItems('', true)) {
+    for (const entry of SETTINGS_SEARCH_ITEMS) {
       for (const lng of ['zh-CN', 'en-US']) {
         expect(i18n.exists(entry.titleKey, { lng, fallbackLng: false }), entry.titleKey).toBe(true)
       }
     }
     const en = i18n.getFixedT('en-US')
-    expect(searchSettingsItems('context compaction', false, en).map((e) => e.id)).toEqual([
+    expect(searchSettingsItems('context compaction', ALL, en).map((e) => e.id)).toEqual([
       'ai-cache-title-compact'
     ])
   })
@@ -79,77 +74,35 @@ describe('Phase 2 — Global settings search index & bar', () => {
     ['rules', 'ai-standing-docs'],
     ['白名单', 'ai-exec-policy']
   ])('搜「%s」落到自己的区块', (query, id) => {
-    const hits = searchSettingsItems(query, false)
-    const anchors = hits.map((entry) => entry.anchorId)
+    const hits = find(query)
+    const anchors = hits.flatMap((entry) => entry.anchorId ?? [])
     expect(hits.map((entry) => entry.id)).toContain(id)
     expect(new Set(anchors).size).toBe(anchors.length)
   })
 
-  test('searchSettingsItems matches Ollama, Cloudflare, DavMail, MCP and respects includeMatters', () => {
-    expect(searchSettingsItems('Ollama', false).some((e) => e.tab === 'ai')).toBe(true)
-    expect(
-      searchSettingsItems('Cloudflare', false).some(
-        (e) => e.tab === 'realtime' && e.anchorId === 'settings-realtime-remote'
+  test('Ollama、Cloudflare、DavMail、MCP 落到各自的页；看不见的页搜不到', () => {
+    const pagesFor = (query: string): SettingsPageId[] => find(query).map((entry) => entry.page)
+    expect(pagesFor('Ollama')).toContain('ai/providers')
+    expect(pagesFor('Cloudflare')).toContain('realtime/remote')
+    expect(pagesFor('DavMail')).toContain('accounts/mail')
+    expect(pagesFor('MCP')).toContain('connectors/mcp')
+    expect(pagesFor('matters')).toContain('matters/shared')
+    expect(find('matters', WITHOUT_MATTERS)).toEqual([])
+    expect(find('服务商', new Set(['ai/models']))).toEqual([])
+  })
+
+  test('第二行：页面写大类，设置项写「大类 · 子页」', () => {
+    const place = (id: string): string =>
+      settingsEntryPlace(
+        SETTINGS_SEARCH_ITEMS.find((entry) => entry.id === id) as SettingsSearchEntry,
+        i18n.t
       )
-    ).toBe(true)
-    expect(searchSettingsItems('DavMail', false).some((e) => e.tab === 'accounts')).toBe(true)
-    expect(
-      searchSettingsItems('MCP', false).some((e) => e.tab === 'connectors' && e.section === 'mcp')
-    ).toBe(true)
-
-    expect(searchSettingsItems('matters', false).some((e) => e.tab === 'matters')).toBe(false)
-    expect(searchSettingsItems('matters', true).some((e) => e.tab === 'matters')).toBe(true)
-  })
-
-  test('输入法组词时的回车不跳转，Esc 不清空搜索词', () => {
-    render(<SettingsSearchBar includeMatters={false} />)
-    const input = screen.getByRole('combobox') as HTMLInputElement
-    fireEvent.focus(input)
-    fireEvent.change(input, { target: { value: 'Cloudflare' } })
-    fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 })
-    fireEvent.keyDown(input, { key: 'Escape', isComposing: true, keyCode: 229 })
-    expect(navigateMock).not.toHaveBeenCalled()
-    expect(input.value).toBe('Cloudflare')
-
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(navigateMock).toHaveBeenCalledTimes(1)
-  })
-
-  test('Cmd+F focuses search bar, filters results, navigates and dispatches focus-anchor event', () => {
-    const events: CustomEvent<string>[] = []
-    const onFocusAnchor = (evt: Event) => events.push(evt as CustomEvent<string>)
-    window.addEventListener('mailagent:focus-anchor', onFocusAnchor)
-
-    try {
-      render(<SettingsSearchBar includeMatters={false} />)
-      const input = screen.getByRole('combobox') as HTMLInputElement
-
-      fireEvent.keyDown(document.body, { key: 'f', metaKey: true })
-      expect(document.activeElement).toBe(input)
-
-      fireEvent.change(input, { target: { value: 'Cloudflare' } })
-      const option = screen.getByRole('option', { name: /远程访问/ })
-      expect(option.textContent).not.toContain('CF_AUDIENCE')
-      fireEvent.click(option)
-
-      expect(navigateMock).toHaveBeenCalledWith({
-        to: '/settings',
-        search: {
-          tab: 'realtime',
-          anchor: 'settings-realtime-remote'
-        }
-      })
-      expect(events.map((e) => e.detail)).toEqual(['settings-realtime-remote'])
-    } finally {
-      window.removeEventListener('mailagent:focus-anchor', onFocusAnchor)
-    }
+    expect(place('ai/rules')).toBe('模型与 AI')
+    expect(place('ai-exec-policy')).toBe('模型与 AI · 审批与规则')
   })
 })
 
 describe('搜索设置', () => {
-  beforeEach(() => navigateMock.mockReset())
-  afterEach(cleanup)
-
   test.each([
     ['签名', 'accounts-signature'],
     ['signature', 'accounts-signature'],
@@ -158,135 +111,45 @@ describe('搜索设置', () => {
     ['防休眠', 'realtime-keep-alive'],
     ['自动更新', 'general-auto-download'],
     ['版本', 'general-updates'],
-    ['通知', 'notifications-feishu-alerts'],
+    ['通知', 'notifications-desktop'],
     ['API Key', 'ai-providers'],
     ['本机 API 服务', 'realtime-remote-cloudflare'],
     ['local API service', 'realtime-remote-cloudflare'],
-    ['文件夹', 'accounts-folder-sync'],
+    ['文件夹', 'accounts/folders'],
+    ['自定义文件夹', 'accounts-folder-sync'],
     ['历史邮件', 'accounts-history-sync'],
     ['菜单栏', 'notifications-desktop'],
     ['Dock', 'notifications-desktop'],
     ['会议提醒', 'notifications-meeting'],
     ['邮件通知', 'notifications-mail'],
     ['数据位置', 'realtime-data-location'],
-    ['OCR', 'integrations-attachment-ocr'],
-    ['命令行', 'integrations-cli-key'],
+    ['OCR', 'integrations/attachments'],
+    ['命令行', 'integrations/attachments'],
     ['应用图标', 'general-appearance'],
     ['app icon', 'general-appearance'],
     ['深色', 'general-appearance'],
     ['暗色', 'general-appearance'],
     ['夜间', 'general-appearance'],
     ['dark mode', 'general-appearance'],
-    ['字号', 'general-tab-workspace'],
-    ['字体大小', 'general-tab-workspace'],
-    ['行距', 'general-tab-workspace'],
-    ['行间距', 'general-tab-workspace']
+    ['字号', 'general/body'],
+    ['字体大小', 'general/body'],
+    ['行距', 'general/body'],
+    ['行间距', 'general/body'],
+    ['字太小', 'general/body'],
+    ['老是问我', 'ai/rules'],
+    ['漏邮件', 'accounts-sync-window'],
+    ['免打扰', 'matters/proactive']
   ])('搜「%s」回车就到对应设置', (query, id) => {
-    expect(searchSettingsItems(query, false, i18n.t)[0]?.id).toBe(id)
+    expect(find(query)[0]?.id).toBe(id)
   })
 
-  test('细分的设置项都有落点', () => {
-    for (const id of [
-      'accounts-folder-sync',
-      'accounts-history-sync',
-      'notifications-desktop',
-      'notifications-mail',
-      'notifications-meeting',
-      'realtime-data-location',
-      'integrations-attachment-ocr',
-      'integrations-cli-key'
-    ]) {
-      expect(searchSettingsItems('', true).find((e) => e.id === id)?.anchorId).toBeTruthy()
+  test('每条设置项都有落点，所在的页与锚点归属一致', () => {
+    for (const entry of SETTINGS_SEARCH_ITEMS.filter((e) => e.kind === 'item')) {
+      expect(entry.anchorId && SETTINGS_ANCHOR_PAGE[entry.anchorId], entry.id).toBe(entry.page)
     }
   })
 
   test('搜「签名」只出签名，不再出邮件账户和 Notion', () => {
-    expect(searchSettingsItems('签名', false).map((e) => e.id)).toEqual(['accounts-signature'])
-  })
-
-  test('↑↓ 选中的结果报给读屏；没有细落点的结果不带 anchor', () => {
-    render(<SettingsSearchBar includeMatters={false} />)
-    const input = screen.getByRole('combobox')
-    fireEvent.focus(input)
-    const options = screen.getAllByRole('option')
-    expect(input.getAttribute('aria-activedescendant')).toBe(options[0].id)
-    fireEvent.keyDown(input, { key: 'ArrowDown' })
-    expect(input.getAttribute('aria-activedescendant')).toBe(options[1].id)
-    fireEvent.keyDown(input, { key: 'ArrowUp' })
-    fireEvent.keyDown(input, { key: 'Enter' })
-    expect(navigateMock).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'general' } })
-    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
-  })
-})
-
-describe('搜索设置：空结果与焦点', () => {
-  beforeEach(() => navigateMock.mockReset())
-  afterEach(cleanup)
-
-  test('没有结果时给出常用入口，点了就跳过去', () => {
-    render(<SettingsSearchBar includeMatters={false} />)
-    const input = screen.getByRole('combobox')
-    fireEvent.change(input, { target: { value: 'zzzz-没有这个设置' } })
-    expect(screen.getByText('未找到匹配的设置项')).toBeTruthy()
-    const suggestions = screen.getAllByRole('option').map((o) => o.textContent ?? '')
-    expect(suggestions).toHaveLength(3)
-    fireEvent.click(screen.getByRole('option', { name: /邮件签名/ }))
-    expect(navigateMock).toHaveBeenCalledWith(
-      expect.objectContaining({ search: expect.objectContaining({ tab: 'accounts' }) })
-    )
-  })
-
-  test('按 Tab 把焦点移出搜索框后，结果列表收起', () => {
-    render(
-      <>
-        <SettingsSearchBar includeMatters={false} />
-        <button type="button">外面</button>
-      </>
-    )
-    const input = screen.getByRole('combobox')
-    fireEvent.focus(input)
-    expect(input.getAttribute('aria-expanded')).toBe('true')
-    const outside = screen.getByText('外面')
-    fireEvent.blur(input, { relatedTarget: outside })
-    expect(input.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('listbox')).toBeNull()
-  })
-})
-
-describe('Phase 2 — ConnectorsTab section switcher', () => {
-  afterEach(() => {
-    cleanup()
-  })
-
-  test('renders ConnectorsConsolePage by default and switches to McpServiceTab', () => {
-    const onSectionChange = vi.fn()
-    const { rerender } = render(<ConnectorsTab onSectionChange={onSectionChange} />)
-
-    expect(screen.getByTestId('connectors-console-mock')).toBeTruthy()
-    expect(screen.queryByTestId('mcp-service-mock')).toBeNull()
-
-    const mcpTab = screen.getByRole('tab', { name: i18n.t('settings.connectorsTab.mcp') })
-    fireEvent.mouseDown(mcpTab)
-    expect(onSectionChange).toHaveBeenCalledWith('mcp')
-
-    expect(screen.getByTestId('mcp-service-mock')).toBeTruthy()
-    expect(document.getElementById('settings-connectors-mcp')).not.toBeNull()
-
-    // Respects prop transitions (e.g. external deep-link / search jump updates initialSection)
-    rerender(<ConnectorsTab initialSection="mcp" />)
-    expect(screen.getByTestId('mcp-service-mock')).toBeTruthy()
-
-    rerender(<ConnectorsTab initialSection="connectors" />)
-    expect(screen.getByTestId('connectors-console-mock')).toBeTruthy()
-  })
-
-  test('arrow keys move between the section tabs', async () => {
-    render(<ConnectorsTab />)
-    const connectors = screen.getByRole('tab', {
-      name: i18n.t('settings.connectorsTab.connectors')
-    })
-    act(() => connectors.focus())
-    fireEvent.keyDown(connectors, { key: 'ArrowRight' })
-    await waitFor(() => expect(screen.getByTestId('mcp-service-mock')).toBeTruthy())
+    expect(find('签名').map((e) => e.id)).toEqual(['accounts-signature'])
   })
 })

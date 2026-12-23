@@ -2,7 +2,8 @@
 // task 08-27-l4-tab-workspace P1 — 定宽 336（左列总宽 392 = 导轨 56 + 336）：
 //   · mail / chats 转 'page' 域（列表列由页面自己出），本组件不再渲染邮件
 //     MAILBOXES / 文件夹树 / compose CTA / 账户 popover / agents tab 行；
-//   · calendar 域 = 分组日历树（CalendarSourcePanel）；ops / settings 仍是 registry 投影行
+//   · calendar 域 = 分组日历树（CalendarSourcePanel），settings 域 = 搜索框加大类和子页
+//     （SettingsNav）；ops 仍是 registry 投影行
 //     （P3 起 reports 也转 'page'：报告清单列就是它的二级栏；P4a 起 agents（团队）
 //     也转 'page'：TeamWorkspace 自管清单列，过渡的 TeamNavPanel 已退役）。
 //
@@ -27,20 +28,13 @@ import { AnimatedIconActiveProvider } from '@shared/components/icons'
 import {
   isNavEntryActive,
   navDomainPanelEntries,
-  navigateToSettingsTab,
   navLabel,
+  openSettingsPage,
   type NavDomain,
   type NavEntry
 } from '@shared/navigation/registry'
 import { useNavDomainLabel } from '@shared/navigation/useNavDomainLabel'
 import { useUpdaterStore } from '@shared/state/updater'
-import {
-  clampSettingsTab,
-  SETTINGS_ANCHORS,
-  SETTINGS_TABS,
-  type SettingsTab
-} from '@shared/lib/settingsTabs'
-import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { CalendarSourcePanel } from '@shared/components/calendar/CalendarSourcePanel'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Kbd } from '@shared/components/ui/Kbd'
@@ -48,9 +42,7 @@ import { FEEDBACK_BOARD_URL } from '@shared/feedback/contract'
 import { useFeedbackStore } from '@shared/state/feedback'
 import { useMailApi } from '@shared/hooks/useMailApi'
 
-import { scrollToAnchorWhenReady } from '../settings/aiTabAnchors'
-import { useHasFolderDraft } from '../settings/parts/folderDraft'
-import { SETTINGS_TAB_ICON, settingsTabLabelKey } from '../settings/settingsTabMeta'
+import { SettingsNav } from '../settings/SettingsNav'
 
 interface NavRowProps {
   icon: React.ReactNode
@@ -156,11 +148,6 @@ export function DomainPanel({
   const domainLabel = useNavDomainLabel(domain)
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  // `?tab=` 搜索参 —— settings 域的 12 个 tab 直达行按 tab 细分选中。
-  const searchTab = useRouterState({
-    select: (s) => (s.location.search as { tab?: string }).tab
-  })
-  const mattersEnabled = useMattersEnabled()
   const appVersion = useUpdaterStore((s) => s.status.currentVersion)
   const openFeedback = useFeedbackStore((s) => s.openDialog)
   // 反馈是 Electron-only 面（截图 / 诊断包 / 绕 CSP 提交）—— 远程 web 不出这两行。
@@ -181,33 +168,6 @@ export function DomainPanel({
       right={entry.panel?.kbd === true ? <Kbd shortcut={entry.shortcutId} /> : undefined}
     />
   )
-
-  /** 设置域的 tab 直达行 —— 设置节导航的**唯一**入口（0825 轮 3 从 SettingsShell 内嵌
-   *  rail 迁入域面板，SettingsShell 那侧的水平 tab 条已随二级栏恒在一并退役）。
-   *  词表单源 `SETTINGS_TABS`；matters tab 跟随模块开关。 */
-  const activeSettingsTab = clampSettingsTab(searchTab)
-  const hasFolderDraft = useHasFolderDraft()
-  const renderSettingsTabRow = (tab: SettingsTab): React.ReactElement => {
-    const Icon = SETTINGS_TAB_ICON[tab]
-    return (
-      <NavRow
-        key={`settings-tab-${tab}`}
-        icon={<Icon />}
-        label={t(settingsTabLabelKey(tab), { defaultValue: tab })}
-        selected={pathname === '/settings' && activeSettingsTab === tab}
-        onClick={() => navigateToSettingsTab(navigate, tab)}
-        right={
-          tab === 'accounts' && hasFolderDraft ? (
-            <span
-              role="img"
-              aria-label={t('settings.unsavedBar.dot')}
-              className="block size-1.5 rounded-full bg-coral/100"
-            />
-          ) : undefined
-        }
-      />
-    )
-  }
 
   // 契约闸只认常驻那份（`[data-nav-panel]` 恰 1）；peek 变体另挂属性。
   const rootAttrs = peek
@@ -231,19 +191,17 @@ export function DomainPanel({
         {/* ── 域内容 ─────────────────────────────────────────────────── */}
         {domain === 'calendar' ? (
           <CalendarSourcePanel />
+        ) : domain === 'settings' ? (
+          <SettingsNav peek={peek} />
         ) : (
           <nav className="flex-1 overflow-y-auto scrollbar-thin px-1.5 pb-2 pt-1.5 space-y-px">
-            {domain === 'settings'
-              ? SETTINGS_TABS.filter((tab) => tab !== 'matters' || mattersEnabled).map(
-                  renderSettingsTabRow
-                )
-              : rows.map(renderEntry)}
+            {rows.map(renderEntry)}
           </nav>
         )}
 
         {/* 设置域 footer（反馈两行 + 版本 + repo）—— 随节导航从设置页内嵌 rail 迁入。
-            🔴 反馈入口在**二级栏底部**而不是内容区底部：内容区底部属于当前那个 tab，切一下
-            就没了；这里是与 12 个 tab 无关的常驻位（task 08-27 P4a）。也不动导轨底部的
+            🔴 反馈入口在**二级栏底部**而不是内容区底部：内容区底部属于当前那一页，切一下
+            就没了；这里是与子页无关的常驻位（task 08-27 P4a）。也不动导轨底部的
             同步状态点 —— 那是另一件事。 */}
         {domain === 'settings' && (
           <div
@@ -276,8 +234,7 @@ export function DomainPanel({
                 <button
                   type="button"
                   onClick={() => {
-                    navigateToSettingsTab(navigate, 'general')
-                    scrollToAnchorWhenReady(SETTINGS_ANCHORS.updates)
+                    openSettingsPage(navigate, 'general/about')
                   }}
                   className="hover:text-coral transition-colors duration-fast"
                 >

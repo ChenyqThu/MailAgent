@@ -1,4 +1,4 @@
-// 设置 · 通用与外观。外观类偏好只存在本机，改了立即生效。
+// 设置 · 通用与外观的四页：外观、正文外观、标签工作区、关于与更新。偏好只存在本机，改了立即生效。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,10 +28,9 @@ import { useFeedbackStore } from '@shared/state/feedback'
 
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { AppIconPicker } from '../parts/AppIconPicker'
-import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
-import { settingsTabLabelKey } from '../settingsTabMeta'
+import { UpdatesTab } from './UpdatesTab'
 
 /** 色板圆点。和 tokens.css 里各强调色的 --c-accent 同值：那边每次只有一个强调色生效，
  *  读不到其他几个，只能在这里写一份，有测试对着 tokens.css 核对。 */
@@ -333,7 +332,7 @@ function makeRovingKeyDown<T>(
   }
 }
 
-export function GeneralTab(): React.ReactElement {
+export function GeneralAppearancePage(): React.ReactElement {
   const { t, i18n } = useTranslation()
   const themeMode = useAppearance((s) => s.themeMode)
   const setThemeMode = useAppearance((s) => s.setThemeMode)
@@ -342,18 +341,6 @@ export function GeneralTab(): React.ReactElement {
   const setAccent = useAppearance((s) => s.setAccent)
   const surface = useAppearance((s) => s.surface)
   const setSurface = useAppearance((s) => s.setSurface)
-  const bodyFont = useAppearance((s) => s.bodyFont)
-  const setBodyFont = useAppearance((s) => s.setBodyFont)
-  const bodyFontSize = useAppearance((s) => s.bodyFontSize)
-  const setBodyFontSize = useAppearance((s) => s.setBodyFontSize)
-  const bodyLineHeight = useAppearance((s) => s.bodyLineHeight)
-  const setBodyLineHeight = useAppearance((s) => s.setBodyLineHeight)
-  const composeLineHeight = useAppearance((s) => s.composeLineHeight)
-  const setComposeLineHeight = useAppearance((s) => s.setComposeLineHeight)
-  const emailOpenInNewTab = useTabWorkspace((s) => s.emailOpenInNewTab)
-  const setEmailOpenInNewTab = useTabWorkspace((s) => s.setEmailOpenInNewTab)
-  const maxTabs = useTabWorkspace((s) => s.maxTabs)
-  const setMaxTabs = useTabWorkspace((s) => s.setMaxTabs)
 
   const currentLocale: Locale = (SUPPORTED_LOCALES as readonly string[]).includes(i18n.language)
     ? (i18n.language as Locale)
@@ -369,34 +356,9 @@ export function GeneralTab(): React.ReactElement {
   const localeValues = React.useMemo(() => LOCALE_ROWS.map((r) => r.value), [])
   const themeValues = React.useMemo(() => THEME_ROWS.map((r) => r.value), [])
   const surfaceValues = React.useMemo(() => SURFACE_ROWS.map((r) => r.value), [])
-  const bodyFontValues = React.useMemo(() => BODY_FONT_ROWS.map((r) => r.value), [])
-
-  // ── 诊断 (E4 §4.2) — 导出诊断包。仅 Electron 本地 AdminApi 实现 exportDiagnostics
-  //    (远程 HTTP 实现不提供该可选方法), 故按方法存在性决定是否渲染诊断区。
-  const mailApi = useMailApi()
-  const canExportDiagnostics = typeof mailApi.admin.exportDiagnostics === 'function'
-  const [exportingDiagnostics, setExportingDiagnostics] = React.useState(false)
-  // task 08-27 P4a — 反馈弹窗里「附上诊断包」那一项的默认值（同一个包、同一处偏好）。
-  const attachDiagnosticsDefault = useFeedbackStore((s) => s.attachDiagnosticsDefault)
-  const setAttachDiagnosticsDefault = useFeedbackStore((s) => s.setAttachDiagnosticsDefault)
-
-  async function handleExportDiagnostics(): Promise<void> {
-    if (!mailApi.admin.exportDiagnostics) return
-    setExportingDiagnostics(true)
-    try {
-      await exportDiagnostics(mailApi, t)
-    } finally {
-      setExportingDiagnostics(false)
-    }
-  }
 
   return (
     <>
-      <PageHeader
-        title={t(settingsTabLabelKey('general'))}
-        description={t('settings.general.page.intro')}
-      />
-
       <Section
         title={t('settings.accent', { defaultValue: '强调色' })}
         meta={t('settings.general.accent.meta', { defaultValue: '9 prebuilt' })}
@@ -513,114 +475,159 @@ export function GeneralTab(): React.ReactElement {
           ))}
         </div>
       </Section>
+    </>
+  )
+}
 
-      {/* 字体、字号、行间距注入邮件正文的 iframe（--ma-body-*）；撰写行距作用于撰写框，
-          并内联进发出的 HTML。 */}
-      <Section
-        title={t('settings.general.bodyText.title', { defaultValue: '正文外观' })}
-        meta={t('settings.general.bodyText.meta', { defaultValue: '仅邮件正文' })}
-      >
-        <div>
-          <div className={ROW_LINES}>
-            {/* radiogroup 只包字体选项，下面的 Stepper 不在里面。 */}
-            <div
-              role="radiogroup"
-              aria-label={t('settings.general.bodyText.font.label')}
-              onKeyDown={makeRovingKeyDown(bodyFontValues, bodyFont, setBodyFont)}
-              className={ROW_LINES}
-            >
-              {BODY_FONT_ROWS.map(({ value, labelKey, metaKey }) => (
-                <RadioRow
-                  key={value}
-                  selected={value === bodyFont}
-                  label={t(labelKey, { defaultValue: value })}
-                  meta={t(metaKey, { defaultValue: '' })}
-                  onSelect={() => setBodyFont(value)}
-                />
-              ))}
-            </div>
-            <Stepper
-              label={t('settings.general.bodyText.size.label', { defaultValue: '字号' })}
-              meta={t('settings.general.bodyText.size.meta', { defaultValue: '正文文字大小' })}
-              display={`${bodyFontSize}px`}
-              onDec={() => setBodyFontSize(bodyFontSize - 1)}
-              onInc={() => setBodyFontSize(bodyFontSize + 1)}
-              canDec={bodyFontSize > BODY_FONT_SIZE_MIN}
-              canInc={bodyFontSize < BODY_FONT_SIZE_MAX}
-            />
-            <Stepper
-              label={t('settings.general.bodyText.lineHeight.label', { defaultValue: '行间距' })}
-              meta={t('settings.general.bodyText.lineHeight.meta', {
-                defaultValue: '行与行的垂直间距'
-              })}
-              display={bodyLineHeight.toFixed(2)}
-              onDec={() => setBodyLineHeight(Math.round((bodyLineHeight - 0.05) * 100) / 100)}
-              onInc={() => setBodyLineHeight(Math.round((bodyLineHeight + 0.05) * 100) / 100)}
-              canDec={bodyLineHeight > BODY_LINE_HEIGHT_MIN + 1e-6}
-              canInc={bodyLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
-            />
-            {/* 撰写行距 —— 与上面的阅读行间距是两个独立维度: 这一档同时决定撰写框的
-              行距和发出去的邮件里内联的 line-height (收件人看到的就是它)。 */}
-            <Stepper
-              label={t('settings.general.bodyText.composeLineHeight.label', {
-                defaultValue: '撰写行距'
-              })}
-              meta={t('settings.general.bodyText.composeLineHeight.meta', {
-                defaultValue: '撰写框与发出邮件的行距'
-              })}
-              display={composeLineHeight.toFixed(2)}
-              onDec={() => setComposeLineHeight(Math.round((composeLineHeight - 0.05) * 100) / 100)}
-              onInc={() => setComposeLineHeight(Math.round((composeLineHeight + 0.05) * 100) / 100)}
-              canDec={composeLineHeight > BODY_LINE_HEIGHT_MIN + 1e-6}
-              canInc={composeLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
-            />
-          </div>
-          <Note>
-            {t('settings.general.bodyText.note', {
-              defaultValue:
-                '字体、字号与行间距作用于邮件正文阅读区；撰写行距作用于撰写框，并随邮件一起发出（收件人看到的行距与你写时一致）。默认：阅读 1.15、撰写 1.5。列表、AI 字段与界面其它文字不受影响。'
-            })}
-          </Note>
-        </div>
-      </Section>
+/** 字体、字号、行间距注入邮件正文的 iframe（--ma-body-*）；撰写行距作用于撰写框，并内联进
+ *  发出的 HTML。 */
+export function GeneralBodyPage(): React.ReactElement {
+  const { t } = useTranslation()
+  const bodyFont = useAppearance((s) => s.bodyFont)
+  const setBodyFont = useAppearance((s) => s.setBodyFont)
+  const bodyFontSize = useAppearance((s) => s.bodyFontSize)
+  const setBodyFontSize = useAppearance((s) => s.setBodyFontSize)
+  const bodyLineHeight = useAppearance((s) => s.bodyLineHeight)
+  const setBodyLineHeight = useAppearance((s) => s.setBodyLineHeight)
+  const composeLineHeight = useAppearance((s) => s.composeLineHeight)
+  const setComposeLineHeight = useAppearance((s) => s.setComposeLineHeight)
+  const bodyFontValues = React.useMemo(() => BODY_FONT_ROWS.map((r) => r.value), [])
 
-      {/* 上限只影响下一次新开标签，setMaxTabs 不追溯关闭已开的。 */}
-      <Section
-        id={SETTINGS_ANCHORS.tabWorkspace}
-        className={AI_TAB_ANCHOR_SCROLL_MT}
-        title={t('settings.general.tabWorkspace.title', { defaultValue: '标签工作区' })}
-        meta={t('settings.general.tabWorkspace.meta', {
-          min: MAX_TABS_MIN,
-          max: MAX_TABS_MAX,
-          defaultValue: `${MAX_TABS_MIN}-${MAX_TABS_MAX}`
-        })}
-      >
-        <div>
-          <div className={ROW_LINES}>
-            <Row label={t('tabs.openEveryEmail')} helper={t('tabs.browseHint')}>
-              <Switch
-                checked={emailOpenInNewTab}
-                onCheckedChange={setEmailOpenInNewTab}
-                aria-label={t('tabs.openEveryEmail')}
+  return (
+    <Section>
+      <div>
+        <div className={ROW_LINES}>
+          {/* radiogroup 只包字体选项，下面的 Stepper 不在里面。 */}
+          <div
+            role="radiogroup"
+            aria-label={t('settings.general.bodyText.font.label')}
+            onKeyDown={makeRovingKeyDown(bodyFontValues, bodyFont, setBodyFont)}
+            className={ROW_LINES}
+          >
+            {BODY_FONT_ROWS.map(({ value, labelKey, metaKey }) => (
+              <RadioRow
+                key={value}
+                selected={value === bodyFont}
+                label={t(labelKey, { defaultValue: value })}
+                meta={t(metaKey, { defaultValue: '' })}
+                onSelect={() => setBodyFont(value)}
               />
-            </Row>
-            <Stepper
-              label={t('settings.general.tabWorkspace.limit.label', {
-                defaultValue: '每个主菜单的标签上限'
-              })}
-              meta={t('settings.general.tabWorkspace.limit.meta', {
-                defaultValue: '邮件、事项、AI 对话、资料库分开算，每个最多同时开这么多个标签'
-              })}
-              display={String(maxTabs)}
-              onDec={() => setMaxTabs(maxTabs - 1)}
-              onInc={() => setMaxTabs(maxTabs + 1)}
-              canDec={maxTabs > MAX_TABS_MIN}
-              canInc={maxTabs < MAX_TABS_MAX}
-            />
+            ))}
           </div>
-          <Note>{t('settings.general.tabWorkspace.note', { defaultValue: '' })}</Note>
+          <Stepper
+            label={t('settings.general.bodyText.size.label', { defaultValue: '字号' })}
+            meta={t('settings.general.bodyText.size.meta', { defaultValue: '正文文字大小' })}
+            display={`${bodyFontSize}px`}
+            onDec={() => setBodyFontSize(bodyFontSize - 1)}
+            onInc={() => setBodyFontSize(bodyFontSize + 1)}
+            canDec={bodyFontSize > BODY_FONT_SIZE_MIN}
+            canInc={bodyFontSize < BODY_FONT_SIZE_MAX}
+          />
+          <Stepper
+            label={t('settings.general.bodyText.lineHeight.label', { defaultValue: '行间距' })}
+            meta={t('settings.general.bodyText.lineHeight.meta', {
+              defaultValue: '行与行的垂直间距'
+            })}
+            display={bodyLineHeight.toFixed(2)}
+            onDec={() => setBodyLineHeight(Math.round((bodyLineHeight - 0.05) * 100) / 100)}
+            onInc={() => setBodyLineHeight(Math.round((bodyLineHeight + 0.05) * 100) / 100)}
+            canDec={bodyLineHeight > BODY_LINE_HEIGHT_MIN + 1e-6}
+            canInc={bodyLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
+          />
+          {/* 撰写行距 —— 与上面的阅读行间距是两个独立维度: 这一档同时决定撰写框的
+              行距和发出去的邮件里内联的 line-height (收件人看到的就是它)。 */}
+          <Stepper
+            label={t('settings.general.bodyText.composeLineHeight.label', {
+              defaultValue: '撰写行距'
+            })}
+            meta={t('settings.general.bodyText.composeLineHeight.meta', {
+              defaultValue: '撰写框与发出邮件的行距'
+            })}
+            display={composeLineHeight.toFixed(2)}
+            onDec={() => setComposeLineHeight(Math.round((composeLineHeight - 0.05) * 100) / 100)}
+            onInc={() => setComposeLineHeight(Math.round((composeLineHeight + 0.05) * 100) / 100)}
+            canDec={composeLineHeight > BODY_LINE_HEIGHT_MIN + 1e-6}
+            canInc={composeLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
+          />
         </div>
-      </Section>
+        <Note>
+          {t('settings.general.bodyText.note', {
+            defaultValue:
+              '字体、字号与行间距作用于邮件正文阅读区；撰写行距作用于撰写框，并随邮件一起发出（收件人看到的行距与你写时一致）。默认：阅读 1.15、撰写 1.5。列表、AI 字段与界面其它文字不受影响。'
+          })}
+        </Note>
+      </div>
+    </Section>
+  )
+}
+
+/** 上限只影响下一次新开标签，setMaxTabs 不追溯关闭已开的。 */
+export function GeneralTabsPage(): React.ReactElement {
+  const { t } = useTranslation()
+  const emailOpenInNewTab = useTabWorkspace((s) => s.emailOpenInNewTab)
+  const setEmailOpenInNewTab = useTabWorkspace((s) => s.setEmailOpenInNewTab)
+  const maxTabs = useTabWorkspace((s) => s.maxTabs)
+  const setMaxTabs = useTabWorkspace((s) => s.setMaxTabs)
+
+  return (
+    <Section id={SETTINGS_ANCHORS.tabWorkspace} className={AI_TAB_ANCHOR_SCROLL_MT}>
+      <div>
+        <div className={ROW_LINES}>
+          <Row label={t('tabs.openEveryEmail')} helper={t('tabs.browseHint')}>
+            <Switch
+              checked={emailOpenInNewTab}
+              onCheckedChange={setEmailOpenInNewTab}
+              aria-label={t('tabs.openEveryEmail')}
+            />
+          </Row>
+          <Stepper
+            label={t('settings.general.tabWorkspace.limit.label', {
+              defaultValue: '每个主菜单的标签上限'
+            })}
+            meta={t('settings.general.tabWorkspace.limit.meta', {
+              min: MAX_TABS_MIN,
+              max: MAX_TABS_MAX
+            })}
+            display={String(maxTabs)}
+            onDec={() => setMaxTabs(maxTabs - 1)}
+            onInc={() => setMaxTabs(maxTabs + 1)}
+            canDec={maxTabs > MAX_TABS_MIN}
+            canInc={maxTabs < MAX_TABS_MAX}
+          />
+        </div>
+        <Note>{t('settings.general.tabWorkspace.note', { defaultValue: '' })}</Note>
+      </div>
+    </Section>
+  )
+}
+
+export function GeneralAboutPage(): React.ReactElement {
+  const { t } = useTranslation()
+
+  // ── 诊断 (E4 §4.2) — 导出诊断包。仅 Electron 本地 AdminApi 实现 exportDiagnostics
+  //    (远程 HTTP 实现不提供该可选方法), 故按方法存在性决定是否渲染诊断区。
+  const mailApi = useMailApi()
+  const canExportDiagnostics = typeof mailApi.admin.exportDiagnostics === 'function'
+  const [exportingDiagnostics, setExportingDiagnostics] = React.useState(false)
+  // task 08-27 P4a — 反馈弹窗里「附上诊断包」那一项的默认值（同一个包、同一处偏好）。
+  const attachDiagnosticsDefault = useFeedbackStore((s) => s.attachDiagnosticsDefault)
+  const setAttachDiagnosticsDefault = useFeedbackStore((s) => s.setAttachDiagnosticsDefault)
+
+  async function handleExportDiagnostics(): Promise<void> {
+    if (!mailApi.admin.exportDiagnostics) return
+    setExportingDiagnostics(true)
+    try {
+      await exportDiagnostics(mailApi, t)
+    } finally {
+      setExportingDiagnostics(false)
+    }
+  }
+
+  return (
+    <>
+      <div id={SETTINGS_ANCHORS.updates} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <UpdatesTab />
+      </div>
 
       {/* 诊断包导出只有 Electron 有，远程 web 不渲染。 */}
       {canExportDiagnostics ? (

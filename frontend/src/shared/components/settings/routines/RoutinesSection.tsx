@@ -109,7 +109,7 @@ export function RoutinesSection(): React.ReactElement {
   }
 
   return (
-    <Section title={t('settings.routines.title')} helper={t('settings.routines.helper')}>
+    <Section helper={t('settings.routines.helper')}>
       {agentState === 'error' ? (
         <FailedRow label={t('settings.routines.agentsFailed')} onRetry={agents.refetch} />
       ) : null}

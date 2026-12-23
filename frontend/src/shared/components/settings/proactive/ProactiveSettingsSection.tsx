@@ -69,7 +69,7 @@ export function ProactiveSettingsSection(): React.ReactElement {
   const view = useQueryView(settingsQuery)
   return (
     <>
-      <Section title={t('settings.proactive.title')} helper={t('settings.proactive.helper')}>
+      <Section>
         <QueryBoundary view={view} errorTitle={t('settings.proactive.loadFailed')} empty={null}>
           {(settings) => <SettingsRows settings={settings} />}
         </QueryBoundary>

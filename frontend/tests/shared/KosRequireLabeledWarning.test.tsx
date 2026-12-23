@@ -61,14 +61,14 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ chat: { kosDoctor: vi.fn(async () => []) } })
 }))
 
-import { IntegrationsTab } from '../../src/shared/components/settings/tabs/IntegrationsTab'
+import { IntegrationsKosPage } from '../../src/shared/components/settings/tabs/IntegrationsTab'
 
 const WARNING_KEY = 'settings.integrations.kos.requireLabeled.deadlockWarning'
 const CTA_KEY = 'settings.integrations.kos.requireLabeled.goToAgents'
 
 function renderTab(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(createElement(QueryClientProvider, { client: qc }, createElement(IntegrationsTab)))
+  render(createElement(QueryClientProvider, { client: qc }, createElement(IntegrationsKosPage)))
 }
 
 function setEnv(values: Record<string, string>): void {

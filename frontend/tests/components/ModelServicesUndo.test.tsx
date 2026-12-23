@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
+import { __resetPageDrafts } from '@shared/components/settings/parts/pageDraft'
 import { ModelServicesSection } from '@shared/components/settings/providers/ModelServicesSection'
 import { PrivacyMaskSection } from '@shared/components/settings/providers/PrivacyMaskSection'
 import type { EnvSetResult, SecretClearResult } from '@shared/api/types'
@@ -218,6 +219,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   __resetDeferredCommits()
+  __resetPageDrafts()
   useToastStore.setState({ items: [] })
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -598,5 +600,21 @@ describe('隐私脱敏', () => {
     expect([name.disabled, name.readOnly]).toEqual([false, true])
     await screen.findByText('未添加，输入内容已保留，可以修改后重试')
     expect(name.value).toBe('合同号')
+  })
+
+  test('没添加的规则离开这一页还在；添加成功后清空', async () => {
+    mount(<PrivacyMaskSection />)
+    fireEvent.change(await screen.findByPlaceholderText('规则名称'), {
+      target: { value: '合同号' }
+    })
+    fireEvent.change(screen.getByPlaceholderText('EMP-\\d{6}'), { target: { value: 'CT-\\d+' } })
+    cleanup()
+
+    mount(<PrivacyMaskSection />)
+    const name = await screen.findByPlaceholderText<HTMLInputElement>('规则名称')
+    expect(name.value).toBe('合同号')
+    fireEvent.click(screen.getByText('添加规则'))
+    await waitFor(() => expect(name.value).toBe(''))
+    expect(privacy.customRules.at(-1)).toMatchObject({ name: '合同号', pattern: 'CT-\\d+' })
   })
 })

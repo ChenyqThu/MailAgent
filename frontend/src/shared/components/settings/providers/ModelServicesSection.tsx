@@ -455,7 +455,6 @@ export function ModelServicesSection(): React.ReactElement {
 
   return (
     <Section
-      title={t('settings.providers.title')}
       helper={t('settings.providers.helper')}
       meta={
         <div className="-mb-1 flex items-center gap-1">

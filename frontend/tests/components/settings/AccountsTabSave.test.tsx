@@ -24,7 +24,10 @@ vi.mock('@shared/components/davmail/DavMailManagedCard', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import { AccountsTab } from '@shared/components/settings/tabs/AccountsTab'
+import {
+  AccountsMailPage,
+  AccountsSignaturePage
+} from '@shared/components/settings/tabs/AccountsTab'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import { __resetToastStore, undoLatestToast, useToastStore } from '@shared/state/toast'
@@ -47,7 +50,8 @@ async function renderTab(values: Record<string, string> = {}): Promise<void> {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <AccountsTab />
+      <AccountsMailPage />
+      <AccountsSignaturePage />
     </QueryClientProvider>
   )
   await settle()

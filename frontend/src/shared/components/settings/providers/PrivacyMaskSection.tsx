@@ -32,6 +32,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 
 import { previewPrivacyMask } from '../../../../ai-gateway/privacyMaskMiddleware'
 import { FieldError } from '../parts/FieldError'
+import { usePageDraft } from '../parts/pageDraft'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
 import { useProviderActions } from './useProviderActions'
@@ -105,12 +106,13 @@ const RULE_REJECTIONS: ReadonlyArray<[RegExp, string, RuleField | null]> = [
   [/at most 32/, 'tooMany', null]
 ]
 
+const EMPTY_RULE = { name: '', tag: '', pattern: '' }
+
 function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.ReactElement {
   const { t } = useTranslation()
   const [adding, setAdding] = React.useState(false)
-  const [name, setName] = React.useState('')
-  const [tag, setTag] = React.useState('')
-  const [pattern, setPattern] = React.useState('')
+  const [draft, setDraft] = usePageDraft('privacy-mask-rule', EMPTY_RULE)
+  const { name, tag, pattern } = draft
   const [failure, setFailure] = React.useState<unknown>(null)
   const ids = React.useId()
 
@@ -136,9 +138,9 @@ function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.React
       ? t('settings.privacyMask.customRules.patternMaybeInvalid')
       : null
 
-  function change(set: (value: string) => void) {
+  function change(field: keyof typeof EMPTY_RULE) {
     return (e: React.ChangeEvent<HTMLInputElement>): void => {
-      set(e.target.value)
+      setDraft({ ...draft, [field]: e.target.value })
       setFailure(null)
     }
   }
@@ -160,9 +162,7 @@ function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.React
         ...current,
         customRules: [...current.customRules, rule]
       }))
-      setName('')
-      setTag('')
-      setPattern('')
+      setDraft(EMPTY_RULE)
       await onAdded()
     } catch (error) {
       setFailure(error)
@@ -178,7 +178,7 @@ function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.React
           value={name}
           readOnly={adding}
           maxLength={80}
-          onChange={change(setName)}
+          onChange={change('name')}
           placeholder={t('settings.privacyMask.customRules.namePlaceholder')}
           aria-label={t('settings.privacyMask.customRules.namePlaceholder')}
           className="w-[140px]"
@@ -186,7 +186,7 @@ function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.React
         <Input
           value={tag}
           readOnly={adding}
-          onChange={change(setTag)}
+          onChange={change('tag')}
           placeholder="INTERNAL_ID"
           aria-label={t('settings.privacyMask.customRules.tagLabel')}
           aria-invalid={tagMessage !== null || rejectedField === 'tag' || undefined}
@@ -197,7 +197,7 @@ function AddRuleForm({ onAdded }: { onAdded: () => Promise<void> }): React.React
           value={pattern}
           readOnly={adding}
           maxLength={256}
-          onChange={change(setPattern)}
+          onChange={change('pattern')}
           placeholder="EMP-\d{6}"
           aria-label={t('settings.privacyMask.customRules.patternLabel')}
           aria-invalid={patternMessage !== null || rejectedField === 'pattern' || undefined}
@@ -407,8 +407,6 @@ export function PrivacyMaskSection(): React.ReactElement {
 
   return (
     <Section
-      title={t('settings.privacyMask.title')}
-      helper={t('settings.privacyMask.helper')}
       meta={
         <span className="inline-flex items-center gap-1.5 tabular-nums">
           <ShieldCheckIcon

@@ -40,7 +40,7 @@ vi.mock('@shared/components/settings/custom-ai/shared', async (importOriginal) =
 })
 
 import i18n from '@shared/i18n'
-import { AccountsTab } from '../../src/shared/components/settings/tabs/AccountsTab'
+import { AccountsNotionPage } from '../../src/shared/components/settings/tabs/AccountsTab'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 
@@ -110,7 +110,7 @@ function renderTab(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <AccountsTab />
+      <AccountsNotionPage />
     </QueryClientProvider>
   )
 }

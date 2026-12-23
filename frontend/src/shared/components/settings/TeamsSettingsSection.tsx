@@ -199,10 +199,7 @@ export function TeamsSettingsSection(): React.ReactElement {
     !connected || authState === 'REAUTH_REQUIRED' || circuitState === 'OPEN'
 
   return (
-    <Section
-      title={t('settings.accounts.teams.title')}
-      helper={t('settings.accounts.teams.helper')}
-    >
+    <Section helper={t('settings.accounts.teams.helper')}>
       {/* 1. Explicit opt-in Enable Teams toggle */}
       <Row
         htmlFor="teams-enabled-switch"

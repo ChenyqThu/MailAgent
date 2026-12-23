@@ -9,6 +9,7 @@ import {
   legacyAnchorForTab,
   LLM_PROVIDER_ANCHOR_PREFIX,
   SETTINGS_ANCHORS,
+  SETTINGS_TABS,
   type SettingsTab
 } from './settingsTabs'
 
@@ -105,6 +106,11 @@ export function splitSettingsPageId(id: SettingsPageId): {
     section: id.slice(slash + 1) as SettingsSection
   }
 }
+
+/** 全部子页，按左列的顺序。 */
+export const ALL_SETTINGS_PAGES: readonly SettingsPageId[] = SETTINGS_TABS.flatMap((tab) =>
+  SETTINGS_PAGES[tab].map((section) => settingsPageId(tab, section))
+)
 
 export interface SettingsLocation {
   tab: SettingsTab

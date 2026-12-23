@@ -70,7 +70,7 @@ const mockFetch = vi.fn<typeof fetch>()
 // ---------------------------------------------------------------------------
 // Import component AFTER mocks are registered
 // ---------------------------------------------------------------------------
-import { CustomAiSection } from '../../src/shared/components/settings/CustomAiSection'
+import { StandingDocsSection } from '../../src/shared/components/settings/custom-ai/StandingDocsSection'
 import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
 import { __resetToastStore, useToastStore, type Toast } from '../../src/shared/state/toast'
 
@@ -90,7 +90,7 @@ function makeQcWrapper() {
 }
 
 function renderUi() {
-  return render(createElement(CustomAiSection), { wrapper: makeQcWrapper() })
+  return render(createElement(StandingDocsSection), { wrapper: makeQcWrapper() })
 }
 
 function makeDoc(overrides: Partial<AgentProfileDoc> = {}): AgentProfileDoc {

@@ -41,7 +41,12 @@ export function TeamsLayout(): React.ReactElement {
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => void navigate({ to: '/settings', search: { tab: 'accounts' } })}
+              onClick={() =>
+                void navigate({
+                  to: '/settings',
+                  search: { tab: 'accounts', section: 'teams' }
+                })
+              }
             >
               <SettingsIcon />
               {t('teams.disabled.openSettings')}

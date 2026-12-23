@@ -318,6 +318,13 @@ function panelRowLabels(container: HTMLElement): string[] {
   )
 }
 
+/** 设置左列的大类名，不含展开出来的子页。 */
+function settingsCategoryLabels(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll('[data-nav-panel] nav > button')).map(
+    (row) => row.textContent?.trim() ?? ''
+  )
+}
+
 /** registry 投影出的导轨格标签（门控全开）。
  *  🔴 DOM 序 = 「分隔线上组 → 分隔线 → 下组」，`rail.order` 只在组内比较。09-02 之前
  *  两者恰好同序（对象域占 order 0/1 这个前缀），AI Chat 升对象域后 order 4 排到了 today(2)
@@ -688,9 +695,9 @@ describe('DomainPanel ↔ nav registry 投影', () => {
     expect(cell.querySelector('.railbadge')).toBeNull()
   })
 
-  test('设置域：面板行 = 13 个 tab 直达行（词表单源 SETTINGS_TABS）+ 版本 footer', async () => {
+  test('设置域：面板行 = 全部大类（词表单源 SETTINGS_TABS）+ 版本 footer', async () => {
     const { container } = await renderShell('/settings')
-    expect(panelRowLabels(container)).toEqual(
+    expect(settingsCategoryLabels(container)).toEqual(
       SETTINGS_TABS.map((tab) => i18n.t(`settings.tabs.${tab}`))
     )
     const panelText = container.querySelector('[data-nav-panel]')!.textContent
@@ -702,7 +709,7 @@ describe('DomainPanel ↔ nav registry 投影', () => {
   test('设置域 matters 门控关：matters tab 行消失', async () => {
     gates.matters = false
     const { container } = await renderShell('/settings')
-    expect(panelRowLabels(container)).toEqual(
+    expect(settingsCategoryLabels(container)).toEqual(
       SETTINGS_TABS.filter((tab) => tab !== 'matters').map((tab) => i18n.t(`settings.tabs.${tab}`))
     )
   })

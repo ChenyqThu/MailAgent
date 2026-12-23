@@ -116,14 +116,29 @@ vi.mock('@shared/api/notifications', () => ({
   })
 }))
 
-import { NotificationsTab } from '../../src/shared/components/settings/tabs/NotificationsTab'
+import {
+  NotificationsFeishuPage,
+  NotificationsScenariosPage,
+  NotificationsSystemPage
+} from '../../src/shared/components/settings/tabs/NotificationsTab'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
-function renderTab(): ReturnType<typeof render> {
+/** 「通知与常驻」的三个子页。 */
+function NotificationPages(): React.ReactElement {
+  return (
+    <>
+      <NotificationsSystemPage />
+      <NotificationsScenariosPage />
+      <NotificationsFeishuPage />
+    </>
+  )
+}
+
+function renderTab(Page = NotificationPages): ReturnType<typeof render> {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(createElement(QueryClientProvider, { client: qc }, createElement(NotificationsTab)))
+  return render(createElement(QueryClientProvider, { client: qc }, createElement(Page)))
 }
 
 /** 打开名为 label 的下拉。 */
@@ -355,7 +370,7 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
 
   test('系统通知状态读不到：说明并能重新读取', async () => {
     hoisted.sysStatusMock.mockRejectedValueOnce(new Error('ipc down'))
-    renderTab()
+    renderTab(NotificationsSystemPage)
     expect(await screen.findByText('没读到系统通知状态')).toBeTruthy()
     expect(screen.queryByText('当前环境不支持系统通知')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
@@ -424,7 +439,7 @@ describe('NotificationsTab — 事项通知级别', () => {
       createElement(
         QueryClientProvider,
         { client: new QueryClient() },
-        createElement(NotificationsTab)
+        createElement(NotificationPages)
       )
     )
     chooseOption('通知级别', '关闭')

@@ -1,4 +1,4 @@
-// 设计补充规格 §4/§5：「设置 → 事项」承载**标签管理**与 **Matter Agent 全局配置**
+// 设计补充规格 §4/§5：「设置 → 事项 → 标签与跟进」承载**标签管理**与 **Matter Agent 全局配置**
 // （G-31，0812 owner Q6=做）。
 //
 // 🔴 这里只做**深链**，不复制配置面：两个弹窗都是既有组件，事项详情页里的入口一并保留。
@@ -18,15 +18,10 @@ import { listMatterTagsSafely, MATTER_TAGS_QUERY_KEY } from '@shared/components/
 import { Button } from '@shared/components/ui/button'
 import { describeError } from '@shared/lib/describeError'
 
-import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
-import { AutonomySection } from '../proactive/AutonomySection'
-import { ProactiveSettingsSection } from '../proactive/ProactiveSettingsSection'
-import { RoutinesSection } from '../routines/RoutinesSection'
-import { settingsTabLabelKey } from '../settingsTabMeta'
 
-export function MattersTab(): React.ReactElement {
+export function MattersSharedPage(): React.ReactElement {
   const { t } = useTranslation()
   const api = useMattersApi()
   const { mattersEnabled, matterAgentEnabled } = useMatterFlags()
@@ -44,14 +39,7 @@ export function MattersTab(): React.ReactElement {
 
   return (
     <>
-      <PageHeader
-        title={t(settingsTabLabelKey('matters'))}
-        description={t('settings.matters.description')}
-      />
-
-      <AutonomySection />
-
-      <Section title={t('settings.matters.section')} helper={t('settings.matters.helper')}>
+      <Section helper={t('settings.matters.helper')}>
         <Row
           label={t('settings.matters.tags.label')}
           helper={
@@ -102,9 +90,6 @@ export function MattersTab(): React.ReactElement {
           </Button>
         </Row>
       </Section>
-
-      <ProactiveSettingsSection />
-      <RoutinesSection />
 
       <MatterTagManagerModal open={tagManagerOpen} tags={tags} onOpenChange={setTagManagerOpen} />
       {globalAgentOpen ? (

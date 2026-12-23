@@ -427,11 +427,14 @@ describe('ComposerToolsMenu — 响应式二级形态（方案 C）', () => {
 })
 
 describe('ComposerToolsMenu — 深链', () => {
-  test('「AI 设置…」跳设置-AI 并收起菜单', async () => {
+  test('「AI 设置…」跳到设置的技能页并收起菜单', async () => {
     renderMenu()
     await openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'chat.tools.settingsLink' }))
-    expect(navigateMock).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'ai' } })
+    expect(navigateMock).toHaveBeenCalledWith({
+      to: '/settings',
+      search: { tab: 'ai', section: 'skills' }
+    })
     await waitFor(() => expect(screen.queryByRole('menu', { name: TOOLS_LABEL })).toBeNull())
   })
 })

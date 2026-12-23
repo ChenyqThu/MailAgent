@@ -26,7 +26,10 @@ vi.mock('@shared/hooks/useLlmModels', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import { IntegrationsTab } from '../../src/shared/components/settings/tabs/IntegrationsTab'
+import {
+  IntegrationsAttachmentsPage,
+  IntegrationsKosPage
+} from '../../src/shared/components/settings/tabs/IntegrationsTab'
 import { useEnvStore } from '@shared/state/env'
 
 await i18n.changeLanguage('zh-CN')
@@ -50,7 +53,8 @@ function renderTab(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <IntegrationsTab />
+      <IntegrationsKosPage />
+      <IntegrationsAttachmentsPage />
     </QueryClientProvider>
   )
 }
@@ -73,7 +77,7 @@ describe('IntegrationsTab — Web 搜索 Section 已迁出（R4d）', () => {
   test('其余集成区照常渲染（KOS section 在场，证明只删了 Web 搜索）', () => {
     setReadyEnv()
     renderTab()
-    expect(screen.getByText('知识大脑 (KOS)')).toBeTruthy()
+    expect(screen.getByText('启用 KOS 工具')).toBeTruthy()
   })
 })
 

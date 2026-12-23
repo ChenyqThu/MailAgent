@@ -1287,7 +1287,9 @@ export function AgentConversation({
         <div className="text-aux text-ink-fg">{t('generalAgent.onboarding.hint')}</div>
         <button
           type="button"
-          onClick={() => void navigate({ to: '/settings', search: { tab: 'ai' } })}
+          onClick={() =>
+            void navigate({ to: '/settings', search: { tab: 'ai', section: 'providers' } })
+          }
           className={cn(
             'mt-1 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5',
             'bg-coral/100 text-aux font-medium text-accent-fg hover:bg-coral-hover',

@@ -55,21 +55,27 @@ function parseRecipients(text: string): string[] {
   return out
 }
 
+export interface NewRuleDraft {
+  actionClass: StandingActionClass
+  levelChoice: string | null
+  scopeChoice: string | null
+  recipientsText: string
+}
+
 export function NewRuleForm({
+  draft,
+  onDraftChange,
   windowSeconds,
   onClose
 }: {
+  draft: NewRuleDraft
+  onDraftChange: (draft: NewRuleDraft) => void
   windowSeconds: number | undefined
   onClose: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const [actionClass, setActionClass] = React.useState<StandingActionClass>(
-    STANDING_ACTION_CLASSES[0]
-  )
-  const [levelChoice, setLevelChoice] = React.useState<string | null>(null)
-  const [scopeChoice, setScopeChoice] = React.useState<string | null>(null)
-  const [recipientsText, setRecipientsText] = React.useState('')
+  const { actionClass, levelChoice, scopeChoice, recipientsText } = draft
   const [problem, setProblem] = React.useState<string | null>(null)
 
   const preview = useQuery({
@@ -156,7 +162,7 @@ export function NewRuleForm({
               label: actionLabel(t, value)
             }))}
             onChange={(next) => {
-              setActionClass(next)
+              onDraftChange({ ...draft, actionClass: next })
               setProblem(null)
             }}
           />
@@ -185,7 +191,7 @@ export function NewRuleForm({
               aria-labelledby="standing-rule-level-label"
               value={level ?? ''}
               onValueChange={(value) => {
-                setLevelChoice(value)
+                onDraftChange({ ...draft, levelChoice: value })
                 setProblem(null)
               }}
               className="flex flex-wrap gap-x-4 gap-y-1.5"
@@ -211,7 +217,7 @@ export function NewRuleForm({
               className="justify-self-start"
               value={scope !== null ? scopeKey(scope) : ''}
               options={scopes.map((s) => ({ value: scopeKey(s), label: scopeLabel(t, s) }))}
-              onChange={setScopeChoice}
+              onChange={(value) => onDraftChange({ ...draft, scopeChoice: value })}
             />
           </div>
         )}
@@ -225,7 +231,7 @@ export function NewRuleForm({
               id="standing-rule-recipients"
               rows={3}
               value={recipientsText}
-              onChange={(e) => setRecipientsText(e.target.value)}
+              onChange={(e) => onDraftChange({ ...draft, recipientsText: e.target.value })}
               className={textareaClass}
               spellCheck={false}
             />

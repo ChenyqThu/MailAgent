@@ -174,12 +174,6 @@ export function RemoteAccessTab(): React.ReactElement {
 
   return (
     <>
-      {/* 接在「存储与远程」页下面，那一页已经有 h1。 */}
-      <header className="mb-[var(--settings-block-gap,1.75rem)]">
-        <h2 className="text-lead font-semibold text-ink-fg">{t('settings.remote.page.title')}</h2>
-        <p className="mt-1 text-aux text-ink-fg-2">{t('settings.remote.page.intro')}</p>
-      </header>
-
       <Section title={t('settings.remote.gate.title')} helper={t('settings.remote.gate.helper')}>
         <EnvField
           envKey="MAILAGENT_REMOTE_ACCESS_ENABLED"

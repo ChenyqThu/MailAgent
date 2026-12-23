@@ -42,7 +42,7 @@ vi.mock('@shared/assistant/assistantIdentity', () => ({
 }))
 
 // 身份文档编辑器是 设置 → AI 的同一个组件（自带数据依赖），这里打桩。
-vi.mock('@shared/components/settings/CustomAiSection', () => ({
+vi.mock('@shared/components/settings/custom-ai/StandingDocsSection', () => ({
   StandingDocsSection: () => <textarea aria-label="身份文档" />
 }))
 

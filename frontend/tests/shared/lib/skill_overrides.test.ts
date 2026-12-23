@@ -1,6 +1,6 @@
 // S3 — the localStorage skill-override store (moved from shared/chat/skill_enablement.ts
 // when the legacy engine was deleted; only the transitional read/write survives — the
-// backend agent_config.db is the toggle SSoT and CustomAiSection migrates+clears this).
+// backend agent_config.db is the toggle SSoT and SkillsSection migrates+clears this).
 // Stubs a minimal in-memory localStorage via vi.stubGlobal so it's env-independent.
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'

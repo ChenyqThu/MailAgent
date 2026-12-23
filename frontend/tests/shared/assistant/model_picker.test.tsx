@@ -573,7 +573,7 @@ describe('ModelPicker — hover 能力卡', () => {
 })
 
 describe('ModelPicker — 组标题齿轮深链', () => {
-  test('点齿轮 → 跳设置-AI，并优先滚到这一家 provider 的卡（找不到才退到整区）', () => {
+  test('点齿轮 → 跳到设置的模型服务商页，并优先滚到这一家 provider 的卡（找不到才退到整区）', () => {
     render(
       <ModelPicker
         controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
@@ -584,7 +584,10 @@ describe('ModelPicker — 组标题齿轮深链', () => {
     fireEvent.click(
       screen.getByLabelText(i18n.t('chat.composer.modelProviderSettings', { name: 'OpenAI' }))
     )
-    expect(navigateSpy).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'ai' } })
+    expect(navigateSpy).toHaveBeenCalledWith({
+      to: '/settings',
+      search: { tab: 'ai', section: 'providers' }
+    })
     expect(scrollSpy).toHaveBeenCalledWith(
       llmProviderAnchorId('openai'),
       AI_TAB_ANCHOR_IDS.modelServices

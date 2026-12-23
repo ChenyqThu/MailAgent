@@ -1,16 +1,15 @@
-// macOS 系统权限与常驻 + 分场景通知渠道与防重复 + 邮件/会议快捷动作 + 会前准备预设 + 飞书与事项通知。
+// 「通知」的三页：系统通知（权限与常驻）、分场景通知（渠道、防重复、邮件和会议的快捷动作、事项）、
+// 飞书与告警。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { SettingSelect } from '../parts/SettingSelect'
 import { useSaveStatus } from '../parts/saveStatus'
-import { settingsTabLabelKey } from '../settingsTabMeta'
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
@@ -118,23 +117,17 @@ function desktopMirrorOf(
   return Object.keys(mirror).length > 0 ? mirror : null
 }
 
-export function NotificationsTab(): React.ReactElement {
+/** 系统通知的授权状态。「系统通知」页显示它，「分场景通知」页在打开系统横幅时要用它决定要不要补一次授权。 */
+function useNotificationPermission(): {
+  sysView: ReturnType<typeof useAsyncView<NotificationSystemStatus>>
+  sysStatus: NotificationSystemStatus | null
+  refreshSystemStatus: () => void
+  testingNotify: boolean
+  handleRequestPermission: (silentIfAlreadyDelivered?: boolean) => Promise<void>
+} {
   const { t } = useTranslation()
   const api = useMailApi()
-  const { mattersEnabled } = useMatterFlags()
-  const notifyLevel = useNotifyLevel(mattersEnabled)
-  const setNotifyLevel = useSetNotifyLevel()
-  const [notifyLevelStatus, setNotifyLevelStatus] = useSaveStatus()
-
-  const [settings, setSettings] = React.useState<PersistentSettings | null>(null)
-  const [settingsFailed, setSettingsFailed] = React.useState(false)
-  const [savingDesktop, setSavingDesktop] = React.useState<ReadonlySet<DesktopToggle>>(new Set())
   const [testingNotify, setTestingNotify] = React.useState(false)
-
-  // 网页版能读桌面端的设置，但不能改。
-  const isWeb = !caps.envWrite
-
-  const prefsQuery = useNotificationPreferences()
 
   // 系统通知状态分三种说：读取中、没读到（可重新加载）、读到了。只有读到 supported=false 才说不支持。
   const sysView = useAsyncView<NotificationSystemStatus>(
@@ -143,6 +136,50 @@ export function NotificationsTab(): React.ReactElement {
   )
   const sysStatus = 'data' in sysView ? sysView.data : null
   const refreshSystemStatus = sysView.reload
+
+  const handleRequestPermission = React.useCallback(
+    async (silentIfAlreadyDelivered = false): Promise<void> => {
+      setTestingNotify(true)
+      try {
+        const res = await api.settings.requestNotificationPermission()
+        refreshSystemStatus()
+        if (res.ok) {
+          if (res.shown) {
+            toastSuccess(t('settings.notifications.desktop.testOk'))
+          } else if (!silentIfAlreadyDelivered) {
+            toastSuccess(t('settings.notifications.desktop.testPrompted'))
+          }
+        } else {
+          toastFailure({
+            title: t('settings.notifications.desktop.testFailed'),
+            error: new Error(res.detail),
+            t
+          })
+        }
+      } catch (err) {
+        toastFailure({ title: t('settings.notifications.desktop.testFailed'), error: err, t })
+      } finally {
+        setTestingNotify(false)
+      }
+    },
+    [api, refreshSystemStatus, t]
+  )
+
+  return { sysView, sysStatus, refreshSystemStatus, testingNotify, handleRequestPermission }
+}
+
+export function NotificationsSystemPage(): React.ReactElement {
+  const { t } = useTranslation()
+  const api = useMailApi()
+  const { sysView, sysStatus, refreshSystemStatus, testingNotify, handleRequestPermission } =
+    useNotificationPermission()
+
+  const [settings, setSettings] = React.useState<PersistentSettings | null>(null)
+  const [settingsFailed, setSettingsFailed] = React.useState(false)
+  const [savingDesktop, setSavingDesktop] = React.useState<ReadonlySet<DesktopToggle>>(new Set())
+
+  // 网页版能读桌面端的设置，但不能改。
+  const isWeb = !caps.envWrite
 
   const loadSettings = React.useCallback((): void => {
     api.settings.get().then(
@@ -175,34 +212,6 @@ export function NotificationsTab(): React.ReactElement {
     }
   }
 
-  const handleRequestPermission = React.useCallback(
-    async (silentIfAlreadyDelivered = false): Promise<void> => {
-      setTestingNotify(true)
-      try {
-        const res = await api.settings.requestNotificationPermission()
-        refreshSystemStatus()
-        if (res.ok) {
-          if (res.shown) {
-            toastSuccess(t('settings.notifications.desktop.testOk'))
-          } else if (!silentIfAlreadyDelivered) {
-            toastSuccess(t('settings.notifications.desktop.testPrompted'))
-          }
-        } else {
-          toastFailure({
-            title: t('settings.notifications.desktop.testFailed'),
-            error: new Error(res.detail),
-            t
-          })
-        }
-      } catch (err) {
-        toastFailure({ title: t('settings.notifications.desktop.testFailed'), error: err, t })
-      } finally {
-        setTestingNotify(false)
-      }
-    },
-    [api, refreshSystemStatus, t]
-  )
-
   const handleOpenSystemSettings = async (): Promise<void> => {
     try {
       const res = await api.settings.openNotificationSystemSettings()
@@ -217,6 +226,140 @@ export function NotificationsTab(): React.ReactElement {
       })
     }
   }
+
+  const supported = sysStatus === null ? null : sysStatus.supported
+  const authState: MacNotificationAuthState =
+    supported === false ? 'unsupported' : (sysStatus?.authState ?? 'unknown')
+
+  const authStatusText =
+    sysView.status === 'pending'
+      ? t('settings.notifications.desktop.statusLoading')
+      : sysView.status === 'error'
+        ? t('settings.notifications.desktop.statusLoadFailed')
+        : authState === 'unsupported'
+          ? t('settings.notifications.desktop.unsupported')
+          : authState === 'delivered'
+            ? t('settings.notifications.desktop.authDelivered')
+            : authState === 'prompted'
+              ? t('settings.notifications.desktop.authPrompted')
+              : t('settings.notifications.desktop.authUnknown')
+
+  const isDarwin = (sysStatus?.platform ?? 'darwin') === 'darwin'
+
+  return (
+    <Section
+      id={SETTINGS_ANCHORS.notificationsDesktop}
+      className={AI_TAB_ANCHOR_SCROLL_MT}
+      helper={t('settings.notifications.desktop.helper')}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+        <div className="min-w-[240px] flex-1">
+          <div className="text-body text-ink-fg">
+            {t('settings.notifications.desktop.statusLabel')}
+          </div>
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                'text-aux',
+                sysView.status === 'error' || authState === 'prompted'
+                  ? 'text-warn'
+                  : 'text-ink-fg-2'
+              )}
+            >
+              {authStatusText}
+            </span>
+            {sysView.status === 'error' ? (
+              <Button type="button" variant="ghost" size="sm" onClick={refreshSystemStatus}>
+                {t('common.reload')}
+              </Button>
+            ) : null}
+          </div>
+          {isDarwin && sysStatus?.supported !== false && (
+            <div className="text-aux text-ink-fg-2">
+              {t('settings.notifications.desktop.alertStyleHint')}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={testingNotify || sysStatus?.supported === false}
+            onClick={(): void => {
+              void handleRequestPermission(false)
+            }}
+          >
+            {t('settings.notifications.desktop.requestPermBtn')}
+          </Button>
+          {isDarwin && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={(): void => {
+                void handleOpenSystemSettings()
+              }}
+            >
+              {t('settings.notifications.desktop.openSystemSettingsBtn')}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {settingsFailed && (
+        <div role="alert" className="flex items-center justify-between gap-3 py-2.5">
+          <span className="text-aux text-fail">
+            {t('settings.notifications.desktop.loadFailed')}
+          </span>
+          <Button type="button" variant="ghost" size="sm" onClick={loadSettings}>
+            {t('common.reload')}
+          </Button>
+        </div>
+      )}
+
+      <Row
+        label={t('settings.notifications.desktop.trayLabel')}
+        helper={t('settings.notifications.desktop.trayHelper')}
+      >
+        <Switch
+          aria-label={t('settings.notifications.desktop.trayLabel')}
+          checked={settings !== null && (settings.trayEnabled ?? true)}
+          disabled={settings === null || isWeb || savingDesktop.has('trayEnabled')}
+          onCheckedChange={(checked): void => {
+            void toggleDesktop('trayEnabled', checked)
+          }}
+        />
+      </Row>
+
+      <Row
+        label={t('settings.notifications.desktop.dockBadgeLabel')}
+        helper={t('settings.notifications.desktop.dockBadgeHelper')}
+      >
+        <Switch
+          aria-label={t('settings.notifications.desktop.dockBadgeLabel')}
+          checked={settings !== null && (settings.dockBadgeEnabled ?? true)}
+          disabled={settings === null || isWeb || savingDesktop.has('dockBadgeEnabled')}
+          onCheckedChange={(checked): void => {
+            void toggleDesktop('dockBadgeEnabled', checked)
+          }}
+        />
+      </Row>
+    </Section>
+  )
+}
+
+export function NotificationsScenariosPage(): React.ReactElement {
+  const { t } = useTranslation()
+  const api = useMailApi()
+  const { mattersEnabled } = useMatterFlags()
+  const notifyLevel = useNotifyLevel(mattersEnabled)
+  const setNotifyLevel = useSetNotifyLevel()
+  const [notifyLevelStatus, setNotifyLevelStatus] = useSaveStatus()
+  const { sysStatus, handleRequestPermission } = useNotificationPermission()
+  const isWeb = !caps.envWrite
+
+  const prefsQuery = useNotificationPreferences()
 
   const updatePrefs = useUpdateNotificationPreferences({
     mirror: isWeb
@@ -242,135 +385,8 @@ export function NotificationsTab(): React.ReactElement {
     }
   })
 
-  const supported = sysStatus === null ? null : sysStatus.supported
-  const authState: MacNotificationAuthState =
-    supported === false ? 'unsupported' : (sysStatus?.authState ?? 'unknown')
-
-  const authStatusText =
-    sysView.status === 'pending'
-      ? t('settings.notifications.desktop.statusLoading')
-      : sysView.status === 'error'
-        ? t('settings.notifications.desktop.statusLoadFailed')
-        : authState === 'unsupported'
-          ? t('settings.notifications.desktop.unsupported')
-          : authState === 'delivered'
-            ? t('settings.notifications.desktop.authDelivered')
-            : authState === 'prompted'
-              ? t('settings.notifications.desktop.authPrompted')
-              : t('settings.notifications.desktop.authUnknown')
-
-  const isDarwin = (sysStatus?.platform ?? 'darwin') === 'darwin'
-
   return (
     <>
-      <PageHeader
-        title={t(settingsTabLabelKey('notifications'))}
-        description={t('settings.notifications.page.intro')}
-      />
-
-      {/* 1. macOS 系统通知权限与常驻 */}
-      <Section
-        id={SETTINGS_ANCHORS.notificationsDesktop}
-        className={AI_TAB_ANCHOR_SCROLL_MT}
-        title={t('settings.notifications.desktop.title')}
-        helper={t('settings.notifications.desktop.helper')}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-          <div className="min-w-[240px] flex-1">
-            <div className="text-body text-ink-fg">
-              {t('settings.notifications.desktop.statusLabel')}
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className={cn(
-                  'text-aux',
-                  sysView.status === 'error' || authState === 'prompted'
-                    ? 'text-warn'
-                    : 'text-ink-fg-2'
-                )}
-              >
-                {authStatusText}
-              </span>
-              {sysView.status === 'error' ? (
-                <Button type="button" variant="ghost" size="sm" onClick={refreshSystemStatus}>
-                  {t('common.reload')}
-                </Button>
-              ) : null}
-            </div>
-            {isDarwin && sysStatus?.supported !== false && (
-              <div className="text-aux text-ink-fg-2">
-                {t('settings.notifications.desktop.alertStyleHint')}
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={testingNotify || sysStatus?.supported === false}
-              onClick={(): void => {
-                void handleRequestPermission(false)
-              }}
-            >
-              {t('settings.notifications.desktop.requestPermBtn')}
-            </Button>
-            {isDarwin && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={(): void => {
-                  void handleOpenSystemSettings()
-                }}
-              >
-                {t('settings.notifications.desktop.openSystemSettingsBtn')}
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {settingsFailed && (
-          <div role="alert" className="flex items-center justify-between gap-3 py-2.5">
-            <span className="text-aux text-fail">
-              {t('settings.notifications.desktop.loadFailed')}
-            </span>
-            <Button type="button" variant="ghost" size="sm" onClick={loadSettings}>
-              {t('common.reload')}
-            </Button>
-          </div>
-        )}
-
-        <Row
-          label={t('settings.notifications.desktop.trayLabel')}
-          helper={t('settings.notifications.desktop.trayHelper')}
-        >
-          <Switch
-            aria-label={t('settings.notifications.desktop.trayLabel')}
-            checked={settings !== null && (settings.trayEnabled ?? true)}
-            disabled={settings === null || isWeb || savingDesktop.has('trayEnabled')}
-            onCheckedChange={(checked): void => {
-              void toggleDesktop('trayEnabled', checked)
-            }}
-          />
-        </Row>
-
-        <Row
-          label={t('settings.notifications.desktop.dockBadgeLabel')}
-          helper={t('settings.notifications.desktop.dockBadgeHelper')}
-        >
-          <Switch
-            aria-label={t('settings.notifications.desktop.dockBadgeLabel')}
-            checked={settings !== null && (settings.dockBadgeEnabled ?? true)}
-            disabled={settings === null || isWeb || savingDesktop.has('dockBadgeEnabled')}
-            onCheckedChange={(checked): void => {
-              void toggleDesktop('dockBadgeEnabled', checked)
-            }}
-          />
-        </Row>
-      </Section>
-
-      {/* 2. 分场景通知渠道与防重复 */}
       <Section
         title={t('settings.notifications.channels.title')}
         helper={t('settings.notifications.channels.helper')}
@@ -390,36 +406,6 @@ export function NotificationsTab(): React.ReactElement {
         ) : (
           <Skeleton className="py-2" rows={6} />
         )}
-      </Section>
-
-      <Section
-        title={t('settings.notifications.feishu.title')}
-        helper={t('settings.notifications.feishu.helper')}
-      >
-        <EnvField
-          envKey="FEISHU_NOTIFY_ENABLED"
-          control="toggle"
-          label={t('settings.notifications.feishu.enabled.label')}
-          helper={t('settings.notifications.feishu.enabled.helper')}
-        />
-        <EnvField
-          envKey="FEISHU_APP_ID"
-          control="text"
-          label={t('settings.notifications.feishu.appId.label')}
-          helper={t('settings.notifications.feishu.appId.helper')}
-        />
-        <EnvField
-          envKey="FEISHU_APP_SECRET"
-          control="password"
-          label={t('settings.notifications.feishu.appSecret.label')}
-          helper={t('settings.notifications.feishu.appSecret.helper')}
-        />
-        <EnvField
-          envKey="FEISHU_CHAT_ID"
-          control="text"
-          label={t('settings.notifications.feishu.chatId.label')}
-          helper={t('settings.notifications.feishu.chatId.helper')}
-        />
       </Section>
 
       {mattersEnabled ? (
@@ -474,6 +460,43 @@ export function NotificationsTab(): React.ReactElement {
           )}
         </Section>
       ) : null}
+    </>
+  )
+}
+
+export function NotificationsFeishuPage(): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <>
+      <Section
+        title={t('settings.notifications.feishu.title')}
+        helper={t('settings.notifications.feishu.helper')}
+      >
+        <EnvField
+          envKey="FEISHU_NOTIFY_ENABLED"
+          control="toggle"
+          label={t('settings.notifications.feishu.enabled.label')}
+          helper={t('settings.notifications.feishu.enabled.helper')}
+        />
+        <EnvField
+          envKey="FEISHU_APP_ID"
+          control="text"
+          label={t('settings.notifications.feishu.appId.label')}
+          helper={t('settings.notifications.feishu.appId.helper')}
+        />
+        <EnvField
+          envKey="FEISHU_APP_SECRET"
+          control="password"
+          label={t('settings.notifications.feishu.appSecret.label')}
+          helper={t('settings.notifications.feishu.appSecret.helper')}
+        />
+        <EnvField
+          envKey="FEISHU_CHAT_ID"
+          control="text"
+          label={t('settings.notifications.feishu.chatId.label')}
+          helper={t('settings.notifications.feishu.chatId.helper')}
+        />
+      </Section>
 
       <Section
         title={t('settings.notifications.alert.title')}

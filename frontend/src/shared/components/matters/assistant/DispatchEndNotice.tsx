@@ -24,7 +24,7 @@ import { DUR, EASE_OUT } from '@shared/lib/motion-tokens'
 import { qk } from '@shared/lib/queryKeys'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
 import { runErrorText } from '@shared/lib/runErrorText'
-import { navigateToSettingsTab } from '@shared/navigation/registry'
+import { openSettingsPage } from '@shared/navigation/registry'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 
@@ -239,7 +239,7 @@ export function DispatchEndNotice({
           size="sm"
           variant={canResume && !dailyExhausted ? 'outline' : 'default'}
           data-end-action="go-settings"
-          onClick={() => navigateToSettingsTab(navigate, 'matters')}
+          onClick={() => openSettingsPage(navigate, 'matters/proactive')}
           className={metaCls}
         >
           {action('goSettings')}

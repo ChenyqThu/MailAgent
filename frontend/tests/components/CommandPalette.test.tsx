@@ -63,10 +63,11 @@ import {
   resetMatterWorkspace,
   useMatterWorkspace
 } from '../../src/shared/components/matters/matterWorkspaceStore'
+import { searchSettingsItems } from '../../src/shared/components/settings/settingsSearchIndex'
 import {
-  searchSettingsItems,
-  settingsEntryTitle
-} from '../../src/shared/components/settings/settingsSearchIndex'
+  useVisibleSettingsPages,
+  type VisibleSettingsPages
+} from '../../src/shared/components/settings/useSettingsPages'
 import { qk } from '../../src/shared/lib/queryKeys'
 import { navPaletteEntries, navPaletteLabel } from '../../src/shared/navigation/registry'
 import { useVisibleNavEntries } from '../../src/shared/navigation/useNavGates'
@@ -309,7 +310,9 @@ describe('命令模式', () => {
       ]
     })
     const seen: { global: string[]; nav: string[] } = { global: [], nav: [] }
+    let settingsPages: VisibleSettingsPages = new Set()
     function Probe(): null {
+      settingsPages = useVisibleSettingsPages()
       const commands = useGlobalPaletteCommands()
       const entries = useVisibleNavEntries()
       seen.global = commands.filter(isPaletteCommandAvailable).map((c) => c.label)
@@ -323,7 +326,8 @@ describe('命令模式', () => {
     await waitFor(() =>
       expect(seen.global.some((label) => label.includes('季度复盘讨论'))).toBe(true)
     )
-    const settings = searchSettingsItems('', true, t).map((entry) => settingsEntryTitle(entry, t))
+    const settings = searchSettingsItems('', settingsPages, t).map((entry) => t(entry.titleKey))
+    expect(settings.length).toBeGreaterThan(5)
     expect(seen.global.length).toBeGreaterThan(5)
     expect(seen.nav.length).toBeGreaterThan(5)
     const shown = new Set(labels())

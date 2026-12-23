@@ -130,10 +130,15 @@ function payload(overrides?: Partial<ToolApprovalPrefsPayload>): ToolApprovalPre
   }
 }
 
-function renderUi() {
+/** 默认打开「内置工具」页；外部连接的开关在「连接器」页。 */
+function renderUi(view: 'connectors' | 'tools' = 'tools') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(
-    createElement(QueryClientProvider, { client: qc }, createElement(ConnectorsConsolePage))
+    createElement(
+      QueryClientProvider,
+      { client: qc },
+      createElement(ConnectorsConsolePage, { view })
+    )
   )
 }
 
@@ -192,9 +197,8 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
     expect(masterRow('draft').getAttribute('aria-selected')).toBe('true')
   })
 
-  test('flag off → 外部连接段不渲染，且零 /api/connector 请求（内置照常）', async () => {
+  test('内置工具页不碰外部连接：零 /api/connector 请求，外部连接关着也照常显示', async () => {
     renderUi()
-    await waitFor(() => expect(flagFetch).toHaveBeenCalled())
     await waitFor(() =>
       expect(screen.getAllByText('settings.ai.toolPrefs.group.draft').length).toBeGreaterThan(0)
     )
@@ -202,7 +206,7 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
     expect(connectorApi.catalog).not.toHaveBeenCalled()
   })
 
-  test('flag off → 内置工具下面说明外部连接已关闭，并给出打开它的开关', async () => {
+  test('flag off → 连接器页说明外部连接已关闭，并给出打开它的开关', async () => {
     useEnvStore.setState({
       state: {
         status: 'ready',
@@ -215,9 +219,9 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
         }
       }
     })
-    renderUi()
+    renderUi('connectors')
     expect(await screen.findByText('connectorsConsole.externalOff.body')).toBeTruthy()
-    expect(screen.getByText('connectorsConsole.sectionExternal')).toBeTruthy()
+    expect(screen.queryByRole('listbox')).toBeNull()
     const toggle = screen.getByRole('switch', { name: 'connectorsConsole.externalOff.toggle' })
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     expect(connectorApi.list).not.toHaveBeenCalled()
@@ -225,7 +229,7 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
 
   test('读不到外部连接的开关状态 → 说读取失败并能重新加载，不是悄悄消失', async () => {
     flagFetch.mockRejectedValueOnce(new Error('E_NETWORK'))
-    renderUi()
+    renderUi('connectors')
     expect(await screen.findByText('connectorsConsole.externalOff.loadError')).toBeTruthy()
     flagFetch.mockResolvedValue(true)
     fireEvent.click(screen.getByRole('button', { name: 'common.reload' }))
@@ -233,13 +237,10 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
     expect(screen.queryByText('connectorsConsole.externalOff.loadError')).toBeNull()
   })
 
-  test('开关状态还在读 → 外部连接位置先占一个加载中', async () => {
+  test('开关状态还在读 → 连接器页先占一个加载中', async () => {
     flagFetch.mockReturnValue(new Promise(() => {}))
-    renderUi()
-    await waitFor(() =>
-      expect(screen.getAllByText('settings.ai.toolPrefs.group.draft').length).toBeGreaterThan(0)
-    )
-    expect(screen.getByTestId('external-flag-loading')).toBeTruthy()
+    renderUi('connectors')
+    expect(await screen.findByTestId('external-flag-loading')).toBeTruthy()
     expect(screen.queryByText('connectorsConsole.externalOff.body')).toBeNull()
   })
 
@@ -353,7 +354,9 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     fireEvent.click(within(seg).getByRole('button', { name: 'settings.ai.toolPrefs.tier.auto' }))
     expect(chatApi.setToolPref).not.toHaveBeenCalled()
     expect(
-      screen.getByText('settings.ai.toolPrefs.dangerConfirmTitle:chat.toolTitle.calendar_event_delete')
+      screen.getByText(
+        'settings.ai.toolPrefs.dangerConfirmTitle:chat.toolTitle.calendar_event_delete'
+      )
     ).toBeTruthy()
     // 取消 → 不落库。
     fireEvent.click(screen.getByText('settings.ai.toolPrefs.cancel'))
@@ -382,7 +385,9 @@ describe('ConnectorsConsole — 三档切换与危险确认', () => {
     // 没确认前不发批量请求。
     expect(chatApi.bulkSetToolPrefs).not.toHaveBeenCalled()
     expect(
-      screen.getByText('settings.ai.toolPrefs.dangerConfirmTitle:chat.toolTitle.calendar_event_delete')
+      screen.getByText(
+        'settings.ai.toolPrefs.dangerConfirmTitle:chat.toolTitle.calendar_event_delete'
+      )
     ).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'settings.ai.toolPrefs.confirmAutoBulk' }))
     await waitFor(() =>

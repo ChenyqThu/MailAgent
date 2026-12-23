@@ -23,7 +23,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import { AccountsTab } from '../../src/shared/components/settings/tabs/AccountsTab'
+import { AccountsFoldersPage } from '../../src/shared/components/settings/tabs/AccountsTab'
 import { useEnvStore } from '@shared/state/env'
 
 await i18n.changeLanguage('zh-CN')
@@ -75,7 +75,7 @@ function renderTab(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <AccountsTab />
+      <AccountsFoldersPage />
     </QueryClientProvider>
   )
 }

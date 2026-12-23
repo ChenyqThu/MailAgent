@@ -1,3 +1,5 @@
+// 「存储与远程」的资料库页和实时更新页；远程访问页在 RemoteAccessTab。
+//
 // SSE 连接状态从 useEventsStatusStore (Sprint 16) 读, 主进程 events_bridge
 // 持有 9200 SSE 长连接, 这里只展示 + 提供 reconnect CTA. Redis 事件源 + body
 // 双写 + SSE server 开关都走 .env。
@@ -18,13 +20,11 @@ import { useEnvStore } from '@shared/state/env'
 
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { LibrarySection } from '../LibrarySection'
-import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { DbLocationRow } from '../parts/DbLocationRow'
-import { settingsTabLabelKey } from '../settingsTabMeta'
 
 const SSE_STATUS: Record<
   ReturnType<typeof useEventsStatusStore.getState>['status']['state'],
@@ -38,7 +38,11 @@ const SSE_STATUS: Record<
   idle: { tone: 'neutral', labelKey: 'settings.realtime.idle' }
 }
 
-export function RealtimeStorageTab(): React.ReactElement {
+export function RealtimeLibraryPage(): React.ReactElement {
+  return <LibrarySection />
+}
+
+export function RealtimeLivePage(): React.ReactElement {
   const { t } = useTranslation()
   const status = useEventsStatusStore((s) => s.status)
   const api = useMailApi()
@@ -63,10 +67,6 @@ export function RealtimeStorageTab(): React.ReactElement {
 
   return (
     <>
-      <PageHeader
-        title={t(settingsTabLabelKey('realtime'))}
-        description={t('settings.realtime.page.intro')}
-      />
       <Section title={t('settings.realtime.sse.title')} helper={t('settings.realtime.sse.helper')}>
         <Row label={t('settings.realtime.label')} helper={t('settings.realtime.hint')}>
           <div className="flex items-center gap-2 flex-wrap">
@@ -141,11 +141,6 @@ export function RealtimeStorageTab(): React.ReactElement {
       <div id={SETTINGS_ANCHORS.keepAlive} className={AI_TAB_ANCHOR_SCROLL_MT}>
         <KeepAliveSection />
       </div>
-
-      {/* 资料库（design §1.5 / §8.2 / §9.1）：库占用 · 重扫 · 挂载列表 · 语义检索。
-       *  落在「存储与远程」而不是自己一个 tab —— `SETTINGS_TABS` 是导航侧的枚举单源，
-       *  多一个 tab 要连带 `settings.tabs.library` 文案与导航面一起改，那是另一条 lane 的文件。 */}
-      <LibrarySection />
 
       <AdvancedSubsection />
     </>

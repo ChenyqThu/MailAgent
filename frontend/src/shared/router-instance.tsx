@@ -88,7 +88,8 @@ import { useTabRouteSync } from './navigation/useTabRouteSync'
 import { useComputerUseActivityBridge } from './hooks/useComputerUseActivityBridge'
 import { onIpcEvent } from './ipc/client'
 import type { DeeplinkTarget } from './lib/deeplink_target'
-import { clampSettingsTab, legacyAnchorForTab, type SettingsTab } from './lib/settingsTabs'
+import { resolveSettingsLocation, type SettingsSection } from './lib/settingsPages'
+import { clampSettingsTab, type SettingsTab } from './lib/settingsTabs'
 
 // F6 — mailagent:// deeplink target。形状单源自 @shared/lib/deeplink_target（issue #68：
 // 此前这里 inline 抄一份，理由是"renderer 不能 import main 模块" —— 属实，但正解是把类型
@@ -632,8 +633,9 @@ const adminCalendarRoute = createRoute({
 export { SETTINGS_TABS, type SettingsTab } from './lib/settingsTabs'
 export interface SettingsSearch {
   tab: SettingsTab
+  /** 子页。可以不写，校验时会补成这个大类的第一页，或锚点、`item` 所在的那一页。 */
+  section?: SettingsSection
   item?: string
-  section?: 'connectors' | 'mcp'
   anchor?: string
 }
 
@@ -645,19 +647,10 @@ const settingsRoute = createRoute({
     'SettingsLayout'
   ),
   validateSearch: (search: Record<string, unknown>): SettingsSearch => {
-    const rawTab = typeof search.tab === 'string' ? search.tab : undefined
-    const tab: SettingsTab = clampSettingsTab(rawTab)
     const item = search.item
-    const section = search.section === 'mcp' || rawTab === 'mcp' ? 'mcp' : undefined
-    const anchor =
-      typeof search.anchor === 'string' && search.anchor.length > 0
-        ? search.anchor
-        : legacyAnchorForTab(rawTab)
     return {
-      tab,
-      ...(typeof item === 'string' && item.length > 0 ? { item } : {}),
-      ...(section ? { section } : {}),
-      ...(anchor ? { anchor } : {})
+      ...resolveSettingsLocation(search),
+      ...(typeof item === 'string' && item.length > 0 ? { item } : {})
     }
   }
 })
