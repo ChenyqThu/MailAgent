@@ -39,7 +39,7 @@ import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
@@ -93,6 +93,7 @@ function AgendaChip({
   const respText = resp && respStateText(resp, t)
   return (
     <HoverTip asChild text={[entry.title, respText].filter(Boolean).join(' · ')}>
+      {/* eslint-disable-next-line mailagent/no-raw-control -- 日程块：高度跟着月网格的格子，底色按来源和回复状态变 */}
       <button
         type="button"
         className={cn('m-evt', selected && 'is-selected')}
@@ -123,7 +124,6 @@ export function MonthView({
   onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
-  const dowClass = useCjkMonoSwap('', 'is-cjk')
   const sources = useCalendarView((s) => s.sources)
   const excluded = useCalendarView((s) => s.excluded)
   const [pop, setPop] = useState<PopState | null>(null)
@@ -194,9 +194,7 @@ export function MonthView({
   const dowRow = (
     <div className="m-dow">
       {MONTH_COLUMN_DAYS.map((day) => (
-        <div key={day} className={dowClass || undefined}>
-          {weekdayShort(t, day)}
-        </div>
+        <div key={day}>{weekdayShort(t, day)}</div>
       ))}
     </div>
   )
@@ -211,7 +209,7 @@ export function MonthView({
             <div key={`skel-week-${w}`} className="m-week">
               {Array.from({ length: 7 }, (_, i) => (
                 <div key={`skel-cell-${w}-${i}`} className="m-cell">
-                  <span className="m-daynum h-3.5 w-5 rounded bg-ink-3 animate-pulse motion-reduce:animate-none" />
+                  <span className="m-daynum h-3.5 w-5 rounded-[var(--r-small)] bg-ink-3 animate-pulse motion-reduce:animate-none" />
                 </div>
               ))}
             </div>
@@ -243,7 +241,7 @@ export function MonthView({
       <div className="relative">
         {dowRow}
         {(isError || entries.length === 0) && (
-          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm">
+          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1">
             {isError && (
               <StaleDataNotice
                 updatedAt={dataUpdatedAt}
@@ -274,6 +272,7 @@ export function MonthView({
                 .join(' · ')
               return (
                 <HoverTip key={`band-${band.entry.id}-${band.startCol}`} asChild text={bandLabel}>
+                  {/* eslint-disable-next-line mailagent/no-raw-control -- 日程色带：位置和宽度按日期算，底色按来源和回复状态变 */}
                   <button
                     type="button"
                     className={cn(
@@ -324,9 +323,11 @@ export function MonthView({
                     />
                   ))}
                   {cell.moreCount > 0 && (
-                    <button
+                    <Button
                       type="button"
-                      className="more-btn"
+                      variant="ghost"
+                      size="sm"
+                      className="h-[18px] justify-start rounded-[var(--r-small)] px-1.5 font-normal text-ink-fg-2"
                       onClick={(ev) => {
                         ev.stopPropagation()
                         const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect()
@@ -356,7 +357,7 @@ export function MonthView({
                       }}
                     >
                       {t('calendar.view.month.moreItems', '还有 {n} 项', { n: cell.moreCount })}
-                    </button>
+                    </Button>
                   )}
                   <span className="m-daynum">{cell.date.getDate()}</span>
                 </div>

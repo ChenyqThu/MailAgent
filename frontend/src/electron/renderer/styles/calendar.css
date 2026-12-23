@@ -20,65 +20,55 @@
 .wk-alldayrow { display: grid; flex-shrink: 0; padding-right: var(--cal-scrollbar-w); box-sizing: border-box; }
 
 .wk-corner {
-  border-bottom: 1px solid rgb(var(--ink-border));
-  border-right: 1px solid rgb(var(--ink-border-soft));
+  border-bottom: 1px solid var(--hairline-strong);
 }
 .wk-dayhead {
-  border-bottom: 1px solid rgb(var(--ink-border));
-  border-right: 1px solid rgb(var(--ink-border-soft));
-  padding: 7px 10px 6px;
+  border-bottom: 1px solid var(--hairline-strong);
+  padding: 8px 8px 6px;
   text-align: left;
 }
-.wk-dayhead:last-child { border-right: 0; }
 .wk-dow {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--ink-fg-2));
 }
 .wk-dn {
-  font-size: 19px;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 1.1;
-  margin-top: 2px;
-  letter-spacing: -0.01em;
+  line-height: 1;
   color: rgb(var(--ink-fg));
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 28px;
   height: 28px;
 }
 .wk-dayhead.is-today .wk-dn {
+  justify-content: center;
+  width: 28px;
+  margin-left: -5px;
+  border-radius: 50%;
   background: rgb(var(--c-accent));
   color: rgb(var(--c-accent-fg));
-  /* today 高亮落 chip 档 6px (#1: 同一 today 语义→同一形状; 月视图 P3 改右下角
-   * .m-daynum 圆点后, 此处保留 week 头自己的 pill 形态)。 */
-  border-radius: 6px;
 }
 
 /* all-day strip */
 .allday-gutter {
-  border-right: 1px solid rgb(var(--ink-border-soft));
-  border-bottom: 1px solid rgb(var(--ink-border));
+  border-bottom: 1px solid var(--hairline-strong);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: flex-end;
-  padding-right: 8px;
+  padding: 3px 8px 0 0;
 }
 .allday-gutter > span {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 10px;
+  font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--ink-fg-3));
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 /* P5 — 置顶条区 (日/周): 全天/跨天条目的 .m-band 色带在这里绝对定位横跨
  * 若干列 (lane 堆叠, 高度由行内 style 按 laneCount 写)。 */
 .wk-bandarea {
   position: relative;
-  border-bottom: 1px solid rgb(var(--ink-border));
+  border-bottom: 1px solid var(--hairline-strong);
   min-width: 0;
 }
 
@@ -88,26 +78,26 @@
  * wk-headrow/wk-alldayrow (padding-right: 10px) 严格对齐, 7 列对齐不漂移. */
 .wk-body { flex: 1; min-height: 0; position: relative; overflow-y: auto; scrollbar-gutter: stable; }
 .wk-grid { display: grid; position: relative; }
-.hour-gutter { border-right: 1px solid rgb(var(--ink-border-soft)); }
+.hour-gutter { border-right: 1px solid var(--hairline); }
 .hour-label { height: 48px; position: relative; }
 .hour-label > span {
   position: absolute;
   top: -7px;
   right: 8px;
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 10.5px;
+  font-size: 11px;
+  line-height: 14px;
   color: rgb(var(--ink-fg-3));
   font-variant-numeric: tabular-nums;
 }
 .day-col {
-  border-right: 1px solid rgb(var(--ink-border-soft));
+  border-right: 1px solid var(--hairline);
   position: relative;
 }
 .day-col:last-child { border-right: 0; }
-.day-col.is-today { background: rgb(var(--c-accent) / 0.045); }
+.day-col.is-today { background: rgb(var(--ink-fg) / 0.022); }
 .hour-cell {
   height: 48px;
-  border-bottom: 1px solid rgb(var(--ink-border-soft) / 0.6);
+  border-bottom: 1px solid var(--hairline);
 }
 
 /* F23 — Week/Day 结构化加载骨架 (TimelineSkeleton.tsx) 的 ghost 事件块:
@@ -117,7 +107,7 @@
   position: absolute;
   left: 3px;
   right: 3px;
-  border-radius: 6px;
+  border-radius: 5px;
   background: rgb(var(--ink-3) / 0.8);
 }
 
@@ -147,17 +137,16 @@
 .evt:hover { background: rgb(var(--src) / 0.22); z-index: 5; }
 .evt:active { transform: scale(0.98); }
 .evt .e-time {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 10.5px;
-  color: rgb(var(--src));
+  font-size: 12px;
+  line-height: 14px;
+  color: rgb(var(--ink-fg-2));
   font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
   gap: 4px;
-  font-weight: 600;
 }
 .evt .e-title {
-  font-size: 12.5px;
+  font-size: 13px;
   color: rgb(var(--ink-fg));
   font-weight: 500;
   line-height: 1.25;
@@ -167,7 +156,8 @@
   white-space: nowrap;
 }
 .evt .e-loc {
-  font-size: 11px;
+  font-size: 13px;
+  line-height: 1.25;
   color: rgb(var(--ink-fg-2));
   margin-top: 1px;
   overflow: hidden;
@@ -176,12 +166,14 @@
 }
 .evt.is-selected {
   background: rgb(var(--src) / 0.26);
-  box-shadow: 0 0 0 1.5px rgb(var(--c-accent) / 0.5);
+  box-shadow:
+    inset var(--sel-bar-w) 0 0 rgb(var(--c-accent)),
+    0 0 0 1px rgb(var(--ink-fg) / 0.35);
   z-index: 6;
 }
 /* F3 (阶段2·2.6) — 状态形态化: 斜纹=暂定 / 内环=待回复 / 删除线+中性灰=拒绝
  * 与取消。这些规则后置于 :hover/.is-selected → 状态底纹压过两者的 background,
- * 形态不被洗掉; 选中可辨恒由 .is-selected 的 accent ring (box-shadow) 承担,
+ * 形态不被洗掉; 选中可辨恒由 .is-selected 的色条和外环 (box-shadow) 承担,
  * hover 反馈由各状态的 :hover 变体补回。暂定/待回复取 --src (源色形态化),
  * 拒绝/取消维持中性 --c-norm / --c-low。
  * F24 — 待回复从「真实 border + 透明底」换成 inset 环 + wash 底（.m-band /
@@ -190,8 +182,8 @@
 .evt[data-resp='TENTATIVE'] {
   background: repeating-linear-gradient(
     135deg,
-    rgb(var(--src) / 0.4) 0 3px,
-    rgb(var(--src) / 0.12) 3px 7px
+    rgb(var(--src) / 0.26) 0 3px,
+    rgb(var(--src) / 0.1) 3px 7px
   );
 }
 .evt[data-resp='NEEDS-ACTION'] {
@@ -199,12 +191,13 @@
   box-shadow: inset 0 0 0 1px rgb(var(--src));
 }
 .evt[data-resp='NEEDS-ACTION']:hover { background: rgb(var(--src) / 0.22); }
-/* NEEDS-ACTION 与选中态都要用 box-shadow（前者 inset 环，后者 accent 环），
- * 同特异性时后声明的会整体覆盖对方 —— 叠满两个 shadow 保住选中可辨。 */
+/* NEEDS-ACTION 与选中态都要用 box-shadow（前者内环，后者色条加外环），
+ * 同特异性时后声明的会整体覆盖对方 —— 三个一起写，保住选中可辨。 */
 .evt.is-selected[data-resp='NEEDS-ACTION'] {
   box-shadow:
+    inset var(--sel-bar-w) 0 0 rgb(var(--c-accent)),
     inset 0 0 0 1px rgb(var(--src)),
-    0 0 0 1.5px rgb(var(--c-accent) / 0.5);
+    0 0 0 1px rgb(var(--ink-fg) / 0.35);
 }
 .evt[data-resp='DECLINED'] {
   background: rgb(var(--c-norm) / 0.1);
@@ -230,24 +223,15 @@
  * none 不挡「点块开抽屉」; 键盘 tab 到时同样浮出 (focus-visible). */
 .evt-join {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: rgb(var(--c-accent));
-  color: rgb(var(--c-accent-fg));
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1.4;
-  cursor: pointer;
+  top: 2px;
+  right: 2px;
+  height: 24px;
+  max-height: calc(100% - 4px);
+  padding: 0 7px;
+  background: rgb(var(--ink-2));
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 120ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .evt:hover .evt-join,
 .evt-join:focus-visible {
@@ -282,13 +266,13 @@
   transform: translateY(-50%);
   z-index: 9;
   pointer-events: none;
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
   color: rgb(var(--c-accent-fg));
   background: rgb(var(--c-accent));
-  padding: 2px 5px;
-  border-radius: var(--r-small);
+  padding: 1px 5px;
+  border-radius: var(--r-tag);
   font-variant-numeric: tabular-nums;
 }
 
@@ -301,25 +285,13 @@
 .m-dow {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  border-bottom: 1px solid rgb(var(--ink-border));
+  border-bottom: 1px solid var(--hairline-strong);
 }
 .m-dow > div {
-  padding: 6px 10px;
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgb(var(--ink-fg-2));
-  border-right: 1px solid rgb(var(--ink-border-soft));
-}
-.m-dow > div:last-child { border-right: 0; }
-/* 中文界面的周几表头：11px 等宽放中文发糊，换成同色的无衬线小字。 */
-.wk-dow.is-cjk,
-.m-dow > div.is-cjk {
-  font-family: inherit;
+  padding: 7px 8px;
   font-size: 13px;
-  text-transform: none;
-  letter-spacing: 0;
+  line-height: 18px;
+  color: rgb(var(--ink-fg-2));
 }
 /* task 08-27 P3 — 每周一行 (r2 calmon): 跨天色带在行内绝对定位横跨若干列,
  * 一整块 42 格 grid 做不到干净的跨列。日期数字挪到格子右下角。 */
@@ -333,12 +305,12 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  border-bottom: 1px solid rgb(var(--ink-border-soft));
+  border-bottom: 1px solid var(--hairline);
   min-height: 0;
 }
 .m-week:last-child { border-bottom: 0; }
 .m-cell {
-  border-right: 1px solid rgb(var(--ink-border-soft));
+  border-right: 1px solid var(--hairline);
   position: relative;
   /* padding-top 由行内 style 写 (4 + 该周色带条数 × 20); 底部 20 给右下角
    * 日期数字让位 (r2)。 */
@@ -352,30 +324,37 @@
 }
 /* 色带与格子同为 .m-week 子元素, nth-child 会数进色带 — 行尾判据用 last-child。 */
 .m-cell:last-child { border-right: 0; }
-.m-cell.is-other { background: rgb(var(--ink-2) / 0.5); }
-.m-cell.is-other .m-daynum { color: rgb(var(--ink-fg-3)); }
-.m-cell.is-today { background: rgb(var(--c-accent) / 0.05); }
+.m-cell.is-other .m-daynum { color: rgb(var(--ink-fg-3)); font-weight: 400; }
+.m-cell.is-today { background: rgb(var(--ink-fg) / 0.022); }
 .m-daynum {
   position: absolute;
   right: 7px;
   bottom: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: rgb(var(--ink-fg-1));
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 .m-cell.is-today .m-daynum {
-  width: 19px;
-  height: 19px;
-  right: 5px;
-  bottom: 3px;
+  width: 20px;
+  height: 20px;
+  right: 4px;
+  bottom: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   background: rgb(var(--c-accent));
   color: rgb(var(--c-accent-fg));
+}
+
+/* 来源色画成实心时（圆点、勾选框、列表的色条）往灰里收一些，浅底上的不用。 */
+.m-evt-dot,
+.cal-src-dot,
+.cal-src-check,
+.ag-bar {
+  --src-solid: color-mix(in oklab, rgb(var(--src)) 68%, rgb(var(--ink-fg-3)));
 }
 
 /* 单日事件胶囊 — 淡 wash + 左圆点取源色 + 标题 + 灰时间同行 (r2)。
@@ -407,7 +386,9 @@
 .m-evt:hover { background: rgb(var(--src) / 0.24); }
 .m-evt.is-selected {
   background: var(--sel-wash);
-  box-shadow: 0 0 0 1.5px rgb(var(--c-accent) / 0.5);
+  box-shadow:
+    inset var(--sel-bar-w) 0 0 rgb(var(--c-accent)),
+    0 0 0 1px rgb(var(--ink-fg) / 0.35);
 }
 /* 回复状态与 .m-band 同一套形态 (斜纹=暂定 / 空心=待回复 / 删除线=拒绝取消), 文字和图标见
  * RespMark 与悬停说明。 */
@@ -433,28 +414,29 @@
 }
 .m-evt.is-selected[data-resp='NEEDS-ACTION'] {
   box-shadow:
+    inset var(--sel-bar-w) 0 0 rgb(var(--c-accent)),
     inset 0 0 0 1px rgb(var(--src) / 0.7),
-    0 0 0 1.5px rgb(var(--c-accent) / 0.5);
+    0 0 0 1px rgb(var(--ink-fg) / 0.35);
 }
 .m-evt-dot {
   width: 5px;
   height: 5px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: rgb(var(--src));
+  background: var(--src-solid);
 }
 .m-evt-title {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--ink-fg));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .m-evt-time {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 10.5px;
+  font-size: 12px;
   color: rgb(var(--ink-fg-2));
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
@@ -471,9 +453,9 @@
   border: 0;
   cursor: pointer;
   padding: 0 7px;
-  background: rgb(var(--src) / 0.3);
+  background: rgb(var(--src) / 0.22);
   color: rgb(var(--ink-fg));
-  font-size: 11px;
+  font-size: 13px;
   line-height: 18px;
   text-align: left;
   overflow: hidden;
@@ -481,20 +463,17 @@
   white-space: nowrap;
   transition: background 120ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-.m-band[data-src='matter'] {
-  --src: var(--cal-src-matter);
-  background: rgb(var(--src) / 0.28);
-}
+.m-band[data-src='matter'] { --src: var(--cal-src-matter); }
 .m-band[data-src='agent'] { --src: var(--cal-src-agent); }
 .m-band[data-src='hot'] { --src: var(--cal-src-hot); }
-.m-band:hover { background: rgb(var(--src) / 0.42); }
+.m-band:hover { background: rgb(var(--src) / 0.32); }
 /* P5 — 日/周置顶条区和月视图的 mail 色带带状态形态化 (状态取自解析回来的那一场):
  * 斜纹=暂定 / 空心=待回复 / 删除线+中性灰=拒绝取消。 */
 .m-band[data-resp='TENTATIVE'] {
   background: repeating-linear-gradient(
     135deg,
-    rgb(var(--src) / 0.4) 0 3px,
-    rgb(var(--src) / 0.12) 3px 7px
+    rgb(var(--src) / 0.26) 0 3px,
+    rgb(var(--src) / 0.1) 3px 7px
   );
 }
 .m-band[data-resp='NEEDS-ACTION'] {
@@ -511,11 +490,16 @@
   background: rgb(var(--c-low) / 0.09);
   color: rgb(var(--c-low));
 }
-.m-band.is-selected { box-shadow: 0 0 0 1.5px rgb(var(--c-accent) / 0.5); }
+.m-band.is-selected {
+  box-shadow:
+    inset var(--sel-bar-w) 0 0 rgb(var(--c-accent)),
+    0 0 0 1px rgb(var(--ink-fg) / 0.35);
+}
 .m-band.is-selected[data-resp='NEEDS-ACTION'] {
   box-shadow:
+    inset var(--sel-bar-w) 0 0 rgb(var(--c-accent)),
     inset 0 0 0 1px rgb(var(--src)),
-    0 0 0 1.5px rgb(var(--c-accent) / 0.5);
+    0 0 0 1px rgb(var(--ink-fg) / 0.35);
 }
 
 /* P5 — 时刻标记 (日/周 timeline): matter 截止 / agent 排程是时间点不撑假时长,
@@ -555,10 +539,10 @@
 }
 .cal-src-dot {
   --src: var(--cal-src-mail);
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: rgb(var(--src));
+  background: var(--src-solid);
 }
 .cal-src-dot[data-src='matter'] { --src: var(--cal-src-matter); }
 .cal-src-dot[data-src='agent'] { --src: var(--cal-src-agent); }
@@ -575,46 +559,43 @@
   flex-direction: column;
   gap: 1px;
 }
-.cal-srcgroup + .cal-srcgroup {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--hairline);
-}
+.cal-srcgroup + .cal-srcgroup { margin-top: 16px; }
 .cal-src-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 6px;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--r-row);
   border: 0;
   background: transparent;
   cursor: pointer;
   text-align: left;
+  font-weight: 400;
   width: 100%;
   min-width: 0;
 }
 .cal-src-row:hover { background: rgb(var(--ink-fg) / 0.04); }
 .cal-src-check {
   --src: var(--cal-src-mail);
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   border-radius: var(--r-small);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: rgb(var(--src) / 0.85);
-  color: rgb(var(--ink-0));
+  background: var(--src-solid);
+  color: rgb(var(--ink-1));
 }
 .cal-src-check[data-src='matter'] { --src: var(--cal-src-matter); }
 .cal-src-check[data-src='agent'] { --src: var(--cal-src-agent); }
 .cal-src-row.is-off .cal-src-check {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px rgb(var(--src) / 0.55);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--src-solid) 60%, transparent);
 }
 .cal-src-label {
-  font-size: 11.5px;
+  font-size: 13px;
   color: rgb(var(--ink-fg-1));
   flex-shrink: 0;
 }
@@ -622,7 +603,7 @@
 .cal-src-row.is-group .cal-src-label { font-weight: 600; }
 .cal-src-hint {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 13px;
   color: rgb(var(--ink-fg-3));
   overflow: hidden;
   text-overflow: ellipsis;
@@ -630,7 +611,7 @@
 }
 /* 成员行 —— 缩进到组头文字下方; 事项/日历名可以很长, 这里的 label 要能截断
  * (组头那侧是定长文案 + 右对齐 hint, 两者的伸缩规则不同)。 */
-.cal-src-row.is-member { padding-left: 22px; }
+.cal-src-row.is-member { padding-left: 32px; }
 .cal-src-row.is-member .cal-src-label {
   flex: 1;
   min-width: 0;
@@ -639,31 +620,16 @@
   white-space: nowrap;
 }
 .cal-src-empty {
-  padding: 2px 6px 4px 22px;
-  font-size: 10.5px;
+  padding: 2px 8px 4px 32px;
+  font-size: 13px;
+  line-height: 20px;
   color: rgb(var(--ink-fg-3));
 }
 
-.more-btn {
-  font-size: 11px;
-  color: rgb(var(--ink-fg-2));
-  padding: 1px 6px;
-  border-radius: var(--r-small);
-  cursor: pointer;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  align-self: flex-start;
-}
-.more-btn:hover {
-  background: rgb(var(--ink-fg) / 0.07);
-  color: rgb(var(--ink-fg));
-}
 .more-pop {
   position: fixed;
   z-index: 80;
   width: 220px;
-  /* 主题 v3 C8/批 4: 溢出事件内容浮层 10px → --r-pop(14) */
   border-radius: var(--r-pop);
   padding: 10px;
   /* Q11 — MonthView 传 maxHeight (到 viewport 边缘的可用高度), 超出滚动 */
@@ -679,24 +645,26 @@
   align-items: center;
 }
 .more-pop .mp-date {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
+  font-size: 13px;
+  font-weight: 400;
   color: rgb(var(--ink-fg-2));
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Agenda view ────────────────────────────────────────────────── */
 .cal-agenda { padding: 6px 0; height: 100%; overflow-y: auto; }
-.ag-group { padding: 0 18px; }
+.ag-group {
+  padding: 0 12px;
+}
 .ag-head {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 16px 0 8px;
+  gap: 8px;
+  padding: 16px 12px 6px;
   position: sticky;
   top: 0;
-  /* mockup 原本 rgb(--ink-2)/0 全透 — 设计意图是纯 typography hierarchy,
-     接受 sticky 时跟事件 scroll 过的轻度重叠. 严格按 mockup 复刻. */
-  background: rgb(var(--ink-2) / 0);
+  /* 行从它下面滚过去，要用内容板的底色盖住。 */
+  background: rgb(var(--ink-1));
   z-index: 1;
 }
 .ag-head .ah-day {
@@ -705,29 +673,29 @@
   color: rgb(var(--ink-fg));
 }
 .ag-head .ah-date {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11.5px;
+  font-size: 13px;
   color: rgb(var(--ink-fg-2));
+  font-variant-numeric: tabular-nums;
 }
 .ag-head.is-today .ah-day { color: rgb(var(--c-accent)); }
 /* 连续空日折叠行 — 组头与行之间的过渡语气, 不抢眼但说清「这几天没事」。 */
 .ag-gap {
-  margin: 4px 18px;
-  padding: 5px 10px;
-  border-radius: var(--r-ctl);
-  border: 1px dashed rgb(var(--ink-border) / 0.7);
-  font-size: 11.5px;
+  padding: 12px 24px 4px;
+  font-size: 13px;
   color: rgb(var(--ink-fg-3));
+  font-variant-numeric: tabular-nums;
 }
 .ag-row {
   /* P4d — 三源色语言 (月/周视图 .m-evt / .m-band 同族): 行的 --src 由 data-src
      切换, 左 bar 与来源标都取它。 */
   --src: var(--cal-src-mail);
+  position: relative;
   display: grid;
-  grid-template-columns: 110px 1fr;
+  grid-template-columns: 104px 1fr;
   gap: 12px;
-  padding: 8px 10px;
-  border-radius: var(--r-ctl);
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: var(--r-row);
   cursor: pointer;
   align-items: center;
   background: transparent;
@@ -742,18 +710,36 @@
 /* F4/Q13 — 选中锚点: --sel-wash 签名 (对齐邮件列表选中语义); 后置声明压过
  * 同特异性 hover. 跨天事件展开的每个日行同 key 同亮. */
 .ag-row.is-selected { background: var(--sel-wash); }
+.ag-row.is-selected::before {
+  content: '';
+  position: absolute;
+  inset: 8px auto 8px 0;
+  width: var(--sel-bar-w);
+  border-radius: 999px;
+  background: rgb(var(--c-accent));
+}
+/* 行间细线从标题列起，指针移入、选中和组内最后一行不画。 */
+.ag-row::after {
+  content: '';
+  position: absolute;
+  inset: auto 12px 0 128px;
+  height: 1px;
+  background: var(--hairline);
+}
+.ag-row:hover::after,
+.ag-row.is-selected::after,
+.ag-row:last-child::after { display: none; }
 .ag-time {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 12px;
-  color: rgb(var(--ink-fg-1));
+  font-size: 13px;
+  color: rgb(var(--ink-fg-2));
   font-variant-numeric: tabular-nums;
 }
 .ag-bar {
   width: 3px;
   border-radius: 2px;
-  background: rgb(var(--src));
-  align-self: stretch;
-  min-height: 18px;
+  background: var(--src-solid);
+  height: 18px;
+  flex-shrink: 0;
 }
 .ag-main {
   display: flex;
@@ -771,7 +757,7 @@
   min-width: 0;
 }
 .ag-loc {
-  font-size: 12px;
+  font-size: 13px;
   color: rgb(var(--ink-fg-2));
   flex-shrink: 0;
   max-width: 40%;
@@ -779,50 +765,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* P4d — 事项 / Agent 条目的来源标 (取行的源色, 微标签) */
+/* 事项和 Agent 条目的来源名：颜色由左侧色条给，这里只写字。 */
 .ag-tag {
   flex-shrink: 0;
-  font-size: 10px;
-  color: rgb(var(--src));
-  background: rgb(var(--src) / 0.14);
-  padding: 1px 5px;
-  border-radius: var(--r-small);
-}
-/* 阶段2·2.5 — agenda 行尾 Join (常显轻量 accent, 与 .ag-tag 同语言;
- * agenda = 「接下来要开的会」清单, Join 是首要动作故不做 hover-reveal). */
-.ag-join {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid rgb(var(--c-accent) / 0.35);
-  border-radius: var(--r-ctl);
-  background: rgb(var(--c-accent) / 0.1);
-  color: rgb(var(--c-accent));
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.12s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.ag-join:hover {
-  background: rgb(var(--c-accent) / 0.2);
-  border-color: rgb(var(--c-accent) / 0.6);
+  font-size: 13px;
+  color: rgb(var(--ink-fg-2));
 }
 /* F3 (阶段2·2.6) — 状态形态化 (见 .evt 区注): 行的形态承载元素 = 左 bar +
- * title, 斜纹落 bar, 空心 = 行级 inset 描边 (box-shadow 不占布局)。 */
+ * title, 斜纹和空心都落在 bar 上。 */
 .ag-row[data-resp='TENTATIVE'] .ag-bar {
   background: repeating-linear-gradient(
     135deg,
     rgb(var(--src)) 0 3px,
     rgb(var(--src) / 0.25) 3px 6px
   );
-}
-.ag-row[data-resp='NEEDS-ACTION'] {
-  box-shadow: inset 0 0 0 1px rgb(var(--src) / 0.6);
 }
 .ag-row[data-resp='NEEDS-ACTION'] .ag-bar {
   background: transparent;
@@ -849,36 +805,46 @@
 }
 .rec-table th {
   text-align: left;
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 13px;
   color: rgb(var(--ink-fg-2));
-  padding: 10px 12px;
-  border-bottom: 1px solid rgb(var(--ink-border));
-  font-weight: 500;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hairline-strong);
+  font-weight: 400;
+  white-space: nowrap;
   position: sticky;
   top: 0;
-  /* 主题 v2 — sticky 表头非浮层去 blur, alpha 加深遮滚动行 */
-  background: rgb(var(--ink-2) / 0.94);
+  background: rgb(var(--ink-1));
+}
+.rec-table th:last-child {
+  padding-right: 22px;
+  text-align: right;
 }
 .rec-table td {
-  padding: 11px 12px;
-  border-bottom: 1px solid rgb(var(--ink-border-soft));
+  padding: 8px 12px;
+  height: 44px;
+  border-bottom: 1px solid var(--hairline);
   color: rgb(var(--ink-fg-1));
   vertical-align: middle;
 }
 .rec-table tr:hover td { background: rgb(var(--ink-fg) / 0.04); }
 .rec-title {
+  font-size: 14px;
   color: rgb(var(--ink-fg));
-  font-weight: 500;
-  cursor: pointer;
 }
-.rec-title:hover { color: rgb(var(--c-accent)); }
 .mono-num {
-  font-family: ui-monospace, 'SF Mono', monospace;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  color: rgb(var(--ink-fg-1));
+}
+.rec-organizer { max-width: 240px; }
+/* 窄窗口：收紧间距、日期折行，让最右边的「写入 Notion」不用横向滚动就能点到。 */
+@container (max-width: 640px) {
+  .rec-table th,
+  .rec-table td { padding-inline: 6px; }
+  .rec-table th:first-child,
+  .rec-table td:first-child { padding-left: 12px; }
+  .rec-table th:last-child { padding-right: 16px; }
+  .rec-table .mono-num { white-space: normal; }
+  .rec-organizer { max-width: 110px; }
 }
 
 /* ── EventDetailDrawer ──────────────────────────────────────────── */
@@ -1133,8 +1099,7 @@
 .skel.av { width: 22px; height: 22px; border-radius: 50%; }
 
 /* ── Shared toolbar / chip utility (mockup §toolbar) ──────────────
-   Recurring view 头部 chip + 扫描按钮共用. toolbar 自己暂用 Tailwind
-   inline (历史代码), 后续可统一切到这套 class. */
+   重复规则里选星期几的按钮在用。 */
 .view-chip {
   position: relative;
   z-index: 1;
@@ -1175,50 +1140,6 @@
   visibility: hidden;
 }
 
-.today-btn {
-  font-size: 13px;
-  padding: 0 12px;
-  height: 28px;
-  border-radius: 6px;
-  color: rgb(var(--ink-fg-1));
-  border: 1px solid rgb(var(--ink-border));
-  background: rgb(var(--ink-2) / 0.5);
-  cursor: pointer;
-  /* #14: 确切属性 (勿 all) — 只动 bg/border/color, 不含 width 防 inline width
-   * 变化被卷入过渡。 */
-  transition:
-    background 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    color 0.12s cubic-bezier(0.4, 0, 0.2, 1);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-.today-btn:hover { background: rgb(var(--ink-fg) / 0.07); color: rgb(var(--ink-fg)); }
-.today-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.nav-btn {
-  width: 28px;
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  color: rgb(var(--ink-fg-1));
-  border: 1px solid rgb(var(--ink-border));
-  background: rgb(var(--ink-2) / 0.5);
-  cursor: pointer;
-  /* #14: 确切属性 (勿 all) — toolbar 内此钮被 inline style 改 width (calendar-
-   * filter / sync), 过渡列表务必不含 width 否则首帧宽度动画。 */
-  transition:
-    background 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    color 0.12s cubic-bezier(0.4, 0, 0.2, 1);
-}
-.nav-btn:hover { background: rgb(var(--ink-fg) / 0.07); color: rgb(var(--ink-fg)); }
-.nav-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
 html[data-theme-vt='circle-blur']::view-transition-old(root) {
   animation: none;
 }
@@ -1243,7 +1164,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 230px;
+  width: 240px;
   z-index: 70;
   border-radius: var(--r-pop);
   padding: 11px 13px;
@@ -1269,21 +1190,20 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
 .cal-legend-swatch {
   width: 24px;
   height: 13px;
-  border-radius: 3px;
+  border-radius: 4px;
   flex-shrink: 0;
   box-sizing: border-box;
 }
 .cal-legend-swatch[data-kind='tentative'] {
   background: repeating-linear-gradient(
     135deg,
-    rgb(var(--c-accent) / 0.2) 0 3px,
-    rgb(var(--c-accent) / 0.05) 3px 7px
+    rgb(var(--cal-src-mail) / 0.26) 0 3px,
+    rgb(var(--cal-src-mail) / 0.1) 3px 7px
   );
-  border: 1px dashed rgb(var(--c-accent) / 0.5);
 }
 .cal-legend-swatch[data-kind='needs-action'] {
-  background: transparent;
-  border: 1.5px solid rgb(var(--c-accent));
+  background: rgb(var(--cal-src-mail) / 0.15);
+  box-shadow: inset 0 0 0 1px rgb(var(--cal-src-mail));
 }
 .cal-legend-swatch[data-kind='declined'] {
   background: rgb(var(--c-norm) / 0.12);
@@ -1292,7 +1212,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   background: rgb(var(--c-low) / 0.07);
 }
 .cal-legend-label {
-  font-size: 12px;
+  font-size: 13px;
   color: rgb(var(--ink-fg));
   white-space: nowrap;
 }
@@ -1305,7 +1225,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   color: rgb(var(--c-low));
 }
 .cal-legend-shape {
-  font-size: 11px;
+  font-size: 13px;
   color: rgb(var(--ink-fg-2));
   margin-left: auto;
   white-space: nowrap;
@@ -1314,7 +1234,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
 /* ═══════════════════════════════════════════════════════════════════
  * Phase 2.5 — Calendar UI polish (1:1 mockup-event-form.html +
  * mockup-calendar-ops.html).  EventFormModal / Drawer RSVP-vs-owner /
- * Undo toast / 副 status bar / btn-coral primary.
+ * Undo toast / 副 status bar.
  * ═══════════════════════════════════════════════════════════════════ */
 
 /* ── §11.1 EventFormModal ───────────────────────────────────────── */
@@ -1690,65 +1610,34 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
 
 /* ── §11.5 副 status bar 重做 (用户向 metric + ℹ️ 点开的同步详情) ── */
 .statusbar {
-  height: 26px;
+  height: 32px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  padding: 0 14px;
-  gap: 10px;
-  border-top: 1px solid rgb(var(--ink-border) / 0.6);
-  background: rgb(var(--ink-2) / 0.4);
+  padding: 0 12px;
+  gap: 8px;
+  border-top: 1px solid var(--hairline);
 }
 .sb-metric {
-  font-size: 12px;
+  min-width: 0;
+  font-size: 13px;
   color: rgb(var(--ink-fg-2));
   display: flex;
   align-items: center;
   gap: 7px;
 }
+.sb-metric > :not(.text-fail) { flex-shrink: 0; white-space: nowrap; }
 .sb-num {
-  color: rgb(var(--ink-fg-1));
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
 }
 .sb-sep { color: rgb(var(--ink-fg-3)); }
-.sb-sync-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgb(var(--c-ok));
-  flex-shrink: 0;
-}
-.statusbar[data-sync='err'] .sb-sync-dot { background: rgb(var(--c-fail)); }
-.sb-info {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  color: rgb(var(--ink-fg-3));
-  cursor: pointer;
-  transition:
-    background 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    color 0.12s cubic-bezier(0.4, 0, 0.2, 1);
-  border: 0;
-  background: transparent;
-  padding: 0;
-}
-.sb-info:hover, .sb-info:focus-visible, .sb-info[data-state='open'] {
-  background: rgb(var(--ink-fg) / 0.04);
-  color: rgb(var(--ink-fg-1));
-  outline: none;
-}
 .sb-pop {
   width: 288px;
   border-radius: var(--r-pop);
   padding: 11px 13px;
 }
 .sb-pop-h {
-  font-size: 12px;
+  font-size: 13px;
   color: rgb(var(--ink-fg));
   font-weight: 600;
   margin-bottom: 6px;
@@ -1757,7 +1646,7 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   display: flex;
   justify-content: space-between;
   gap: 14px;
-  font-size: 12px;
+  font-size: 13px;
   padding: 3px 0;
   color: rgb(var(--ink-fg-2));
 }
@@ -1772,25 +1661,3 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   text-align: right;
   overflow-wrap: anywhere;
 }
-
-/* ── btn-coral — toolbar primary action (e.g. [+ 新建]) ─────────── */
-.btn-coral {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 13px;
-  border-radius: var(--r-ctl);
-  font-size: 13px;
-  font-weight: 600;
-  color: rgb(var(--c-accent-fg));
-  background: rgb(var(--c-accent));
-  border: 1px solid rgb(var(--c-accent-hi));
-  cursor: pointer;
-  transition: background 0.12s, transform 0.08s;
-  font-family: inherit;
-}
-.btn-coral:hover:not(:disabled) { background: rgb(var(--c-accent-hi)); }
-.btn-coral:active { transform: scale(0.98); }
-.btn-coral:disabled { opacity: 0.6; cursor: wait; }
-

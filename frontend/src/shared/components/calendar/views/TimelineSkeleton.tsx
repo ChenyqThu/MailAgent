@@ -34,8 +34,8 @@ export function TimelineSkeleton({ cols }: Props): React.ReactElement {
         <div className="wk-corner" />
         {Array.from({ length: cols }, (_, i) => (
           <div key={i} className="wk-dayhead">
-            <span className={cn('block h-2.5 w-8 mx-auto rounded bg-ink-3', PULSE)} />
-            <span className={cn('block h-4 w-5 mx-auto mt-1.5 rounded bg-ink-3', PULSE)} />
+            <span className={cn('block h-2.5 w-8 rounded-[var(--r-small)] bg-ink-3', PULSE)} />
+            <span className={cn('block h-4 w-5 mt-1.5 rounded-[var(--r-small)] bg-ink-3', PULSE)} />
           </div>
         ))}
       </div>
@@ -47,7 +47,9 @@ export function TimelineSkeleton({ cols }: Props): React.ReactElement {
             {Array.from({ length: SKELETON_HOURS }, (_, h) => (
               <div key={h} className="hour-label">
                 <span>
-                  <span className={cn('inline-block h-2 w-8 rounded bg-ink-3', PULSE)} />
+                  <span
+                    className={cn('inline-block h-2 w-8 rounded-[var(--r-small)] bg-ink-3', PULSE)}
+                  />
                 </span>
               </div>
             ))}

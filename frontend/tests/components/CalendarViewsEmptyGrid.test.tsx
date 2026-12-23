@@ -290,7 +290,6 @@ describe('表头与回复状态', () => {
     const { container } = render(<WeekView date={MONDAY} onSelect={() => {}} />)
     const heads = [...container.querySelectorAll('.wk-dow')]
     expect(heads[0]!.textContent).toBe('周一')
-    expect(heads[0]!.className).toContain('is-cjk')
     cleanup()
     const month = render(<MonthView date={MONDAY} onSelect={() => {}} />)
     expect(month.container.querySelector('.m-dow')!.textContent).toBe(

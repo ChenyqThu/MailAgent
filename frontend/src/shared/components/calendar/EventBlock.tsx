@@ -6,11 +6,12 @@
 // 调用方传 col 索引 + 同时段总列数, 这里算 left/width %, 避免老代码 leftPx*6
 // 的硬 px bug.
 
-import { Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import type { CalendarEventOccurrence } from '@shared/api/types'
+import { Video } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
@@ -176,7 +177,7 @@ export function EventBlock({
         </span>
         {conflictCount > 0 && <ConflictMark count={conflictCount} />}
         {resp && <RespMark state={resp} />}
-        {meeting && <Video className="teams-i" size={11} strokeWidth={2} aria-hidden />}
+        {meeting && <Video className="teams-i" size={12} strokeWidth={2} aria-hidden />}
       </div>
       <div
         className={cn('e-title', !event.summary && 'empty-field')}
@@ -187,8 +188,10 @@ export function EventBlock({
       {!short && h > 52 && event.location && <div className="e-loc">{event.location}</div>}
       {joinLink && (
         // 不再单独挂悬停说明：它在日程块里，块的说明已经在显示，两条会叠在一起。
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           className="evt-join"
           // 想点 Join 时手抖几 px 不该把会议改期掉 — 这颗钮不参与拖拽起手.
           onPointerDown={(e) => e.stopPropagation()}
@@ -198,9 +201,9 @@ export function EventBlock({
           }}
           aria-label={t('calendar.join.button', '加入会议')}
         >
-          <Video size={10} strokeWidth={2.4} aria-hidden />
+          <Video strokeWidth={2} className="!size-3" aria-hidden />
           {t('calendar.join.short', '入会')}
-        </button>
+        </Button>
       )}
       {onReschedule && (
         // 底缘改时长手柄. 纯交互热区 (无描边无底色), 靠 ns-resize 光标提示;

@@ -10,12 +10,12 @@
 //
 // variant 'strip' 是浮在日 / 周 / 月网格顶部的一条提示（不占网格高度）：网格照常画，表头、时间轴和双击新建都还在。
 
-import { AlertTriangle, Calendar as CalendarIcon, EyeOff, RefreshCw } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import type { AgendaSource } from '@shared/api/types'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
+import { Calendar, EyeOff, RefreshCwIcon, TriangleAlert } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { useCalendarView } from '@shared/state/calendar-view'
 import {
@@ -67,10 +67,10 @@ export function CalendarViewEmpty({
     variant === 'strip' ? (
       <div
         role="status"
-        className="flex min-h-9 shrink-0 items-center gap-2 border-b border-ink-border-soft px-3 py-1.5"
+        className="flex min-h-9 shrink-0 items-center gap-2 border-b border-[var(--hairline)] px-3 py-1.5"
       >
         <span className="shrink-0 text-ink-fg-3">{icon}</span>
-        <span className="min-w-0 truncate text-meta">
+        <span className="min-w-0 truncate text-aux">
           <span className="font-medium text-ink-fg-1">{title}</span>
           {hint && <span className="ml-2 text-ink-fg-3">{hint}</span>}
         </span>
@@ -107,7 +107,7 @@ export function CalendarViewEmpty({
     // 登录失效时原因里已经写了去哪儿重新登录，按钮直接带过去；再同步一次只会再失败。
     return calendarSyncErrorKind(head.last_error) === 'auth'
       ? show(
-          <AlertTriangle size={iconSize} strokeWidth={1.75} />,
+          <TriangleAlert size={iconSize} strokeWidth={1.75} />,
           t('calendar.empty.syncFailed', '日历同步失败'),
           t('calendar.empty.syncFailedAuthHint', '最近一次同步没有成功：{cause}。', { cause }),
           <Button variant="secondary" size="sm" onClick={() => openAccountSettings(navigate)}>
@@ -115,7 +115,7 @@ export function CalendarViewEmpty({
           </Button>
         )
       : show(
-          <AlertTriangle size={iconSize} strokeWidth={1.75} />,
+          <TriangleAlert size={iconSize} strokeWidth={1.75} />,
           t('calendar.empty.syncFailed', '日历同步失败'),
           t(
             'calendar.empty.syncFailedHint',
@@ -127,7 +127,7 @@ export function CalendarViewEmpty({
   }
   if (neverSynced) {
     return show(
-      <RefreshCw size={iconSize} strokeWidth={1.75} />,
+      <RefreshCwIcon size={iconSize} strokeWidth={1.75} />,
       t('calendar.empty.neverSynced', '日历尚未同步'),
       t('calendar.empty.neverSyncedHint', '日历还没同步过。点「立即同步」拉取 Exchange 日历。'),
       syncButton(t('calendar.empty.actionSyncNow', '立即同步'))
@@ -151,7 +151,7 @@ export function CalendarViewEmpty({
     )
   }
   return show(
-    <CalendarIcon size={iconSize} strokeWidth={1.75} />,
+    <Calendar size={iconSize} strokeWidth={1.75} />,
     emptyTitle,
     onCreate &&
       (variant === 'strip'

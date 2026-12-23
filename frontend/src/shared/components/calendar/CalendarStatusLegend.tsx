@@ -3,8 +3,10 @@
 // CSS-only hover/focus 触发 (.cal-legend-tip, 零 JS 状态)。swatch 与
 // 消费面同款 CSS 配方 — 图例即样本。
 
-import { Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+
+import { Info } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 
 import { RespMark } from './RespMark'
 
@@ -34,10 +36,15 @@ export function CalendarStatusLegend(): React.ReactElement {
   return (
     <div className="cal-legend">
       {/* 悬停 / 聚焦时下面的整块图例就是说明，不再叠一个原生 title 或 HoverTip。 */}
-      {/* eslint-disable-next-line mailagent/icon-button-needs-tip -- 提示是下面的 .cal-legend-tip 图例 */}
-      <button type="button" className="nav-btn" aria-label={aria}>
-        <Info size={13} strokeWidth={2} />
-      </button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="w-7 px-0 text-ink-fg-2"
+        aria-label={aria}
+      >
+        <Info strokeWidth={2} />
+      </Button>
       <div className="cal-legend-tip glass-pop" role="tooltip">
         <div className="text-aux text-ink-fg font-medium mb-1">
           {t('calendar.toolbar.legend.title', '日程状态图例')}

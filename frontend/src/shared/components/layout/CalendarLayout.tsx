@@ -10,16 +10,6 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Info,
-  Plus,
-  RefreshCw,
-  Repeat,
-  Video
-} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
@@ -68,9 +58,21 @@ import {
   stepAnchor
 } from '../calendar/lib/key-nav'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import {
+  CalendarDaysIcon,
+  ChevronLeft,
+  ChevronRight,
+  Info,
+  PlusIcon,
+  RefreshCwIcon,
+  RepeatIcon,
+  Video
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { Disclosure } from '@shared/components/ui/Disclosure'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
 import { useCalendarFocus, type CalendarFocusTarget } from '@shared/state/calendar-focus'
@@ -283,7 +285,6 @@ export function CalendarLayout(): React.ReactElement {
     ? relativeTime(lastDate)
     : t('calendar.statusbar.noSync', '尚未同步')
   const lastError = head?.last_error ?? null
-  const hasErr = !!lastError
   const calendarsLabel = head?.calendar_name ?? t('calendar.statusbar.calendarFallback', '日历')
 
   // 2.7 — j/k 巡航序列: Layout 用与当前视图相同的窗口参数跑同一
@@ -515,7 +516,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'new',
         label: t('calendar.palette.newEvent', '新建日程'),
         keywords: ['new event create meeting', '新建日程 会议'],
-        icon: Plus,
+        icon: PlusIcon,
         shortcut: 'calNewEvent',
         enabled: caps.write,
         run: () => openCreate()
@@ -525,7 +526,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'today',
         label: t('calendar.palette.today', '跳到今天'),
         keywords: ['go to today', '跳到今天'],
-        icon: CalendarDays,
+        icon: CalendarDaysIcon,
         shortcut: 'calToday',
         enabled: hasDateNav,
         run: handleToday
@@ -534,7 +535,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'jumpToDate',
         label: t('calendar.palette.jumpToDate', '跳到日期…'),
         keywords: ['go to date jump pick day', '跳到日期 某一天 选日期'],
-        icon: CalendarDays,
+        icon: CalendarDaysIcon,
         enabled: hasDateNav,
         run: () => setDatePickerOpen(true)
       },
@@ -560,7 +561,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'viewDay',
         label: t('calendar.palette.viewDay', '切到日视图'),
         keywords: ['day view', '日视图'],
-        icon: CalendarDays,
+        icon: CalendarDaysIcon,
         shortcut: 'calViewDay',
         enabled: view !== 'today',
         run: () => setView('today')
@@ -569,7 +570,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'viewWeek',
         label: t('calendar.palette.viewWeek', '切到周视图'),
         keywords: ['week view', '周视图'],
-        icon: CalendarDays,
+        icon: CalendarDaysIcon,
         shortcut: 'calViewWeek',
         enabled: view !== 'week',
         run: () => setView('week')
@@ -578,7 +579,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'viewMonth',
         label: t('calendar.palette.viewMonth', '切到月视图'),
         keywords: ['month view', '月视图'],
-        icon: CalendarDays,
+        icon: CalendarDaysIcon,
         shortcut: 'calViewMonth',
         enabled: view !== 'month',
         run: () => setView('month')
@@ -587,7 +588,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'viewAgenda',
         label: t('calendar.palette.viewAgenda', '切到列表视图'),
         keywords: ['agenda list view', '列表视图 日程'],
-        icon: CalendarDays,
+        icon: CalendarDaysIcon,
         shortcut: 'calViewAgenda',
         enabled: view !== 'agenda',
         run: () => setView('agenda')
@@ -596,7 +597,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'viewRecurring',
         label: t('calendar.palette.viewRecurring', '切到周期会议视图'),
         keywords: ['recurring meetings view', '周期会议 视图'],
-        icon: Repeat,
+        icon: RepeatIcon,
         shortcut: 'calViewRecurring',
         enabled: view !== 'recurring',
         run: () => setView('recurring')
@@ -605,7 +606,7 @@ export function CalendarLayout(): React.ReactElement {
         id: 'sync',
         label: t('calendar.palette.sync', '立即同步日历'),
         keywords: ['sync calendar now refresh', '同步日历 刷新'],
-        icon: RefreshCw,
+        icon: RefreshCwIcon,
         shortcut: 'calSync',
         run: handleSync
       }
@@ -631,8 +632,7 @@ export function CalendarLayout(): React.ReactElement {
           datePickerOpen={datePickerOpen}
           onDatePickerOpenChange={setDatePickerOpen}
         />
-      {/* CALENDAR-02 — 窄屏收窄横向 padding 多给 grid 空间 (week/month 7 列)。 */}
-      <div className="flex-1 min-h-0 border-t border-[var(--hairline)] pl-2 sm:pl-5">
+      <div className="flex-1 min-h-0 border-t border-[var(--hairline)]">
         <div className="h-full overflow-hidden flex flex-col">
           <div ref={viewScopeRef} className="flex-1 min-h-0 overflow-hidden">
             {/* F7 — 每个 view 套 CalendarErrorBoundary, 任一 view crash
@@ -685,9 +685,8 @@ export function CalendarLayout(): React.ReactElement {
           </div>
 
           {/* §11.5 — 副 status bar: 用户向 metric + ml-auto ℹ️ 点开的同步详情 */}
-          <div className="statusbar" data-sync={hasErr ? 'err' : 'ok'}>
+          <div className="statusbar">
             <div className="sb-metric">
-              <span className="sb-sync-dot" aria-hidden />
               {eventCount !== null && (
                 <>
                   <span>{eventCountText(t, eventCount.range, eventCount.n)}</span>
@@ -706,30 +705,34 @@ export function CalendarLayout(): React.ReactElement {
               )}
               {lastError ? (
                 <>
-                  <span className="text-fail">
+                  <StatusText tone="fail">
                     {t('calendar.statusbar.syncFailed', '同步失败：{cause}', {
                       cause: calendarSyncErrorText(lastError, t)
                     })}
-                  </span>
+                  </StatusText>
                   {calendarSyncErrorKind(lastError) === 'auth' ? (
-                    <button
+                    <Button
                       type="button"
-                      className="text-fail underline underline-offset-2"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 shrink-0 px-2"
                       onClick={() => openAccountSettings(navigate)}
                     >
                       {t('calendar.error.reauth', '去重新登录')}
-                    </button>
+                    </Button>
                   ) : (
-                    <button
+                    <Button
                       type="button"
-                      className="text-fail underline underline-offset-2 disabled:opacity-50"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 shrink-0 px-2"
                       disabled={syncing}
                       onClick={handleSync}
                     >
                       {syncing
                         ? t('calendar.empty.syncing', '同步中…')
                         : t('calendar.error.retry', '重试')}
-                    </button>
+                    </Button>
                   )}
                 </>
               ) : (
@@ -742,13 +745,15 @@ export function CalendarLayout(): React.ReactElement {
             <Popover>
               <HoverTip asChild text={t('calendar.statusbar.popoverTitle', '同步详情')}>
                 <PopoverTrigger asChild>
-                  <button
+                  <Button
                     type="button"
-                    className="sb-info ml-auto"
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto h-6 w-6 shrink-0 px-0 text-ink-fg-2 data-[state=open]:bg-ink-fg/[0.08] data-[state=open]:text-ink-fg"
                     aria-label={t('calendar.statusbar.popoverTitle', '同步详情')}
                   >
-                    <Info size={14} strokeWidth={2} />
-                  </button>
+                    <Info strokeWidth={2} className="!size-3.5" />
+                  </Button>
                 </PopoverTrigger>
               </HoverTip>
               <PopoverContent

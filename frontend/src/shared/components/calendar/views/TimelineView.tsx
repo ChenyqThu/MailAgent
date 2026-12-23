@@ -43,7 +43,6 @@ import { useAgendaEntryClick } from '../hooks/useAgendaEntryClick'
 import { useCalendarAgenda } from '../hooks/useCalendarAgenda'
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { useCalendarView } from '@shared/state/calendar-view'
@@ -82,7 +81,6 @@ export function TimelineView({
   onCreate
 }: Props): React.ReactElement {
   const { t } = useTranslation()
-  const dowClass = useCjkMonoSwap('wk-dow', 'wk-dow is-cjk')
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [now, setNow] = useState(() => new Date())
   // Lane C (#5) — 拖完 10s 内以本地 override 定位/显示 (服务端还没回填)。
@@ -170,13 +168,13 @@ export function TimelineView({
           <div className="wk-corner" />
           {days.map((d) => (
             <div key={ymd(d)} className={cn('wk-dayhead', isTodayLocal(d) && 'is-today')}>
-              <div className={dowClass}>{weekdayShort(t, d.getDay())}</div>
+              <div className="wk-dow">{weekdayShort(t, d.getDay())}</div>
               <div className="wk-dn">{d.getDate()}</div>
             </div>
           ))}
         </div>
         {(isError || entries.length === 0) && (
-          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1 shadow-sm">
+          <div data-calendar-notice className="absolute inset-x-0 top-full z-20 bg-ink-1">
             {isError && (
               <StaleDataNotice
                 updatedAt={dataUpdatedAt}
@@ -213,6 +211,7 @@ export function TimelineView({
                 .join(' · ')
               return (
                 <HoverTip key={band.entry.id} asChild text={bandLabel}>
+                  {/* eslint-disable-next-line mailagent/no-raw-control -- 日程色带：位置和宽度按日期算，底色按来源和回复状态变 */}
                   <button
                     type="button"
                     className={cn(
@@ -278,7 +277,10 @@ export function TimelineView({
             const laid = layoutDay(resolved.map((r) => r.occ))
             const dayMoments = layoutDayMoments(momentsByDay.get(dayKey) ?? [], dayMs, HOUR_PX)
             return (
-              <div key={dayKey} className={cn('day-col', isTodayLocal(d) && 'is-today')}>
+              <div
+                key={dayKey}
+                className={cn('day-col', dayCount > 1 && isTodayLocal(d) && 'is-today')}
+              >
                 {/* 24 hour cells for visual grid */}
                 {Array.from({ length: 24 }, (_, h) => (
                   <div
@@ -327,6 +329,7 @@ export function TimelineView({
                 })}
                 {/* 时刻标记 — matter/agent 时间点, 不撑假时长 (月视图胶囊件语言) */}
                 {dayMoments.map(({ entry, topPx }) => (
+                  // eslint-disable-next-line mailagent/no-raw-control -- 时刻标记：位置按时刻算，底色按来源变
                   <button
                     key={entry.id}
                     type="button"

@@ -13,7 +13,6 @@
 // 这条解析链); matter / agent → 投影槽位, 抽屉里渲染投影形态并在那儿给「去源头」。
 
 import { useRef } from 'react'
-import { Video } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
@@ -33,6 +32,8 @@ import { shortTime } from '../lib/format'
 import { isAgendaEntrySelected } from '../lib/monthGrid'
 import { weekdayLong } from '../lib/weekdays'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
+import { Video } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { cn } from '@shared/lib/cn'
@@ -274,7 +275,7 @@ export function AgendaView({
                         </>
                       )}
                       {occ && hasMeetingLink(occ) && (
-                        <Video className="teams-i" size={11} strokeWidth={2} aria-hidden />
+                        <Video className="teams-i" size={14} strokeWidth={2} aria-hidden />
                       )}
                       {showLoc && <span className="ag-loc">{occ.location}</span>}
                       {joinLink && (
@@ -284,17 +285,18 @@ export function AgendaView({
                             p: MEETING_PROVIDER_LABEL[joinLink.provider]
                           })}
                         >
-                          <button
+                          <Button
                             type="button"
-                            className="ag-join"
+                            variant="ghost"
+                            size="sm"
+                            className="ag-join shrink-0"
                             onClick={(e) => {
                               e.stopPropagation()
                               openMeetingLink(joinLink)
                             }}
                           >
-                            <Video size={10} strokeWidth={2.4} aria-hidden />
                             {t('calendar.join.short', '入会')}
-                          </button>
+                          </Button>
                         </HoverTip>
                       )}
                     </div>

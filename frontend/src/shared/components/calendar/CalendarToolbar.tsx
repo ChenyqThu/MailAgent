@@ -10,14 +10,6 @@
 // CalendarView 类型从 router-instance 复用 (单一来源, 避免 enum 漂移)。
 
 import { useRef, useState } from 'react'
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ListFilter,
-  Plus,
-  RefreshCw
-} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
@@ -36,6 +28,16 @@ import {
   addDays
 } from './hooks/useCalendarEvents'
 import type { AgendaSource } from '@shared/api/types'
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ListFilterIcon,
+  Loader2,
+  PlusIcon,
+  RefreshCwIcon
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
@@ -73,6 +75,9 @@ const VIEW_SHORTCUTS = {
   agenda: 'calViewAgenda'
 } as const
 const MENU_VIEWS = Object.keys(VIEW_SHORTCUTS) as Array<keyof typeof VIEW_SHORTCUTS>
+
+const ICON_BUTTON = 'w-7 shrink-0 px-0 text-ink-fg-2'
+const BUTTON_ACTIVE = 'bg-ink-fg/[0.08] text-ink-fg'
 
 interface Props {
   view: CalendarView
@@ -198,32 +203,41 @@ export function CalendarToolbar({
   const enabledSources = SOURCE_ORDER.filter((s) => sources[s])
 
   return (
-    <div className="shrink-0 px-5 pt-3 pb-2.5 flex items-center gap-2 min-w-0">
+    // 工具栏窄于 620px 时收起来源色点和筛选按钮的文字，给期间标题让出位置。
+    // z-30：按宽度查询会让这一条自成一层，状态图例展开时要盖住下面的网格。
+    <div className="relative z-30 flex min-w-0 shrink-0 items-center gap-1 px-3 py-2 [container-type:inline-size]">
       {/* 列表、周期会议视图里 T 不响应（没有日期可翻），这里也就不提示键位。 */}
       <HoverTip
         asChild
         text={t('calendar.toolbar.todayTitle', '跳到今天')}
         shortcut={showDateNav ? 'calToday' : undefined}
       >
-        <button type="button" className="today-btn" onClick={() => onDateChange(new Date())}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="shrink-0"
+          onClick={() => onDateChange(new Date())}
+        >
           {t('calendar.toolbar.today', '今天')}
-        </button>
+        </Button>
       </HoverTip>
 
       {/* 视图下拉 — 「月 ▾」 */}
       <HoverTip asChild text={t('calendar.toolbar.viewAria', '视图切换')}>
-        <button
+        <Button
           ref={viewTriggerRef}
           type="button"
-          className="nav-btn"
-          style={{ width: 'auto', padding: '0 9px', gap: 4, fontSize: 13 }}
+          variant="ghost"
+          size="sm"
+          className={cn('shrink-0', viewMenuOpen && BUTTON_ACTIVE)}
           onClick={() => setViewMenuOpen((v) => !v)}
           aria-haspopup="menu"
           aria-expanded={viewMenuOpen}
         >
           <span>{VIEW_LABELS[view]}</span>
-          <ChevronDown size={12} strokeWidth={2.2} />
-        </button>
+          <ChevronDown strokeWidth={2} className="!size-3.5 text-ink-fg-2" />
+        </Button>
       </HoverTip>
       <Popmenu
         open={viewMenuOpen}
@@ -237,34 +251,38 @@ export function CalendarToolbar({
 
       {/* date nav — agenda/recurring 隐藏 */}
       {showDateNav && (
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center">
           <HoverTip
             asChild
             text={t('calendar.toolbar.prevTitle', '上一段时间')}
             shortcut="calPrevNext"
           >
-            <button
+            <Button
               type="button"
-              className="nav-btn"
+              variant="ghost"
+              size="sm"
+              className={ICON_BUTTON}
               onClick={() => onDateChange(stepViewDate(view, -1, currentDate))}
               aria-label={t('calendar.toolbar.prevAria', '上一段')}
             >
-              <ChevronLeft size={14} strokeWidth={2.2} />
-            </button>
+              <ChevronLeft strokeWidth={2} />
+            </Button>
           </HoverTip>
           <HoverTip
             asChild
             text={t('calendar.toolbar.nextTitle', '下一段时间')}
             shortcut="calPrevNext"
           >
-            <button
+            <Button
               type="button"
-              className="nav-btn"
+              variant="ghost"
+              size="sm"
+              className={ICON_BUTTON}
               onClick={() => onDateChange(stepViewDate(view, 1, currentDate))}
               aria-label={t('calendar.toolbar.nextAria', '下一段')}
             >
-              <ChevronRight size={14} strokeWidth={2.2} />
-            </button>
+              <ChevronRight strokeWidth={2} />
+            </Button>
           </HoverTip>
         </div>
       )}
@@ -273,16 +291,21 @@ export function CalendarToolbar({
       {showDateNav ? (
         <>
           <HoverTip asChild text={t('calendar.toolbar.jumpToDate', '跳到某一天')}>
-            <button
+            <Button
               ref={titleRef}
               type="button"
-              className="text-lead text-ink-fg-1 font-mono tabular-nums whitespace-nowrap truncate min-w-0 rounded-[var(--r-ctl)] px-1 -mx-1 hover:bg-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+              variant="ghost"
+              size="sm"
+              className={cn(
+                'min-w-0 px-1.5 text-lead font-semibold tabular-nums text-ink-fg',
+                pickerOpen && BUTTON_ACTIVE
+              )}
               onClick={() => onDatePickerOpenChange(!pickerOpen)}
               aria-haspopup="menu"
               aria-expanded={pickerOpen}
             >
-              {rangeLabel}
-            </button>
+              <span className="truncate">{rangeLabel}</span>
+            </Button>
           </HoverTip>
           <MatterDatePicker
             open={pickerOpen}
@@ -300,16 +323,16 @@ export function CalendarToolbar({
           />
         </>
       ) : (
-        <span className="text-lead text-ink-fg-1 font-mono tabular-nums whitespace-nowrap truncate min-w-0">
+        <span className="min-w-0 truncate px-1.5 text-lead font-semibold tabular-nums text-ink-fg">
           {rangeLabel}
         </span>
       )}
 
       {/* 右簇 */}
-      <div className="flex items-center gap-2 ml-auto shrink-0">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         {/* 源色点 — 月/周/日网格视图; 关掉一组这里同步消失 */}
         {showSourceDots && enabledSources.length > 0 && (
-          <span className="cal-src-dots" aria-hidden>
+          <span className="cal-src-dots [@container_(max-width:620px)]:hidden" aria-hidden>
             {enabledSources.map((s) => (
               <span key={s} className="cal-src-dot" data-src={s} title={SOURCE_LABELS[s]} />
             ))}
@@ -322,17 +345,18 @@ export function CalendarToolbar({
         {calendars.length > 1 && (
           <>
             <HoverTip asChild text={t('calendar.toolbar.calendarFilter.title', '按日历筛选')}>
-              <button
+              <Button
                 ref={filterTriggerRef}
                 type="button"
-                className="nav-btn"
-                style={{ width: 'auto', padding: '0 9px', gap: 5, fontSize: 13 }}
+                variant="ghost"
+                size="sm"
+                className={cn((calFilterOpen || !allSelected) && BUTTON_ACTIVE)}
                 onClick={() => setCalFilterOpen((v) => !v)}
                 aria-haspopup="menu"
                 aria-expanded={calFilterOpen}
               >
-                <ListFilter size={13} strokeWidth={2} />
-                <span>
+                <ListFilterIcon />
+                <span className="[@container_(max-width:620px)]:sr-only">
                   {!sources.mail
                     ? t('calendar.toolbar.calendarFilter.hidden', '邮箱日历已隐藏')
                     : allSelected
@@ -341,7 +365,7 @@ export function CalendarToolbar({
                           n: selectedCalendars.length
                         })}
                 </span>
-              </button>
+              </Button>
             </HoverTip>
             <Popmenu
               open={calFilterOpen}
@@ -362,9 +386,11 @@ export function CalendarToolbar({
           text={t('calendar.toolbar.syncTitle', '立即同步日历（平时每分钟自动同步一次）')}
           shortcut="calSync"
         >
-          <button
+          <Button
             type="button"
-            className="nav-btn"
+            variant="ghost"
+            size="sm"
+            className={ICON_BUTTON}
             onClick={() => {
               if (!isPending) trigger({ full: true })
             }}
@@ -372,14 +398,14 @@ export function CalendarToolbar({
             aria-busy={isPending || undefined}
             aria-label={t('calendar.toolbar.syncBtn', '同步')}
           >
-            <RefreshCw size={13} strokeWidth={2} className={cn(isPending && 'animate-spin')} />
-          </button>
+            {isPending ? <Loader2 className="animate-spin" /> : <RefreshCwIcon />}
+          </Button>
         </HoverTip>
 
         {/* F3 (阶段2·2.6) — 状态形态图例入口 (hover/focus 显示 tip) */}
         <CalendarStatusLegend />
 
-        <OverflowMenu items={moreItems} label={t('common.more', '更多')} className="nav-btn" />
+        <OverflowMenu items={moreItems} label={t('common.more', '更多')} />
 
         {/* 阶段 3 (#11) — caps.write 门控 (serve-api 写端点就绪后两端可用)。 */}
         {caps.write && (
@@ -388,10 +414,10 @@ export function CalendarToolbar({
             text={t('calendar.toolbar.newTitle', '新建日程，保存后写入 Exchange 日历')}
             shortcut="calNewEvent"
           >
-            <button type="button" className="btn-coral" onClick={onCreate}>
-              <Plus size={14} strokeWidth={2.4} />
+            <Button type="button" size="sm" className="ml-1 shrink-0" onClick={onCreate}>
+              <PlusIcon className="!size-3.5" />
               <span>{t('calendar.toolbar.newBtn', '新建日程')}</span>
-            </button>
+            </Button>
           </HoverTip>
         )}
       </div>
