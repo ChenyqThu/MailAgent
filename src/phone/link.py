@@ -37,6 +37,7 @@ except (ImportError, OSError):  # Intel Mac 没有这个库
 
 ALPN = b"mailagent/1"
 DEFAULT_RELAY = "https://relay.chenge.ink"  # 配置在 ios/relay/
+BACKUP_RELAY = "https://usw1-1.relay.n0.iroh.link"  # iroh 官方的公共中继，默认的那台不通时才连
 UNPAIRED = b"unpaired"  # App 看到这个断开原因就删掉本机缓存
 HEAD_LIMIT = 64 * 1024
 BODY_LIMIT = 32 * 1024 * 1024
@@ -44,6 +45,8 @@ NAME_LIMIT = 40
 INVITE_SECONDS = 120
 CODE_TRIES = 5
 RELAY_WAIT_SECONDS = 10
+BACKUP_AFTER_SECONDS = 5
+BACKUP_CHECK_SECONDS = 60
 TIDY_SECONDS = 5  # 留给「不允许」这类最后一条回复送到手机的时间
 
 UNSUPPORTED = "direct connection needs a Mac with Apple silicon"
@@ -122,14 +125,16 @@ def endpoint_options(key: bytes, relay: str) -> "iroh.EndpointOptions":
     )
 
 
-async def wait_online(endpoint: "iroh.Endpoint") -> bool:
+async def wait_online(endpoint: "iroh.Endpoint", seconds: float = RELAY_WAIT_SECONDS) -> bool:
     try:
-        await asyncio.wait_for(endpoint.online(), RELAY_WAIT_SECONDS)
+        await asyncio.wait_for(endpoint.online(), seconds)
         return True
     except TimeoutError:
-        reason = next((s.last_error for s in endpoint.home_relay_status() if s.last_error), "没有回应")
-        logger.warning(f"[phone] 连不上中继: {reason}")
         return False
+
+
+def relay_error(endpoint: "iroh.Endpoint") -> str:
+    return next((s.last_error for s in endpoint.home_relay_status() if s.last_error), "没有回应")
 
 
 async def try_relay(relay: str) -> bool:
@@ -160,6 +165,7 @@ class PhoneLink:
         self.invite: Optional[Invite] = None
         self.endpoint: Optional["iroh.Endpoint"] = None
         self.error: Optional[str] = None
+        self._relay_guard: Optional[asyncio.Task] = None
         self._live: dict[str, set["iroh.Connection"]] = {}
         self._tasks: set[asyncio.Task] = set()
         self._lock = asyncio.Lock()
@@ -197,11 +203,32 @@ class PhoneLink:
                 raise
             self.error = None
             self._go(self._accept(self.endpoint))
+            if not self.relay:
+                self._relay_guard = self._go(self._guard_relay(self.endpoint))
 
     async def _close(self) -> None:
         endpoint, self.endpoint = self.endpoint, None
+        if self._relay_guard:
+            self._relay_guard.cancel()
+            self._relay_guard = None
         if endpoint:
             await endpoint.close()
+
+    async def _guard_relay(self, endpoint) -> None:
+        """默认中继不通时临时接上备用的，恢复后再断开。"""
+        while True:
+            while await wait_online(endpoint, BACKUP_AFTER_SECONDS):
+                await asyncio.sleep(BACKUP_AFTER_SECONDS)
+            logger.warning(f"[phone] 连不上中继，临时改用备用的: {relay_error(endpoint)}")
+            await endpoint.insert_relay(iroh.RelayConfig(url=BACKUP_RELAY))
+            while True:
+                await asyncio.sleep(BACKUP_CHECK_SECONDS)
+                # 有手机正经中继连着时不断开，免得打断助手的回答
+                relayed = any(self._route(phone)["connection"] == "relay" for phone in self._live)
+                if not relayed and await try_relay(DEFAULT_RELAY):
+                    break
+            await endpoint.remove_relay(BACKUP_RELAY)
+            logger.info("[phone] 中继恢复了，不再用备用的")
 
     def _go(self, work) -> asyncio.Task:
         task = asyncio.create_task(work)
@@ -230,8 +257,9 @@ class PhoneLink:
         invite = self.invite = Invite()
         try:
             await self._open()
-            # 链接里要有中继地址，没有的话手机得先去查，慢几秒，还可能查不到
-            if not await wait_online(self.endpoint):
+            # 中继连上之后手机才找得到这台电脑
+            if not await wait_online(self.endpoint, BACKUP_AFTER_SECONDS + RELAY_WAIT_SECONDS):
+                logger.warning(f"[phone] 连不上中继: {relay_error(self.endpoint)}")
                 raise PhoneError("E_RELAY_UNREACHABLE", "cannot reach the relay server")
         except BaseException:
             if self.invite is invite:
@@ -239,9 +267,8 @@ class PhoneLink:
             raise
         if not (invite.open and self.endpoint):  # 等中继时又点了一次添加、关了窗口或换了中继
             raise PhoneError("E_INVALID_STATE", "adding a phone was cancelled")
-        invite.url = "mailagent://pair?" + urlencode(
-            {"id": str(self.endpoint.id()), "relay": self.endpoint.addr().relay_url() or "", "code": invite.code}
-        )
+        relays = {"relay": self.relay} if self.relay else {"relay": DEFAULT_RELAY, "backup": BACKUP_RELAY}
+        invite.url = "mailagent://pair?" + urlencode({"id": str(self.endpoint.id()), **relays, "code": invite.code})
         invite.ends = time.monotonic() + INVITE_SECONDS
         self._go(self._expire(invite))
         return invite

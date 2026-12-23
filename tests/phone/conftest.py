@@ -50,7 +50,7 @@ def local_only(monkeypatch):
         link_mod.credentials, "set_credential", lambda ns, key, payload: vault.__setitem__((ns, key), payload)
     )
 
-    async def online(_endpoint):
+    async def online(_endpoint, _seconds=0):
         return True
 
     monkeypatch.setattr(link_mod, "wait_online", online)

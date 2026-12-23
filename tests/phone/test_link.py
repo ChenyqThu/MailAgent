@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import iroh
@@ -179,7 +180,7 @@ def test_invite_expires_and_a_new_one_replaces_it(store, monkeypatch):
 
 def test_closing_the_window_while_the_code_is_being_made(store, monkeypatch):
     async def scenario(link):
-        async def slow(_endpoint):
+        async def slow(_endpoint, _seconds=0):
             link.close_invite()
             return True
 
@@ -389,7 +390,7 @@ def test_unreadable_identity_is_never_replaced_while_phones_are_paired(store, lo
 
 
 def test_no_code_when_the_relay_is_unreachable(store, monkeypatch):
-    async def offline(_endpoint):
+    async def offline(_endpoint, _seconds=0):
         return False
 
     monkeypatch.setattr(link_mod, "wait_online", offline)
@@ -428,6 +429,62 @@ def test_only_the_chosen_relay_is_used():
 
     assert relays("") == [link_mod.DEFAULT_RELAY]
     assert relays("https://relay.example.test") == ["https://relay.example.test"]
+
+
+def test_code_names_the_backup_only_for_the_default_relay(store):
+    async def scenario(link):
+        def relays(invite):
+            query = parse_qs(urlsplit(invite.url).query)
+            return query["relay"], query.get("backup")
+
+        assert relays(await link.new_invite()) == ([link_mod.DEFAULT_RELAY], [link_mod.BACKUP_RELAY])
+        await link.set_relay("https://relay.example.test")
+        assert relays(await link.new_invite()) == (["https://relay.example.test"], None)
+
+    run(store, scenario)
+
+
+def test_backup_relay_is_used_only_while_the_default_is_down(store, monkeypatch):
+    up, relays = True, set()
+
+    class Endpoint:
+        def home_relay_status(self):
+            return []
+
+        async def insert_relay(self, config):
+            relays.add(config.url)
+
+        async def remove_relay(self, url):
+            relays.discard(url)
+
+    async def reachable(*_):
+        return up
+
+    monkeypatch.setattr(link_mod, "wait_online", reachable)
+    monkeypatch.setattr(link_mod, "try_relay", reachable)
+    monkeypatch.setattr(link_mod, "BACKUP_AFTER_SECONDS", 0.01)
+    monkeypatch.setattr(link_mod, "BACKUP_CHECK_SECONDS", 0.01)
+
+    async def scenario(link):
+        nonlocal up
+        link._go(link._guard_relay(Endpoint()))
+        await asyncio.sleep(0.1)
+        assert not relays
+        up = False
+        await until(lambda: relays == {link_mod.BACKUP_RELAY})
+        await asyncio.sleep(0.1)
+        assert relays
+
+        # 恢复了，但有手机正经中继连着
+        link._live["phone"] = set()
+        monkeypatch.setattr(link, "_route", lambda _phone: {"connection": "relay"})
+        up = True
+        await asyncio.sleep(0.1)
+        assert relays, "切回去会打断这台手机"
+        monkeypatch.setattr(link, "_route", lambda _phone: {"connection": "direct"})
+        await until(lambda: not relays)
+
+    run(store, scenario)
 
 
 def test_relay_must_be_https():
