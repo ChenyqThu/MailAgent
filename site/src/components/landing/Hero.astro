@@ -67,7 +67,7 @@ const { hero, deck } = Astro.props
     --bot-top: #e8793f;
     --bot-bottom: #c24f1b;
     --bot-eye: #fff;
-    --cx: 71%;
+    --cx: 73%;
     --bot-size: clamp(300px, min(41vw, 72svh), 580px);
     position: relative;
     overflow: hidden;
@@ -96,7 +96,7 @@ const { hero, deck } = Astro.props
     line-height: 0.98;
   }
   .sub {
-    max-width: 30em;
+    max-width: min(30em, 42vw);
     margin: 20px 0;
     font-size: clamp(17px, 1.3vw, 19px);
     font-weight: 500;
@@ -109,7 +109,7 @@ const { hero, deck } = Astro.props
     gap: 10px 18px;
   }
   .cta p {
-    max-width: 17em;
+    max-width: min(17em, 22vw);
     font-size: 15px;
     line-height: 1.5;
   }
@@ -239,7 +239,7 @@ const { hero, deck } = Astro.props
       margin: 16px 0 18px;
     }
     .stage {
-      margin: 128px 10px 0;
+      margin: 144px 10px 0;
     }
     .stage :global(.hero-bot) {
       translate: -50% 40%;
