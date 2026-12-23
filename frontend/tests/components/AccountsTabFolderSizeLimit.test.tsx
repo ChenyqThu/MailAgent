@@ -4,12 +4,12 @@
 //
 // 2026-07-24 事故的可配置化：10617 封收件箱 + 未配 folderSizeLimit → 每次
 // SELECT/STATUS 经 EWS 全量枚举 → 整条同步链停摆。这里钉住两件事：
-//   1. 字段只在 davmail 源下出现（applescript 用户不该看到一个对他无意义的开关）。
+//   1. 字段在，说明写清用途与代价（整页只在用 DavMail 收信时出现，见 SettingsByMailSource）。
 //   2. **状态行必须诚实** —— 配置文件找不到时明说「当前不生效」，写进去了明说
 //      「重启 DavMail 后生效」。假装保存成功正是这次改动要根除的东西。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { DavMailHealthData } from '@shared/api/types'
@@ -23,12 +23,12 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import { AccountsTab } from '../../src/shared/components/settings/tabs/AccountsTab'
+import { AccountsFoldersPage } from '../../src/shared/components/settings/tabs/AccountsTab'
 import { useEnvStore } from '@shared/state/env'
 
 await i18n.changeLanguage('zh-CN')
 
-const LABEL = '每个文件夹最多读取（封）'
+const LABEL = '每个文件夹最多读取'
 
 function setEnv(backend: string, limit = '500'): void {
   useEnvStore.setState({
@@ -75,7 +75,7 @@ function renderTab(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <AccountsTab />
+      <AccountsFoldersPage />
     </QueryClientProvider>
   )
 }
@@ -93,20 +93,16 @@ describe('AccountsTab — DAVMAIL_FOLDER_SIZE_LIMIT 字段', () => {
     renderTab()
 
     expect(await screen.findByText(LABEL)).toBeTruthy()
-    const helper = screen.getByText(/只读取每个文件夹里最近的这么多封邮件/)
-    // 不限制的后果（收不到新邮件）+ 代价（更早的邮件读不到，本机已有的不受影响）都要说到
-    expect(helper.textContent).toContain('新邮件会收不进来')
-    expect(helper.textContent).toContain('更早的邮件读不到')
-    expect(helper.textContent).toContain('已经保存在这台电脑上的邮件不受影响')
-    expect(helper.textContent).not.toMatch(/IMAP|EWS/)
-  })
-
-  test('applescript 源下不渲染（该项只对 DavMail 有意义）', () => {
-    davmailHealthMock.mockResolvedValue(health({ folder_size_limit_status: 'unchanged' }))
-    setEnv('applescript')
-    renderTab()
-
-    expect(screen.queryByText(LABEL)).toBeNull()
+    expect(screen.getByRole('spinbutton', { name: LABEL, description: '封' })).toBeTruthy()
+    const helper = screen.getByText(/只读取每个文件夹里最近的这么多封/)
+    expect(helper.textContent).toContain('更早的不会同步进来')
+    // 不限制的后果（收不到新邮件）+ 代价（更早的邮件改了不同步，本机已有的不受影响）都要说到
+    fireEvent.focus(screen.getByRole('button', { name: `「${LABEL}」的更多说明` }))
+    const tip = await screen.findByRole('tooltip')
+    expect(tip.textContent).toContain('会收不到新邮件')
+    expect(tip.textContent).toContain('在这里标记或归档也不会同步到邮箱')
+    expect(tip.textContent).toContain('已经保存在这台电脑上的不受影响')
+    expect(`${helper.textContent}${tip.textContent}`).not.toMatch(/IMAP|EWS/)
   })
 })
 

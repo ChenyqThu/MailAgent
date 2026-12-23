@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// 一个邮件会话。整个会话是一张网页，每封信的样式互相隔离，邮件里的脚本一律不运行。
-final class ThreadController: UIViewController, WKNavigationDelegate, WKURLSchemeHandler, QLPreviewControllerDataSource {
+final class ThreadController: UIViewController, Placed, WKNavigationDelegate, WKURLSchemeHandler, QLPreviewControllerDataSource {
     private let id: Int, thread: String?, subject: String
     private var web: WKWebView!
     private var mails: [Mail] = [], files: [Int: Attachment] = [:]
@@ -24,6 +24,8 @@ final class ThreadController: UIViewController, WKNavigationDelegate, WKURLSchem
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    var place: Place.Page { .mail(id, thread: thread, subject: subject) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -74,8 +76,7 @@ final class ThreadController: UIViewController, WKNavigationDelegate, WKURLSchem
         ask.accessibilityLabel = "问助手"
         ask.primaryAction = UIAction(image: BotView.image(26)) { [weak self, weak ask] _ in
             guard let self else { return }
-            let about = "用户正在手机上看这封邮件：internal_id=\(id)，主题「\(subject)」，发件人 \(mail.name)。需要正文时用工具读取。"
-            (tabBarController as? RootController)?.ask(about: .init(name: subject, note: about, hints: ["理一下这件事的来龙去脉", "帮我起草一封回复"]), from: ask)
+            (tabBarController as? RootController)?.ask(about: .mail(id, subject, from: mail.name), from: ask)
         }
         toolbarItems = mail.mailbox == "收件箱" ? [archive, .flexibleSpace(), flag, .flexibleSpace(), ask] : [flag, .flexibleSpace(), ask]
     }

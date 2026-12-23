@@ -1,5 +1,6 @@
 // task 09-02 — generate_image: text → image, or (source images + text) → edited image, through the
-// AI SDK `generateImage` and the IMAGE_GEN_MODEL providerRef the owner picked in Settings → AI.
+// AI SDK `generateImage` and the IMAGE_GEN_MODEL providerRef the owner picked in
+// 设置 → 模型与 AI → 默认模型.
 //
 // One tool, two modes, decided by `source_images`: empty → `/images/generations`, non-empty →
 // `/images/edits` (the AI SDK switches endpoint on `prompt.images`). Only the two OpenAI-shaped
@@ -302,7 +303,7 @@ export function imageGenerationFailureMessage(err: unknown): string {
   if (err.statusCode !== 404) return `${base}${endpoint}`
   return (
     `${base}${endpoint} —— 该 provider 未提供 OpenAI 图像端点（/v1/images/generations），` +
-    '请在「设置 → AI」换一个支持图像生成的 provider 或模型。'
+    '请在「设置 → 模型与 AI → 默认模型」的「图像生成模型」里换一个支持图像生成的 provider 或模型。'
   )
 }
 
@@ -445,9 +446,9 @@ export function createImageTools(
       description:
         'Generate a new image from a text prompt, or EDIT existing images when source_images is ' +
         'non-empty (the sources plus the prompt go to the image model). Uses the image model the ' +
-        'user configured in Settings → AI (IMAGE_GEN_MODEL); if none is configured the call fails ' +
-        'with E_IMAGE_MODEL_NOT_CONFIGURED — tell the user to pick one there. source_images ' +
-        'entries are either a file_id returned by a previous generate_image call in this ' +
+        'user configured in 设置 → 模型与 AI → 默认模型 (IMAGE_GEN_MODEL); if none is configured ' +
+        'the call fails with E_IMAGE_MODEL_NOT_CONFIGURED — tell the user to pick one there. ' +
+        'source_images entries are either a file_id returned by a previous generate_image call in this ' +
         'conversation (to keep editing a result), or "attached:last" / "attached:<n>" for the ' +
         'image(s) the user attached to their messages (1-based, in conversation order). Write the ' +
         'prompt in the language the image should follow; describe subject, style and composition ' +
@@ -467,7 +468,7 @@ export function createImageTools(
         if (modelRef.length === 0) {
           throw new ToolExecutionError(
             'E_IMAGE_MODEL_NOT_CONFIGURED',
-            'No image model is configured. Ask the user to pick one under Settings → AI → 图像生成模型 (IMAGE_GEN_MODEL).'
+            'No image model is configured. Ask the user to pick one in 设置 → 模型与 AI → 默认模型, section 图像生成模型 (IMAGE_GEN_MODEL).'
           )
         }
         let model: ImageModel

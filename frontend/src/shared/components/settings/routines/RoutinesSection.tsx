@@ -8,8 +8,8 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowUpRight, RefreshCw } from 'lucide-react'
 
+import { ArrowUpRightIcon, RefreshCwIcon } from '@shared/components/icons'
 import { useCustomAgentsEnabled, useReportConfig } from '@shared/components/agents/hooks'
 import { navigateToAgentSettings } from '@shared/components/agents/navigation'
 import {
@@ -19,6 +19,7 @@ import {
 } from '@shared/components/matters/hooks'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import { Button } from '@shared/components/ui/button'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 
 import { Row } from '../parts/Row'
@@ -108,7 +109,7 @@ export function RoutinesSection(): React.ReactElement {
   }
 
   return (
-    <Section title={t('settings.routines.title')} helper={t('settings.routines.helper')}>
+    <Section helper={t('settings.routines.helper')}>
       {agentState === 'error' ? (
         <FailedRow label={t('settings.routines.agentsFailed')} onRetry={agents.refetch} />
       ) : null}
@@ -116,7 +117,7 @@ export function RoutinesSection(): React.ReactElement {
         <RoutineRowView key={`${row.kind}:${row.id}`} row={row} onOpen={() => openRow(row)} />
       ))}
       {hidden > 0 ? (
-        <div className="px-[var(--settings-tile-px,1rem)] py-2">
+        <div className="py-2">
           <Button variant="ghost" size="sm" onClick={() => setExpanded(true)}>
             {t('settings.routines.showMore', { count: hidden })}
           </Button>
@@ -151,17 +152,21 @@ function RoutineRowView({
       compact
       label={<span id={nameId}>{row.name}</span>}
       helper={row.summary ? `${kindLabel} · ${row.summary}` : kindLabel}
-      trailing={row.active ? t('settings.routines.active') : t('settings.routines.inactive')}
+      trailing={
+        <StatusText>
+          {row.active ? t('settings.routines.active') : t('settings.routines.inactive')}
+        </StatusText>
+      }
     >
       {/* 名称只作文本节点；按钮的可读名由「打开」和名称两个节点拼成，不把名称插进属性 */}
       <Button
         id={buttonId}
-        variant="outline"
+        variant="ghost"
         size="sm"
         aria-labelledby={`${buttonId} ${nameId}`}
         onClick={onOpen}
       >
-        <ArrowUpRight size={13} />
+        <ArrowUpRightIcon size={14} />
         {t('settings.routines.open')}
       </Button>
     </Row>
@@ -172,8 +177,8 @@ function FailedRow({ label, onRetry }: { label: string; onRetry: () => void }): 
   const { t } = useTranslation()
   return (
     <Row compact label={label}>
-      <Button variant="outline" size="sm" onClick={onRetry}>
-        <RefreshCw size={13} />
+      <Button variant="secondary" size="sm" onClick={onRetry}>
+        <RefreshCwIcon size={14} />
         {t('common.reload')}
       </Button>
     </Row>
@@ -181,5 +186,5 @@ function FailedRow({ label, onRetry }: { label: string; onRetry: () => void }): 
 }
 
 function Note({ text }: { text: string }): React.ReactElement {
-  return <div className="px-[var(--settings-tile-px,1rem)] py-3 text-aux text-ink-fg-2">{text}</div>
+  return <div className="py-2.5 text-aux text-ink-fg-2">{text}</div>
 }

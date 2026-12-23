@@ -131,6 +131,7 @@ export const TOOL_DISPLAY_NAMES_ZH: Readonly<Record<string, string>> = {
   tool_search: '检索扩展工具',
   plan_update: '更新计划',
   suggest_followups: '准备追问建议',
+  settings_search: '查找设置位置',
   submit_feedback: '提交产品反馈',
   generate_image: '生成图片',
   teams_search: '搜索 Teams 消息',

@@ -116,14 +116,39 @@ vi.mock('@shared/api/notifications', () => ({
   })
 }))
 
-import { NotificationsTab } from '../../src/shared/components/settings/tabs/NotificationsTab'
+import {
+  NotificationsFeishuPage,
+  NotificationsScenariosPage,
+  NotificationsSystemPage
+} from '../../src/shared/components/settings/tabs/NotificationsTab'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 
 await i18n.changeLanguage('zh-CN')
 
-function renderTab(): ReturnType<typeof render> {
+/** 「通知与常驻」的三个子页。 */
+function NotificationPages(): React.ReactElement {
+  return (
+    <>
+      <NotificationsSystemPage />
+      <NotificationsScenariosPage />
+      <NotificationsFeishuPage />
+    </>
+  )
+}
+
+function renderTab(Page = NotificationPages): ReturnType<typeof render> {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(createElement(QueryClientProvider, { client: qc }, createElement(NotificationsTab)))
+  return render(createElement(QueryClientProvider, { client: qc }, createElement(Page)))
+}
+
+/** 打开名为 label 的下拉。 */
+function openSelect(label: string): void {
+  fireEvent.keyDown(screen.getByRole('combobox', { name: label }), { key: 'ArrowDown' })
+}
+
+function chooseOption(label: string, option: string): void {
+  openSelect(label)
+  fireEvent.click(screen.getByRole('option', { name: option }))
 }
 
 describe('NotificationsTab (channels, macOS permission & meeting prep preset)', () => {
@@ -189,8 +214,8 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
 
   test('changes per-scenario delivery to system_only and auto-requests unknown macOS permission', async () => {
     renderTab()
-    const mailSelect = await screen.findByLabelText('邮件通知')
-    fireEvent.change(mailSelect, { target: { value: 'system_only' } })
+    await screen.findByLabelText('邮件通知')
+    chooseOption('邮件通知', '仅系统通知')
 
     await waitFor(() => expect(hoisted.reqPermMock).toHaveBeenCalledOnce())
     expect(hoisted.prefsUpdateMock).toHaveBeenCalledWith({ mailDelivery: 'system_only' })
@@ -198,15 +223,20 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
 
   test('同一页里只用「系统通知」「应用内通知」两种叫法，选项不用表情', async () => {
     renderTab()
-    const delivery = [...(await screen.findByLabelText('邮件通知')).querySelectorAll('option')]
-    expect(delivery.map((o) => o.textContent)).toEqual([
+    await screen.findByLabelText('邮件通知')
+    openSelect('邮件通知')
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
       '系统通知 + 应用内',
       '仅系统通知',
       '仅应用内',
       '关闭'
     ])
-    const scope = screen.getByLabelText('弹系统通知的邮件') as HTMLSelectElement
-    expect([...scope.options].map((o) => o.textContent)).toEqual(['紧急和重要（推荐）', '仅紧急'])
+    fireEvent.click(screen.getByRole('option', { name: '系统通知 + 应用内' }))
+    openSelect('弹系统通知的邮件')
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      '紧急和重要（推荐）',
+      '仅紧急'
+    ])
     expect(document.body.textContent).not.toMatch(/横幅|铃铛|Menu Bar|🔴/)
   })
 
@@ -220,16 +250,15 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     renderTab()
 
     const modeSelect = await screen.findByLabelText('会前准备执行方式')
-    expect((modeSelect as HTMLSelectElement).value).toBe('auto_before')
+    expect(modeSelect.textContent).toBe('会前自动静默跑好（通知按钮变为「查看会前准备」）')
 
-    const leadSelect = screen.getByLabelText('自动准备提前量')
-    fireEvent.change(leadSelect, { target: { value: '60' } })
+    chooseOption('自动准备提前量', '提前 60 分钟')
     await waitFor(() =>
       expect(hoisted.prefsUpdateMock).toHaveBeenCalledWith({ meetingPrepLeadMinutes: 60 })
     )
   })
 
-  const mail = (): HTMLSelectElement => screen.getByLabelText('邮件通知') as HTMLSelectElement
+  const mail = (): HTMLElement => screen.getByLabelText('邮件通知')
   const settle = (): Promise<void> =>
     act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
   // 读取设置也经过 settingsSetMock({})，这里只看真正的写入。
@@ -252,7 +281,7 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     expect(await screen.findByText('无法读取通知设置，暂时不能修改')).toBeTruthy()
     expect(screen.queryByLabelText('邮件通知')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
-    await waitFor(() => expect(mail().value).toBe('both'))
+    await waitFor(() => expect(mail().textContent).toBe('系统通知 + 应用内'))
   })
 
   test('保存中立刻显示新值，其他控件不锁，桌面端配置等保存成功才写', async () => {
@@ -268,10 +297,10 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     )
     renderTab()
     await settle()
-    fireEvent.change(mail(), { target: { value: 'off' } })
+    chooseOption('邮件通知', '关闭')
     await settle()
-    expect(mail().value).toBe('off')
-    expect((screen.getByLabelText('会议提醒与会前准备预设') as HTMLSelectElement).disabled).toBe(
+    expect(mail().textContent).toBe('关闭')
+    expect((screen.getByLabelText('会议提醒与会前准备预设') as HTMLButtonElement).disabled).toBe(
       false
     )
     expect(desktopWrites()).toEqual([])
@@ -293,9 +322,9 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     hoisted.prefsUpdateMock.mockRejectedValueOnce(new Error('boom'))
     renderTab()
     await settle()
-    fireEvent.change(mail(), { target: { value: 'system_only' } })
+    chooseOption('邮件通知', '仅系统通知')
     await settle()
-    expect(mail().value).toBe('both')
+    expect(mail().textContent).toBe('系统通知 + 应用内')
     expect(useToastStore.getState().items.map((item) => item.title)).toEqual([
       '通知设置没有保存，已恢复原值'
     ])
@@ -307,13 +336,13 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     renderTab()
     await settle()
     hoisted.settingsSetMock.mockRejectedValueOnce(new Error('disk'))
-    fireEvent.change(mail(), { target: { value: 'off' } })
+    chooseOption('邮件通知', '关闭')
     await settle()
     expect(hoisted.prefsUpdateMock.mock.calls).toEqual([
       [{ mailDelivery: 'off' }],
       [{ mailDelivery: 'both' }]
     ])
-    expect(mail().value).toBe('both')
+    expect(mail().textContent).toBe('系统通知 + 应用内')
     expect(useToastStore.getState().items).toHaveLength(1)
   })
 
@@ -341,7 +370,7 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
 
   test('系统通知状态读不到：说明并能重新读取', async () => {
     hoisted.sysStatusMock.mockRejectedValueOnce(new Error('ipc down'))
-    renderTab()
+    renderTab(NotificationsSystemPage)
     expect(await screen.findByText('没读到系统通知状态')).toBeTruthy()
     expect(screen.queryByText('当前环境不支持系统通知')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
@@ -375,9 +404,9 @@ describe('NotificationsTab (channels, macOS permission & meeting prep preset)', 
     renderTab()
     await settle()
     expect((screen.getByRole('switch', { name: /Dock/ }) as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.change(mail(), { target: { value: 'off' } })
+    chooseOption('邮件通知', '关闭')
     await settle()
-    expect(mail().value).toBe('off')
+    expect(mail().textContent).toBe('关闭')
     expect(desktopWrites()).toEqual([])
   })
 })
@@ -400,9 +429,9 @@ describe('NotificationsTab — 事项通知级别', () => {
     matters.isPending = true
     matters.variables = 'all'
     const view = renderTab()
-    const select = (await screen.findByLabelText('通知级别')) as HTMLSelectElement
+    const select = (await screen.findByLabelText('通知级别')) as HTMLButtonElement
     expect(select.disabled).toBe(false)
-    expect(select.value).toBe('all')
+    expect(select.textContent).toBe('全部')
 
     matters.isPending = false
     matters.variables = undefined
@@ -410,11 +439,10 @@ describe('NotificationsTab — 事项通知级别', () => {
       createElement(
         QueryClientProvider,
         { client: new QueryClient() },
-        createElement(NotificationsTab)
+        createElement(NotificationPages)
       )
     )
-    const fresh = (await screen.findByLabelText('通知级别')) as HTMLSelectElement
-    fireEvent.change(fresh, { target: { value: 'off' } })
+    chooseOption('通知级别', '关闭')
     expect(matters.mutate).toHaveBeenCalledWith('off', expect.anything())
     const callbacks = matters.mutate.mock.calls[0][1] as { onSuccess: () => void }
     act(() => callbacks.onSuccess())

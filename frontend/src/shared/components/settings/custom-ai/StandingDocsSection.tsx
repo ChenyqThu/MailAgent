@@ -3,26 +3,22 @@
 // 列出 4 个 Standing Context 文档（SOUL/AGENT/RULES/USER）。每个文档可折叠：
 //   - 展开时显示当前全文 + 编辑按钮 + 版本历史/rollback 触发入口
 //   - 编辑态：textarea + 保存 + 取消
-//   - SOUL/AGENT/RULES 高危红样式 + floor 提示
+//   - SOUL/AGENT/RULES 高危标记 + floor 提示
 //   - 保存失败（如 RULES 越权）→ toastFailure + 保持 textarea 内容（用户可修正）
 //   - flag MAILAGENT_STANDING_DOCS_EDITOR 默认 ON；flag-off → return null（DOM 无此区块）
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle,
-  ChevronDown,
-  ChevronRight,
-  History,
+  HistoryIcon,
   Loader2,
-  Pencil,
-  RotateCcw,
-  Sparkles,
+  PencilIcon,
+  RotateCcwIcon,
+  SparklesIcon,
   X
-} from 'lucide-react'
+} from '@shared/components/icons'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
@@ -40,7 +36,10 @@ import {
 } from '@shared/components/agents/settings/settingsDraft'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
@@ -67,7 +66,6 @@ interface DocEntryProps {
 
 function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMailApi()
 
   const draftKey = `standing-doc:${doc.docName}`
@@ -256,68 +254,59 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
   }, [doc.updatedAt])
 
   return (
-    <div className="border-b border-ink-border-soft last:border-b-0">
+    <div>
       {/* Collapse/expand header */}
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-ink-fg/[0.025] transition-colors duration-fast"
+        className="flex w-full items-center gap-2 rounded-[var(--r-small)] py-2.5 text-left transition-colors duration-fast hover:bg-ink-fg/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70"
         aria-expanded={expanded}
       >
-        {expanded ? (
-          <ChevronDown className="size-3.5 shrink-0 text-ink-fg-2" />
-        ) : (
-          <ChevronRight className="size-3.5 shrink-0 text-ink-fg-2" />
-        )}
-        <span className="flex-1 font-mono text-aux font-medium text-ink-fg truncate">{label}</span>
+        <CollapseChevron expanded={expanded} size={14} className="text-ink-fg-2" />
+        <span className="min-w-0 flex-1 truncate text-body text-ink-fg">{label}</span>
         {isHighRisk && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-fail/15 px-1.5 py-0.5 text-micro text-fail shrink-0">
-            <AlertTriangle className="size-2.5" />
+          <StatusText tone="warn" className="shrink-0">
             {t('settings.standingDocs.highRiskBadge')}
-          </span>
+          </StatusText>
         )}
         {isMemory && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-2 shrink-0">
-            <Sparkles className="size-2.5" />
+          <StatusText icon={<SparklesIcon active={false} />} className="shrink-0">
             {t('settings.standingDocs.autoBadge')}
-          </span>
+          </StatusText>
         )}
         {isMemory && (
           <span
-            className={[
-              'text-micro font-mono shrink-0',
-              overBudget ? 'text-fail' : 'text-ink-fg-3'
-            ].join(' ')}
+            className={cn('shrink-0 text-aux tabular-nums', overBudget ? 'text-fail' : 'text-ink-fg-2')}
           >
             {memoryLen}/{budget}
           </span>
         )}
         {!isMemory && updatedLabel && !expanded && (
-          <span className="text-micro text-ink-fg-3 shrink-0">{updatedLabel}</span>
+          <span className="shrink-0 text-aux tabular-nums text-ink-fg-2">{updatedLabel}</span>
         )}
       </button>
 
       {/* Expanded body */}
       {expanded && (
-        <div className="px-4 pb-3 space-y-2">
+        <div className="space-y-2 pb-2.5">
           {isHighRisk && (
-            <div className="rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-meta text-fail">
+            <Surface className="text-aux text-ink-fg-1">
               {t('settings.standingDocs.floorNote')}
-            </div>
+            </Surface>
           )}
 
           {/* memory.md is NOT an identity doc — it's auto-maintained (agent capture
               rewrites it) untrusted background memory. Distinct neutral note (not the
-              red high-risk floor) + prominent length/budget so the user sees usage
+              high-risk floor) + prominent length/budget so the user sees usage
               live while editing. */}
           {isMemory && (
             <div className="space-y-1.5">
-              <div className="rounded-md border border-ink-border bg-ink-4/60 px-2.5 py-1.5 text-meta text-ink-fg-2">
+              <Surface className="text-aux text-ink-fg-2">
                 {t('settings.standingDocs.memoryNote')}
-              </div>
+              </Surface>
               <div className="space-y-1">
-                <div className="flex items-center justify-between text-micro font-mono">
-                  <span className="text-ink-fg-3">{t('settings.standingDocs.budgetUsage')}</span>
-                  <span className={overBudget ? 'text-fail font-medium' : 'text-ink-fg-2'}>
+                <div className="flex items-center justify-between text-aux tabular-nums">
+                  <span className="text-ink-fg-2">{t('settings.standingDocs.budgetUsage')}</span>
+                  <span className={overBudget ? 'text-fail' : 'text-ink-fg-2'}>
                     {memoryLen} / {budget}
                     {overBudget ? ` · ${t('settings.standingDocs.overBudget')}` : ''}
                   </span>
@@ -326,7 +315,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                   <div
                     className={[
                       'h-full rounded-full transition-[width] duration-fast',
-                      overBudget ? 'bg-fail' : 'bg-[rgb(var(--c-accent))]'
+                      overBudget ? 'bg-fail' : 'bg-ink-fg-2'
                     ].join(' ')}
                     style={{ width: `${budgetPct}%` }}
                   />
@@ -340,7 +329,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                   — per-layer is information, not a per-section gate that would fight hand-edits. */}
               {!editing && layers.length > 0 && (
                 <div className="space-y-1 pt-0.5">
-                  <span className="text-micro font-mono text-ink-fg-3">
+                  <span className="text-aux text-ink-fg-2">
                     {t('settings.standingDocs.layerUsage')}
                   </span>
                   {layers.map((layer) => {
@@ -349,22 +338,22 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                     const pct = cap > 0 ? Math.min(100, Math.round((layer.chars / cap) * 100)) : 0
                     return (
                       <div key={layer.name} className="flex items-center gap-2">
-                        <span className="w-20 shrink-0 truncate font-mono text-micro uppercase text-ink-fg-3">
+                        <span className="w-20 shrink-0 truncate font-mono text-meta text-ink-fg-2">
                           {layer.name}
                         </span>
                         <div className="h-1 flex-1 overflow-hidden rounded-full bg-ink-4">
                           <div
                             className={[
                               'h-full rounded-full',
-                              over ? 'bg-fail' : 'bg-[rgb(var(--c-accent))]'
+                              over ? 'bg-fail' : 'bg-ink-fg-2'
                             ].join(' ')}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
                         <span
                           className={[
-                            'shrink-0 font-mono text-micro tabular-nums',
-                            over ? 'text-fail' : 'text-ink-fg-3'
+                            'shrink-0 text-aux tabular-nums',
+                            over ? 'text-fail' : 'text-ink-fg-2'
                           ].join(' ')}
                         >
                           {layer.chars}
@@ -390,7 +379,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                     )}
                   </span>
                   {form.notice === 'conflict' && (
-                    <Button size="sm" variant="ghost" onClick={form.restoreHeld}>
+                    <Button size="sm" variant="secondary" onClick={form.restoreHeld}>
                       {t('settings.standingDocs.restoreDraft')}
                     </Button>
                   )}
@@ -407,24 +396,19 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                 onChange={(e) => form.set({ content: e.target.value })}
                 onKeyDown={handleEditorKeyDown}
                 rows={8}
-                className={[
-                  'w-full resize-y rounded-md border bg-ink-2 px-3 py-2',
-                  'font-mono text-aux text-ink-fg placeholder:text-ink-fg-3',
-                  'transition-colors duration-fast',
-                  'focus:outline-none focus:ring-2 focus:ring-coral/70 focus:border-coral/60',
-                  isHighRisk ? 'border-fail/50' : 'border-ink-border'
-                ].join(' ')}
+                className="w-full resize-y rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-2 font-mono text-aux text-ink-fg placeholder:text-ink-fg-3 transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 focus-visible:border-coral/60"
               />
               <div className="flex items-center gap-2">
                 <HoverTip shortcut="settingsSave">
                   <Button
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => void handleSave()}
-                    disabled={!canSave}
+                    pending={saving}
+                    pendingLabel={t('settings.standingDocs.saving')}
+                    disabled={overBudget || isEmpty}
                   >
-                    {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                    {saving ? t('settings.standingDocs.saving') : t('settings.standingDocs.save')}
+                    {t('settings.standingDocs.save')}
                   </Button>
                 </HoverTip>
                 <SavedIndicator status={saveStatus} />
@@ -432,17 +416,21 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                   <span className="text-aux text-fail">{t('settings.standingDocs.emptyHint')}</span>
                 )}
                 {overBudget && (
-                  <span className="text-micro text-fail">
+                  <span className="text-aux text-fail">
                     {t('settings.standingDocs.overBudgetHint', { budget })}
                   </span>
                 )}
-                <button
-                  onClick={handleCancelEdit}
-                  className="p-1 rounded text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
-                  aria-label={t('settings.standingDocs.cancel')}
-                >
-                  <X className="size-3.5" />
-                </button>
+                <HoverTip asChild text={t('settings.standingDocs.cancel')}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="size-7 px-0 text-ink-fg-2"
+                    onClick={handleCancelEdit}
+                    aria-label={t('settings.standingDocs.cancel')}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </HoverTip>
               </div>
               {confirmingDiscard && (
                 <div
@@ -455,7 +443,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                   }}
                 >
                   <span>{t('settings.standingDocs.confirmDiscard')}</span>
-                  <Button size="sm" variant="outline" onClick={keepEditing}>
+                  <Button size="sm" variant="secondary" onClick={keepEditing}>
                     {t('settings.standingDocs.keepEditing')}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={closeEditor}>
@@ -466,30 +454,30 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
             </>
           ) : (
             <>
-              <pre className="text-meta text-ink-fg-2 whitespace-pre-wrap break-all font-mono leading-snug max-h-48 overflow-auto bg-ink-bg-2 rounded-md p-2 border border-ink-border-soft">
-                {doc.content.trim() !== '' ? (
-                  doc.content
-                ) : (
-                  <span className="italic text-ink-fg-3">{t('settings.standingDocs.empty')}</span>
-                )}
-              </pre>
+              <Surface>
+                <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-aux leading-snug text-ink-fg-1">
+                  {doc.content.trim() !== '' ? (
+                    doc.content
+                  ) : (
+                    <span className="text-ink-fg-2">{t('settings.standingDocs.empty')}</span>
+                  )}
+                </pre>
+              </Surface>
               {doc.editable && (
                 <div className="flex items-center gap-1">
-                  <button
+                  <Button
                     ref={editButtonRef}
+                    size="sm"
+                    variant="ghost"
                     onClick={() => setEditing(true)}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded text-aux text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
                   >
-                    <Pencil className="size-3.5" />
+                    <PencilIcon size={14} />
                     {t('settings.standingDocs.edit')}
-                  </button>
-                  <button
-                    onClick={handleToggleHistory}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded text-aux text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast"
-                  >
-                    <History className="size-3.5" />
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={handleToggleHistory}>
+                    <HistoryIcon size={14} />
                     {t('settings.standingDocs.history')}
-                  </button>
+                  </Button>
                   <SavedIndicator status={saveStatus} />
                 </div>
               )}
@@ -498,28 +486,28 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
 
           {/* Per-doc version history */}
           {showHistory && !editing && (
-            <div className="rounded-md border border-ink-border-soft overflow-hidden">
+            <Surface padding="none" className="px-3">
               {loadingHistory ? (
-                <div className="flex items-center gap-2 px-3 py-2 text-meta text-ink-fg-2">
+                <div className="flex items-center gap-2 py-2 text-aux text-ink-fg-2">
                   <Loader2 className="size-3 animate-spin" />
                   {t('settings.standingDocs.loading')}
                 </div>
               ) : historyError !== null ? (
-                <div className="flex items-center justify-between gap-3 px-3 py-2 text-aux text-fail">
+                <div className="flex items-center justify-between gap-3 py-2 text-aux text-fail">
                   <span>
                     {t('settings.standingDocs.historyError')}{' '}
                     {describeError(historyError, t).message}
                   </span>
-                  <Button size="sm" variant="outline" onClick={() => void loadHistory()}>
+                  <Button size="sm" variant="secondary" onClick={() => void loadHistory()}>
                     {t('common.reload')}
                   </Button>
                 </div>
               ) : history.length === 0 ? (
-                <div className="px-3 py-2 text-meta text-ink-fg-3 italic">
+                <div className="py-2 text-aux text-ink-fg-2">
                   {t('settings.standingDocs.emptyHistory')}
                 </div>
               ) : (
-                <div className="divide-y divide-ink-border-soft">
+                <div className="divide-y divide-[var(--hairline)]">
                   {history.map((entry) => {
                     // createdAt is a Unix timestamp in seconds (Python time.time()).
                     const d = new Date(entry.createdAt * 1000)
@@ -529,22 +517,18 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                     const previewPanelId = `standing-doc-version-${doc.docName}-${entry.id}`
                     return (
                       <div key={entry.id}>
-                      <div className="flex items-center justify-between gap-3 px-3 py-1.5">
+                      <div className="flex items-center justify-between gap-3 py-1.5">
                         <button
                           type="button"
                           aria-expanded={previewing}
                           aria-controls={previewPanelId}
                           onClick={() => setPreviewId(previewing ? null : entry.id)}
-                          className="flex min-w-0 items-start gap-1.5 rounded text-left hover:bg-ink-3"
+                          className="flex min-w-0 items-start gap-1.5 rounded-[var(--r-small)] text-left hover:bg-ink-fg/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                         >
-                          {previewing ? (
-                            <ChevronDown className="mt-0.5 size-3 shrink-0 text-ink-fg-3" />
-                          ) : (
-                            <ChevronRight className="mt-0.5 size-3 shrink-0 text-ink-fg-3" />
-                          )}
+                          <CollapseChevron expanded={previewing} className="mt-1 text-ink-fg-2" />
                           <span className="flex flex-col gap-0.5 min-w-0">
-                            <span className="text-meta text-ink-fg-2">{dateLabel}</span>
-                            <span className="text-aux text-ink-fg-3 truncate">
+                            <span className="text-aux tabular-nums text-ink-fg">{dateLabel}</span>
+                            <span className="truncate text-aux text-ink-fg-2">
                               {t('settings.standingDocs.updatedBy', {
                                 name: t(`settings.standingDocs.changedBy.${entry.changedBy}`, {
                                   defaultValue: t('settings.standingDocs.changedBy.other')
@@ -553,30 +537,28 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                             </span>
                           </span>
                         </button>
-                        <button
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="shrink-0"
                           onClick={() => void handleRollback(entry.newHash, dateLabel)}
-                          disabled={rollingBack !== null}
-                          className={cn('flex items-center gap-1 px-2 py-0.5 rounded text-ink-fg-2 hover:text-ink-fg hover:bg-ink-3 transition-colors duration-fast disabled:opacity-50 shrink-0', metaCls)}
+                          pending={isThisRollingBack}
+                          pendingLabel={t('settings.standingDocs.rollingBack')}
+                          disabled={rollingBack !== null && !isThisRollingBack}
                         >
-                          {isThisRollingBack ? (
-                            <Loader2 className="size-3 animate-spin" />
-                          ) : (
-                            <RotateCcw className="size-3" />
-                          )}
-                          {isThisRollingBack
-                            ? t('settings.standingDocs.rollingBack')
-                            : t('settings.standingDocs.rollback')}
-                        </button>
+                          <RotateCcwIcon size={14} />
+                          {t('settings.standingDocs.rollback')}
+                        </Button>
                       </div>
                       {previewing && (
                         <pre
                           id={previewPanelId}
-                          className="mx-3 mb-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-ink-border-soft bg-ink-bg-2 p-2 font-sans text-aux leading-snug text-ink-fg-2"
+                          className="mb-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-[var(--r-ctl)] bg-ink-fg/[0.04] p-2 font-sans text-aux leading-snug text-ink-fg-1"
                         >
                           {entry.content != null && entry.content.trim() !== '' ? (
                             entry.content
                           ) : (
-                            <span className="italic text-ink-fg-3">
+                            <span className="text-ink-fg-2">
                               {t('settings.standingDocs.empty')}
                             </span>
                           )}
@@ -587,7 +569,7 @@ function DocEntry({ doc, onRefetch }: DocEntryProps): React.ReactElement {
                   })}
                 </div>
               )}
-            </div>
+            </Surface>
           )}
         </div>
       )}
@@ -634,7 +616,7 @@ export function StandingDocsSection(): React.ReactElement | null {
     }
     if (!docs) {
       return (
-        <div className="flex items-center gap-2 px-4 py-3.5 text-aux text-ink-fg-2">
+        <div className="flex items-center gap-2 py-2.5 text-aux text-ink-fg-2">
           <Loader2 className="size-3.5 animate-spin shrink-0" />
           {t('settings.standingDocs.loading')}
         </div>
@@ -646,7 +628,7 @@ export function StandingDocsSection(): React.ReactElement | null {
     const editable = docs.filter((d) => d.editable)
     if (editable.length === 0) {
       return (
-        <div className="px-4 py-3.5 text-aux text-ink-fg-3">
+        <div className="py-2.5 text-aux text-ink-fg-2">
           {t('settings.standingDocs.noEditable')}
         </div>
       )

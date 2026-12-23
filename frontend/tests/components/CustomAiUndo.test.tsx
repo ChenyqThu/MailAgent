@@ -36,6 +36,7 @@ import i18n from '@shared/i18n'
 import { ExecPolicySection } from '@shared/components/settings/custom-ai/ExecPolicySection'
 import { SkillPacksSection } from '@shared/components/settings/custom-ai/SkillPacksSection'
 import { SkillsSection } from '@shared/components/settings/custom-ai/SkillsSection'
+import { __resetPageDrafts } from '@shared/components/settings/parts/pageDraft'
 import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
 import { useCommandContext } from '@shared/state/command-context'
 import { useToastStore, type Toast } from '@shared/state/toast'
@@ -54,6 +55,7 @@ function mount(ui: React.ReactElement): void {
 
 afterEach(() => {
   cleanup()
+  __resetPageDrafts()
   __resetDeferredCommits()
   useToastStore.setState({ items: [] })
   vi.resetAllMocks()

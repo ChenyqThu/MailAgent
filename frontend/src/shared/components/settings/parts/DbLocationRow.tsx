@@ -6,11 +6,12 @@
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { FolderOpen, RefreshCw } from 'lucide-react'
 
 import type { DbLocation } from '@shared/api/types'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { FolderOpenIcon, RefreshCwIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { Surface } from '@shared/components/ui/Surface'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
@@ -98,8 +99,8 @@ export function DbLocationRow(): React.ReactElement | null {
             <span role="alert" className="text-aux text-fail">
               {t('settings.advanced.dbPath.loadError')}
             </span>
-            <Button variant="outline" size="sm" onClick={() => void q.refetch()}>
-              <RefreshCw strokeWidth={2} />
+            <Button variant="secondary" size="sm" onClick={() => void q.refetch()}>
+              <RefreshCwIcon size={14} />
               {t('common.reload')}
             </Button>
             {described.details !== '' && <CopyDetailsButton details={described.details} />}
@@ -120,20 +121,20 @@ export function DbLocationRow(): React.ReactElement | null {
       }
     >
       <div className="flex w-[260px] flex-col items-end gap-2">
-        <div
+        <Surface
           data-testid="db-location-path"
-          className="w-full select-text break-all rounded-md border border-ink-border bg-ink-3 px-2.5 py-1.5 font-mono text-aux text-ink-fg"
+          className="w-full select-text break-all rounded-[var(--r-ctl)] px-2.5 py-1.5 font-mono text-aux text-ink-fg"
         >
           {location.path}
-        </div>
+        </Surface>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button ref={revealRef} variant="outline" size="sm" onClick={() => void handleReveal()}>
-            <FolderOpen strokeWidth={2} />
+          <Button ref={revealRef} variant="secondary" size="sm" onClick={() => void handleReveal()}>
+            <FolderOpenIcon size={14} />
             {t('settings.advanced.dbPath.reveal')}
           </Button>
           {location.override !== null && location.source !== 'env' && (
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={busy}
               onClick={() => void handleReset(location)}

@@ -17,12 +17,13 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, Loader2 } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { Check, CircleAlert, Loader2 } from '@shared/components/icons'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 import { Button } from '@shared/components/ui/button'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
+import { Surface } from '@shared/components/ui/Surface'
 import { commitDeferredFor } from '@shared/lib/deferredCommit'
 import { useNotionOauthFlow } from '@shared/hooks/useNotionOauthFlow'
 import {
@@ -246,83 +247,78 @@ export function NotionConnection(): React.ReactElement {
 
   return (
     <>
-      <Row
-        label={
-          connected
-            ? workspaceName ||
-              t('settings.accounts.notion.oauth.connectedUnknownWorkspace', {
-                defaultValue: '已连接 Notion'
-              })
-            : t('settings.accounts.notion.oauth.connect.label', { defaultValue: '连接 Notion' })
-        }
-        helper={
-          connected
-            ? t('settings.accounts.notion.oauth.connectedHelper', {
-                defaultValue:
-                  '已通过 Notion 授权连接。「从本机移除连接」只清本机配置；Notion 侧的授权需要到 Notion 的「设置 → 我的连接」里撤销。'
-              })
-            : t('settings.accounts.notion.oauth.connect.helper', {
-                defaultValue:
-                  '在浏览器里授权一次即可，可顺带复制官方模板；完成后 Token 与两个数据库 ID 自动写入，无需手填。'
-              })
-        }
-      >
-        <div className="flex items-center gap-2">
-          <Button
-            variant={connected ? 'secondary' : 'default'}
-            size="sm"
-            onClick={() => {
-              void commitDeferredFor(SECRET_CLEAR_SCOPE, 'NOTION_TOKEN')
-              flow.start()
-            }}
-            disabled={flow.busy || inFlight}
-          >
-            {flow.busy || inFlight ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : null}
-            {connected
-              ? t('settings.accounts.notion.oauth.reauthorize', { defaultValue: '重新授权' })
-              : t('settings.accounts.notion.oauth.connect.button', { defaultValue: '连接 Notion' })}
-          </Button>
-          {connected ? (
+      {/* 授权进度和连接这一行是一项，中间不画分隔线。 */}
+      <div>
+        <Row
+          label={
+            connected
+              ? workspaceName ||
+                t('settings.accounts.notion.oauth.connectedUnknownWorkspace', {
+                  defaultValue: '已连接 Notion'
+                })
+              : t('settings.accounts.notion.oauth.connect.label', { defaultValue: '连接 Notion' })
+          }
+          helper={
+            connected
+              ? t('settings.accounts.notion.oauth.connectedHelper', {
+                  defaultValue:
+                    '已通过 Notion 授权连接。「从本机移除连接」只清本机配置；Notion 侧的授权需要到 Notion 的「设置 → 我的连接」里撤销。'
+                })
+              : t('settings.accounts.notion.oauth.connect.helper', {
+                  defaultValue:
+                    '在浏览器里授权一次即可，可顺带复制官方模板；完成后 Token 与两个数据库 ID 自动写入，无需手填。'
+                })
+          }
+        >
+          <div className="flex items-center gap-2">
             <Button
-              variant="ghost"
+              variant={connected ? 'secondary' : 'default'}
               size="sm"
-              onClick={() => setRemoveOpen(true)}
-              disabled={inFlight || removing}
+              onClick={() => {
+                void commitDeferredFor(SECRET_CLEAR_SCOPE, 'NOTION_TOKEN')
+                flow.start()
+              }}
+              disabled={flow.busy || inFlight}
             >
-              {t('settings.accounts.notion.oauth.remove.button', {
-                defaultValue: '从本机移除连接'
-              })}
+              {flow.busy || inFlight ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : null}
+              {connected
+                ? t('settings.accounts.notion.oauth.reauthorize', { defaultValue: '重新授权' })
+                : t('settings.accounts.notion.oauth.connect.button', {
+                    defaultValue: '连接 Notion'
+                  })}
             </Button>
-          ) : null}
-        </div>
-      </Row>
+            {connected ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setRemoveOpen(true)}
+                disabled={inFlight || removing}
+              >
+                {t('settings.accounts.notion.oauth.remove.button', {
+                  defaultValue: '从本机移除连接'
+                })}
+              </Button>
+            ) : null}
+          </div>
+        </Row>
 
-      {inFlight || flow.phase === 'error' || flow.doneInfo ? (
-        <div className="px-[var(--settings-tile-px,1rem)] pb-[var(--settings-tile-py,0.875rem)] -mt-1">
-          <div
-            role="status"
-            className={cn(
-              'flex items-start gap-2 rounded-lg border px-2.5 py-2',
-              flow.phase === 'error'
-                ? 'border-fail/30 bg-fail/10'
-                : flow.doneInfo
-                  ? 'border-ok/30 bg-ok/10'
-                  : 'border-ink-border bg-ink-2/50'
-            )}
-          >
-            {flow.phase === 'error' ? null : flow.doneInfo ? (
-              <CheckCircle2 size={13} className="shrink-0 mt-0.5 text-ok" aria-hidden="true" />
+        {inFlight || flow.phase === 'error' || flow.doneInfo ? (
+          <Surface role="status" className="mb-2.5 flex items-start gap-2">
+            {flow.phase === 'error' ? (
+              <CircleAlert size={14} className="mt-[3px] shrink-0 text-fail" aria-hidden="true" />
+            ) : flow.doneInfo ? (
+              <Check size={14} className="mt-[3px] shrink-0 text-ink-fg-2" aria-hidden="true" />
             ) : (
               <Loader2
-                size={13}
-                className="shrink-0 mt-0.5 text-ink-fg-2 animate-spin"
+                size={14}
+                className="mt-[3px] shrink-0 animate-spin text-ink-fg-2"
                 aria-hidden="true"
               />
             )}
             <div className="min-w-0 flex-1">
-              <p className="text-aux text-ink-fg-1 leading-relaxed">
+              <p className={cn('text-aux', flow.phase === 'error' ? 'text-fail' : 'text-ink-fg-1')}>
                 {flow.phase === 'error'
                   ? errorText(flow.errorCode)
                   : flow.doneInfo
@@ -344,9 +340,9 @@ export function NotionConnection(): React.ReactElement {
                 ? t('settings.accounts.notion.oauth.cancel', { defaultValue: '取消' })
                 : t('settings.accounts.notion.oauth.dismiss', { defaultValue: '知道了' })}
             </Button>
-          </div>
-        </div>
-      ) : null}
+          </Surface>
+        ) : null}
+      </div>
 
       <NotionDbSelectDialog
         open={flow.phase === 'need_selection' && flow.candidates !== null}

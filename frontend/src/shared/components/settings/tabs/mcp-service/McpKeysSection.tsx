@@ -3,10 +3,11 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 
 import type { McpApiKey, McpKeyWithPlaintext } from '@shared/api/types'
+import { Loader2 } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
@@ -99,7 +100,7 @@ export function KeysSection({
       title={t('settings.mcp.keys.title')}
       helper={t('settings.mcp.keys.helper')}
       meta={
-        <Button size="sm" variant="outline" onClick={() => openScopesDialog({ mode: 'create' })}>
+        <Button size="sm" variant="secondary" onClick={() => openScopesDialog({ mode: 'create' })}>
           {t('settings.mcp.keys.create')}
         </Button>
       }
@@ -109,13 +110,13 @@ export function KeysSection({
           label={t('settings.mcp.loadFailed')}
           helper={<span className="text-fail">{describeError(keysQuery.error, t).message}</span>}
         >
-          <Button size="sm" variant="outline" onClick={() => void keysQuery.refetch()}>
+          <Button size="sm" variant="secondary" onClick={() => void keysQuery.refetch()}>
             {t('common.reload')}
           </Button>
         </Row>
       ) : keysQuery.isPending ? (
         <Row label={t('settings.mcp.loading')}>
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
+          <Loader2 className="size-4 animate-spin text-ink-fg-2" aria-label={t('common.loading')} />
         </Row>
       ) : keys.length === 0 ? (
         <Row label={t('settings.mcp.keys.empty')} helper={t('settings.mcp.keys.emptyHint')}>
@@ -229,24 +230,26 @@ function KeyRow({
         <span className={cn(!apiKey.active && 'text-ink-fg-2')}>
           {apiKey.label}
           {stateLabel ? (
-            <span className="ml-2 text-aux text-ink-fg-3">{stateLabel}</span>
+            <span className="ml-2 text-aux text-ink-fg-2">{stateLabel}</span>
           ) : null}
         </span>
       }
       helper={
-        <span title={apiKey.scopes.join(', ')}>
-          {helper}
-          {policyNotes.length > 0 ? (
-            <span className="mt-0.5 block text-aux text-ink-fg-2">{policyNotes.join(' · ')}</span>
-          ) : null}
-          {base == null ? (
-            <span className="block mt-0.5" data-testid="mcp-key-custom-scopes">
-              {t('settings.mcp.keys.customScopes', {
-                scopes: joinLabels(i18n.language, apiKey.scopes.map(scopeText.label))
-              })}
-            </span>
-          ) : null}
-        </span>
+        <HoverTip asChild multiline text={apiKey.scopes.join(', ')}>
+          <span className="tabular-nums">
+            {helper}
+            {policyNotes.length > 0 ? (
+              <span className="mt-0.5 block text-aux text-ink-fg-2">{policyNotes.join(' · ')}</span>
+            ) : null}
+            {base == null ? (
+              <span className="block mt-0.5" data-testid="mcp-key-custom-scopes">
+                {t('settings.mcp.keys.customScopes', {
+                  scopes: joinLabels(i18n.language, apiKey.scopes.map(scopeText.label))
+                })}
+              </span>
+            ) : null}
+          </span>
+        </HoverTip>
       }
     >
       {apiKey.active ? (
@@ -257,7 +260,13 @@ function KeyRow({
           <Button size="sm" variant="ghost" onClick={onRotate} disabled={busy}>
             {t('settings.mcp.keys.rotate')}
           </Button>
-          <Button size="sm" variant="ghost" onClick={onRevoke} disabled={busy}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-fail hover:text-fail"
+            onClick={onRevoke}
+            disabled={busy}
+          >
             {t('settings.mcp.keys.revoke')}
           </Button>
         </div>

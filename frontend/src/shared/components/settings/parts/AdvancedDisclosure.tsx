@@ -1,31 +1,17 @@
-// Sprint 18 §PR F — collapsed "Advanced" disclosure.
-//
-// `<details>` + custom chevron, styled to match the Section tile rhythm.
-// Lives at the bottom of RealtimeStorageTab and holds Tier 2 fields —
-// internal tuning knobs that 95% of users never touch (LOG_LEVEL / Outbox
-// 4 项 / STATS_REPORT_INTERVAL / readonly SSE host+port /
-// 本地数据位置).
-//
-// 默认 collapsed. 不走 :root --settings-block-gap 变量 (跟 Section 同款),
-// 而是在 Section 之内, so the outer `mb-7` already separates Advanced
-// from the next section.
+// 「高级选项」这类默认收起的一组设置行。箭头和标题在最左边，展开后的行和上面的设置行左边对齐。
 
 import * as React from 'react'
 
-import { cn } from '@shared/lib/cn'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { cn } from '@shared/lib/cn'
 
 import { REVEAL_ANCHOR_EVENT } from '../aiTabAnchors'
 
 interface AdvancedDisclosureProps {
-  /** Summary label, e.g. "Advanced" / "高级选项". */
   label: React.ReactNode
-  /** Optional muted subtitle next to the label. */
+  /** 标题下面的一句说明。 */
   helper?: React.ReactNode
-  /** Rendered as the disclosure body — typically a Section / Row stack. */
   children: React.ReactNode
-  /** Defaults to false. Set true if a particular caller wants the panel
-   *  open on mount (e.g. when a deep-link query param requests it). */
   defaultOpen?: boolean
   className?: string
 }
@@ -37,12 +23,9 @@ export function AdvancedDisclosure({
   defaultOpen = false,
   className
 }: AdvancedDisclosureProps): React.ReactElement {
-  // 受控 disclosure（替代原生 <details>）。折叠机制走 @shared/components/ui/collapsible
-  // 的统一原语（2026-07-20 抽单源前这里是手抄的一份 grid-rows；迁过去顺带拿到
-  // `inert` —— 原实现只挂 aria-hidden，折叠态的表单控件仍在 tab 序里）。
   const [open, setOpen] = React.useState(defaultOpen)
   const bodyId = React.useId()
-  // role="region" 必须有名字，否则无名 region 只是 AT 里的噪音（codex NIT-2）。
+  // role="region" 必须有名字，否则读屏只会多报一个没有名字的区域。
   const labelId = React.useId()
   const rootRef = React.useRef<HTMLDivElement>(null)
 
@@ -55,29 +38,28 @@ export function AdvancedDisclosure({
   }, [])
 
   return (
-    <div ref={rootRef} className={cn('group rounded-lg border border-ink-border-soft', className)}>
+    <div ref={rootRef} className={className}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={bodyId}
         className={cn(
-          'flex items-center gap-2 w-full text-left cursor-pointer select-none',
-          'px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]',
-          'rounded-lg transition-colors duration-fast ease-standard',
-          'hover:bg-ink-3/40'
+          'flex w-full items-start gap-1.5 rounded-[var(--r-ctl)] py-2.5 text-left text-aux text-ink-fg-1',
+          'transition-colors duration-fast ease-standard hover:text-ink-fg',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
         )}
       >
-        <CollapseChevron expanded={open} size={16} className="text-ink-fg-2" />
-        <div className="flex-1 min-w-0">
-          <div id={labelId} className="text-aux font-medium text-ink-fg">
+        <CollapseChevron expanded={open} size={14} className="mt-[3px] text-ink-fg-2" />
+        <span className="min-w-0 flex-1">
+          <span id={labelId} className="block">
             {label}
-          </div>
-          {helper ? <div className="text-aux text-ink-fg-2 mt-0.5">{helper}</div> : null}
-        </div>
+          </span>
+          {helper ? <span className="block text-ink-fg-2">{helper}</span> : null}
+        </span>
       </button>
       <CollapsibleRegion expanded={open} id={bodyId} role="region" aria-labelledby={labelId}>
-        <div className="divide-y divide-ink-border-soft border-t border-ink-border-soft">
+        <div className="divide-y divide-[var(--hairline)] border-t border-[var(--hairline)]">
           {children}
         </div>
       </CollapsibleRegion>

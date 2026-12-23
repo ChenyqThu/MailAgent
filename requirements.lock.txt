@@ -48,6 +48,8 @@
 #   最小增量法：干净 3.11 venv 以「本文件去掉 websockets 那一行」作 constraints 装
 #   lark-oapi==1.7.1，其余 10 个共享依赖（anyio/certifi/charset-normalizer/h11/httpcore/httpx/
 #   idna/requests/typing_extensions/urllib3）全部原位命中既有 pin，零版本变更；freeze diff 恰 4 行。
+# 增量注记（2026-12-23，手机直连）：+iroh==2.0.0、+segno==1.6.6（pyproject [api] extra）。两个都没有
+#   传递依赖，按上面的单包例外直接插入。iroh 没有 Intel Mac 的安装包，所以带环境 marker。
 aiofiles==25.1.0
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.1
@@ -95,6 +97,7 @@ icalendar==7.2.0
 icalendar-searcher==1.0.6
 # 🔴 idna 3.18 恰卡 httpx2 的下界 —— 降级即断 mcp connector 栈，别动。
 idna==3.18
+iroh==2.0.0; platform_machine == "arm64"
 jh2==5.0.13
 jiter==0.16.0
 jsonschema==4.26.0
@@ -155,6 +158,7 @@ requests==2.34.2
 requests-toolbelt==1.0.0
 rich==14.3.4
 rpds-py==2026.6.3
+segno==1.6.6
 shellingham==1.5.4
 six==1.17.0
 sniffio==1.3.1

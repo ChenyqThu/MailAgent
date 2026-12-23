@@ -1,0 +1,39 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「系统通知与菜单栏」",
+    "button「分场景渠道」",
+    "button「飞书」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "switch「把重要邮件推送到飞书」",
+    "textbox「App ID」",
+    "textbox「App Secret」",
+    "button「显示」 [不可用]",
+    "textbox「Chat ID」",
+    "switch「出错时发到飞书群」",
+    "textbox「Webhook URL」",
+    "textbox「签名密钥」"
+  ],
+  "设置 / 告警级别": [
+    "checkbox「严重 服务不可用，或数据可能丢失。」 [已选]",
+    "checkbox「错误 某个功能失败了，需要处理。」 [已选]",
+    "checkbox「警告 出现异常但还能用，例如重试后恢复。」 [已选]",
+    "checkbox「提示 一般状态变化，数量较多。」"
+  ]
+}

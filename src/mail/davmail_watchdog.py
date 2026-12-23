@@ -133,7 +133,7 @@ _RESTART_WINDOW_SECS = 24 * 3600
 _KANBAN_LINK: Dict[str, Any] = {"type": "route", "to": "/admin/kanban"}
 _REAUTH_LINK: Dict[str, Any] = {"type": "davmail_reauth"}
 # 飞书告警 (src/notify/alert.py) 也 import 这一句, 两个出口给同一个处理办法。
-REAUTH_HINT = "请在 App 设置 → 账户 → DavMail 里点「重新认证」。"
+REAUTH_HINT = "请在 App 的「设置 → 账户与同步 → 邮件账户与连接」里点「重新认证」。"
 
 
 def _parse_epoch(raw: Optional[str]) -> Optional[float]:

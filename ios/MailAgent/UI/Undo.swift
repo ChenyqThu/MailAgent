@@ -66,7 +66,7 @@ final class Undo {
 
     private func show(_ content: UIStackView) {
         guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
-              let root = window.rootViewController as? UITabBarController else { return }
+              let root = (window.rootViewController as? ShellController)?.root else { return }
         let glass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
         glass.cornerConfiguration = .capsule()
         glass.contentView.fill(content, .init(top: 2, leading: 18, bottom: 2, trailing: 4))

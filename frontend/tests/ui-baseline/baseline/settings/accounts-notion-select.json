@@ -1,0 +1,14 @@
+{
+  "选择要使用的数据库": [
+    "radio「Mail archive」",
+    "radio「Mail archive (old)」 [不可用]",
+    "radio「Team calendar」 [不可用]",
+    "radio「Reading list」 [不可用]",
+    "radio「暂不写入日历」 [已选]",
+    "radio「Mail archive」 [不可用]",
+    "radio「Team calendar」",
+    "button「取消授权」",
+    "button「使用所选数据库」 [不可用]",
+    "button「关闭」"
+  ]
+}

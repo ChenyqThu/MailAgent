@@ -555,7 +555,7 @@ export function createCustomAgentTools(
       if (input.trigger !== undefined && input.trigger !== null) {
         const current = await domain.getReportAgent(input.agent_id, signal)
         if (current?.trigger?.v === 2 && current.trigger.triggers.length > 1) {
-          invalidArg('agent has multiple triggers, edit in Settings')
+          invalidArg('agent has multiple triggers, edit in 团队 → (this agent) → 设置')
         }
       }
       const agent = await domain.setReportAgentConfig(input.agent_id, patch, signal)

@@ -56,7 +56,7 @@ The CLI has two modes: a **synchronous `chat`** (waits for the answer, ~seconds)
 ## Configuration
 
 Binding (which Custom Agent persona to run as), the default model, and connectivity/auth are managed
-under **Settings → Custom AI → Skills → Notion Agent** (expand the skill row): pick the bound agent,
+under **Settings → Models & AI → Skills → Notion Agent** (expand the skill row): pick the bound agent,
 set the default model, and run **doctor** for a live connectivity/auth readout. Authentication
 (`token_v2`) itself is set with the CLI — run `notion-agent init` when doctor reports no token.
 

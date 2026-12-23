@@ -17,9 +17,11 @@ import { Disclosure } from '@shared/components/ui/Disclosure'
 import { useQueryView } from '@shared/hooks/useQueryView'
 import { qk } from '@shared/lib/queryKeys'
 import { formatMatterDateTime } from '@shared/lib/matterDerive'
+import { STANDING_ACTION_CLASSES } from '@shared/lib/standingRuleVocab'
 import { toastFailure } from '@shared/lib/toastFailure'
 
-import { NewRuleForm } from './NewRuleForm'
+import { usePageDraft } from '../parts/pageDraft'
+import { NewRuleForm, type NewRuleDraft } from './NewRuleForm'
 import { RuleSentence } from './RuleSentence'
 import { ruleSentenceText } from './ruleText'
 
@@ -38,7 +40,7 @@ export function RulesBlock({
     staleTime: STALE_MS
   })
   const view = useQueryView(query)
-  const [creating, setCreating] = React.useState(false)
+  const [draft, setDraft] = usePageDraft<NewRuleDraft | null>('standing-rule', null)
   const [target, setTarget] = React.useState<StandingRuleDto | null>(null)
 
   const revoke = useMutation({
@@ -65,18 +67,37 @@ export function RulesBlock({
 
   return (
     <div data-testid="standing-rules-block">
-      <div className="flex items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-3">
-        <h3 className="text-aux font-medium text-ink-fg">
+      <div className="flex items-center justify-between gap-3 py-2.5">
+        <h3 className="text-body font-semibold text-ink-fg">
           {t('settings.standingRules.rules.title')}
         </h3>
-        {!creating && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setCreating(true)}>
+        {draft === null && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() =>
+              setDraft({
+                actionClass: STANDING_ACTION_CLASSES[0],
+                levelChoice: null,
+                scopeChoice: null,
+                recipientsText: ''
+              })
+            }
+          >
             {t('settings.standingRules.rules.new')}
           </Button>
         )}
       </div>
 
-      {creating && <NewRuleForm windowSeconds={windowSeconds} onClose={() => setCreating(false)} />}
+      {draft !== null && (
+        <NewRuleForm
+          draft={draft}
+          onDraftChange={setDraft}
+          windowSeconds={windowSeconds}
+          onClose={() => setDraft(null)}
+        />
+      )}
 
       <QueryBoundary
         view={view}
@@ -86,15 +107,15 @@ export function RulesBlock({
         {({ items, revoked }) => (
           <>
             {items.length === 0 ? (
-              <p className="px-[var(--settings-tile-px,1rem)] pb-3 text-aux text-ink-fg-2">
+              <p className="pb-2.5 text-aux text-ink-fg-2">
                 {t('settings.standingRules.rules.empty')}
               </p>
             ) : (
-              <ul className="divide-y divide-ink-border-soft border-t border-ink-border-soft">
+              <ul className="divide-y divide-[var(--hairline)] border-t border-[var(--hairline)]">
                 {items.map((rule) => (
                   <li
                     key={rule.id}
-                    className="flex items-start gap-3 px-[var(--settings-tile-px,1rem)] py-3"
+                    className="flex items-start gap-4 py-2.5"
                   >
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <RuleSentence rule={rule} windowSeconds={windowSeconds} />
@@ -111,7 +132,8 @@ export function RulesBlock({
                     <Button
                       type="button"
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
+                      className="text-fail"
                       aria-label={t('settings.standingRules.rules.revokeAria', { id: rule.id })}
                       onClick={() => setTarget(rule)}
                     >
@@ -121,7 +143,7 @@ export function RulesBlock({
                 ))}
               </ul>
             )}
-            <div className="border-t border-ink-border-soft px-[var(--settings-tile-px,1rem)] py-3">
+            <div className="border-t border-[var(--hairline)] py-2.5">
               <Disclosure title={t('settings.standingRules.rules.revoked.title')}>
                 {revoked.length === 0 ? (
                   <p className="text-aux text-ink-fg-2">

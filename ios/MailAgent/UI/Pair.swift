@@ -106,7 +106,7 @@ final class PairController: UIViewController {
         let before = API.shared.mode
         job = Task {
             do {
-                let pairing = try await Link.shared.pair(invite, name: UIDevice.current.name) { [weak self] in self?.show($0) }
+                let pairing = try await Link.shared.pair(invite, name: UIDevice.current.name, model: UIDevice.modelName) { [weak self] in self?.show($0) }
                 pairing.save()
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 let next = { SceneDelegate.current?.enter(.mac(pairing)) ?? () }

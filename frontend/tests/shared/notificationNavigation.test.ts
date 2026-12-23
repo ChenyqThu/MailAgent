@@ -217,7 +217,17 @@ describe('navigateNotificationRoute — route 型落地', () => {
           link: { type: 'route', to: '/settings', search: { tab: 'integrations' } }
         })
       )
-    ).toEqual({ to: '/settings', search: { tab: 'integrations' } })
+    ).toEqual({ to: '/settings', search: { tab: 'integrations', section: 'kos' } })
+  })
+
+  it('/settings 带 section → 落到那一页；旧的 sync 落到「同步」', () => {
+    const settings = (search: Record<string, unknown>): NavigateArg | undefined =>
+      run(resolveNotificationLink({ link: { type: 'route', to: '/settings', search } }))
+    expect(settings({ tab: 'ai', section: 'rules' })).toEqual({
+      to: '/settings',
+      search: { tab: 'ai', section: 'rules' }
+    })
+    expect(settings({ tab: 'sync' })?.search).toMatchObject({ tab: 'accounts', section: 'sync' })
   })
 
   it('/settings 的非法 tab clamp 到 general（与路由 validateSearch 同口径）', () => {
@@ -227,7 +237,7 @@ describe('navigateNotificationRoute — route 型落地', () => {
           link: { type: 'route', to: '/settings', search: { tab: 'rogue' } }
         })
       )
-    ).toEqual({ to: '/settings', search: { tab: 'general' } })
+    ).toEqual({ to: '/settings', search: { tab: 'general', section: 'appearance' } })
   })
 
   // 08-27 P3：`/agents` 的三 tab 拆成三个一级域，路由不再有搜索参数 —— 老载荷里

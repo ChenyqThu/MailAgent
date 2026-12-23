@@ -1,10 +1,5 @@
-// AI Agent tab. Split into three Sections so the visual grouping mirrors
-// the actual feature boundaries:
-//   1. 本地 LLM Agent     — gateway + main model + cache (Python-side LLM agent)
-//   2. Prompt 配置         — paths + edit-in-place for the inbox / sent
-//                            markdown prompts the Python agent loads
-//   3. 翻译                 — Electron-main translation flow (independent
-//                            gateway/key/model + bilingual toggle)
+// 「模型与 AI」里自带一组设置行的两页：默认模型、审批与规则。其余几页各是一两个独立小节，
+// 直接在 SettingsPageContent 里组合。
 //
 // LLM_API_KEY 走 <EnvSecretField> 双写 (keytar + .env): main 进程的
 // translate + Custom-API chat backend 从 keytar 读, Python LLM agent 从
@@ -12,10 +7,8 @@
 // EnvField password 单写 .env 即可.
 
 import * as React from 'react'
-import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
-import { ArrowUpRight, Loader2, RefreshCw, ChevronDown } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
@@ -26,6 +19,7 @@ import {
 } from '@shared/api/teams'
 import { useTeamsStatus } from '@shared/components/teams/hooks'
 
+import { ArrowUpRightIcon, ChevronDown, Loader2, RefreshCwIcon } from '@shared/components/icons'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useUpstreamModels, useEnabledModels, FALLBACK_MODELS } from '@shared/hooks/useLlmModels'
 import {
@@ -40,19 +34,13 @@ import { caps } from '@shared/lib/caps'
 import { qk } from '@shared/lib/queryKeys'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { Loader } from '@shared/components/ui/loader'
 import { Popover, PopoverTrigger, PopoverContent } from '@shared/components/ui/popover'
 import { Switch } from '@shared/components/ui/switch'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@shared/components/ui/select'
 import { EMAIL_PREPROCESS_AGENT_ID } from '@shared/components/agents/shared'
 import { navigateToAgentSettings } from '@shared/components/agents/navigation'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { openSettingsPage } from '@shared/navigation/registry'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { describeError } from '@shared/lib/describeError'
@@ -66,40 +54,27 @@ import {
 import { readApprovalMode, writeApprovalMode, type ApprovalMode } from '@shared/lib/approvalMode'
 import { useGlobalApprovalMode } from '@shared/lib/globalApprovalMode'
 
-import { SectionAnchorNav } from '@shared/components/ui/section-anchor-nav'
-
-import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
+import { SettingSelect } from '../parts/SettingSelect'
 import { EnvField } from '../parts/EnvField'
 import { EnvSecretField } from '../parts/EnvSecretField'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
-import { ModelServicesSection } from '../providers/ModelServicesSection'
-import { PrivacyMaskSection } from '../providers/PrivacyMaskSection'
 import { buildModelOptionGroups, modelHelper, orphanLabel } from '../providers/modelOptionGroups'
-import { CustomAiSection } from '../CustomAiSection'
 import { StandingRulesSection } from '../rules/StandingRulesSection'
+import { ExecPolicySection } from '../custom-ai/ExecPolicySection'
 import { ImageModelSection } from '../custom-ai/ImageModelSection'
-import { AI_TAB_ANCHOR_IDS, AI_TAB_ANCHOR_SCROLL_MT, useAiTabAnchorItems } from '../aiTabAnchors'
-import { useSettingsHeaderSlot, useSettingsScrollRef } from '../settingsScrollContext'
-import { settingsTabLabelKey } from '../settingsTabMeta'
+import { AI_TAB_ANCHOR_IDS, AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 
 const NO_PROVIDERS: LlmProviderSummary[] = []
 
-export function AiTab(): React.ReactElement {
+/** 默认模型：网关、翻译、生图、缓存、自动标题、Teams 摘要、自动压缩，最后是用量入口。 */
+export function AiModelsPage(): React.ReactElement {
   const { t } = useTranslation()
-  const enabledLabelCls = useCjkMonoSwap('text-meta uppercase tracking-wider font-mono')
   const api = useMailApi()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [testing, setTesting] = React.useState(false)
-
-  // 08-01 PR4 — 右侧区块锚点导航。items 是静态候选（受 flag 门控的区块照常列，
-  // SectionAnchorNav 运行时按「目标存在且有高度」过滤）；滚动容器是 SettingsShell 的
-  // 内容 <section>，经 context 拿到。
-  const anchorItems = useAiTabAnchorItems()
-  const settingsScrollRef = useSettingsScrollRef()
-  const headerSlot = useSettingsHeaderSlot()
 
   // Phase 10b — configurable LLM auto-title (renderer-local localStorage; default off = first-message
   // preview). Seeded once from storage; each change writes through immediately (the agent view reads
@@ -161,14 +136,6 @@ export function AiTab(): React.ReactElement {
       setAutoCompactSaving(false)
     }
   }
-
-  // PART 2 — auto-approval mode (renderer-local localStorage; default 'always' = every write asks).
-  // 'auto-reversible' lets reversible preview-tier writes (flag/archive/pin/resync/memory) run without
-  // a confirmation card; edit-tier (draft reply) + the irreversible send ALWAYS ask. Only the desktop
-  // ai-sdk gateway path acts on it (rides the chat body).
-  const [approvalMode, setApprovalMode] = React.useState<ApprovalMode>(() => readApprovalMode())
-  // 07-16 — owner-global 授权模式（backend 持久化）：非 Manual 时上面的旧 Switch 被接管（置灰）。
-  const { mode: globalApprovalMode } = useGlobalApprovalMode()
 
   // dynamic-models (main provider — for enabled list / model popover)
   const {
@@ -351,102 +318,8 @@ export function AiTab(): React.ReactElement {
     }
   }
 
-  const [subtab, setSubtab] = React.useState<'all' | 'models' | 'agent'>('all')
-  React.useEffect(() => {
-    const onFocusAnchor = (): void => setSubtab('all')
-    window.addEventListener('mailagent:focus-anchor', onFocusAnchor)
-    return () => window.removeEventListener('mailagent:focus-anchor', onFocusAnchor)
-  }, [])
-
   return (
-    <div className="relative">
-      {/* 锚点导航挂在 760px 内容列外侧右方（absolute left-full），不挤压正文。 */}
-      <div className="pointer-events-none absolute left-full top-0 ml-4 hidden h-full w-[148px] min-[1500px]:block">
-        <div className="pointer-events-auto sticky top-[calc(var(--settings-header-h,0px)+1.5rem)]">
-          <SectionAnchorNav
-            items={anchorItems}
-            scrollContainerRef={settingsScrollRef}
-            ariaLabel={t('settings.anchorNav.ariaLabel')}
-          />
-        </div>
-      </div>
-      {/* 窗口放不下右侧导航时，改成固定在页顶的横条。 */}
-      {headerSlot
-        ? createPortal(
-            <SectionAnchorNav
-              orientation="horizontal"
-              items={anchorItems}
-              scrollContainerRef={settingsScrollRef}
-              ariaLabel={t('settings.anchorNav.ariaLabel')}
-              className="mx-auto w-full max-w-[760px] px-4 pb-1.5 min-[1500px]:hidden"
-            />,
-            headerSlot
-          )
-        : null}
-
-      <PageHeader
-        eyebrow={t('settings.ai.page.eyebrow')}
-        title={t(settingsTabLabelKey('ai'))}
-        description={t('settings.ai.page.intro')}
-      />
-
-      <div
-        role="group"
-        aria-label={t('settings.tabs.ai')}
-        className="mb-6 flex flex-wrap items-center gap-1.5"
-      >
-        {(['all', 'models', 'agent'] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={subtab === key}
-            onClick={() => setSubtab(key)}
-            className={`rounded-md px-3 py-1 text-aux transition-colors ${
-              subtab === key
-                ? 'bg-ink-3 font-medium text-ink-fg'
-                : 'text-ink-fg-2 hover:bg-ink-2 hover:text-ink-fg'
-            }`}
-          >
-            {t(`settings.aiSubtabs.${key}`)}
-          </button>
-        ))}
-      </div>
-
-      {subtab !== 'agent' && (
-        <>
-          {/* task 07-12 P3 — provider registry on 时「模型服务」区取代下方 LLM_API_BASE/KEY +
-              启用模型勾选（prd §4.5.6）；off（默认）字节级现状。
-              外裹 id wrapper 供锚点导航跳转：flag off 时 wrapper 空高 0 → 导航自动过滤掉这条。 */}
-          <div id={AI_TAB_ANCHOR_IDS.modelServices} className={AI_TAB_ANCHOR_SCROLL_MT}>
-            {providerRegistryEnabled && <ModelServicesSection />}
-          </div>
-
-          <div id={AI_TAB_ANCHOR_IDS.privacyMask} className={AI_TAB_ANCHOR_SCROLL_MT}>
-            {/* 脱敏按服务商开启；走旧网关配置时发送不经过它，不显示以免误以为在保护。 */}
-            {providerRegistryEnabled && <PrivacyMaskSection />}
-          </div>
-
-          <div id={AI_TAB_ANCHOR_IDS.usage} className={AI_TAB_ANCHOR_SCROLL_MT}>
-            <Section
-              title={t('settings.usageDashboard.title')}
-              helper={t('settings.usageDashboard.shortcutHelper')}
-            >
-              <div className="flex items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-                <div className="min-w-0 flex-1 text-aux text-ink-fg-2">
-                  {t('settings.usageDashboard.shortcutCardHelper')}
-                </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void navigate({ to: '/admin/llm' })}
-                >
-                  {t('settings.usageDashboard.openLlmDashboard')}
-                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                </Button>
-              </div>
-            </Section>
-          </div>
-
+    <>
       {/* LLM_AGENT_ENABLED 已收敛到团队页「AI 邮件预处理」配置页（不再两处）。LLM_MODEL /
           LLM_FALLBACK_MODELS 保留在此作全局语义——chat gateway 默认模型 + 后台 AI 任务兜底/
           兜底链（R2 #2：预处理的模型与 fallback 均已拆到行级列，默认跟随这里的全局值）。
@@ -459,7 +332,7 @@ export function AiTab(): React.ReactElement {
               {t('settings.ai.helper')}{' '}
               <button
                 type="button"
-                className="text-coral hover:underline"
+                className="rounded-[var(--r-small)] text-ink-fg underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                 onClick={() => navigateToAgentSettings(navigate, EMAIL_PREPROCESS_AGENT_ID)}
               >
                 {t('settings.ai.preprocessLink')}
@@ -494,7 +367,7 @@ export function AiTab(): React.ReactElement {
             registry on 时该区被「模型服务」per-provider 启用勾选取代（P3）。 */}
           {!providerRegistryEnabled && (
             <Row
-              label={t('settings.ai.enabledModels.label', { defaultValue: '启用模型列表' })}
+              label={t('settings.ai.enabledModels.label', { defaultValue: '可选的模型' })}
               helper={t('settings.ai.enabledModels.helper', {
                 defaultValue:
                   '勾选后三处模型选项（chat picker / 报告 agent / 主备模型下拉）同步显示已启用集合；未勾选时自动 fallback 到默认四模型。'
@@ -504,13 +377,13 @@ export function AiTab(): React.ReactElement {
                 <PopoverTrigger asChild>
                   <button
                     disabled={isWeb}
-                    className={[
-                      'flex h-8 w-[200px] items-center justify-between gap-2 rounded-md border border-ink-border bg-ink-2 px-3',
+                    className={cn(
+                      'input-surface flex h-8 w-[200px] items-center justify-between gap-2 rounded-[var(--r-ctl)] border border-ink-border px-3',
                       'text-aux text-ink-fg',
                       'transition-colors duration-fast ease-standard',
-                      'focus:outline-none focus:ring-2 focus:ring-coral/70 focus:border-coral/60',
+                      'focus-visible:border-coral/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
                       'disabled:cursor-not-allowed disabled:opacity-50'
-                    ].join(' ')}
+                    )}
                   >
                     <span className="line-clamp-1">
                       {upstreamLoading ? (
@@ -532,29 +405,30 @@ export function AiTab(): React.ReactElement {
                 </PopoverTrigger>
                 <PopoverContent className="w-[280px] p-2">
                   {/* Refresh row */}
-                  <div className="flex items-center justify-between mb-2 pb-2 border-b border-ink-border-soft">
-                    <span className={cn(enabledLabelCls, 'text-ink-fg-2')}>
-                      {t('settings.ai.enabledModels.label', { defaultValue: '启用模型列表' })}
+                  <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--hairline)] pb-2">
+                    <span className="text-aux text-ink-fg-2">
+                      {t('settings.ai.enabledModels.label', { defaultValue: '可选的模型' })}
                     </span>
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() => void handleRefreshUpstream()}
-                      disabled={refreshing || upstreamLoading || isWeb}
-                      className="flex items-center gap-1 text-xs text-ink-fg-2 hover:text-ink-fg disabled:opacity-40 transition-colors"
+                      disabled={isWeb}
+                      pending={refreshing || upstreamLoading}
+                      pendingLabel={
+                        refreshing
+                          ? t('settings.ai.enabledModels.refreshing', { defaultValue: '刷新中…' })
+                          : undefined
+                      }
                     >
-                      {refreshing || upstreamLoading ? (
-                        <Loader2 className="size-3 animate-spin" />
-                      ) : (
-                        <RefreshCw className="size-3" />
-                      )}
-                      {refreshing
-                        ? t('settings.ai.enabledModels.refreshing', { defaultValue: '刷新中…' })
-                        : t('settings.ai.enabledModels.refresh', { defaultValue: '刷新模型列表' })}
-                    </button>
+                      <RefreshCwIcon size={14} />
+                      {t('settings.ai.enabledModels.refresh', { defaultValue: '刷新模型列表' })}
+                    </Button>
                   </div>
                   {/* Model list */}
                   <div className="max-h-[240px] overflow-y-auto flex flex-col gap-0.5">
                     {upstreamModels.length === 0 ? (
-                      <span className="px-1 py-2 text-xs text-ink-fg-3">
+                      <span className="px-1 py-2 text-aux text-ink-fg-2">
                         {t('settings.ai.enabledModels.noModels', {
                           defaultValue: '未拉取到模型列表，请检查 API Base / Key 后刷新。'
                         })}
@@ -563,20 +437,18 @@ export function AiTab(): React.ReactElement {
                       upstreamModels.map((id) => (
                         <label
                           key={id}
-                          className={[
-                            'flex items-center gap-2 px-1 py-1 rounded-sm text-aux text-ink-fg',
-                            'hover:bg-ink-3 cursor-pointer select-none',
-                            isWeb ? 'opacity-50 pointer-events-none' : ''
-                          ]
-                            .join(' ')
-                            .trim()}
+                          className={cn(
+                            'flex cursor-pointer select-none items-center gap-2 rounded-[var(--r-ctl)] px-1 py-1 text-aux text-ink-fg',
+                            'hover:bg-ink-3',
+                            isWeb && 'pointer-events-none opacity-50'
+                          )}
                         >
                           <Checkbox
                             disabled={isWeb}
                             checked={rawEnabled.includes(id)}
                             onCheckedChange={(checked) => void handleToggleModel(id, checked)}
                           />
-                          <span className="font-mono text-[12px] truncate">{id}</span>
+                          <span className="truncate font-mono">{id}</span>
                         </label>
                       ))
                     )}
@@ -664,15 +536,14 @@ export function AiTab(): React.ReactElement {
               label={t('settings.ai.testGateway.label')}
               helper={t('settings.ai.testGateway.helper')}
             >
-              <Button onClick={handleTestGateway} disabled={testing} variant="secondary" size="sm">
-                {testing ? (
-                  <>
-                    <Loader2 className="size-3.5 animate-spin" />
-                    {t('settings.ai.testGateway.running')}
-                  </>
-                ) : (
-                  t('settings.ai.testGateway.button')
-                )}
+              <Button
+                onClick={handleTestGateway}
+                pending={testing}
+                pendingLabel={t('settings.ai.testGateway.running')}
+                variant="secondary"
+                size="sm"
+              >
+                {t('settings.ai.testGateway.button')}
               </Button>
             </Row>
           )}
@@ -734,33 +605,34 @@ export function AiTab(): React.ReactElement {
                 defaultValue: '从翻译 provider 拉取最新模型列表'
               })}
             >
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => void handleRefreshTranslate()}
-                disabled={translateRefreshing || translateModelsLoading || isWeb}
-                className="flex items-center gap-1.5 text-xs text-ink-fg-2 hover:text-ink-fg disabled:opacity-40 transition-colors"
+                disabled={isWeb}
+                pending={translateRefreshing || translateModelsLoading}
+                pendingLabel={
+                  translateRefreshing
+                    ? t('settings.ai.translateModel.refreshing', { defaultValue: '刷新中…' })
+                    : undefined
+                }
               >
-                {translateRefreshing || translateModelsLoading ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3" />
-                )}
-                {translateRefreshing
-                  ? t('settings.ai.translateModel.refreshing', { defaultValue: '刷新中…' })
-                  : t('settings.ai.translateModel.refresh', { defaultValue: '刷新模型列表' })}
-              </button>
+                <RefreshCwIcon size={14} />
+                {t('settings.ai.translateModel.refresh', { defaultValue: '刷新模型列表' })}
+              </Button>
             </Row>
           )}
           {providerRegistryEnabled &&
           !currentTranslateBaseUrl &&
           !currentTranslateApiKey &&
           !showTranslateOverride ? (
-            <div className="px-[var(--settings-tile-px,1rem)] py-2">
+            <div className="py-2.5">
               <button
                 type="button"
                 onClick={() => setShowTranslateOverride(true)}
-                className="inline-flex items-center gap-1 text-aux text-ink-fg-3 transition-colors hover:text-ink-fg"
+                className="inline-flex min-h-6 items-center gap-1.5 rounded-[var(--r-ctl)] text-aux text-ink-fg-1 transition-colors hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
-                <ChevronDown className="size-3.5 -rotate-90" />
+                <CollapseChevron expanded={false} size={14} className="text-ink-fg-2" />
                 {t('settings.ai.translate.overrideToggle')}
               </button>
             </div>
@@ -855,30 +727,21 @@ export function AiTab(): React.ReactElement {
                   ariaLabel={t('settings.ai.autoTitle.modelLabel')}
                 />
               ) : (
-                <Select
+                <SettingSelect
                   value={autoTitleModel}
-                  onValueChange={(v) => {
+                  onChange={(v) => {
                     setAutoTitleModel(v)
                     writeAutoTitleModel(v)
                   }}
-                >
-                  <SelectTrigger className="w-[200px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(() => {
-                      const base = enabledModels.length > 0 ? enabledModels : FALLBACK_MODELS
-                      const withOrphan = base.includes(autoTitleModel)
-                        ? base
-                        : [...base, autoTitleModel]
-                      return withOrphan.map((id) => (
-                        <SelectItem key={id} value={id}>
-                          {id}
-                        </SelectItem>
-                      ))
-                    })()}
-                  </SelectContent>
-                </Select>
+                  ariaLabel={t('settings.ai.autoTitle.modelLabel')}
+                  options={(() => {
+                    const base = enabledModels.length > 0 ? enabledModels : FALLBACK_MODELS
+                    const withOrphan = base.includes(autoTitleModel)
+                      ? base
+                      : [...base, autoTitleModel]
+                    return withOrphan.map((id) => ({ value: id, label: id }))
+                  })()}
+                />
               )}
             </Row>
           )}
@@ -905,7 +768,7 @@ export function AiTab(): React.ReactElement {
             <div className="flex items-center gap-2">
               {teamsStatusQ.isError ? (
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={teamsStatusQ.isFetching}
                   onClick={() => void teamsStatusQ.refetch()}
@@ -914,7 +777,7 @@ export function AiTab(): React.ReactElement {
                 </Button>
               ) : teamsStatusQ.isPending ? (
                 <Loader2
-                  className="size-3.5 animate-spin text-ink-fg-3"
+                  className="size-3.5 animate-spin text-ink-fg-2"
                   aria-label={t('common.loading')}
                 />
               ) : null}
@@ -922,9 +785,7 @@ export function AiTab(): React.ReactElement {
                 data-testid="teams-digest-enabled-switch"
                 checked={teamsDigestEnabled}
                 disabled={
-                  teamsStatusQ.isPending ||
-                  teamsStatusQ.isError ||
-                  teamsDigestMutation.isPending
+                  teamsStatusQ.isPending || teamsStatusQ.isError || teamsDigestMutation.isPending
                 }
                 onCheckedChange={(checked) => {
                   teamsDigestMutation.mutate({ digestEnabled: checked })
@@ -957,24 +818,15 @@ export function AiTab(): React.ReactElement {
                     ariaLabel={t('settings.ai.teamsDigest.modelLabel')}
                   />
                 ) : (
-                  <Select
+                  <SettingSelect
                     value={teamsDigestModel}
                     disabled={teamsDigestMutation.isPending}
-                    onValueChange={(v) => {
+                    onChange={(v) => {
                       teamsDigestMutation.mutate({ digestModel: v })
                     }}
-                  >
-                    <SelectTrigger className="w-[200px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {digestModelOptions.map((id) => (
-                        <SelectItem key={id} value={id}>
-                          {id}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    ariaLabel={t('settings.ai.teamsDigest.modelLabel')}
+                    options={digestModelOptions.map((id) => ({ value: id, label: id }))}
+                  />
                 )
               })()}
             </Row>
@@ -1008,7 +860,7 @@ export function AiTab(): React.ReactElement {
               <div className="flex items-center gap-2">
                 {autoCompactQuery.isError ? (
                   <Button
-                    variant="outline"
+                    variant="secondary"
                     size="sm"
                     disabled={autoCompactQuery.isFetching}
                     onClick={() => void autoCompactQuery.refetch()}
@@ -1017,7 +869,7 @@ export function AiTab(): React.ReactElement {
                   </Button>
                 ) : autoCompactQuery.isPending ? (
                   <Loader2
-                    className="size-3.5 animate-spin text-ink-fg-3"
+                    className="size-3.5 animate-spin text-ink-fg-2"
                     aria-label={t('settings.ai.autoCompact.loading')}
                   />
                 ) : null}
@@ -1031,16 +883,52 @@ export function AiTab(): React.ReactElement {
           </Section>
         </div>
       )}
-        </>
-      )}
 
-      {subtab !== 'models' && (
-        <>
-          <div id={AI_TAB_ANCHOR_IDS.approval} className={AI_TAB_ANCHOR_SCROLL_MT}>
+      <div id={AI_TAB_ANCHOR_IDS.usage} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <Section
+          title={t('settings.usageDashboard.title')}
+          helper={t('settings.usageDashboard.shortcutHelper')}
+        >
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <div className="min-w-0 flex-1 text-aux text-ink-fg-2">
+              {t('settings.usageDashboard.shortcutCardHelper')}
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void navigate({ to: '/admin/llm' })}
+            >
+              {t('settings.usageDashboard.openLlmDashboard')}
+              <ArrowUpRightIcon size={14} aria-hidden="true" />
+            </Button>
+          </div>
+        </Section>
+      </div>
+    </>
+  )
+}
+
+/** 审批与规则：审批方式、逐个工具的审批入口、定过的规则和放行记录、自动化策略。 */
+export function AiRulesPage(): React.ReactElement {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+
+  // PART 2 — auto-approval mode (renderer-local localStorage; default 'always' = every write asks).
+  // 'auto-reversible' lets reversible preview-tier writes (flag/archive/pin/resync/memory) run without
+  // a confirmation card; edit-tier (draft reply) + the irreversible send ALWAYS ask. Only the desktop
+  // ai-sdk gateway path acts on it (rides the chat body).
+  const [approvalMode, setApprovalMode] = React.useState<ApprovalMode>(() => readApprovalMode())
+  // 07-16 — owner-global 授权模式（backend 持久化）：非 Manual 时上面的旧 Switch 被接管（置灰）。
+  const { mode: globalApprovalMode } = useGlobalApprovalMode()
+
+  return (
+    <>
+      <div id={AI_TAB_ANCHOR_IDS.approval} className={AI_TAB_ANCHOR_SCROLL_MT}>
         <Section
           title={t('settings.ai.approval.title', { defaultValue: 'Agent 操作审批' })}
           helper={t('settings.ai.approval.helper', {
-            defaultValue: 'Agent 执行写操作前是否需要逐个确认。发送邮件等不可逆操作始终需要确认。'
+            defaultValue:
+              'AI 改动内容前，要不要逐个等你批准。发送邮件始终要批准，除非收件人全部在白名单内。'
           })}
         >
           <Row
@@ -1065,7 +953,7 @@ export function AiTab(): React.ReactElement {
                     })
                   : t('settings.ai.approval.autoReversibleHelper', {
                       defaultValue:
-                        '开启后，标记 / 归档 / 置顶 / 重传 Notion / 记忆读写等可逆操作直接执行，无需确认卡片；起草回复仍需确认，发送邮件（不可逆）始终需要确认。'
+                        '开启后，能撤回的操作直接执行。在「内置工具」里单独设为「需批准」的工具，仍会先等你批准。'
                     })
             }
           >
@@ -1088,31 +976,26 @@ export function AiTab(): React.ReactElement {
           title={t('settings.ai.toolPrefs.title')}
           helper={t('settings.ai.toolPrefs.helper')}
         >
-          <div className="flex items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-            <div className="min-w-0 flex-1">
-              <div className="text-aux font-medium text-ink-fg">
-                {t('connectorsConsole.settingsLink.movedTitle')}
-              </div>
-              <div className="mt-0.5 text-aux text-ink-fg-2">
-                {t('connectorsConsole.settingsLink.movedHelper')}
-              </div>
-            </div>
+          <Row
+            label={t('settings.ai.toolPrefs.movedTitle')}
+            helper={t('settings.ai.toolPrefs.movedHelper')}
+          >
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => void navigate({ to: '/connectors' })}
+              onClick={() => openSettingsPage(navigate, 'connectors/tools')}
             >
-              {t('connectorsConsole.settingsLink.open')}
-              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              {t('settings.ai.toolPrefs.openBuiltin')}
+              <ArrowUpRightIcon size={14} aria-hidden="true" />
             </Button>
-          </div>
+          </Row>
         </Section>
       </div>
 
-      <CustomAiSection />
       <StandingRulesSection />
-        </>
-      )}
-    </div>
+      <div id={AI_TAB_ANCHOR_IDS.execPolicy} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <ExecPolicySection />
+      </div>
+    </>
   )
 }

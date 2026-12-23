@@ -1,0 +1,36 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「邮件账户与连接」",
+    "button「文件夹」",
+    "button「同步」",
+    "button「Microsoft Teams」",
+    "button「Notion 集成」",
+    "button「邮件签名」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "switch「同步 Teams」 [已选]",
+    "button「重新登录」",
+    "button「断开连接」",
+    "switch「暂停 Teams 同步」",
+    "switch「查看时自动向 Teams 同步已读状态」",
+    "switch「将「我发送的」Teams 消息置于右侧」 [已选]",
+    "textbox「本地消息保留天数」",
+    "button「保存」"
+  ]
+}

@@ -1,21 +1,20 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { caps } from '@shared/lib/caps'
-import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import type { SelfHostedPresetEntry } from '@shared/api/types'
 import { TechnicalDetails } from '@shared/components/agents/TechnicalDetails'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
+import { Surface } from '@shared/components/ui/Surface'
 import { FieldError } from '@shared/components/settings/parts/FieldError'
 
 import { CatalogLogo } from './CatalogDetailPane'
 import { endpointError, secretsOf, useSyncAfterSave } from './connectionForm'
-import { PILL_BASE, withoutSecrets } from './consoleShared'
+import { withoutSecrets } from './consoleShared'
 import { SubmitError } from './parts'
 
 export function SelfHostedPresetPane({
@@ -87,103 +86,95 @@ export function SelfHostedPresetPane({
       <div className="flex items-start gap-3">
         <CatalogLogo entry={preset} />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lead font-medium text-ink-fg">{preset.display_name}</h2>
-            <span className={cn(PILL_BASE, 'bg-ink-4 text-aux text-ink-fg-2')}>
-              {t('settings.connectors.selfHosted.badge')}
-            </span>
-          </div>
-          <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">
-            {t(preset.description_key)}
-          </p>
+          <h2 className="text-lead font-semibold text-ink-fg">{preset.display_name}</h2>
+          <div className="text-aux text-ink-fg-2">{t('settings.connectors.selfHosted.badge')}</div>
+          <p className="mt-1 text-aux text-ink-fg-2">{t(preset.description_key)}</p>
         </div>
       </div>
 
-      <form
-        noValidate
-        onSubmit={(e) => void handleConnect(e)}
-        className="mt-4 space-y-3 rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-4"
-      >
-        <div>
-          <label
-            htmlFor="preset-server-url"
-            className="mb-1 block text-aux font-medium text-ink-fg-1"
-          >
-            {t('settings.connectors.selfHosted.serverUrlLabel')}
-          </label>
-          <Input
-            id="preset-server-url"
-            type="url"
-            value={serverUrl}
-            onChange={(e) => {
-              setServerUrl(e.target.value)
-              setUrlError(null)
-            }}
-            onBlur={() => {
-              if (serverUrl.trim() !== '') setUrlError(endpointError(serverUrl, t))
-            }}
-            aria-invalid={urlError !== null}
-            aria-describedby={
-              urlError !== null ? 'preset-server-url-error' : 'preset-server-url-hint'
-            }
-            placeholder={preset.url_placeholder}
-            disabled={isWeb || saving}
-            className="font-mono text-aux"
-          />
-          <FieldError id="preset-server-url-error" message={urlError} />
-          <p id="preset-server-url-hint" className="mt-1 text-aux text-ink-fg-3">
-            {t('settings.connectors.selfHosted.serverUrlHint')}
-          </p>
-        </div>
+      <Surface className="mt-4">
+        <form noValidate onSubmit={(e) => void handleConnect(e)} className="space-y-3">
+          <div>
+            <label
+              htmlFor="preset-server-url"
+              className="mb-1 block text-aux text-ink-fg"
+            >
+              {t('settings.connectors.selfHosted.serverUrlLabel')}
+            </label>
+            <Input
+              id="preset-server-url"
+              type="url"
+              value={serverUrl}
+              onChange={(e) => {
+                setServerUrl(e.target.value)
+                setUrlError(null)
+              }}
+              onBlur={() => {
+                if (serverUrl.trim() !== '') setUrlError(endpointError(serverUrl, t))
+              }}
+              aria-invalid={urlError !== null}
+              aria-describedby={
+                urlError !== null ? 'preset-server-url-error' : 'preset-server-url-hint'
+              }
+              placeholder={preset.url_placeholder}
+              disabled={isWeb || saving}
+              className="font-mono"
+            />
+            <FieldError id="preset-server-url-error" message={urlError} />
+            <p id="preset-server-url-hint" className="mt-1 text-aux text-ink-fg-2">
+              {t('settings.connectors.selfHosted.serverUrlHint')}
+            </p>
+          </div>
 
-        <div>
-          <label
-            htmlFor="preset-access-token"
-            className="mb-1 block text-aux font-medium text-ink-fg-1"
-          >
-            {t('settings.connectors.selfHosted.tokenLabel')}
-          </label>
-          <Input
-            id="preset-access-token"
-            type="password"
-            value={token}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder={t('settings.connectors.selfHosted.tokenPlaceholder')}
-            disabled={isWeb || saving}
-            className="font-mono text-aux"
-          />
-          <p className="mt-1 text-aux text-ink-fg-3">
-            {t('settings.connectors.selfHosted.tokenHint')}
-          </p>
-          <TechnicalDetails
-            raw={t('settings.connectors.selfHosted.tokenTechnical')}
-            className="mt-1"
-          />
-        </div>
+          <div>
+            <label
+              htmlFor="preset-access-token"
+              className="mb-1 block text-aux text-ink-fg"
+            >
+              {t('settings.connectors.selfHosted.tokenLabel')}
+            </label>
+            <Input
+              id="preset-access-token"
+              type="password"
+              value={token}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder={t('settings.connectors.selfHosted.tokenPlaceholder')}
+              disabled={isWeb || saving}
+              className="font-mono"
+            />
+            <p className="mt-1 text-aux text-ink-fg-2">
+              {t('settings.connectors.selfHosted.tokenHint')}
+            </p>
+            <TechnicalDetails
+              raw={t('settings.connectors.selfHosted.tokenTechnical')}
+              className="mt-1"
+            />
+          </div>
 
-        {isWeb ? (
-          <p className="text-aux text-ink-fg-3">
-            {t('settings.connectors.selfHosted.webDisabled')}
-          </p>
-        ) : null}
+          {isWeb ? (
+            <p className="text-aux text-ink-fg-2">
+              {t('settings.connectors.selfHosted.webDisabled')}
+            </p>
+          ) : null}
 
-        {failure !== null ? <SubmitError error={failure} /> : null}
+          {failure !== null ? <SubmitError error={failure} /> : null}
 
-        <div className="flex items-center gap-2 pt-1">
-          <Button
-            type="submit"
-            size="sm"
-            disabled={isWeb || saving || !api.connector.createCustom}
-            // 不让按下按钮触发输入框失焦校验：说明一出现按钮会下移，这次点击就落空了。
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {t('settings.connectors.selfHosted.connectAndSync')}
-          </Button>
-        </div>
-      </form>
+          <div className="flex items-center gap-2 pt-1">
+            <Button
+              type="submit"
+              size="sm"
+              pending={saving}
+              disabled={isWeb || !api.connector.createCustom}
+              // 不让按下按钮触发输入框失焦校验：说明一出现按钮会下移，这次点击就落空了。
+              onMouseDown={(e) => e.preventDefault()}
+            >
+              {t('settings.connectors.selfHosted.connectAndSync')}
+            </Button>
+          </div>
+        </form>
+      </Surface>
     </div>
   )
 }

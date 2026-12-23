@@ -87,7 +87,11 @@ import { ConnectorsConsolePage } from '../../../src/shared/components/connectors
 function renderConsole() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    createElement(QueryClientProvider, { client: qc }, createElement(ConnectorsConsolePage))
+    createElement(
+      QueryClientProvider,
+      { client: qc },
+      createElement(ConnectorsConsolePage, { view: 'connectors' })
+    )
   )
 }
 
@@ -248,6 +252,8 @@ describe('ManagedLocal — 真实 zh-CN 文案与无 IPC 兜底', () => {
 
     const openButtons = screen.getAllByRole('button', { name: '前往系统设置' })
     fireEvent.click(openButtons[0])
-    await waitFor(() => expect(connectorApi.openSystemPermission).toHaveBeenCalledWith('accessibility'))
+    await waitFor(() =>
+      expect(connectorApi.openSystemPermission).toHaveBeenCalledWith('accessibility')
+    )
   })
 })

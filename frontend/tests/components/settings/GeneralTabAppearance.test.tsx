@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
-import { GeneralTab } from '@shared/components/settings/tabs/GeneralTab'
+import { GeneralAppearancePage } from '@shared/components/settings/tabs/GeneralTab'
 import { useAppearance } from '@shared/state/appearance'
 
 await i18n.changeLanguage('zh-CN')
@@ -34,7 +34,7 @@ function cssRgb(value: string): string {
 }
 
 test('窗口材质选实色后，整页切到不透明外壳并记住选择', () => {
-  render(<GeneralTab />)
+  render(<GeneralAppearancePage />)
   fireEvent.click(screen.getByText('实色'))
   expect(useAppearance.getState().surface).toBe('solid')
   expect(document.documentElement.getAttribute('data-surface')).toBe('solid')
@@ -44,7 +44,7 @@ test('窗口材质选实色后，整页切到不透明外壳并记住选择', ()
 test('选应用图标后记住选择并通知主进程，web 版不显示这一栏', () => {
   const send = vi.fn()
   vi.stubGlobal('electron', { ipcRenderer: { send } })
-  render(<GeneralTab />)
+  render(<GeneralAppearancePage />)
   const group = screen.getByRole('radiogroup', { name: '应用图标' })
   expect(within(group).getAllByRole('radio')).toHaveLength(12)
 
@@ -55,14 +55,14 @@ test('选应用图标后记住选择并通知主进程，web 版不显示这一�
 
   cleanup()
   vi.stubEnv('VITE_BUILD_TARGET', 'web')
-  render(<GeneralTab />)
+  render(<GeneralAppearancePage />)
   expect(screen.queryByRole('radiogroup', { name: '应用图标' })).toBeNull()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
 
 test('强调色名称按界面语言显示', () => {
-  render(<GeneralTab />)
+  render(<GeneralAppearancePage />)
   expect(accents().getByRole('radio', { name: '陶土' })).toBeTruthy()
   expect(screen.queryByText('Terracotta')).toBeNull()
 })
@@ -74,7 +74,7 @@ test('强调色圆点的颜色和 tokens.css 一致，深色浅色各一套', ()
     return /--c-accent: (\d+) (\d+) (\d+);/.exec(block)!.slice(1).join(', ')
   }
   const ids = ['coral', 'cobalt', 'teal', 'rose', 'slate', 'olive', 'amber', 'emerald', 'violet']
-  render(<GeneralTab />)
+  render(<GeneralAppearancePage />)
   for (const theme of ['dark', 'light'] as const) {
     act(() => useAppearance.setState({ resolvedTheme: theme }))
     for (const id of ids) {

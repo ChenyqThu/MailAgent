@@ -4,17 +4,23 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const navigateFn = vi.hoisted(() => vi.fn())
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
-  useNavigate: () => navigateFn
+  useNavigate: () => vi.fn()
 }))
+const usageSection = vi.hoisted(() => vi.fn())
 vi.mock('@shared/components/settings/providers/UsageDashboardSection', () => ({
-  UsageDashboardSection: () => null
+  UsageDashboardSection: (props: { range: string; note?: string }) => {
+    usageSection(props)
+    return null
+  }
+}))
+const usageRefetch = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+vi.mock('@shared/hooks/useLlmUsage', () => ({
+  useLlmUsage: () => ({ error: null, dataUpdatedAt: 0, refetch: usageRefetch })
 }))
 
 const api = vi.hoisted(() => ({
-  admin: { health: vi.fn(), stats: vi.fn(), davmailHealth: vi.fn(), systemAlerts: vi.fn() },
   kos: { stats: vi.fn() },
   llm: { stats: vi.fn(), selftest: vi.fn() }
 }))
@@ -61,14 +67,6 @@ function renderPage(focus?: 'kos'): void {
 
 beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
-  api.admin.health.mockResolvedValue({
-    db_accessible: true,
-    db_version: 1,
-    db_version_expected: 1
-  })
-  api.admin.stats.mockResolvedValue({ sync_store: { by_status: { dead_letter: 2 } } })
-  api.admin.davmailHealth.mockResolvedValue({ enabled: true, level: 'critical' })
-  api.admin.systemAlerts.mockResolvedValue({ critical_count: 0 })
   api.kos.stats.mockResolvedValue({ enabled: false, gate: 'flag_off' })
   api.llm.stats.mockResolvedValue(LLM_STATS)
 })
@@ -116,43 +114,54 @@ describe('LlmDashboardPage', () => {
     expect(await screen.findByText('合计')).toBeTruthy()
   })
 
-  test('死信和 DavMail 格跳到系统看板的对应区块', async () => {
-    renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /^没写进 Notion：2/ }))
-    expect(navigateFn).toHaveBeenLastCalledWith({
-      to: '/admin/kanban',
-      search: { focus: 'deadLetter' }
-    })
-    fireEvent.click(screen.getByRole('button', { name: /^DavMail 邮件通道/ }))
-    expect(navigateFn).toHaveBeenLastCalledWith({
-      to: '/admin/kanban',
-      search: { focus: 'davmail' }
-    })
-  })
-
-  test('派发队列卡住时格子能点，去系统看板的派发队列卡', async () => {
-    api.admin.stats.mockResolvedValue({
-      outbox: { by_status: { pending: 4 }, age_buckets: { gt_30m: 4 } }
+  test('时间范围一次管三节：用量、预处理、知识大脑入库一起变', async () => {
+    api.kos.stats.mockResolvedValue({
+      enabled: true,
+      gate: 'missing_credentials',
+      missing_keys: ['KOS_MCP_BASE']
     })
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /^待派发/ }))
-    expect(navigateFn).toHaveBeenLastCalledWith({
-      to: '/admin/kanban',
-      search: { focus: 'outbox' }
-    })
+    await screen.findByText('合计')
+    expect(api.llm.stats).toHaveBeenLastCalledWith(7)
+    expect(api.kos.stats).toHaveBeenLastCalledWith(7)
+    expect(usageSection).toHaveBeenLastCalledWith({ range: '7d', note: undefined })
+
+    fireEvent.click(screen.getByRole('button', { name: '24 小时' }))
+    await waitFor(() => expect(api.llm.stats).toHaveBeenLastCalledWith(1))
+    expect(api.kos.stats).toHaveBeenLastCalledWith(1)
+    expect(usageSection).toHaveBeenLastCalledWith({ range: '24h', note: undefined })
+    expect(screen.getByRole('button', { name: '24 小时' }).getAttribute('aria-pressed')).toBe(
+      'true'
+    )
   })
 
-  test('严重告警大于 0 时能点，去系统看板的 DavMail 卡', async () => {
-    api.admin.systemAlerts.mockResolvedValue({ critical_count: 3 })
+  test('选 90 天：用量那节仍看 30 天，并说明最多看 30 天', async () => {
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /^严重告警：3/ }))
-    expect(navigateFn).toHaveBeenLastCalledWith({
-      to: '/admin/kanban',
-      search: { focus: 'davmail' }
-    })
+    fireEvent.click(await screen.findByRole('button', { name: '90 天' }))
+    await waitFor(() => expect(api.llm.stats).toHaveBeenLastCalledWith(90))
+    expect(usageSection).toHaveBeenLastCalledWith({ range: '30d', note: '最多看 30 天' })
   })
 
-  test('带 focus=kos 进来：知识库入库区出现后滚过去，焦点到它的标题', async () => {
+  test('刷新：重取本页各节；没开入库的机器不去问知识大脑入库', async () => {
+    renderPage()
+    await screen.findByText('合计')
+    await waitFor(() => expect(api.kos.stats).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }))
+    await waitFor(() => expect(api.llm.stats).toHaveBeenCalledTimes(2))
+    expect(usageRefetch).toHaveBeenCalledTimes(1)
+    expect(api.kos.stats).toHaveBeenCalledTimes(1)
+  })
+
+  test('操作条写最近一次更新时间，有一节没读到就点名', async () => {
+    renderPage()
+    expect(await screen.findByText(/^更新于 \d{2}:\d{2}$/)).toBeTruthy()
+    cleanup()
+    api.llm.stats.mockRejectedValue(new Error('offline'))
+    renderPage()
+    expect(await screen.findByText('没读到：AI 邮件预处理')).toBeTruthy()
+  })
+
+  test('带 focus=kos 进来：知识大脑入库区出现后滚过去，焦点到它的标题', async () => {
     const scrolled = vi.fn()
     Element.prototype.scrollIntoView = function (this: Element) {
       scrolled(this.getAttribute('data-section'))
@@ -164,7 +173,7 @@ describe('LlmDashboardPage', () => {
     })
     renderPage('kos')
     await waitFor(() => expect(scrolled).toHaveBeenCalledWith('kos'))
-    expect(document.activeElement?.textContent).toContain('知识库入库')
+    expect(document.activeElement?.textContent).toContain('知识大脑入库')
     expect(scrolled).toHaveBeenCalledTimes(1)
   })
 

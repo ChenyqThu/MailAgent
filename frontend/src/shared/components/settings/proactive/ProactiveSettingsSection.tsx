@@ -19,13 +19,6 @@ import { QueryBoundary } from '@shared/components/feedback/QueryBoundary'
 import { ModelSelect } from '@shared/components/providers/ModelSelect'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@shared/components/ui/select'
 import { Switch } from '@shared/components/ui/switch'
 import { FALLBACK_MODELS, useEnabledModels } from '@shared/hooks/useLlmModels'
 import { useLlmProviders, useProviderRegistryEnabled } from '@shared/hooks/useLlmProviders'
@@ -36,6 +29,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
+import { SettingSelect } from '../parts/SettingSelect'
 import { AmbientSettingsBlock } from './AmbientSettingsBlock'
 import { formatUsd } from './formatUsd'
 import { ProactiveMetricsTable } from './ProactiveMetricsTable'
@@ -46,6 +40,9 @@ const CHECK_IN_INTERVALS = [60, 90, 120, 150, 180, 240] as const
 const ISO_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
 const STALE_MS = 30_000
 const STATUS_POLL_MS = 60_000
+/** 时间框右侧的钟表图标由系统绘制，要跟着主题换深浅 */
+const TIME_INPUT =
+  'w-28 tabular-nums [color-scheme:dark] [[data-theme=light]_&]:[color-scheme:light]'
 
 type SettingsPatch = Partial<ProactiveSettingsDto>
 
@@ -72,7 +69,7 @@ export function ProactiveSettingsSection(): React.ReactElement {
   const view = useQueryView(settingsQuery)
   return (
     <>
-      <Section title={t('settings.proactive.title')} helper={t('settings.proactive.helper')}>
+      <Section>
         <QueryBoundary view={view} errorTitle={t('settings.proactive.loadFailed')} empty={null}>
           {(settings) => <SettingsRows settings={settings} />}
         </QueryBoundary>
@@ -115,6 +112,21 @@ function CommitInput({
       }}
       {...props}
     />
+  )
+}
+
+function UsdInput({
+  id,
+  ...props
+}: React.ComponentProps<typeof CommitInput> & { id: string }): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <span className="flex items-center gap-2">
+      <CommitInput id={id} aria-describedby={`${id}-unit`} {...props} />
+      <span id={`${id}-unit`} className="text-aux text-ink-fg-2">
+        {t('settings.units.usd')}
+      </span>
+    </span>
   )
 }
 
@@ -208,7 +220,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
       {problem !== null && (
         <div
           role="alert"
-          className="px-[var(--settings-tile-px,1rem)] py-2.5 text-aux text-warn"
+          className="py-2.5 text-aux text-warn"
           data-testid="proactive-problem"
         >
           {problem.text}
@@ -241,14 +253,14 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
         helper={t('settings.proactive.budget.helper')}
         htmlFor="proactive-budget"
       >
-        <CommitInput
+        <UsdInput
           id="proactive-budget"
           type="number"
           min={0.5}
           max={500}
           step={0.5}
           value={String(settings.daily_budget_usd)}
-          className="h-8 w-28 text-aux"
+          className="w-28 tabular-nums"
           onCommit={(next) => {
             const value = Number(next)
             return next.trim() !== '' && value >= 0.5 && value <= 500 && Number.isInteger(value * 2)
@@ -263,14 +275,14 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
         helper={t('settings.proactive.taskBudget.helper')}
         htmlFor="proactive-task-budget"
       >
-        <CommitInput
+        <UsdInput
           id="proactive-task-budget"
           type="number"
           min={0.5}
           max={100}
           step={0.5}
           value={String(settings.task_budget_usd)}
-          className="h-8 w-28 text-aux"
+          className="w-28 tabular-nums"
           onCommit={(next) => {
             const value = Number(next)
             return next.trim() !== '' && value >= 0.5 && value <= 100 && Number.isInteger(value * 2)
@@ -297,14 +309,14 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
         }
         htmlFor="proactive-task-daily"
       >
-        <CommitInput
+        <UsdInput
           id="proactive-task-daily"
           type="number"
           min={1}
           max={500}
           step={0.5}
           value={String(settings.task_daily_budget_usd)}
-          className="h-8 w-28 text-aux"
+          className="w-28 tabular-nums"
           onCommit={(next) => {
             const value = Number(next)
             return next.trim() !== '' && value >= 1 && value <= 500 && Number.isInteger(value * 2)
@@ -335,7 +347,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
           max={20}
           step={1}
           value={String(settings.daily_notification_limit)}
-          className="h-8 w-28 text-aux"
+          className="w-28 tabular-nums"
           onCommit={(next) => {
             const value = Number(next)
             return next.trim() !== '' && Number.isInteger(value) && value >= 0 && value <= 20
@@ -379,17 +391,17 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
             type="time"
             aria-label={t('settings.proactive.work.start')}
             value={settings.work_start}
-            className="h-8 w-28 text-aux"
+            className={TIME_INPUT}
             onCommit={(next) => commitWork('work_start', next)}
           />
-          <span className="text-aux text-ink-fg-3" aria-hidden>
+          <span className="text-aux text-ink-fg-2" aria-hidden>
             {t('settings.proactive.to')}
           </span>
           <CommitInput
             type="time"
             aria-label={t('settings.proactive.work.end')}
             value={settings.work_end}
-            className="h-8 w-28 text-aux"
+            className={TIME_INPUT}
             onCommit={(next) => commitWork('work_end', next)}
           />
         </div>
@@ -410,10 +422,10 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
             aria-label={t('settings.proactive.quiet.start')}
             value={settings.quiet_start}
             disabled={!settings.quiet_enabled}
-            className="h-8 w-28 text-aux"
+            className={TIME_INPUT}
             onCommit={(next) => commitQuiet('quiet_start', next)}
           />
-          <span className="text-aux text-ink-fg-3" aria-hidden>
+          <span className="text-aux text-ink-fg-2" aria-hidden>
             {t('settings.proactive.to')}
           </span>
           <CommitInput
@@ -421,7 +433,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
             aria-label={t('settings.proactive.quiet.end')}
             value={settings.quiet_end}
             disabled={!settings.quiet_enabled}
-            className="h-8 w-28 text-aux"
+            className={TIME_INPUT}
             onCommit={(next) => commitQuiet('quiet_end', next)}
           />
         </div>
@@ -436,7 +448,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
           id="proactive-brief-time"
           type="time"
           value={settings.brief_time}
-          className="h-8 w-28 text-aux"
+          className={TIME_INPUT}
           onCommit={(next) => commitTime('brief_time', next)}
         />
       </Row>
@@ -445,21 +457,15 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
         label={t('settings.proactive.interval.label')}
         helper={t('settings.proactive.interval.helper')}
       >
-        <Select
+        <SettingSelect
+          ariaLabel={t('settings.proactive.interval.label')}
           value={String(settings.check_in_interval_min)}
-          onValueChange={(value) => apply({ check_in_interval_min: Number(value) })}
-        >
-          <SelectTrigger className="w-[140px]" aria-label={t('settings.proactive.interval.label')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {CHECK_IN_INTERVALS.map((minutes) => (
-              <SelectItem key={minutes} value={String(minutes)}>
-                {t('settings.proactive.interval.option', { count: minutes })}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={CHECK_IN_INTERVALS.map((minutes) => ({
+            value: String(minutes),
+            label: t('settings.proactive.interval.option', { count: minutes })
+          }))}
+          onChange={(value) => apply({ check_in_interval_min: Number(value) })}
+        />
       </Row>
 
       <Row
@@ -474,7 +480,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
           {effectiveTimezone !== null && effectiveTimezone !== undefined && (
             <code
               data-testid="proactive-timezone-effective"
-              className="font-mono text-micro text-ink-fg-2"
+              className="font-mono text-meta text-ink-fg-2"
             >
               {effectiveTimezone}
             </code>
@@ -484,7 +490,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
             aria-label={t('settings.proactive.timezone.input')}
             placeholder={t('settings.proactive.timezone.placeholder')}
             value={settings.timezone ?? ''}
-            className="h-8 w-44 text-aux"
+            className="w-52"
             onCommit={(next) =>
               next.trim() === ''
                 ? reject('settings.proactive.timezone.invalid')
@@ -495,7 +501,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
           />
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
             disabled={settings.timezone === null}
             onClick={() => apply({ timezone: null })}
@@ -536,18 +542,12 @@ function TriageModelSelect({
       ariaLabel={label}
     />
   ) : (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-[200px]" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((id) => (
-          <SelectItem key={id} value={id}>
-            {id}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <SettingSelect
+      ariaLabel={label}
+      value={value}
+      options={options.map((id) => ({ value: id, label: id }))}
+      onChange={onChange}
+    />
   )
 }
 
@@ -561,7 +561,7 @@ function StatusLine({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div className="px-[var(--settings-tile-px,1rem)] py-3" data-testid="proactive-status">
+    <div className="py-3" data-testid="proactive-status">
       <QueryBoundary
         view={view}
         errorTitle={t('settings.proactive.status.loadFailed')}
@@ -570,7 +570,7 @@ function StatusLine({
         {(status) => {
           const { budget, triage, notifications } = status
           return (
-            <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-aux text-ink-fg-2">
+            <p className="flex flex-wrap items-baseline gap-x-1.5 text-aux tabular-nums text-ink-fg-2 [&>span:not(:last-child)]:after:ml-1.5 [&>span:not(:last-child)]:after:content-['·']">
               <span>
                 {t(
                   budget.fallback_charged_calls > 0
@@ -583,7 +583,7 @@ function StatusLine({
               <span>{t('settings.proactive.status.queued', { count: triage.queued })}</span>
               <span>
                 {t('settings.proactive.status.model')}{' '}
-                <code className="font-mono text-micro">{model}</code>
+                <code className="font-mono text-meta">{model}</code>
               </span>
               <span>
                 {triage.last_status === null
@@ -594,7 +594,7 @@ function StatusLine({
                 {triage.last_error_code !== null && (
                   <>
                     {' '}
-                    <code className="font-mono text-micro">{triage.last_error_code}</code>
+                    <code className="font-mono text-meta">{triage.last_error_code}</code>
                   </>
                 )}
               </span>

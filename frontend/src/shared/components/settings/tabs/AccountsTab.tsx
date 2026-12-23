@@ -1,10 +1,9 @@
-// Sprint 18 §PR D — Accounts tab. Notion + 邮件源 (applescript / davmail) + 签名.
+// 「账户与同步」的六页：邮件账户与连接、文件夹、同步、Teams、Notion、签名。
 //
 // 邮件源 Section (重做): 顶部 SegmentedControl 切 MAILAGENT_BACKEND
 // (applescript | davmail), 下方按选中源条件渲染对应字段面板。源切换 + 任何源字段
 // 改动都需重启后端 (config.py 单例化, 不支持热 reload) → markRestartRequired。
-// SYNC_MAILBOXES 两源共享 (从 SyncTab 移来); davmail 面板还吸纳了原 SyncTab 的
-// 「自定义文件夹同步」整段 (FolderPicker 自带 davmail 门控)。
+// 只对 Mail.app 有用的设置（账户名、收件箱名、监听邮箱、防休眠）都在第一页；文件夹页只有 DavMail 才显示。
 //
 // web build (VITE_BUILD_TARGET==='web') 下 env.set 是 notImplemented → 源切换
 // SegmentedControl disabled (同 EnvField 的 isWeb 只读处理); 字段面板里的 EnvField
@@ -21,14 +20,15 @@ import * as React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Info } from 'lucide-react'
-
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
-import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
+import { authExpiryLabel, formatAuthTime } from '@shared/components/davmail/reauthUi'
+import { TriangleAlert } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Surface } from '@shared/components/ui/Surface'
 import { DavMailManagedCard } from '@shared/components/davmail/DavMailManagedCard'
 import { useDavMailReauthStore } from '@shared/state/davmail-reauth'
 import { SegmentedControl } from '@shared/components/ui/segmented'
@@ -52,21 +52,25 @@ import { notionOauthAvailable } from '@shared/lib/notionOauthIpc'
 
 import { fetchNotionOauthEnabled } from '../custom-ai/shared'
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
-import { PageHeader } from '../parts/PageHeader'
 import { Section } from '../parts/Section'
 import { EnvField } from '../parts/EnvField'
 import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { FolderPicker } from '../parts/FolderPicker'
 import { Row } from '../parts/Row'
+import { KeepAliveSection } from '../parts/KeepAliveSection'
 import { NotionConnection } from '../parts/NotionConnection'
+import { NotionWriteSection } from '../parts/NotionWriteSection'
 import { envErrorDetail, settleEnvWrite } from '../parts/envWrite'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
-import { settingsTabLabelKey } from '../settingsTabMeta'
 import { TeamsSettingsSection } from '../TeamsSettingsSection'
+import { SyncTab } from './SyncTab'
 
 /** backend 值域/平台过滤单源 = @shared/lib/mailBackend (禁止此处再写字面量表)。 */
 type MailBackend = MailBackendKind
+
+/** 留空时后端用的账户名和文件夹名（src/config.py 的缺省值），是 Mail.app 里的原名，不随界面语言变。 */
+const MAIL_APP_DEFAULTS = { account: 'Exchange', inbox: '收件箱' }
 
 /** 读单个 managed-env 值, 不订阅整个 store (仿 FolderPicker/RemoteAccessTab)。 */
 function useEnvValue(key: string): string {
@@ -86,17 +90,16 @@ function NotionDisabledNotice(): React.ReactElement | null {
   const dbId = useEnvValue('EMAIL_DATABASE_ID')
   if (!ready || (token.trim() !== '' && dbId.trim() !== '')) return null
   return (
-    <div
-      role="status"
-      className="flex items-start gap-2.5 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2.5"
-    >
-      <AlertTriangle size={14} className="shrink-0 mt-0.5 text-warn" aria-hidden="true" />
-      <p className="text-aux text-ink-fg-1 leading-relaxed">
-        {t('settings.accounts.notion.disabledNotice', {
-          defaultValue:
-            'Notion 未配置：镜像同步 / 项目周报 / 日历同步已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。'
-        })}
-      </p>
+    <div className="py-2.5">
+      <Surface role="status" className="flex items-start gap-2 text-aux text-warn">
+        <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+        <p>
+          {t('settings.accounts.notion.disabledNotice', {
+            defaultValue:
+              'Notion 未配置：镜像同步 / 项目周报 / 日历同步已停用，邮件仅在本地同步（列表、搜索、AI 分类等本地功能不受影响）。填齐 Token 与邮件数据库 ID 并重启后启用。'
+          })}
+        </p>
+      </Surface>
     </div>
   )
 }
@@ -111,7 +114,11 @@ function NotionDisabledNotice(): React.ReactElement | null {
  *  状态源 = sync_state davmail.folder_size_limit.*, 经 admin.davmailHealth 读
  *  (与 DavMailHealthCard 同 queryKey, 同页不重复请求)。后端没跑过同步 (老版本 /
  *  非 davmail 模式) → 字段为空 → 不渲染。 */
-function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): React.ReactElement | null {
+function FolderSizeLimitStatus({
+  managed = false
+}: {
+  managed?: boolean
+}): React.ReactElement | null {
   const { t } = useTranslation()
   const api = useMailApi()
   const { data } = useQuery({
@@ -172,24 +179,39 @@ function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): Reac
   }
 
   return (
-    <div className="px-[var(--settings-tile-px,1rem)] pb-[var(--settings-tile-py,0.875rem)] -mt-1">
-      <div
-        role="status"
-        className={cn(
-          'flex items-start gap-2 rounded-lg border px-2.5 py-2',
-          problem ? 'border-warn/30 bg-warn/10' : 'border-ink-border bg-ink-2/50'
-        )}
-      >
-        {problem ? (
-          <AlertTriangle size={13} className="shrink-0 mt-0.5 text-warn" aria-hidden="true" />
-        ) : (
-          <Info size={13} className="shrink-0 mt-0.5 text-ink-fg-2" aria-hidden="true" />
-        )}
-        <p className={cn('text-aux leading-relaxed', problem ? 'text-ink-fg-1' : 'text-ink-fg-2')}>
-          {text}
-        </p>
-      </div>
-    </div>
+    <Surface
+      role="status"
+      className={cn(
+        'mb-2.5 flex items-start gap-2 text-aux',
+        problem ? 'text-warn' : 'text-ink-fg-2'
+      )}
+    >
+      {problem ? (
+        <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+      ) : null}
+      <p className="min-w-0 break-words">{text}</p>
+    </Surface>
+  )
+}
+
+/** 到期天数；知道具体时间时，悬停说明里给出。 */
+function AuthExpiry({
+  expiresAt,
+  className,
+  children
+}: {
+  expiresAt: string | null
+  className: string | undefined
+  children: React.ReactNode
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const text = <span className={className}>{children}</span>
+  return expiresAt ? (
+    <HoverTip asChild text={t('admin.davmail.expiresAt', { time: expiresAt })}>
+      {text}
+    </HoverTip>
+  ) : (
+    text
   )
 }
 
@@ -197,7 +219,7 @@ function FolderSizeLimitStatus({ managed = false }: { managed?: boolean }): Reac
  *  由租户策略决定（默认 30 天），快到期时也可以在这里提前续。数据与 FolderSizeLimitStatus
  *  同一条 davmailHealth 查询。 */
 function DavMailAuthRow(): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const api = useMailApi()
   const openReauth = useDavMailReauthStore((s) => s.openDialog)
   const { data } = useQuery({
@@ -215,14 +237,14 @@ function DavMailAuthRow(): React.ReactElement {
       helper={
         // 数据没到之前不出到期行：先闪一句「未记录」再变成天数会让人误以为没记录。
         data ? (
-          <span
-            className={cn(
+          <AuthExpiry
+            expiresAt={formatAuthTime(data.auth_expires_at, i18n.language)}
+            className={
               level === 'critical' ? 'text-fail' : level === 'warning' ? 'text-warn' : undefined
-            )}
-            title={data.auth_expires_at ?? undefined}
+            }
           >
             {authExpiryLabel(t, daysLeft)}
-          </span>
+          </AuthExpiry>
         ) : undefined
       }
     >
@@ -330,38 +352,28 @@ function MailSourceSection(): React.ReactElement {
   )
 
   return (
-    <Section
-      title={t('settings.accounts.source.title', { defaultValue: '邮件账户与连接' })}
-      helper={t('settings.accounts.source.helper', {
-        defaultValue:
-          '选择 MailAgent 如何读写你的邮件。切换源或连接方式需重启后端生效。'
-      })}
-    >
-      <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-        <div className="flex items-center gap-3">
-          <span className="text-aux font-medium text-ink-fg shrink-0">
-            {t('settings.accounts.source.pickLabel', { defaultValue: '邮件源选择:' })}
-          </span>
-          <SegmentedControl<MailBackend>
-            value={backend}
-            onChange={(v) => void onSourceChange(v)}
-            fluid
-            tone="accent"
-            ariaLabel={t('settings.accounts.source.ariaLabel', { defaultValue: '邮件源' })}
-            options={availableBackendsForPlatform(platform).map((v) => ({
-              value: v,
-              label:
-                v === 'applescript'
-                  ? t('settings.accounts.source.applescript', { defaultValue: 'Mail.app' })
-                  : v === 'davmail'
-                    ? t('settings.accounts.source.davmail', { defaultValue: 'DavMail' })
-                    : t('settings.accounts.source.outlookCom')
-            }))}
-            className={isWeb ? 'pointer-events-none opacity-60' : undefined}
-          />
-          <SavedIndicator status={sourceStatus} />
-        </div>
-      </div>
+    <Section>
+      <Row
+        label={t('settings.accounts.source.pickLabel', { defaultValue: '邮件源选择:' })}
+        status={<SavedIndicator status={sourceStatus} />}
+      >
+        <SegmentedControl<MailBackend>
+          value={backend}
+          onChange={(v) => void onSourceChange(v)}
+          fluid
+          ariaLabel={t('settings.accounts.source.ariaLabel', { defaultValue: '邮件源' })}
+          options={availableBackendsForPlatform(platform).map((v) => ({
+            value: v,
+            label:
+              v === 'applescript'
+                ? t('settings.accounts.source.applescript', { defaultValue: 'Mail.app' })
+                : v === 'davmail'
+                  ? t('settings.accounts.source.davmail', { defaultValue: 'DavMail' })
+                  : t('settings.accounts.source.outlookCom')
+          }))}
+          className={isWeb ? 'pointer-events-none opacity-60' : undefined}
+        />
+      </Row>
 
       {backend === 'applescript' ? (
         <>
@@ -376,18 +388,21 @@ function MailSourceSection(): React.ReactElement {
             control="text"
             label={t('settings.accounts.mail.accountName.label')}
             helper={t('settings.accounts.mail.accountName.helper')}
+            placeholder={MAIL_APP_DEFAULTS.account}
           />
           <EnvField
             envKey="MAIL_INBOX_NAME"
             control="text"
             label={t('settings.accounts.mail.inboxName.label')}
             helper={t('settings.accounts.mail.inboxName.helper')}
+            placeholder={MAIL_APP_DEFAULTS.inbox}
           />
           <EnvField
-            envKey="MAIL_SENT_NAME"
-            control="text"
-            label={t('settings.accounts.mail.sentName.label')}
-            helper={t('settings.accounts.mail.sentName.helper')}
+            envKey="SYNC_MAILBOXES"
+            control="tag-list"
+            label={t('settings.sync.mailboxes.label')}
+            helper={t('settings.sync.mailboxes.helper')}
+            placeholder={t('settings.sync.mailboxes.placeholder') ?? undefined}
           />
         </>
       ) : backend === 'outlook_com' ? (
@@ -400,10 +415,8 @@ function MailSourceSection(): React.ReactElement {
             label={t('settings.accounts.outlookCom.userEmail.label')}
             helper={t('settings.accounts.outlookCom.userEmail.helper')}
           />
-          <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-            <p className="text-aux text-ink-fg-1 leading-relaxed">
-              {t('settings.accounts.outlookCom.notice')}
-            </p>
+          <div className="py-2.5">
+            <p className="text-aux text-ink-fg-2">{t('settings.accounts.outlookCom.notice')}</p>
           </div>
         </>
       ) : (
@@ -415,7 +428,7 @@ function MailSourceSection(): React.ReactElement {
               defaultValue: '邮箱登录名'
             })}
             helper={t('settings.accounts.davmail.userEmail.helper', {
-              defaultValue: '登录 DavMail 时用的用户名，通常就是你的邮箱地址'
+              defaultValue: '登录 DavMail 时用的用户名，通常就是你的邮箱地址。'
             })}
           />
           <DavMailManagedCard userEmail={userEmailVal} />
@@ -429,14 +442,15 @@ function MailSourceSection(): React.ReactElement {
                   '内置托管模式已自动管理本机监听地址、端口与加密密钥；仅当你自行运维外部 DavMail 时才需要切换。'
               })}
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-                <span className="text-aux text-ink-fg-2">
+              <div className="flex items-center gap-4 py-2.5">
+                <span className="min-w-0 flex-1 text-aux text-ink-fg-2">
                   {t('settings.accounts.davmail.managed.legacyCredentialsHelper')}
                 </span>
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
+                  className="shrink-0"
                   disabled={switchingExternal || isWeb}
                   onClick={() => void handleSwitchToExternalDavmail()}
                 >
@@ -455,15 +469,17 @@ function MailSourceSection(): React.ReactElement {
                   defaultValue: '外部 DavMail 连接（Host / 端口）'
                 })}
                 helper={t('settings.accounts.davmail.advanced.helper', {
-                  defaultValue: '外部自建 DavMail 桥的 host 与端口；默认 127.0.0.1 / 1143 / 1025 / 1080。'
+                  defaultValue: '只有改过 DavMail 的地址或端口时，才需要填。'
                 })}
               >
                 <EnvField
                   envKey="DAVMAIL_HOST"
                   control="text"
-                  label={t('settings.accounts.davmail.host.label', { defaultValue: 'DavMail Host' })}
+                  label={t('settings.accounts.davmail.host.label', {
+                    defaultValue: 'DavMail Host'
+                  })}
                   helper={t('settings.accounts.davmail.host.helper', {
-                    defaultValue: 'davmail 桥监听地址，默认 127.0.0.1。'
+                    defaultValue: 'DavMail 所在电脑的地址，留空就是这台电脑。'
                   })}
                   placeholder="127.0.0.1"
                 />
@@ -471,10 +487,13 @@ function MailSourceSection(): React.ReactElement {
                   envKey="DAVMAIL_IMAP_PORT"
                   control="number"
                   format="port"
-                  label={t('settings.accounts.davmail.imapPort.label', { defaultValue: 'IMAP 端口' })}
-                  helper={t('settings.accounts.davmail.imapPort.helper', {
-                    defaultValue: '默认 1143。'
+                  label={t('settings.accounts.davmail.imapPort.label', {
+                    defaultValue: 'IMAP 端口'
                   })}
+                  helper={t('settings.accounts.davmail.imapPort.helper', {
+                    defaultValue: '收信用。'
+                  })}
+                  placeholder="1143"
                   min={1}
                   max={65535}
                 />
@@ -482,10 +501,13 @@ function MailSourceSection(): React.ReactElement {
                   envKey="DAVMAIL_SMTP_PORT"
                   control="number"
                   format="port"
-                  label={t('settings.accounts.davmail.smtpPort.label', { defaultValue: 'SMTP 端口' })}
-                  helper={t('settings.accounts.davmail.smtpPort.helper', {
-                    defaultValue: '默认 1025。'
+                  label={t('settings.accounts.davmail.smtpPort.label', {
+                    defaultValue: 'SMTP 端口'
                   })}
+                  helper={t('settings.accounts.davmail.smtpPort.helper', {
+                    defaultValue: '发信用。'
+                  })}
+                  placeholder="1025"
                   min={1}
                   max={65535}
                 />
@@ -497,8 +519,9 @@ function MailSourceSection(): React.ReactElement {
                     defaultValue: 'CalDAV 端口'
                   })}
                   helper={t('settings.accounts.davmail.caldavPort.helper', {
-                    defaultValue: '日历同步用，默认 1080。'
+                    defaultValue: '日历同步用。'
                   })}
+                  placeholder="1080"
                   min={1}
                   max={65535}
                 />
@@ -511,25 +534,71 @@ function MailSourceSection(): React.ReactElement {
   )
 }
 
-/** 邮件同步与文件夹 Section — 自定义文件夹选择器、草稿/已读状态同步、文件夹上限与发件映射。 */
-function MailSyncSection(): React.ReactElement | null {
+/** 文件夹页 — 自定义文件夹选择器、草稿/已读状态同步、文件夹上限与发件映射。都是 DavMail 的能力，
+ *  别的收信方式不显示这一页（useVisibleSettingsPages）。 */
+function MailSyncSection(): React.ReactElement {
   const { t } = useTranslation()
-  const platform = React.useMemo(() => detectUiPlatform(), [])
-  const rawBackend = useEnvValue('MAILAGENT_BACKEND')
-  const backend: MailBackend = coerceMailBackendForPlatform(rawBackend, platform)
   const davmailManagedRaw = useEnvValue('DAVMAIL_MANAGED')
   const davmailManaged = davmailManagedRaw === 'true' || davmailManagedRaw === '1'
 
-  if (backend === 'outlook_com') return null
-
   return (
-    <Section
-      title={t('settings.accounts.mailSync.title', { defaultValue: '邮件同步与文件夹' })}
-      helper={t('settings.accounts.mailSync.helper', {
-        defaultValue: '控制要同步的邮箱文件夹、草稿/已读状态以及单个文件夹曝光上限。'
-      })}
-    >
-      {backend === 'applescript' ? (
+    <Section>
+      <div id={SETTINGS_ANCHORS.folderSync} className={`py-2.5 ${AI_TAB_ANCHOR_SCROLL_MT}`}>
+        <div className="text-body text-ink-fg">
+          {t('settings.folder.section.title', { defaultValue: '自定义文件夹同步' })}
+        </div>
+        <div className="mb-2 text-aux text-ink-fg-2">
+          {t('settings.folder.section.helper', {
+            defaultValue: '选中的文件夹也会同步进来，和收件箱一样能分类、搜索、写入 Notion。'
+          })}
+        </div>
+        <FolderPicker />
+      </div>
+      <EnvField
+        envKey="DRAFTS_SYNC_ENABLED"
+        control="toggle"
+        defaultOn
+        label={t('settings.accounts.davmail.draftsSync.label', {
+          defaultValue: '草稿箱同步'
+        })}
+        helper={t('settings.accounts.davmail.draftsSync.helper', {
+          defaultValue: '把 Exchange 草稿箱同步进本地列表（仅本地，不进 Notion / AI / 飞书）。'
+        })}
+      />
+      <EnvField
+        envKey="MAILAGENT_INBOUND_READ_RECONCILE_ENABLED"
+        control="toggle"
+        label={t('settings.accounts.davmail.readReconcile.label', {
+          defaultValue: '别处已读同步'
+        })}
+        helper={t('settings.accounts.davmail.readReconcile.helper', {
+          defaultValue:
+            '在 Outlook 里标为已读后，这里的收件箱也会变成已读，每 5 分钟检查一次。改回未读和加旗标不会同步过来。'
+        })}
+      />
+      {/* 生效状态和上面的输入框是一项，中间不画分隔线。 */}
+      <div>
+        <EnvField
+          envKey="DAVMAIL_FOLDER_SIZE_LIMIT"
+          control="number"
+          label={t('settings.accounts.davmail.folderSizeLimit.label')}
+          helper={t('settings.accounts.davmail.folderSizeLimit.helper')}
+          tip={t('settings.accounts.davmail.folderSizeLimit.tip')}
+          unit={t('settings.units.messages')}
+          placeholder="500"
+          min={0}
+          max={100000}
+        />
+        <FolderSizeLimitStatus managed={davmailManaged} />
+      </div>
+      <AdvancedDisclosure
+        label={t('settings.accounts.davmail.mailSyncMore.title', {
+          defaultValue: '更多文件夹与发件设置'
+        })}
+        helper={t('settings.accounts.davmail.mailSyncMore.helper', {
+          defaultValue: '调整核心监听邮箱、首次同步窗口与发件/草稿文件夹名称映射。'
+        })}
+      >
         <EnvField
           envKey="SYNC_MAILBOXES"
           control="tag-list"
@@ -537,133 +606,70 @@ function MailSyncSection(): React.ReactElement | null {
           helper={t('settings.sync.mailboxes.helper')}
           placeholder={t('settings.sync.mailboxes.placeholder') ?? undefined}
         />
-      ) : (
-        <>
-          <div
-            id={SETTINGS_ANCHORS.folderSync}
-            className={`px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)] ${AI_TAB_ANCHOR_SCROLL_MT}`}
-          >
-            <div className="text-aux font-medium text-ink-fg">
-              {t('settings.folder.section.title', { defaultValue: '自定义文件夹同步' })}
-            </div>
-            <div className="text-aux text-ink-fg-2 mt-0.5 mb-3 leading-relaxed">
-              {t('settings.folder.section.helper', {
-                defaultValue:
-                  '选择要同步进 MailAgent 的文件夹；邮件将享受 AI 分类、Notion 同步、全文搜索等完整能力。默认一个不选。'
-              })}
-            </div>
-            <FolderPicker />
-          </div>
-          <EnvField
-            envKey="DRAFTS_SYNC_ENABLED"
-            control="toggle"
-            defaultOn
-            label={t('settings.accounts.davmail.draftsSync.label', {
-              defaultValue: '草稿箱同步'
-            })}
-            helper={t('settings.accounts.davmail.draftsSync.helper', {
-              defaultValue: '把 Exchange 草稿箱同步进本地列表（仅本地，不进 Notion / AI / 飞书）。'
-            })}
-          />
-          <EnvField
-            envKey="MAILAGENT_INBOUND_READ_RECONCILE_ENABLED"
-            control="toggle"
-            label={t('settings.accounts.davmail.readReconcile.label', {
-              defaultValue: '别处已读同步'
-            })}
-            helper={t('settings.accounts.davmail.readReconcile.helper', {
-              defaultValue:
-                '在 Outlook 或网页版 Outlook 里把邮件标为已读后，本地收件箱的未读数会跟着更新（仅收件箱，仅「未读→已读」单向，不影响已读→未读或旗标）。每 5 分钟检查一次，默认关闭。'
-            })}
-          />
-          <EnvField
-            envKey="DAVMAIL_FOLDER_SIZE_LIMIT"
-            control="number"
-            label={t('settings.accounts.davmail.folderSizeLimit.label')}
-            helper={t('settings.accounts.davmail.folderSizeLimit.helper')}
-            min={0}
-            max={100000}
-          />
-          <FolderSizeLimitStatus managed={davmailManaged} />
-          <AdvancedDisclosure
-            label={t('settings.accounts.davmail.mailSyncMore.title', {
-              defaultValue: '更多文件夹与发件设置'
-            })}
-            helper={t('settings.accounts.davmail.mailSyncMore.helper', {
-              defaultValue: '调整核心监听邮箱、首次同步窗口与发件/草稿文件夹名称映射。'
-            })}
-          >
-            <EnvField
-              envKey="SYNC_MAILBOXES"
-              control="tag-list"
-              label={t('settings.sync.mailboxes.label')}
-              helper={t('settings.sync.mailboxes.helper')}
-              placeholder={t('settings.sync.mailboxes.placeholder') ?? undefined}
-            />
-            <EnvField
-              envKey="FOLDER_SYNC_PAST_DAYS"
-              control="number"
-              label={t('settings.folder.window.pastDays.label', {
-                defaultValue: '首次同步窗口（天）'
-              })}
-              helper={t('settings.folder.window.pastDays.helper', {
-                defaultValue: '只拉最近 N 天；越大首次越慢、占空间越多。'
-              })}
-              min={1}
-              max={3650}
-            />
-            <EnvField
-              envKey="FOLDER_SYNC_MAX_MESSAGES"
-              control="number"
-              label={t('settings.folder.window.maxMessages.label', {
-                defaultValue: '单文件夹上限（封）'
-              })}
-              helper={t('settings.folder.window.maxMessages.helper', {
-                defaultValue: '防极端大邮箱；超出按时间降序截断。'
-              })}
-              min={100}
-              max={50000}
-            />
-            <EnvField
-              envKey="DAVMAIL_ARCHIVE_SENT"
-              control="toggle"
-              label={t('settings.accounts.davmail.archiveSent.label', {
-                defaultValue: '发送后归档到已发送'
-              })}
-              helper={t('settings.accounts.davmail.archiveSent.helper', {
-                defaultValue: '开启后通过 SMTP 发出的邮件会写入已发送文件夹。'
-              })}
-            />
-            <EnvField
-              envKey="DAVMAIL_DRAFTS_FOLDER"
-              control="text"
-              label={t('settings.accounts.davmail.draftsFolder.label', {
-                defaultValue: '草稿箱文件夹名'
-              })}
-              helper={t('settings.accounts.davmail.draftsFolder.helper', {
-                defaultValue: '留空自动探测；仅服务器草稿箱名非标准时才需手填。'
-              })}
-            />
-            <EnvField
-              envKey="DAVMAIL_SENT_FOLDER"
-              control="text"
-              label={t('settings.accounts.davmail.sentFolder.label', {
-                defaultValue: '已发送文件夹名'
-              })}
-              helper={t('settings.accounts.davmail.sentFolder.helper', {
-                defaultValue: '留空自动探测；仅在「发送后归档」开启且服务器名非标准时才需手填。'
-              })}
-            />
-          </AdvancedDisclosure>
-        </>
-      )}
+        <EnvField
+          envKey="FOLDER_SYNC_PAST_DAYS"
+          control="number"
+          label={t('settings.folder.window.pastDays.label', {
+            defaultValue: '首次同步窗口（天）'
+          })}
+          helper={t('settings.folder.window.pastDays.helper', {
+            defaultValue: '只拉最近 N 天；越大首次越慢、占空间越多。'
+          })}
+          placeholder="90"
+          min={1}
+          max={3650}
+        />
+        <EnvField
+          envKey="FOLDER_SYNC_MAX_MESSAGES"
+          control="number"
+          label={t('settings.folder.window.maxMessages.label', {
+            defaultValue: '每个文件夹最多同步'
+          })}
+          helper={t('settings.folder.window.maxMessages.helper', {
+            defaultValue: '超出时只同步较新的邮件，更早的以后也不会补上。'
+          })}
+          unit={t('settings.units.messages')}
+          placeholder="2000"
+          min={100}
+          max={50000}
+        />
+        <EnvField
+          envKey="DAVMAIL_ARCHIVE_SENT"
+          control="toggle"
+          label={t('settings.accounts.davmail.archiveSent.label', {
+            defaultValue: '发送后归档到已发送'
+          })}
+          helper={t('settings.accounts.davmail.archiveSent.helper', {
+            defaultValue: '开启后通过 SMTP 发出的邮件会写入已发送文件夹。'
+          })}
+        />
+        <EnvField
+          envKey="DAVMAIL_DRAFTS_FOLDER"
+          control="text"
+          label={t('settings.accounts.davmail.draftsFolder.label', {
+            defaultValue: '草稿箱文件夹名'
+          })}
+          helper={t('settings.accounts.davmail.draftsFolder.helper', {
+            defaultValue: '留空自动探测；仅服务器草稿箱名非标准时才需手填。'
+          })}
+        />
+        <EnvField
+          envKey="DAVMAIL_SENT_FOLDER"
+          control="text"
+          label={t('settings.accounts.davmail.sentFolder.label', {
+            defaultValue: '已发送文件夹名'
+          })}
+          helper={t('settings.accounts.davmail.sentFolder.helper', {
+            defaultValue: '留空自动探测；仅在「发送后归档」开启且服务器名非标准时才需手填。'
+          })}
+        />
+      </AdvancedDisclosure>
     </Section>
   )
 }
 
 /** 日历同步 Section — 按 backend 条件渲染（从 SyncTab 迁来，归账户）。
- *  applescript 走本机 Calendar.app（AppleScript / EventKit）；davmail 走 CalDAV
- *  （把 Exchange 日历拉进本地）。
+ *  日历只有 DavMail 的 CalDAV 这一条来路；用 Mail.app 收信时只说明怎么打开。
  *  🔴 Windows 恒不渲染（owner 2026-08-13 拍板：日历整体出范围，不论 backend）。 */
 function CalendarSyncSection(): React.ReactElement | null {
   const { t } = useTranslation()
@@ -677,71 +683,40 @@ function CalendarSyncSection(): React.ReactElement | null {
     <Section
       title={t('settings.sync.calendar.title', { defaultValue: '日历同步' })}
       helper={
-        backend === 'davmail'
-          ? davmailManaged
-            ? t('settings.accounts.calendar.helperDavmailManaged', {
-                defaultValue: 'DavMail 经内置托管 CalDAV 自动把 Exchange 日历同步进本地。'
-              })
-            : t('settings.accounts.calendar.helperDavmail', {
-                defaultValue:
-                  'DavMail 经 CalDAV 把 Exchange 日历同步进本地（端口见上方「外部 DavMail 连接 · CalDAV 端口」）。'
-              })
-          : t('settings.accounts.calendar.helperApplescript')
+        backend === 'davmail' && !davmailManaged
+          ? t('settings.accounts.calendar.helperDavmail', {
+              defaultValue: 'CalDAV 端口在「邮件账户与连接」的「外部 DavMail 连接」里改。'
+            })
+          : undefined
       }
     >
-      {backend === 'applescript' ? (
-        <>
-          <EnvField
-            envKey="CALENDAR_SYNC_MODE"
-            control="select"
-            label={t('settings.sync.calendar.syncMode.label')}
-            helper={t('settings.sync.calendar.syncMode.helper')}
-            options={[
-              {
-                value: 'applescript',
-                label: t('settings.sync.calendar.syncMode.options.applescript')
-              },
-              { value: 'eventkit', label: t('settings.sync.calendar.syncMode.options.eventkit') }
-            ]}
-          />
-          <EnvField
-            envKey="CALENDAR_PAST_DAYS"
-            control="number"
-            label={t('settings.sync.calendar.pastDays.label')}
-            helper={t('settings.sync.calendar.pastDays.helper')}
-            min={0}
-            max={365}
-          />
-          <EnvField
-            envKey="CALENDAR_FUTURE_DAYS"
-            control="number"
-            label={t('settings.sync.calendar.futureDays.label')}
-            helper={t('settings.sync.calendar.futureDays.helper')}
-            min={0}
-            max={365}
-          />
-        </>
+      {backend !== 'davmail' ? (
+        <div className="py-2.5">
+          <p className="text-aux text-ink-fg-2">{t('settings.accounts.calendar.needsDavmail')}</p>
+        </div>
       ) : (
         <>
           <EnvField
             envKey="CALENDAR_CALDAV_SYNC_ENABLED"
             control="toggle"
             label={t('settings.accounts.calendar.caldav.enabled.label', {
-              defaultValue: '启用 CalDAV 日历同步'
+              defaultValue: '同步 Exchange 日历'
             })}
             helper={t('settings.accounts.calendar.caldav.enabled.helper', {
-              defaultValue: '开启后从 DavMail CalDAV 周期性拉取 Exchange 日历进本地。'
+              defaultValue: '通过 DavMail 读取日历。'
             })}
           />
           <EnvField
             envKey="CALENDAR_CALDAV_SYNC_POLL_INTERVAL_SEC"
             control="number"
             label={t('settings.accounts.calendar.caldav.poll.label', {
-              defaultValue: '轮询间隔（秒）'
+              defaultValue: '检查间隔'
             })}
             helper={t('settings.accounts.calendar.caldav.poll.helper', {
-              defaultValue: '每隔多少秒检查一次日历变化，默认 60。'
+              defaultValue: '隔多久检查一次日历变化。'
             })}
+            unit={t('settings.units.seconds')}
+            placeholder="60"
             min={10}
             max={3600}
           />
@@ -752,8 +727,9 @@ function CalendarSyncSection(): React.ReactElement | null {
               defaultValue: '过去多少天'
             })}
             helper={t('settings.accounts.calendar.caldav.pastDays.helper', {
-              defaultValue: '回溯历史事件窗口，默认 30。'
+              defaultValue: '从今天往前，同步多少天的日程。'
             })}
+            placeholder="30"
             min={0}
             max={3650}
           />
@@ -764,26 +740,11 @@ function CalendarSyncSection(): React.ReactElement | null {
               defaultValue: '未来多少天'
             })}
             helper={t('settings.accounts.calendar.caldav.futureDays.helper', {
-              defaultValue: '向前扩展窗口，默认 180。'
+              defaultValue: '从今天往后，同步多少天的日程。'
             })}
+            placeholder="180"
             min={0}
             max={3650}
-          />
-          {/* Lane 2 #4 — 会前提醒提前量。纯偏好、零风险; 提醒挂 CalendarSyncWorker
-              (davmail CalDAV 路径), 故只在 davmail 分支渲染; 无岛时静默不提醒。 */}
-          <EnvField
-            envKey="CALENDAR_REMINDER_LEAD_MINUTES"
-            control="number"
-            label={t('settings.accounts.calendar.reminderLead.label', {
-              defaultValue: '会前提醒提前量（分钟）'
-            })}
-            helper={t('settings.accounts.calendar.reminderLead.helper', {
-              defaultValue:
-                '日程开始前多少分钟在灵动岛弹提醒卡，默认 10。需启用上方 CalDAV 日历同步和灵动岛；同一场会议只提醒一次。'
-            })}
-            min={0}
-            max={720}
-            placeholder="10"
           />
         </>
       )}
@@ -865,58 +826,67 @@ function SignatureSection(): React.ReactElement {
   }
 
   return (
-    <Section
-      title={t('settings.accounts.signature.title', { defaultValue: '邮件签名' })}
-      meta={<SavedIndicator status={status} />}
-      helper={t('settings.accounts.signature.helper', {
-        defaultValue: '撰写邮件时点工具栏「签名」按钮，在光标处插入。支持纯文本或 HTML。'
-      })}
-    >
-      <textarea
-        value={value}
-        disabled={saved === null}
-        readOnly={isWeb || status === 'saving'}
-        onChange={(e) => {
-          setValue(e.target.value)
-          setStatus('idle')
-        }}
-        onBlur={() => void save()}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
-          if (matchesKeymap(e, 'fieldSubmit')) {
-            e.preventDefault()
-            void save()
-          } else if (e.key === 'Escape' && saved !== null && value !== saved) {
-            e.preventDefault()
-            setValue(saved)
+    <Section>
+      <div className="py-2.5">
+        <textarea
+          value={value}
+          disabled={saved === null}
+          readOnly={isWeb || status === 'saving'}
+          onChange={(e) => {
+            setValue(e.target.value)
             setStatus('idle')
+          }}
+          onBlur={() => void save()}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return
+            if (matchesKeymap(e, 'fieldSubmit')) {
+              e.preventDefault()
+              void save()
+            } else if (e.key === 'Escape' && saved !== null && value !== saved) {
+              e.preventDefault()
+              setValue(saved)
+              setStatus('idle')
+            }
+          }}
+          rows={5}
+          placeholder={
+            saved === null
+              ? undefined
+              : t('settings.accounts.signature.placeholder', {
+                  defaultValue: '例如：\n<用户姓名>\n<公司或团队名称>'
+                })
           }
-        }}
-        rows={5}
-        placeholder={
-          saved === null
-            ? undefined
-            : t('settings.accounts.signature.placeholder', {
-                defaultValue: '例如：\n<用户姓名>\n<公司或团队名称>'
-              })
-        }
-        aria-label={t('settings.accounts.signature.title', { defaultValue: '邮件签名' })}
-        className="w-full rounded-lg border border-ink-border bg-ink-2/60 px-3 py-2.5 text-aux text-ink-fg placeholder:text-ink-fg-3 leading-relaxed resize-y outline-none transition-colors duration-fast focus:border-coral/40 scrollbar-thin disabled:opacity-60"
-      />
-      {loadFailed ? (
-        <div role="alert" className="flex items-center justify-between gap-3 px-3 py-2">
-          <span className="text-aux text-fail">{t('settings.accounts.signature.loadFailed')}</span>
-          <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>
-            {t('common.reload')}
-          </Button>
-        </div>
-      ) : (
-        <p className="px-3 py-2 text-aux text-ink-fg-2">
-          {isWeb
-            ? t('settings.accounts.signature.readonly')
-            : t('settings.accounts.signature.saveHint', { keys: shortcutDisplay('fieldSubmit') })}
-        </p>
-      )}
+          aria-label={t('settings.accounts.signature.title', { defaultValue: '邮件签名' })}
+          className={cn(
+            'block w-full resize-y rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-2.5',
+            'text-aux text-ink-fg placeholder:text-ink-fg-3 scrollbar-thin',
+            'transition-colors duration-fast ease-standard',
+            'focus-visible:border-coral/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+            'disabled:cursor-not-allowed disabled:opacity-50'
+          )}
+        />
+        {loadFailed ? (
+          <div role="alert" className="flex items-center justify-between gap-3 pt-2">
+            <span className="text-aux text-fail">
+              {t('settings.accounts.signature.loadFailed')}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+              {t('common.reload')}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3 pt-2 text-aux text-ink-fg-2">
+            <p>
+              {isWeb
+                ? t('settings.accounts.signature.readonly')
+                : t('settings.accounts.signature.saveHint', {
+                    keys: shortcutDisplay('fieldSubmit')
+                  })}
+            </p>
+            <SavedIndicator status={status} />
+          </div>
+        )}
+      </div>
     </Section>
   )
 }
@@ -967,7 +937,7 @@ function NotionSection(): React.ReactElement {
   )
 
   return (
-    <Section title={t('settings.accounts.notion.title')}>
+    <Section>
       <NotionDisabledNotice />
       {oauthUi ? (
         <>
@@ -990,40 +960,54 @@ function NotionSection(): React.ReactElement {
   )
 }
 
-export interface AccountsTabProps {
-  /** 由 SettingsShell 传入的同步窗口/历史/节拍区块（直接测试 <AccountsTab /> 时省略）。 */
-  syncSlot?: React.ReactNode
-}
-
-export function AccountsTab({ syncSlot }: AccountsTabProps = {}): React.ReactElement {
-  const { t } = useTranslation()
-
+export function AccountsMailPage(): React.ReactElement {
+  const mailApp =
+    coerceMailBackendForPlatform(useEnvValue('MAILAGENT_BACKEND'), detectUiPlatform()) ===
+    'applescript'
   return (
     <>
-      <PageHeader
-        eyebrow={t('settings.accounts.page.eyebrow')}
-        title={t(settingsTabLabelKey('accounts'))}
-        description={t('settings.accounts.page.intro')}
-      />
       <MailSourceSection />
-
-      <div id={SETTINGS_ANCHORS.signature} className={AI_TAB_ANCHOR_SCROLL_MT}>
-        <SignatureSection />
-      </div>
-
-      <MailSyncSection />
-
-      {syncSlot}
-
-      <CalendarSyncSection />
-
-      <div id={SETTINGS_ANCHORS.notion} className={AI_TAB_ANCHOR_SCROLL_MT}>
-        <NotionSection />
-      </div>
-
-      <div id={SETTINGS_ANCHORS.teams} className={AI_TAB_ANCHOR_SCROLL_MT}>
-        <TeamsSettingsSection />
-      </div>
+      {mailApp ? <KeepAliveSection /> : null}
     </>
+  )
+}
+
+export function AccountsFoldersPage(): React.ReactElement {
+  return <MailSyncSection />
+}
+
+export function AccountsSyncPage(): React.ReactElement {
+  return (
+    <>
+      <div id={SETTINGS_ANCHORS.sync} className={AI_TAB_ANCHOR_SCROLL_MT}>
+        <SyncTab />
+      </div>
+      <CalendarSyncSection />
+    </>
+  )
+}
+
+export function AccountsTeamsPage(): React.ReactElement {
+  return (
+    <div id={SETTINGS_ANCHORS.teams} className={AI_TAB_ANCHOR_SCROLL_MT}>
+      <TeamsSettingsSection />
+    </div>
+  )
+}
+
+export function AccountsNotionPage(): React.ReactElement {
+  return (
+    <div id={SETTINGS_ANCHORS.notion} className={AI_TAB_ANCHOR_SCROLL_MT}>
+      <NotionSection />
+      <NotionWriteSection />
+    </div>
+  )
+}
+
+export function AccountsSignaturePage(): React.ReactElement {
+  return (
+    <div id={SETTINGS_ANCHORS.signature} className={AI_TAB_ANCHOR_SCROLL_MT}>
+      <SignatureSection />
+    </div>
   )
 }

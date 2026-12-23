@@ -2,7 +2,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { Loader2, Plus, Trash2 } from 'lucide-react'
+
+import { PlusIcon, Trash2 } from '@shared/components/icons'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
@@ -15,6 +16,7 @@ import type {
   CustomConnectorUpdateInput
 } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
+import { Checkbox } from '@shared/components/ui/checkbox'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import {
   Dialog,
@@ -24,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { Input } from '@shared/components/ui/input'
 import { FieldError } from '@shared/components/settings/parts/FieldError'
 
 import { endpointError, secretsOf, useSyncAfterSave } from './connectionForm'
@@ -327,11 +330,11 @@ export function CustomMcpDialog({
           <div>
             <label
               htmlFor={inputId('name')}
-              className="mb-1 block text-aux font-medium text-ink-fg-1"
+              className="mb-1 block text-aux text-ink-fg"
             >
               {t('settings.connectors.custom.displayName')}
             </label>
-            <input
+            <Input
               type="text"
               {...fieldProps('name')}
               value={displayName}
@@ -345,7 +348,6 @@ export function CustomMcpDialog({
                 }
               }}
               placeholder={t('settings.connectors.custom.displayNamePlaceholder')}
-              className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 text-body text-ink-fg outline-none focus:border-coral"
             />
             <FieldError id={errorId('name')} message={errors.name ?? null} />
           </div>
@@ -354,11 +356,11 @@ export function CustomMcpDialog({
             <div>
               <label
                 htmlFor={inputId('id')}
-                className="mb-1 block text-aux font-medium text-ink-fg-1"
+                className="mb-1 block text-aux text-ink-fg"
               >
                 {t('settings.connectors.custom.connectorId')}
               </label>
-              <input
+              <Input
                 type="text"
                 {...fieldProps('id')}
                 value={connectorId}
@@ -368,24 +370,17 @@ export function CustomMcpDialog({
                   setConnectorId(e.target.value)
                 }}
                 placeholder="my-mcp-server"
-                className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 font-mono text-aux text-ink-fg outline-none focus:border-coral"
+                className="font-mono"
               />
               <FieldError id={errorId('id')} message={errors.id ?? null} />
             </div>
           )}
 
           <div>
-            <div
-              id="custom-mcp-transport"
-              className="mb-1 text-aux font-medium text-ink-fg-1"
-            >
+            <div id="custom-mcp-transport" className="mb-1 text-aux text-ink-fg">
               {t('settings.connectors.custom.transportLabel')}
             </div>
-            <div
-              role="group"
-              aria-labelledby="custom-mcp-transport"
-              className="grid grid-cols-3 gap-1 rounded-[var(--r-ctl)] bg-ink-1/70 p-1"
-            >
+            <div role="group" aria-labelledby="custom-mcp-transport" className="seg w-fit">
               {(['streamable_http', 'sse', 'stdio'] as const).map((mode) => (
                 <button
                   key={mode}
@@ -393,10 +388,8 @@ export function CustomMcpDialog({
                   aria-pressed={transport === mode}
                   onClick={() => setTransport(mode)}
                   className={cn(
-                    'rounded-md border px-2.5 py-1.5 text-aux font-medium transition-colors duration-fast',
-                    transport === mode
-                      ? 'border-coral/50 bg-coral/12 text-coral'
-                      : 'border-transparent text-ink-fg-2 hover:text-ink-fg'
+                    'h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                    transport === mode && 'on'
                   )}
                 >
                   {mode === 'streamable_http'
@@ -414,11 +407,11 @@ export function CustomMcpDialog({
               <div>
                 <label
                   htmlFor={inputId('url')}
-                  className="mb-1 block text-aux font-medium text-ink-fg-1"
+                  className="mb-1 block text-aux text-ink-fg"
                 >
                   {t('settings.connectors.custom.serverUrl')}
                 </label>
-                <input
+                <Input
                   type="url"
                   {...fieldProps('url', 'custom-mcp-url-hint')}
                   value={serverUrl}
@@ -431,17 +424,17 @@ export function CustomMcpDialog({
                       ? 'https://mcp.example.com/sse'
                       : 'https://mcp.example.com/mcp'
                   }
-                  className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 font-mono text-aux text-ink-fg outline-none focus:border-coral"
+                  className="font-mono"
                 />
                 <FieldError id={errorId('url')} message={errors.url ?? null} />
-                <p id="custom-mcp-url-hint" className="mt-1 text-aux text-ink-fg-3">
+                <p id="custom-mcp-url-hint" className="mt-1 text-aux text-ink-fg-2">
                   {t('settings.connectors.custom.urlHint')}
                 </p>
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-aux font-medium text-ink-fg-1">
+                  <span className="text-aux text-ink-fg">
                     {t('settings.connectors.custom.headersLabel')}
                   </span>
                   {editing && !replaceHeaders ? (
@@ -460,13 +453,13 @@ export function CustomMcpDialog({
                       variant="ghost"
                       onClick={() => setHeaderRows((cur) => [...cur, makeKv()])}
                     >
-                      <Plus className="size-3.5" aria-hidden="true" />
+                      <PlusIcon size={14} />
                       {t('settings.connectors.custom.addPair')}
                     </Button>
                   )}
                 </div>
                 {editing && !replaceHeaders ? (
-                  <p className="text-aux text-ink-fg-3">
+                  <p className="text-aux text-ink-fg-2">
                     {(initialConnector?.custom_header_names?.length ?? 0) > 0
                       ? t('settings.connectors.custom.existingKeys', {
                           keys: initialConnector?.custom_header_names?.join(', ')
@@ -477,7 +470,7 @@ export function CustomMcpDialog({
                   <div className="space-y-1.5">
                     {headerRows.map((row) => (
                       <div key={row.id} className="flex items-center gap-1.5">
-                        <input
+                        <Input
                           type="text"
                           value={row.key}
                           onChange={(e) =>
@@ -486,9 +479,9 @@ export function CustomMcpDialog({
                             )
                           }
                           placeholder="Authorization"
-                          className="w-40 rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 py-1 font-mono text-meta text-ink-fg outline-none focus:border-coral"
+                          className="w-40 shrink-0 font-mono"
                         />
-                        <input
+                        <Input
                           type="password"
                           value={row.value}
                           onChange={(e) =>
@@ -499,19 +492,21 @@ export function CustomMcpDialog({
                             )
                           }
                           placeholder="Bearer ..."
-                          className="min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 py-1 font-mono text-meta text-ink-fg outline-none focus:border-coral"
+                          className="min-w-0 flex-1 font-mono"
                         />
                         <HoverTip asChild text={t('settings.connectors.custom.removePair')}>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             onClick={() =>
                               setHeaderRows((cur) => cur.filter((r) => r.id !== row.id))
                             }
-                            className="p-1 text-ink-fg-3 hover:text-fail"
+                            className="size-7 shrink-0 px-0 text-ink-fg-2 hover:text-fail"
                             aria-label={t('settings.connectors.custom.removePair')}
                           >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
-                          </button>
+                            <Trash2 aria-hidden="true" />
+                          </Button>
                         </HoverTip>
                       </div>
                     ))}
@@ -524,11 +519,11 @@ export function CustomMcpDialog({
               <div>
                 <label
                   htmlFor={inputId('command')}
-                  className="mb-1 block text-aux font-medium text-ink-fg-1"
+                  className="mb-1 block text-aux text-ink-fg"
                 >
                   {t('settings.connectors.custom.command')}
                 </label>
-                <input
+                <Input
                   type="text"
                   {...fieldProps('command')}
                   value={command}
@@ -537,7 +532,7 @@ export function CustomMcpDialog({
                     markEdited('command')
                   }}
                   placeholder="npx"
-                  className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 font-mono text-aux text-ink-fg outline-none focus:border-coral"
+                  className="font-mono"
                 />
                 <FieldError id={errorId('command')} message={errors.command ?? null} />
               </div>
@@ -545,40 +540,40 @@ export function CustomMcpDialog({
               <div>
                 <label
                   htmlFor="custom-mcp-args"
-                  className="mb-1 block text-aux font-medium text-ink-fg-1"
+                  className="mb-1 block text-aux text-ink-fg"
                 >
                   {t('settings.connectors.custom.args')}
                 </label>
-                <input
+                <Input
                   id="custom-mcp-args"
                   type="text"
                   value={argsText}
                   onChange={(e) => setArgsText(e.target.value)}
                   placeholder="-y @modelcontextprotocol/server-filesystem /path"
-                  className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 font-mono text-aux text-ink-fg outline-none focus:border-coral"
+                  className="font-mono"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="custom-mcp-cwd"
-                  className="mb-1 block text-aux font-medium text-ink-fg-1"
+                  className="mb-1 block text-aux text-ink-fg"
                 >
                   {t('settings.connectors.custom.cwd')}
                 </label>
-                <input
+                <Input
                   id="custom-mcp-cwd"
                   type="text"
                   value={cwd}
                   onChange={(e) => setCwd(e.target.value)}
                   placeholder="/Users/..."
-                  className="w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-3 py-1.5 font-mono text-aux text-ink-fg outline-none focus:border-coral"
+                  className="font-mono"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-aux font-medium text-ink-fg-1">
+                  <span className="text-aux text-ink-fg">
                     {t('settings.connectors.custom.envLabel')}
                   </span>
                   {editing && !replaceEnv ? (
@@ -597,13 +592,13 @@ export function CustomMcpDialog({
                       variant="ghost"
                       onClick={() => setEnvRows((cur) => [...cur, makeKv()])}
                     >
-                      <Plus className="size-3.5" aria-hidden="true" />
+                      <PlusIcon size={14} />
                       {t('settings.connectors.custom.addPair')}
                     </Button>
                   )}
                 </div>
                 {editing && !replaceEnv ? (
-                  <p className="text-aux text-ink-fg-3">
+                  <p className="text-aux text-ink-fg-2">
                     {(initialConnector?.stdio_env_keys?.length ?? 0) > 0
                       ? t('settings.connectors.custom.existingKeys', {
                           keys: initialConnector?.stdio_env_keys?.join(', ')
@@ -614,7 +609,7 @@ export function CustomMcpDialog({
                   <div className="space-y-1.5">
                     {envRows.map((row) => (
                       <div key={row.id} className="flex items-center gap-1.5">
-                        <input
+                        <Input
                           type="text"
                           value={row.key}
                           onChange={(e) =>
@@ -623,9 +618,9 @@ export function CustomMcpDialog({
                             )
                           }
                           placeholder="API_TOKEN"
-                          className="w-40 rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 py-1 font-mono text-meta text-ink-fg outline-none focus:border-coral"
+                          className="w-40 shrink-0 font-mono"
                         />
-                        <input
+                        <Input
                           type="password"
                           value={row.value}
                           onChange={(e) =>
@@ -636,17 +631,19 @@ export function CustomMcpDialog({
                             )
                           }
                           placeholder="secret"
-                          className="min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2.5 py-1 font-mono text-meta text-ink-fg outline-none focus:border-coral"
+                          className="min-w-0 flex-1 font-mono"
                         />
                         <HoverTip asChild text={t('settings.connectors.custom.removePair')}>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="sm"
                             onClick={() => setEnvRows((cur) => cur.filter((r) => r.id !== row.id))}
-                            className="p-1 text-ink-fg-3 hover:text-fail"
+                            className="size-7 shrink-0 px-0 text-ink-fg-2 hover:text-fail"
                             aria-label={t('settings.connectors.custom.removePair')}
                           >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
-                          </button>
+                            <Trash2 aria-hidden="true" />
+                          </Button>
                         </HoverTip>
                       </div>
                     ))}
@@ -657,11 +654,7 @@ export function CustomMcpDialog({
           )}
 
           <label className="flex items-center gap-2 pt-1 text-aux text-ink-fg-2">
-            <input
-              type="checkbox"
-              checked={autoSync}
-              onChange={(e) => setAutoSync(e.target.checked)}
-            />
+            <Checkbox checked={autoSync} onCheckedChange={setAutoSync} />
             <span>{t('settings.connectors.custom.autoSync')}</span>
           </label>
 
@@ -678,13 +671,15 @@ export function CustomMcpDialog({
             >
               {t('common.cancel')}
             </Button>
-            <Button type="submit" size="sm" disabled={saving}>
-              {saving ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
-              {saving
-                ? t('settings.connectors.custom.saving')
-                : editing
-                  ? t('settings.connectors.custom.saveEdit')
-                  : t('settings.connectors.custom.createAction')}
+            <Button
+              type="submit"
+              size="sm"
+              pending={saving}
+              pendingLabel={t('settings.connectors.custom.saving')}
+            >
+              {editing
+                ? t('settings.connectors.custom.saveEdit')
+                : t('settings.connectors.custom.createAction')}
             </Button>
           </DialogFooter>
         </form>

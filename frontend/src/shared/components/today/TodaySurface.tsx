@@ -355,7 +355,9 @@ export function TodaySurface(): React.ReactElement {
           />
           <TodayNotices
             deckRootRef={deckRootRef}
-            onOpenSettings={() => void navigate({ to: '/settings', search: { tab: 'matters' } })}
+            onOpenSettings={() =>
+              void navigate({ to: '/settings', search: { tab: 'matters', section: 'proactive' } })
+            }
           />
 
           {isPending ? (

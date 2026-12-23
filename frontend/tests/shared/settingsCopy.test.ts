@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest'
 
 import { loadLocaleDict } from '../helpers/loadLocale'
-import baseline from './settingsCopy.baseline.json'
+import baselineJson from './settingsCopy.baseline.json'
+
+const baseline: readonly string[] = baselineJson
 
 /**
  * 设置文案闸：frontend/design/copy.md「设置」一节里能机械判断的写法，只查 zh-CN 的 settings.*。

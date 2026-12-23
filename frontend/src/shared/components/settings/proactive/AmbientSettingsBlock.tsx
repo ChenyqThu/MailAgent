@@ -9,19 +9,12 @@ import { useTranslation } from 'react-i18next'
 
 import type { ProactiveSettingsDto } from '@shared/api/assistant'
 import { Switch } from '@shared/components/ui/switch'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@shared/components/ui/select'
-
 import { tryInvokeIpc } from '@shared/ipc/client'
 import { getShortcutById } from '@shared/keymap'
 import { formatShortcut } from '@shared/lib/formatShortcut'
 
 import { Row } from '../parts/Row'
+import { SettingSelect } from '../parts/SettingSelect'
 
 const CATCH_UP_OPTIONS = [15, 30, 60, 120, 240] as const
 
@@ -88,24 +81,15 @@ export function AmbientSettingsBlock({
         label={t('assistant.ambient.catchUpAfter.label')}
         helper={t('assistant.ambient.catchUpAfter.helper')}
       >
-        <Select
+        <SettingSelect
+          ariaLabel={t('assistant.ambient.catchUpAfter.label')}
           value={String(settings.catch_up_after_min)}
-          onValueChange={(value) => onChange({ catch_up_after_min: Number(value) })}
-        >
-          <SelectTrigger
-            className="w-[140px]"
-            aria-label={t('assistant.ambient.catchUpAfter.label')}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((minutes) => (
-              <SelectItem key={minutes} value={String(minutes)}>
-                {optionText(minutes)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          options={options.map((minutes) => ({
+            value: String(minutes),
+            label: optionText(minutes)
+          }))}
+          onChange={(value) => onChange({ catch_up_after_min: Number(value) })}
+        />
       </Row>
 
       <Row

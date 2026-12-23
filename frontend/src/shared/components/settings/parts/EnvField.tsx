@@ -60,7 +60,6 @@ export type EnvFieldControl =
   | 'multi-check'
   | 'date'
   | 'password'
-  | 'readonly'
 
 interface EnvFieldOption {
   value: string
@@ -80,6 +79,10 @@ interface EnvFieldProps {
   control: EnvFieldControl
   label: React.ReactNode
   helper?: React.ReactNode
+  /** 标题旁小图标里的补充说明，见 Row。 */
+  tip?: string
+  /** 输入框右边的单位（秒、封）。只对 text / number / date 这类单行输入框有效。 */
+  unit?: React.ReactNode
   /** Required for control="select" and control="multi-check". */
   options?: EnvFieldOption[]
   /** multi-check-only：键没设置时后台按哪些值生效，没设置时按它们勾选。 */
@@ -139,6 +142,8 @@ export function EnvField({
   control,
   label,
   helper,
+  tip,
+  unit,
   options,
   optionGroups,
   defaultValues,
@@ -299,6 +304,7 @@ export function EnvField({
   const rowProps = {
     label,
     helper,
+    tip,
     className,
     status: <SavedIndicator status={status} />
   }
@@ -323,6 +329,7 @@ export function EnvField({
   }
 
   const errorId = `${id}-error`
+  const unitId = `${id}-unit`
   // `placeholder` is deliberately NOT included — each case threads its own
   // placeholder so the per-case i18n default (tag-list comma-separated hint etc.)
   // can win over the caller-supplied prop without dropping it on tag-list.
@@ -340,7 +347,10 @@ export function EnvField({
     onBlur: (e: React.FocusEvent<HTMLInputElement>) => commitText(e.target),
     onKeyDown: handleTextKeyDown,
     'aria-invalid': invalid !== null,
-    'aria-describedby': invalid !== null ? errorId : undefined
+    'aria-describedby':
+      [unit !== undefined ? unitId : '', invalid !== null ? errorId : '']
+        .filter(Boolean)
+        .join(' ') || undefined
   }
   const renderText = (
     type: string,
@@ -349,7 +359,16 @@ export function EnvField({
   ): React.ReactElement => (
     <Row {...rowProps} htmlFor={id}>
       <div className={width}>
-        <Input type={type} placeholder={placeholder} {...sharedInputProps} {...extra} />
+        {unit === undefined ? (
+          <Input type={type} placeholder={placeholder} {...sharedInputProps} {...extra} />
+        ) : (
+          <div className="flex items-center gap-2">
+            <Input type={type} placeholder={placeholder} {...sharedInputProps} {...extra} />
+            <span id={unitId} className="shrink-0 text-aux text-ink-fg-2">
+              {unit}
+            </span>
+          </div>
+        )}
         <FieldError id={errorId} message={invalid} />
       </div>
     </Row>
@@ -477,15 +496,6 @@ export function EnvField({
       return renderText('text', 'w-[260px]', {
         placeholder: placeholder ?? t('settings.envField.tagListPlaceholder')
       })
-    case 'readonly': {
-      return (
-        <Row {...rowProps}>
-          <div className="w-[260px] text-aux text-ink-fg-1 truncate" title={storeValue}>
-            {storeValue.length > 0 ? storeValue : <span className="text-ink-fg-3">—</span>}
-          </div>
-        </Row>
-      )
-    }
     case 'text':
     default:
       return renderText('text', 'w-[260px]')

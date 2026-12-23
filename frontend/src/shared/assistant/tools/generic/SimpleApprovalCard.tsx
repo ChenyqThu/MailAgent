@@ -20,6 +20,8 @@
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { toolTitleKey } from '@shared/components/chat/tool_steps'
+
 import { ApprovalInputFields, RawParams } from '../ApprovalInput'
 import {
   ApprovalActions,
@@ -110,9 +112,11 @@ export function SimpleApprovalCard(props: ToolCallMessagePartProps): React.JSX.E
   const { t } = useTranslation()
   const spec = SPECS[toolName]
   const phase = deriveCardPhase(props)
-  const title = spec
-    ? t(`chat.simpleApprovalCard.${spec.key}.title`)
-    : t('chat.simpleApprovalCard.fallbackTitle')
+  const title = t(
+    spec
+      ? `chat.simpleApprovalCard.${spec.key}.title`
+      : (toolTitleKey(toolName) ?? 'chat.simpleApprovalCard.fallbackTitle')
+  )
   const value = identityValue(spec, args, argsText)
   const input = asRecord(args) ?? (argsText ? safeParse(argsText) : null)
   const continuation = continuationValue(spec, args, argsText)

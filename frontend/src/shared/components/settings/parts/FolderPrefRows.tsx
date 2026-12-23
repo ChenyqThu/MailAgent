@@ -22,16 +22,18 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { Check, Lock, RotateCcw } from 'lucide-react'
 
 import {
   AnimatedIconActiveProvider,
+  Check,
   FOLDER_ICON_KEYS,
   FolderGlyph,
+  LockIcon,
   MAILBOX_ICON_COMPONENT,
+  RotateCcwIcon,
   type FolderIconKey
 } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { OverlayScrim } from '@shared/components/ui/OverlayScrim'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
@@ -40,8 +42,8 @@ import type { EmailView } from '@shared/state/email-filter'
 
 /* ── 列宽 —— 列头、拖拽行、内建行共用这一份 ──────────────────────────────── */
 
-/** DragReorderList 壳的左侧占位：`pl-2`(8) + grip `w-9`(36) + `gap-2.5`(10)。 */
-const GRIP_GUTTER = 54
+/** DragReorderList 壳的左侧占位：grip `w-9`(36) + `gap-2.5`(10)，行内边距在调用处清零。 */
+const GRIP_GUTTER = 46
 /** Switch 原尺寸 32px + 两侧各 4px 余量。 */
 const COL_TOGGLE = 'w-[40px]'
 const COL_INDEX = 'w-4'
@@ -100,7 +102,7 @@ function PrefNotApplicable({ kind }: { kind: PrefToggleKind }): React.ReactEleme
       className={cn(COL_TOGGLE, 'shrink-0 justify-center')}
     >
       <span
-        className="grid h-[26px] w-[32px] place-items-center text-meta text-ink-fg-3"
+        className="grid h-[26px] w-[32px] place-items-center text-aux text-ink-fg-3"
         aria-label={t('settings.folder.picker.pref.notApplicable')}
       >
         —
@@ -119,7 +121,6 @@ export function PrefColumnHeader({
   globalAi: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
 
   const head = (kind: PrefToggleKind, globalOn: boolean): React.ReactElement => (
     <HoverTip
@@ -130,12 +131,7 @@ export function PrefColumnHeader({
       }
       className={cn(COL_TOGGLE, 'shrink-0 justify-center')}
     >
-      <span
-        className={cn(
-          metaCls,
-          globalOn ? 'text-ink-fg-2' : 'text-ink-fg-3 line-through decoration-ink-fg-3/60'
-        )}
-      >
+      <span className={globalOn ? undefined : 'text-ink-fg-3 line-through decoration-ink-fg-3/60'}>
         {t(`settings.folder.picker.pref.${kind}.head`)}
       </span>
     </HoverTip>
@@ -143,7 +139,7 @@ export function PrefColumnHeader({
 
   return (
     <div
-      className="flex items-center gap-2.5 pb-1 pr-3 text-meta text-ink-fg-3"
+      className="flex items-center gap-2.5 pb-1 text-aux text-ink-fg-2"
       style={{ paddingLeft: GRIP_GUTTER }}
       aria-hidden="true"
     >
@@ -179,8 +175,9 @@ export function FolderIconButton({
   const [hover, setHover] = React.useState(false)
   return (
     <HoverTip text={t('settings.folder.picker.icon.change')} className={cn(COL_ICON, 'shrink-0')}>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
         aria-label={t('settings.folder.picker.icon.changeFor', { name })}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -191,15 +188,10 @@ export function FolderIconButton({
         onPointerLeave={() => setHover(false)}
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
-        className={cn(
-          'grid h-7 w-7 shrink-0 place-items-center rounded-[var(--r-ctl)] border transition-colors duration-fast',
-          open
-            ? 'border-coral/45 bg-coral/15 text-ink-fg'
-            : 'border-ink-border bg-ink-1 text-ink-fg-1 hover:bg-ink-3 hover:text-ink-fg'
-        )}
+        className={cn('size-7 shrink-0 px-0', open && 'bg-ink-3 text-ink-fg')}
       >
         <FolderGlyph iconKey={icon} size={15} strokeWidth={1.75} active={hover || open} />
-      </button>
+      </Button>
     </HoverTip>
   )
 }
@@ -222,7 +214,6 @@ export function FolderIconPicker({
   onClose: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [pos, setPos] = React.useState<{ top: number; left: number }>({
     top: anchor.rect.bottom + 6,
@@ -264,20 +255,16 @@ export function FolderIconPicker({
         className="glass-pop fixed z-[95] w-[280px] rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-2.5"
       >
         <div className="mb-2 flex items-baseline gap-2 px-0.5">
-          <span className="text-meta font-medium text-ink-fg">
+          <span className="text-aux font-semibold text-ink-fg">
             {t('settings.folder.picker.icon.title')}
           </span>
-          <span className="min-w-0 flex-1 truncate text-meta text-ink-fg-3">
+          <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-2">
             {anchor.displayName}
           </span>
-          <button
-            type="button"
-            onClick={onReset}
-            className="inline-flex shrink-0 items-center gap-1 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-          >
-            <RotateCcw size={11} strokeWidth={2} aria-hidden="true" />
+          <Button variant="ghost" size="sm" onClick={onReset} className="shrink-0 self-center">
+            <RotateCcwIcon />
             {t('settings.folder.picker.icon.reset')}
-          </button>
+          </Button>
         </div>
 
         <div
@@ -301,8 +288,9 @@ export function FolderIconPicker({
                 onClick={() => onPick(key)}
                 className={cn(
                   'relative grid h-[40px] place-items-center rounded-[var(--r-ctl)] transition-colors duration-fast',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
                   selected
-                    ? 'bg-coral/15 text-ink-fg ring-1 ring-coral/45'
+                    ? 'bg-ink-fg/[0.08] text-ink-fg ring-1 ring-coral/45'
                     : 'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg'
                 )}
               >
@@ -324,7 +312,7 @@ export function FolderIconPicker({
         {/* 落库存的就是左边这个 key，右边是它的动效说明。 */}
         <div className="mt-2 flex items-baseline gap-2 px-0.5">
           <span className="shrink-0 font-mono text-meta text-ink-fg-2">{shown ?? 'folder'}</span>
-          <span className={cn('min-w-0 flex-1 truncate text-ink-fg-3', metaCls)}>
+          <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-2">
             {shown
               ? t(`settings.folder.picker.icon.motion.${shown}`)
               : t('settings.folder.picker.icon.unset')}
@@ -353,7 +341,7 @@ export function PrefRowName({
     <span className="flex min-w-0 flex-1 items-baseline gap-2">
       <span className="min-w-0 truncate text-body text-ink-fg">{label}</span>
       {badge}
-      <span className="min-w-0 flex-1 truncate font-mono text-meta text-ink-fg-3 opacity-0 transition-opacity duration-fast group-hover/row:opacity-100">
+      <span className="min-w-0 flex-1 truncate font-mono text-aux text-ink-fg-2 opacity-0 transition-opacity duration-fast group-hover/row:opacity-100">
         {imapName}
       </span>
     </span>
@@ -363,7 +351,7 @@ export function PrefRowName({
 export function PrefRowIndex({ index }: { index: number }): React.ReactElement {
   return (
     <span
-      className={cn(COL_INDEX, 'shrink-0 text-right text-meta tabular-nums text-ink-fg-3')}
+      className={cn(COL_INDEX, 'shrink-0 text-right text-meta tabular-nums text-ink-fg-2')}
       aria-hidden="true"
     >
       {index + 1}
@@ -399,11 +387,11 @@ function BuiltinPrefRow({
     <li
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
-      className="group/row flex items-center gap-2.5 rounded-xl py-2 pl-2 pr-3 transition-colors duration-fast hover:bg-ink-2"
+      className="group/row flex items-center gap-2.5 py-2"
     >
       <HoverTip text={t('settings.folder.picker.pref.builtinLockTip')} className="shrink-0">
         <span className="grid h-7 w-9 place-items-center text-ink-fg-3">
-          <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
+          <LockIcon size={13} active={false} />
         </span>
       </HoverTip>
       <HoverTip
@@ -426,7 +414,7 @@ function BuiltinPrefRow({
 
 export function BuiltinPrefRows(): React.ReactElement {
   return (
-    <ul className="space-y-px">
+    <ul className="divide-y divide-[var(--hairline)]">
       {BUILTIN_VIEWS.map((row) => (
         <BuiltinPrefRow key={row.view} view={row.view} labelKey={row.labelKey} />
       ))}

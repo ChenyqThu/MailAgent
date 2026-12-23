@@ -1,4 +1,4 @@
-// 「放行窗口」：`rule_send_window_seconds`，30 到 300 秒、按 10 秒一档。
+// 「发出前等待」：`rule_send_window_seconds`，30 到 300 秒、按 10 秒一档。
 // 做法同「助手主动」一节：只发被改的一项、乐观更新、失败回滚、前端先拦不合范围的值。
 
 import * as React from 'react'
@@ -14,6 +14,8 @@ import { Input } from '@shared/components/ui/input'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
+
+import { InfoTip } from '../parts/InfoTip'
 
 const MIN_SECONDS = 30
 const MAX_SECONDS = 300
@@ -73,7 +75,8 @@ export function SendWindowBlock(): React.ReactElement | null {
           step={STEP_SECONDS}
           defaultValue={String(value)}
           aria-label={t('settings.standingRules.window.label')}
-          className="h-8 w-28 text-aux"
+          aria-describedby="standing-rule-window-unit"
+          className="w-28 tabular-nums"
           onBlur={(event) => {
             const text = event.currentTarget.value
             if (text === String(value)) return
@@ -96,29 +99,34 @@ export function SendWindowBlock(): React.ReactElement | null {
             if (event.key === 'Enter') event.currentTarget.blur()
           }}
         />
-        <span className="text-aux text-ink-fg-2" data-testid="standing-rule-window-unit">
+        <span
+          id="standing-rule-window-unit"
+          className="text-aux text-ink-fg-2"
+          data-testid="standing-rule-window-unit"
+        >
           {t('settings.standingRules.window.unit')}
         </span>
       </span>
     )
 
   return (
-    <div
-      className="space-y-1.5 border-t border-ink-border-soft px-[var(--settings-tile-px,1rem)] py-3"
-      data-testid="standing-rule-window"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-aux font-medium text-ink-fg">
-          {t('settings.standingRules.window.title')}
-        </h3>
-        {body}
+    <div className="flex items-center gap-4 py-2.5" data-testid="standing-rule-window">
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center text-ink-fg">
+          <h3 className="text-body">{t('settings.standingRules.window.title')}</h3>
+          <InfoTip
+            about={t('settings.standingRules.window.title')}
+            text={t('settings.standingRules.window.tip')}
+          />
+        </div>
+        <p className="text-aux text-ink-fg-2">{t('settings.standingRules.window.helper')}</p>
+        {problem !== null && (
+          <p role="alert" className="text-aux text-warn" data-testid="standing-rule-window-problem">
+            {problem}
+          </p>
+        )}
       </div>
-      <p className="text-aux text-ink-fg-2">{t('settings.standingRules.window.helper')}</p>
-      {problem !== null && (
-        <p role="alert" className="text-aux text-warn" data-testid="standing-rule-window-problem">
-          {problem}
-        </p>
-      )}
+      <div className="shrink-0">{body}</div>
     </div>
   )
 }

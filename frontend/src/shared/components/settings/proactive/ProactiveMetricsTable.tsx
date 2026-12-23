@@ -55,8 +55,8 @@ function MetricsBody({ data }: { data: ProactiveMetricsData }): React.ReactEleme
     'skipped'
   ] as const
   return (
-    <div className="px-[var(--settings-tile-px,1rem)] py-3">
-      <p className="mb-2 text-aux text-ink-fg" data-testid="proactive-adoption">
+    <div className="py-3">
+      <p className="mb-1 text-aux text-ink-fg" data-testid="proactive-adoption">
         {summary.adoption_rate === null
           ? t('settings.proactive.metrics.adoptionEmpty')
           : t('settings.proactive.metrics.adoption', {
@@ -66,15 +66,15 @@ function MetricsBody({ data }: { data: ProactiveMetricsData }): React.ReactEleme
             })}
       </p>
       <div className="overflow-x-auto scrollbar-thin">
-        <table className="w-full text-aux tabular-nums">
+        <table className="w-full text-right text-aux tabular-nums [&_td]:pl-3 [&_td]:align-top [&_th]:pl-3 [&_td:first-child]:pl-0 [&_td:first-child]:text-left [&_th:first-child]:pl-0 [&_th:first-child]:text-left">
           <thead>
-            <tr className="text-left text-ink-fg-3">
+            <tr className="text-ink-fg-2">
               {headers.map((key) => (
-                // 表头可以换行，最后一列不留右边距：设置页最宽时（约 646px）也不出横向滚动
+                // 表头可以换行：设置页最宽时（约 646px）也不出横向滚动
                 <th
                   key={key}
                   scope="col"
-                  className={cn('py-1 pr-3 align-bottom font-medium last:pr-0', headCls)}
+                  className={cn('py-1.5 align-bottom font-normal', headCls)}
                 >
                   {t(`settings.proactive.metrics.col.${key}`)}
                 </th>
@@ -88,36 +88,27 @@ function MetricsBody({ data }: { data: ProactiveMetricsData }): React.ReactEleme
                 <tr
                   key={day.local_day}
                   data-testid="proactive-metrics-row"
-                  className="text-ink-fg-2"
+                  className="border-t border-[var(--hairline)] text-ink-fg-2 [&>td]:py-1.5"
                 >
-                  <td className="whitespace-nowrap py-1 pr-3 align-top text-ink-fg">
-                    {day.local_day}
-                  </td>
+                  <td className="whitespace-nowrap text-ink-fg">{day.local_day}</td>
                   <td
                     data-over-limit={overLimit ? '' : undefined}
-                    className={cn(
-                      'whitespace-nowrap py-1 pr-3 align-top',
-                      overLimit && 'font-medium text-warn'
-                    )}
+                    className={cn('whitespace-nowrap', overLimit && 'text-warn')}
                   >
                     {day.notifications_sent}/{day.notification_limit}
                   </td>
-                  <td className="py-1 pr-3 align-top">
+                  <td>
                     {formatUsd(day.proactive_cost_usd)}/<wbr />
                     {formatUsd(day.budget_usd)}
                     {day.fallback_charged_calls > 0 && (
-                      <span className="block text-ink-fg-3">
-                        {t('settings.proactive.metrics.estimated')}
-                      </span>
+                      <span className="block">{t('settings.proactive.metrics.estimated')}</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap py-1 pr-3 align-top">
-                    {formatUsd(day.quick_add_cost_usd)}
-                  </td>
-                  <td className="py-1 pr-3 align-top">{day.suggestions_created}</td>
-                  <td className="py-1 pr-3 align-top">{day.suggestions_started}</td>
-                  <td className="py-1 pr-3 align-top">{day.suggestions_declined}</td>
-                  <td className="whitespace-nowrap py-1 align-top">
+                  <td className="whitespace-nowrap">{formatUsd(day.quick_add_cost_usd)}</td>
+                  <td>{day.suggestions_created}</td>
+                  <td>{day.suggestions_started}</td>
+                  <td>{day.suggestions_declined}</td>
+                  <td className="whitespace-nowrap">
                     {day.check_ins_skipped_no_change}/{day.check_ins}
                   </td>
                 </tr>

@@ -1,0 +1,38 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「邮件账户与连接」",
+    "button「文件夹」",
+    "button「同步」",
+    "button「Microsoft Teams」",
+    "button「Notion 集成」",
+    "button「邮件签名」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "button「重新加载」",
+    "button「复制详情」",
+    "textbox「用户邮箱」 [不可用]",
+    "textbox「Mail.app 账户名」 [不可用]",
+    "textbox「收件箱名」 [不可用]",
+    "textbox「监听邮箱」 [不可用]"
+  ],
+  "设置 / 邮件源": [
+    "tab「Mail.app」",
+    "tab「DavMail」"
+  ]
+}

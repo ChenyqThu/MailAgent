@@ -4,7 +4,6 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, X } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
@@ -16,9 +15,12 @@ import { inOrder } from '@shared/lib/inOrder'
 import { ignoreNotFound } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
+import { Loader2, X } from '@shared/components/icons'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Switch } from '@shared/components/ui/switch'
 import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
 
 import { Section } from '../parts/Section'
 import { fetchExecPolicyEnabled } from './shared'
@@ -154,7 +156,7 @@ export function ExecPolicySection(): React.ReactElement | null {
     }
     if (!rules) {
       return (
-        <div className="flex items-center gap-2 px-4 py-3.5 text-aux text-ink-fg-2">
+        <div className="flex items-center gap-2 py-2.5 text-aux text-ink-fg-2">
           <Loader2 className="size-3.5 animate-spin shrink-0" />
           {t('settings.execPolicy.loading')}
         </div>
@@ -163,31 +165,28 @@ export function ExecPolicySection(): React.ReactElement | null {
     const visible = rules.filter((rule) => !hidden.has(String(rule.id)))
     if (visible.length === 0) {
       return (
-        <div className="px-4 py-3.5 text-aux text-ink-fg-3">{t('settings.execPolicy.empty')}</div>
+        <div className="py-2.5 text-aux text-ink-fg-2">{t('settings.execPolicy.empty')}</div>
       )
     }
     return (
-      <div className="divide-y divide-ink-border-soft">
+      <div className="divide-y divide-[var(--hairline)]">
         {visible.map((rule) => {
           const summary = formatMatcher(rule.capability, rule.matcher, t)
           return (
-            <div key={rule.id} className="flex items-start gap-3 px-4 py-3">
+            <div key={rule.id} className="flex items-start gap-4 py-2.5">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="rounded bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
+                <div className="flex items-center gap-2 text-aux text-ink-fg-2">
+                  <span>
                     {rule.capability in CAPABILITY_LABEL_KEYS
                       ? t(CAPABILITY_LABEL_KEYS[rule.capability])
                       : rule.capability}
                   </span>
                   {rule.dangerous && (
-                    <span className="inline-flex items-center gap-1 rounded bg-fail/15 px-1.5 py-0.5 text-aux font-medium text-fail">
-                      <AlertTriangle size={12} strokeWidth={2.5} />
-                      {t('settings.execPolicy.dangerous')}
-                    </span>
+                    <StatusText tone="warn">{t('settings.execPolicy.dangerous')}</StatusText>
                   )}
                 </div>
                 <div className="mt-1 break-all font-mono text-meta text-ink-fg">{summary}</div>
-                <div className="mt-0.5 text-aux text-ink-fg-3">
+                <div className="mt-0.5 text-aux tabular-nums text-ink-fg-2">
                   {t('settings.execPolicy.hitCount', { count: rule.useCount })}
                   {rule.lastUsedAt && (
                     <span title={formatDate(rule.lastUsedAt, i18n.language)}>
@@ -204,14 +203,20 @@ export function ExecPolicySection(): React.ReactElement | null {
                   onCheckedChange={(v: boolean) => toggle.mutate({ rule, next: v })}
                   aria-label={t('settings.execPolicy.toggleAria', { rule: summary })}
                 />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void onDelete(rule)}
-                  aria-label={t('settings.execPolicy.deleteAria', { rule: summary })}
+                <HoverTip
+                  asChild
+                  text={t('settings.execPolicy.deleteAria', { rule: summary })}
                 >
-                  <X size={13} strokeWidth={2.5} />
-                </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="size-7 px-0 text-ink-fg-2"
+                    onClick={() => void onDelete(rule)}
+                    aria-label={t('settings.execPolicy.deleteAria', { rule: summary })}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </HoverTip>
               </div>
             </div>
           )

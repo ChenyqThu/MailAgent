@@ -1,0 +1,21 @@
+{
+  "Lab gateway": [
+    "button「更换服务商图标」",
+    "button「测试连接」",
+    "switch「启用/停用 Lab gateway」 [已选]",
+    "button「删除 Lab gateway」",
+    "tab「模型列表 2/3」",
+    "tab「连接与安全」",
+    "textbox「名称」",
+    "textbox「API 地址」",
+    "textbox「API Key」",
+    "button「显示 API Key」",
+    "button「清除 API Key」",
+    "button「备用 API Key ····7a1c」",
+    "button「自定义请求头 1」",
+    "switch「为「Lab gateway」开启出站隐私脱敏」 [已选]",
+    "button「配置脱敏规则」",
+    "combobox「选择测试用的模型」",
+    "button「关闭」"
+  ]
+}

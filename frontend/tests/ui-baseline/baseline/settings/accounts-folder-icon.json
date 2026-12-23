@@ -1,0 +1,31 @@
+{
+  "为「Projects」选择图标": [
+    "button「默认」"
+  ],
+  "为「Projects」选择图标 / 图标候选": [
+    "option「folder-archive · 归档件下沉入库」",
+    "option「folder-check · 勾描线画出」",
+    "option「folder-clock · 分针走一圈」",
+    "option「folder-code · 尖括号左右让开」",
+    "option「folder-cog · 齿轮转 90°」",
+    "option「folder-dot · 圆点脉冲」",
+    "option「folder-down · 箭头下探」",
+    "option「folder-git · 节点亮起，两侧连线外画」",
+    "option「folder-git-2 · 分支画出，末端节点后弹」",
+    "option「folder-heart · 心跳（双拍）」",
+    "option「folder-input · 箭头滑进来」",
+    "option「folder-kanban · 三列依次长高」",
+    "option「folder-key · 钥匙拧一下」",
+    "option「folder-lock · 锁扣抬起再合上」",
+    "option「folder-minus · 横杠描线」",
+    "option「folder-open · 前盖沿轮廓扫开」",
+    "option「folder-output · 箭头往外走」",
+    "option「folder-plus · 加号两笔错开描出」",
+    "option「folder-root · 节点亮起，根须向下长」",
+    "option「folder-sync · 双向环箭头转半圈」",
+    "option「folder-tree · 主干先画，子节点依次浮现」",
+    "option「folder-up · 箭头上抬」",
+    "option「folder-x · 两笔交叉错开划掉」",
+    "option「folders · 前层错开滑出，后层退让」"
+  ]
+}

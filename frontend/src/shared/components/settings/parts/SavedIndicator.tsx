@@ -8,8 +8,8 @@ import { cn } from '@shared/lib/cn'
 import type { SaveStatus } from './saveStatus'
 
 const TONE: Record<Exclude<SaveStatus, 'idle'>, string> = {
-  saving: 'text-ink-fg-3',
-  saved: 'text-ok',
+  saving: 'text-ink-fg-2',
+  saved: 'text-ink-fg-2',
   failed: 'text-fail'
 }
 
@@ -19,7 +19,7 @@ export function SavedIndicator({ status }: { status: SaveStatus }): React.ReactE
   const [shown, setShown] = React.useState<Exclude<SaveStatus, 'idle'> | null>(null)
   if (status !== 'idle' && status !== shown) setShown(status)
   return (
-    <span aria-live="polite" className="shrink-0 font-sans text-aux">
+    <span aria-live="polite" className="shrink-0 text-aux">
       {shown !== null && (
         <span
           aria-hidden={status === 'idle'}

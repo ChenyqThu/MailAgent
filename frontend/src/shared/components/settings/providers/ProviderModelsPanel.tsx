@@ -8,8 +8,15 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Loader2, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 
+import {
+  Loader2,
+  PlusIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  Trash2,
+  X
+} from '@shared/components/icons'
 import { formatTokens } from '@shared/assistant/components/modelDetailCard.lib'
 import { inferModelFamily } from '@shared/components/providers/modelSelect.lib'
 import { composeComposerModelOption } from '@shared/hooks/useComposerModels'
@@ -41,6 +48,8 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
+import { Chip } from '@shared/components/ui/Chip'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { Input } from '@shared/components/ui/input'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 
@@ -95,22 +104,19 @@ function CapabilityTags({
 }): React.ReactElement | null {
   const { t } = useTranslation()
   if (capabilities === null) return null
-  const entries: Array<[string, string, string]> = [
-    ['tools', t('settings.providers.models.cap.tools'), 'bg-ok/12 text-ok'],
-    ['vision', t('settings.providers.models.cap.vision'), 'bg-info/12 text-info'],
-    ['reasoning', t('settings.providers.models.cap.reasoning'), 'bg-ai/12 text-ai']
+  const entries: Array<[string, string]> = [
+    ['tools', t('settings.providers.models.cap.tools')],
+    ['vision', t('settings.providers.models.cap.vision')],
+    ['reasoning', t('settings.providers.models.cap.reasoning')]
   ]
   const active = entries.filter(([k]) => (capabilities as Record<string, unknown>)[k] === true)
   if (active.length === 0) return null
   return (
     <span className="flex shrink-0 items-center gap-1">
-      {active.map(([k, label, cls]) => (
-        <span
-          key={k}
-          className={cn('shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-aux leading-none', cls)}
-        >
+      {active.map(([k, label]) => (
+        <Chip key={k} className="shrink-0">
           {label}
-        </span>
+        </Chip>
       ))}
     </span>
   )
@@ -406,7 +412,7 @@ export function ProviderModelsPanel({
     return (
       <div
         key={m.id}
-        className="grid grid-cols-[20px_minmax(0,1fr)_88px_88px_28px] items-center gap-2.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-ink-2/75"
+        className="grid grid-cols-[20px_minmax(0,1fr)_88px_88px_28px] items-center gap-2.5 border-b border-[var(--hairline)] py-2 last:border-b-0"
       >
         <Checkbox
           disabled={readOnly}
@@ -417,7 +423,7 @@ export function ProviderModelsPanel({
           aria-label={m.id}
         />
         <div className="min-w-0">
-          <div className="truncate font-mono text-aux font-medium text-ink-fg" title={m.id}>
+          <div className="truncate font-mono text-aux text-ink-fg" title={m.id}>
             {m.id}
           </div>
           {showMetaLine && (
@@ -427,9 +433,7 @@ export function ProviderModelsPanel({
               )}
               <CapabilityTags capabilities={merged.capabilities} />
               {m.source === 'manual' && (
-                <span className="shrink-0 whitespace-nowrap rounded bg-ink-3 px-1.5 py-0.5 text-aux leading-none text-ink-fg-2">
-                  {t('settings.providers.models.manualBadge')}
-                </span>
+                <Chip className="shrink-0">{t('settings.providers.models.manualBadge')}</Chip>
               )}
             </div>
           )}
@@ -452,7 +456,7 @@ export function ProviderModelsPanel({
           aria-invalid={maxOutputInvalid || undefined}
           aria-describedby={maxOutputInvalid ? invalidNoteId : undefined}
           className={cn(
-            'h-7 w-[88px] px-2 text-right font-mono text-meta tabular-nums',
+            'h-7 w-[88px] px-2 text-right tabular-nums',
             maxOutputInvalid && 'border-fail focus-visible:ring-fail/40'
           )}
           aria-label={t('settings.providers.models.maxOutputAria', { model: m.id })}
@@ -475,20 +479,22 @@ export function ProviderModelsPanel({
           aria-invalid={contextWindowInvalid || undefined}
           aria-describedby={contextWindowInvalid ? invalidNoteId : undefined}
           className={cn(
-            'h-7 w-[88px] px-2 text-right font-mono text-meta tabular-nums',
+            'h-7 w-[88px] px-2 text-right tabular-nums',
             contextWindowInvalid && 'border-fail focus-visible:ring-fail/40'
           )}
           aria-label={t('settings.providers.models.contextWindowAria', { model: m.id })}
         />
         {!readOnly ? (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={() => handleDelete(m.id)}
             aria-label={t('settings.providers.models.deleteAria', { model: m.id })}
-            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-ink-fg-3 transition-colors hover:bg-fail/10 hover:text-fail"
+            className="size-7 px-0 text-ink-fg-2 hover:text-fail"
           >
-            <X className="size-3.5" />
-          </button>
+            <X aria-hidden />
+          </Button>
         ) : (
           <span aria-hidden="true" />
         )}
@@ -513,7 +519,7 @@ export function ProviderModelsPanel({
             {t('settings.providers.models.title')}
           </span>
           {models.length > 0 && (
-            <span className="rounded bg-ink-2 px-2 py-0.5 font-mono text-meta tabular-nums text-ink-fg-2">
+            <span className="text-aux tabular-nums text-ink-fg-2">
               {models.filter((m) => m.enabled).length}/{models.length}
             </span>
           )}
@@ -523,16 +529,12 @@ export function ProviderModelsPanel({
           variant="secondary"
           size="sm"
           onClick={() => void handleRefresh()}
-          disabled={refreshing || readOnly}
+          disabled={readOnly}
+          pending={refreshing}
+          pendingLabel={t('settings.providers.models.refreshing')}
         >
-          {refreshing ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <RefreshCw className="size-3.5" />
-          )}
-          {refreshing
-            ? t('settings.providers.models.refreshing')
-            : t('settings.providers.models.refresh')}
+          <RefreshCwIcon size={14} />
+          {t('settings.providers.models.refresh')}
         </Button>
       </div>
 
@@ -541,16 +543,18 @@ export function ProviderModelsPanel({
         <div className="mb-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[200px] flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-fg-3" />
+              <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-ink-fg-2">
+                <SearchIcon size={14} active={false} />
+              </span>
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('settings.providers.models.searchPlaceholder')}
                 aria-label={t('settings.providers.models.searchAria')}
-                className="h-8 pl-8 text-aux"
+                className="pl-8"
               />
             </div>
-            <div className="inline-flex rounded-lg border border-ink-border-soft bg-ink-2 p-0.5">
+            <div className="seg">
               {(['all', 'enabled', 'reasoning', 'vision'] as const).map((key) => (
                 <button
                   key={key}
@@ -558,10 +562,8 @@ export function ProviderModelsPanel({
                   aria-pressed={filter === key}
                   onClick={() => setFilter(key)}
                   className={cn(
-                    'rounded-md px-2.5 py-1 text-aux transition-colors',
-                    filter === key
-                      ? 'bg-ink-4 font-medium text-ink-fg shadow-sm'
-                      : 'text-ink-fg-2 hover:text-ink-fg'
+                    'h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                    filter === key && 'on'
                   )}
                 >
                   {t(`settings.providers.models.filter.${key}`)}
@@ -572,32 +574,36 @@ export function ProviderModelsPanel({
 
           {!readOnly && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <button
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 disabled={batchBusy}
                 onClick={() => void enableShown()}
-                className="rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1 text-aux text-ink-fg-2 transition-colors hover:bg-ink-2 hover:text-ink-fg disabled:opacity-40"
               >
                 {t('settings.providers.models.batch.enableFiltered')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
+                size="sm"
                 disabled={batchBusy || enabledIds.length === 0}
                 onClick={() => void disableAll()}
-                className="rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1 text-aux text-ink-fg-2 transition-colors hover:bg-ink-2 hover:text-ink-fg disabled:opacity-40"
               >
                 {t('settings.providers.models.batch.disableAll')}
-              </button>
+              </Button>
               {unenabledFetchedIds.length > 0 && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   disabled={batchBusy}
                   onClick={clearUnenabled}
-                  className="inline-flex items-center gap-1 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1 text-aux text-ink-fg-2 transition-colors hover:border-fail/40 hover:bg-fail/10 hover:text-fail disabled:opacity-40"
+                  className="text-fail hover:text-fail"
                 >
-                  <Trash2 className="size-3.5" />
+                  <Trash2 aria-hidden />
                   {t('settings.providers.models.batch.clearUnenabled')}
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -625,9 +631,9 @@ export function ProviderModelsPanel({
           onRetry={refetch}
         />
       ) : models.length === 0 ? (
-        <div className="py-3 text-aux text-ink-fg-3">{t('settings.providers.models.empty')}</div>
+        <div className="py-3 text-aux text-ink-fg-2">{t('settings.providers.models.empty')}</div>
       ) : filtered.length === 0 ? (
-        <div className="flex flex-wrap items-center gap-2 py-3 text-aux text-ink-fg-3">
+        <div className="flex flex-wrap items-center gap-2 py-3 text-aux text-ink-fg-2">
           {t('settings.providers.models.noMatch')}
           <Button
             type="button"
@@ -642,35 +648,30 @@ export function ProviderModelsPanel({
           </Button>
         </div>
       ) : (
-        <div className="rounded-lg border border-ink-border-soft bg-ink-2/25 p-1.5">
-          <div className="grid grid-cols-[20px_minmax(0,1fr)_88px_88px_28px] items-center gap-2.5 border-b border-ink-border-soft px-2.5 pb-1.5 pt-1 text-aux text-ink-fg-3">
+        <div>
+          <div className="grid grid-cols-[20px_minmax(0,1fr)_88px_88px_28px] items-center gap-2.5 border-b border-[var(--hairline)] pb-1.5 text-aux text-ink-fg-2">
             <span className="col-span-2 min-w-0">{t('settings.providers.models.colModel')}</span>
             <span className="text-right">{t('settings.providers.models.colMaxOutput')}</span>
             <span className="text-right">{t('settings.providers.models.colContextWindow')}</span>
             <span aria-hidden="true" />
           </div>
-          <div className="scrollbar-thin mt-1 flex max-h-[460px] flex-col gap-0.5 overflow-y-auto pr-0.5">
+          <div className="scrollbar-thin flex max-h-[460px] flex-col overflow-y-auto">
             {useGroups
               ? grouped.map(({ group, items }) => {
                   const isCollapsed = collapsedGroups[group] === true
                   return (
-                    <div key={group} className="mb-1">
+                    <div key={group} className="shrink-0 border-b border-[var(--hairline)] last:border-b-0">
                       <button
                         type="button"
                         aria-expanded={!isCollapsed}
                         onClick={() =>
                           setCollapsedGroups((prev) => ({ ...prev, [group]: !prev[group] }))
                         }
-                        className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-aux font-medium text-ink-fg-2 hover:bg-ink-3"
+                        className="flex min-h-8 w-full items-center gap-1.5 rounded-[var(--r-ctl)] text-left text-aux font-semibold text-ink-fg-2 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70"
                       >
-                        <ChevronDown
-                          className={cn(
-                            'size-3.5 shrink-0 transition-transform',
-                            isCollapsed && '-rotate-90'
-                          )}
-                        />
+                        <CollapseChevron expanded={!isCollapsed} size={14} />
                         <span>{group}</span>
-                        <span className="font-mono text-meta text-ink-fg-3">{items.length}</span>
+                        <span className="font-normal tabular-nums">{items.length}</span>
                       </button>
                       {!isCollapsed && items.map(renderRow)}
                     </div>
@@ -694,15 +695,16 @@ export function ProviderModelsPanel({
             if (e.key === 'Enter') void handleManualAdd()
           }}
           placeholder={t('settings.providers.models.manualPlaceholder')}
-          className="h-7 flex-1 font-mono text-[12px]"
+          className="h-7 flex-1 font-mono"
         />
         <Button
           variant="secondary"
           size="sm"
-          disabled={readOnly || adding || manualId.trim().length === 0}
+          disabled={readOnly || manualId.trim().length === 0}
+          pending={adding}
           onClick={() => void handleManualAdd()}
         >
-          {adding ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
+          <PlusIcon size={14} />
           {t('settings.providers.models.manualAdd')}
         </Button>
       </div>

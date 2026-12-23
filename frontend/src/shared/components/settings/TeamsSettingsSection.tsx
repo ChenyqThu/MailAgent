@@ -1,14 +1,9 @@
-import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, LogIn, LogOut, Trash2 } from 'lucide-react'
 
-import {
-  getTeamsApi,
-  getTeamsPreloadApi,
-  unwrapTeamsIpcAction
-} from '@shared/api/teams'
+import { getTeamsApi, getTeamsPreloadApi, unwrapTeamsIpcAction } from '@shared/api/teams'
 import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
+import { Check, LoginIcon, LogoutIcon, Trash2, TriangleAlert } from '@shared/components/icons'
 import { useTeamsIpcStatus, useTeamsStatus } from '@shared/components/teams/hooks'
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
@@ -18,6 +13,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
+import { useSettingsDraft } from './parts/pageDraft'
 import { Row } from './parts/Row'
 import { Section } from './parts/Section'
 
@@ -47,7 +43,10 @@ export function TeamsSettingsSection(): React.ReactElement {
   const account = ipc?.account ?? status?.account ?? null
   const authDaysLeft = ipc?.authDaysLeft ?? status?.authDaysLeft ?? null
 
-  const [draftRetention, setDraftRetention] = useState<string | null>(null)
+  const [draftRetention, setDraftRetention] = useSettingsDraft<string | null>(
+    'teams-retention',
+    null
+  )
   const displayedRetention =
     draftRetention !== null ? draftRetention : retentionDays !== null ? String(retentionDays) : ''
 
@@ -198,11 +197,12 @@ export function TeamsSettingsSection(): React.ReactElement {
     saveRetentionM.mutate(parsed)
   }
 
+  // 掉线、要重新登录、被限流：账户那一行要让人注意到。
+  const accountNeedsAttention =
+    !connected || authState === 'REAUTH_REQUIRED' || circuitState === 'OPEN'
+
   return (
-    <Section
-      title={t('settings.accounts.teams.title')}
-      helper={t('settings.accounts.teams.helper')}
-    >
+    <Section helper={t('settings.accounts.teams.helper')}>
       {/* 1. Explicit opt-in Enable Teams toggle */}
       <Row
         htmlFor="teams-enabled-switch"
@@ -223,14 +223,16 @@ export function TeamsSettingsSection(): React.ReactElement {
         label={t('settings.accounts.teams.account.label')}
         helper={
           account?.email || account?.displayName ? (
-            <span className="inline-flex items-center gap-1.5">
-              <CheckCircle2
-                size={12}
-                className={cn(connected ? 'text-ok' : 'text-warn')}
-                aria-hidden="true"
-              />
-              <span>
-                {account.displayName ? `${account.displayName} (${account.email ?? ''})` : account.email}
+            <span className={cn('flex items-start gap-1.5', accountNeedsAttention && 'text-warn')}>
+              {accountNeedsAttention ? (
+                <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+              ) : (
+                <Check size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
+              )}
+              <span className="min-w-0 break-words">
+                {account.displayName
+                  ? `${account.displayName} (${account.email ?? ''})`
+                  : account.email}
                 {authDaysLeft != null ? ` · ${authExpiryLabel(t, authDaysLeft)}` : ''}
                 {authState === 'REAUTH_REQUIRED' ? ` · ${t('teams.freshness.reauthRequired')}` : ''}
                 {circuitState === 'OPEN' ? ` · ${t('teams.freshness.throttled')}` : ''}
@@ -252,14 +254,11 @@ export function TeamsSettingsSection(): React.ReactElement {
                 disabled={!enabled}
                 pending={loginM.isPending}
                 onClick={() => loginM.mutate()}
-                className="gap-1.5"
               >
-                <LogIn size={13} />
-                <span>
-                  {hasSession
-                    ? t('settings.accounts.teams.account.reSignIn')
-                    : t('settings.accounts.teams.account.signIn')}
-                </span>
+                <LoginIcon />
+                {hasSession
+                  ? t('settings.accounts.teams.account.reSignIn')
+                  : t('settings.accounts.teams.account.signIn')}
               </Button>
               {hasSession && (
                 <Button
@@ -269,15 +268,15 @@ export function TeamsSettingsSection(): React.ReactElement {
                   data-testid="teams-logout-btn"
                   pending={logoutM.isPending}
                   onClick={() => logoutM.mutate()}
-                  className="gap-1.5 text-fail hover:bg-fail/10"
+                  className="text-fail hover:text-fail"
                 >
-                  <LogOut size={13} />
-                  <span>{t('settings.accounts.teams.account.disconnect')}</span>
+                  <LogoutIcon />
+                  {t('settings.accounts.teams.account.disconnect')}
                 </Button>
               )}
             </>
           ) : (
-            <span className="text-aux text-ink-fg-3">
+            <span className="text-aux text-ink-fg-2">
               {t('settings.accounts.teams.desktopOnly')}
             </span>
           )}
@@ -347,7 +346,11 @@ export function TeamsSettingsSection(): React.ReactElement {
             placeholder={t('settings.accounts.teams.retention.placeholder')}
             disabled={!enabled || saveRetentionM.isPending}
             className="h-8 w-28 text-aux"
+            aria-describedby="teams-retention-unit"
           />
+          <span id="teams-retention-unit" className="shrink-0 text-aux text-ink-fg-2">
+            {t('settings.units.days')}
+          </span>
           <Button
             type="button"
             variant="secondary"
@@ -367,7 +370,7 @@ export function TeamsSettingsSection(): React.ReactElement {
         <Row
           label={
             <span className="inline-flex items-center gap-1.5 text-warn">
-              <AlertTriangle size={13} aria-hidden="true" />
+              <TriangleAlert size={14} aria-hidden="true" />
               <span>{t('settings.accounts.teams.cleanupLegacy.label')}</span>
             </span>
           }
@@ -375,16 +378,16 @@ export function TeamsSettingsSection(): React.ReactElement {
         >
           <Button
             type="button"
-            variant="secondary"
+            variant="ghost"
             size="sm"
             data-testid="teams-cleanup-legacy-btn"
             disabled={!preload}
             pending={cleanupLegacyM.isPending}
             onClick={() => cleanupLegacyM.mutate()}
-            className="gap-1.5 text-fail hover:bg-fail/10"
+            className="text-fail hover:text-fail"
           >
-            <Trash2 size={13} />
-            <span>{t('settings.accounts.teams.cleanupLegacy.button')}</span>
+            <Trash2 />
+            {t('settings.accounts.teams.cleanupLegacy.button')}
           </Button>
         </Row>
       )}

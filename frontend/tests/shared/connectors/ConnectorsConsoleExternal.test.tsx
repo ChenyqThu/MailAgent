@@ -234,7 +234,11 @@ const COMPOSIO_NOTICE_KEY = 'mailagent.connectors.composioOutboundNotice.v1'
 function renderUi() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(
-    createElement(QueryClientProvider, { client: qc }, createElement(ConnectorsConsolePage))
+    createElement(
+      QueryClientProvider,
+      { client: qc },
+      createElement(ConnectorsConsolePage, { view: 'connectors' })
+    )
   )
 }
 
@@ -358,7 +362,9 @@ beforeEach(() => {
     opened: true
   })
   connectorApi.chromeProfiles.mockResolvedValue({
-    profiles: [{ profile_id: 'Default', name: 'Personal', user_name: 'me@example.com', has_cookies: true }]
+    profiles: [
+      { profile_id: 'Default', name: 'Personal', user_name: 'me@example.com', has_cookies: true }
+    ]
   })
   connectorApi.importChromeCookies.mockResolvedValue({
     ok: true,
@@ -386,12 +392,17 @@ afterEach(() => {
 
 describe('ConnectorsConsole — 外部连接左栏', () => {
   test('已连行带轨道标识；工具清单**没选中就不拉**（懒加载新形态）', async () => {
+    connectorApi.list.mockResolvedValue([
+      connector({ connector_id: 'linear', display_name: 'Linear', status: 'connected' }),
+      NOTION
+    ])
     renderUi()
     const row = await externalRow('Notion')
     // 轨道标识来自行的 source 字段（custom_mcp → 直连）。
     expect(row.textContent).toContain('settings.connectors.viaDirect')
-    // 默认选中是内置工具第一组 → connector tools 一个请求都没有。
-    expect(connectorApi.tools).not.toHaveBeenCalled()
+    // 默认选中第一行，别的连接器一个请求都没有。
+    await waitFor(() => expect(connectorApi.tools).toHaveBeenCalledWith('linear'))
+    expect(connectorApi.tools).not.toHaveBeenCalledWith('notion')
 
     fireEvent.click(row)
     await waitFor(() => expect(connectorApi.tools).toHaveBeenCalledWith('notion'))
@@ -1144,6 +1155,14 @@ describe('ConnectorsConsole — 已配置目录条目不给第二个入口（补
     // 留下的那一行是**已连行**（右侧是轨道标识），不是目录的「连接」卡。
     expect(notionRows[0].textContent).toContain('settings.connectors.viaDirect')
     expect(notionRows[0].textContent).not.toContain('settings.connectors.connect')
+    // 已添加的和可以添加的分成两组。
+    const rowsIn = (group: string): Array<string | null> =>
+      within(within(nav).getByRole('group', { name: `connectorsConsole.${group}` }))
+        .getAllByRole('option')
+        .map((row) => row.textContent)
+    expect(rowsIn('groupAdded')).toEqual([notionRows[0].textContent])
+    expect(rowsIn('groupAvailable')).toHaveLength(1)
+    expect(rowsIn('groupAvailable')[0]).toContain('Gmail')
   })
 
   test('custom SSE 连接器：左栏显示 SSE 标记，右栏显示 badgeSse，编辑弹窗保留 sse 传输', async () => {
@@ -1175,7 +1194,7 @@ describe('ConnectorsConsole — 已配置目录条目不给第二个入口（补
     const sseBtn = within(dialog).getByRole('button', {
       name: 'settings.connectors.custom.transportSse'
     })
-    expect(sseBtn.className).toContain('text-coral')
+    expect(sseBtn.getAttribute('aria-pressed')).toBe('true')
   })
 })
 
@@ -1199,7 +1218,9 @@ describe('ConnectorsConsole — Wave 3 managed_local（Browser Use / Desktop Use
     renderUi()
 
     await selectConnector('Browser Use')
-    expect((await screen.findAllByText('settings.connectors.viaManagedLocal')).length).toBeGreaterThanOrEqual(1)
+    expect(
+      (await screen.findAllByText('settings.connectors.viaManagedLocal')).length
+    ).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('settings.connectors.managed.pixelPrivacyTitle')).toBeTruthy()
     expect(screen.getByText('settings.connectors.managed.pixelPrivacyBody')).toBeTruthy()
 

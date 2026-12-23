@@ -1,0 +1,29 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「放手程度」",
+    "button「助手主动」",
+    "button「例行任务」",
+    "button「标签与跟进」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "radio「谨慎 看到新的事先问你，点了头才动手。」",
+    "radio「主动 有把握的先做，做完拿给你看。要发出去的，由你按发送。」 [已选]",
+    "combobox「Release helper 的放手程度」"
+  ]
+}

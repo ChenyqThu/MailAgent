@@ -50,6 +50,7 @@ import {
   type ImStatus
 } from '@shared/components/settings/custom-ai/ImFeishuSection'
 import { useRestartStore } from '@shared/state/restart'
+import { __resetPageDrafts, clearSettingsDrafts } from '@shared/components/settings/parts/pageDraft'
 import { __resetToastStore, useToastStore, type Toast } from '@shared/state/toast'
 
 const lastToast = (): Toast => useToastStore.getState().items.at(-1)!
@@ -161,6 +162,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetPageDrafts()
   __resetToastStore()
   fetchMock.mockReset()
   applyEnvPatch.mockReset()
@@ -201,9 +203,7 @@ describe('flag off', () => {
     const sw = await screen.findByRole('switch', { name: 'settings.imFeishu.enableToggle' })
     expect(sw.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(sw)
-    await waitFor(() =>
-      expect(applyEnvPatch).toHaveBeenCalledWith({ MAILAGENT_IM_FEISHU: 'true' })
-    )
+    await waitFor(() => expect(applyEnvPatch).toHaveBeenCalledWith({ MAILAGENT_IM_FEISHU: 'true' }))
   })
 
   test('flag on → 不显示总开关', async () => {
@@ -362,7 +362,9 @@ describe('最近一次错误', () => {
   })
 
   test('凭证读不出来 → 让用户重新保存凭证', async () => {
-    wireFetch({ status: status({ connection_status: 'error', last_error: '飞书应用凭证缺失或不可解密' }) })
+    wireFetch({
+      status: status({ connection_status: 'error', last_error: '飞书应用凭证缺失或不可解密' })
+    })
     renderUi()
     expect(await screen.findByText('settings.imFeishu.errors.credential')).toBeTruthy()
   })
@@ -581,6 +583,27 @@ describe('应用凭证', () => {
     expect(JSON.stringify(lastToast())).not.toContain(SECRET_SENTINEL)
   })
 
+  test('切到别的子页再回来，没保存的凭证还在；离开设置就清掉', async () => {
+    wireFetch({ status: status({ credential_present: true, bot_app_id: 'cli_stored' }) })
+    const first = renderUi()
+    await screen.findByText('settings.imFeishu.credential.present')
+    fireEvent.change(credentialForm().appId, { target: { value: 'cli_typed' } })
+    fireEvent.change(credentialForm().secret, { target: { value: SECRET_SENTINEL } })
+    first.unmount()
+
+    const second = renderUi()
+    await screen.findByText('settings.imFeishu.credential.present')
+    expect(credentialForm().appId.value).toBe('cli_typed')
+    expect(credentialForm().secret.value).toBe(SECRET_SENTINEL)
+    second.unmount()
+
+    clearSettingsDrafts()
+    renderUi()
+    await screen.findByText('settings.imFeishu.credential.present')
+    expect(credentialForm().appId.value).toBe('cli_stored')
+    expect(credentialForm().secret.value).toBe('')
+  })
+
   test('已配置 → 预填 app_id、只报更新时间，不回显 secret', async () => {
     wireFetch({ status: status({ credential_present: true, bot_app_id: 'cli_stored' }) })
     renderUi()
@@ -620,11 +643,12 @@ describe('远程 web 构建', () => {
   test('凭证区的平台配置步骤收进「配置说明」，未配置时默认展开；不再出现 .env 种子说明', async () => {
     wireFetch({ status: status({ credential_present: false }) })
     renderUi()
-    const details = (await screen.findByText('settings.imFeishu.credential.setupGuide')).closest(
-      'details'
-    )!
-    await waitFor(() => expect(details.open).toBe(true))
-    expect(details.textContent).toContain('settings.imFeishu.credential.platformHint')
+    const guide = async (): Promise<HTMLElement> =>
+      screen.findByRole('button', { name: 'settings.imFeishu.credential.setupGuide' })
+    await waitFor(async () => expect((await guide()).getAttribute('aria-expanded')).toBe('true'))
+    expect((await guide()).parentElement!.textContent).toContain(
+      'settings.imFeishu.credential.platformHint'
+    )
     expect(screen.queryByText('settings.imFeishu.credential.envSeedHint')).toBeNull()
   })
 
@@ -632,8 +656,8 @@ describe('远程 web 构建', () => {
     wireFetch({ status: status({ credential_present: true }) })
     renderUi()
     await screen.findByText(/settings\.imFeishu\.credential\.present/)
-    const details = screen.getByText('settings.imFeishu.credential.setupGuide').closest('details')!
-    expect(details.open).toBe(false)
+    const guide = screen.getByRole('button', { name: 'settings.imFeishu.credential.setupGuide' })
+    expect(guide.getAttribute('aria-expanded')).toBe('false')
   })
 
   test('凭证表单 disabled（/api/im/credential 同样只认本地 token）', async () => {

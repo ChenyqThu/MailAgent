@@ -271,7 +271,6 @@
       "absPathNote": "The folder's full path on this computer is shown only here. In the Library it appears under its display name, and Agents see a path starting with @label."
     },
     "settings": {
-      "title": "Library",
       "mounted": "Mounted folders",
       "mountsLoadError": "Couldn't load mounted folders",
       "mountsEmpty": "No folders mounted yet. Once mounted, the AI can read or write files in them with the access you choose.",

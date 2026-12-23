@@ -2,6 +2,20 @@
 
 从源码里抽出的全部界面文案，按文件分组，行首是行号。「原型同文」表示原型里有同样的文字，「待人工对」表示用词不同、画法不同或没画。
 
+这份清单抽自迁移之前。对照时，下面几项已经不在原处：
+
+| 设置项 | 现在 | 原因 |
+| --- | --- | --- |
+| 发件箱名 `MAIL_SENT_NAME`；Mail.app 日历的读取方式、过去多少天、未来多少天（`CALENDAR_SYNC_MODE`、`CALENDAR_PAST_DAYS`、`CALENDAR_FUTURE_DAYS`） | 删除 | 后端没有读取处，改了不起作用 |
+| 会前多久提醒 `CALENDAR_REMINDER_LEAD_MINUTES` | 删除，用「分场景渠道」里的「提前提醒时间」 | 保存过通知设置后，后端只看通知设置 |
+| 实时更新的本机地址、本机端口（`SSE_LOCAL_HOST`、`SSE_LOCAL_PORT`） | 删除 | 只能看不能改 |
+| 防休眠保活（两项）、Mail.app 的监听邮箱 | 「邮件账户与连接」，只在用 Mail.app 收信时显示 | 只对 Mail.app 有用 |
+| 文件夹页 | 只在用 DavMail 收信时显示；其他情况下，旧链接打开「邮件账户与连接」 | 其余设置都是 DavMail 的能力 |
+| 起始模式、起始日期、回溯天数、Notion 回写间隔 | 「Notion 集成」的「写入与回写」 | 没连 Notion 时不起作用 |
+| Mail.app 收信时的「日历同步」 | 一句说明 | 日历只能通过 DavMail 同步 |
+| 「保存 API Key」按钮（模型服务商） | 删除 | 离开输入框或按回车就保存 |
+| 「系统能力」里六个不能点的开关 | 只写状态文字 | 这些能力由配置文件控制 |
+
 
 ## components/settings/LibrarySection.tsx
 

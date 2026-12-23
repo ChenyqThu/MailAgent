@@ -106,6 +106,7 @@ async def test_verify_cf_access_missing_token_raises_401(monkeypatch):
     monkeypatch.setattr(auth_mod, "AUTH_DISABLED", False)
 
     class _Req:
+        scope: dict = {}
         headers: dict = {}
 
         class state:  # noqa: N801
@@ -121,6 +122,7 @@ async def test_verify_cf_access_bad_token_raises_403(monkeypatch):
     monkeypatch.setattr(auth_mod, "AUTH_DISABLED", False)
 
     class _Req:
+        scope: dict = {}
         headers = {"Cf-Access-Jwt-Assertion": "garbage-token"}
 
         class state:  # noqa: N801
@@ -142,6 +144,7 @@ async def test_verify_cf_access_bad_token_raises_403(monkeypatch):
 
 class _ReqWithToken:
     def __init__(self):
+        self.scope = {}
         self.headers = {"Cf-Access-Jwt-Assertion": "header.payload.sig"}
 
         class _S:
@@ -334,6 +337,7 @@ def test_auth_disabled_without_dev_context_refuses_to_start(monkeypatch):
 def _req_with_local_token(tok: str | None):
     class _Req:
         def __init__(self):
+            self.scope = {}
             self.headers = {} if tok is None else {auth_mod.LOCAL_TOKEN_HEADER: tok}
 
             class _S:

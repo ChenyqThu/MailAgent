@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
+import { __resetPageDrafts } from '@shared/components/settings/parts/pageDraft'
 import { ModelServicesSection } from '@shared/components/settings/providers/ModelServicesSection'
 import { PrivacyMaskSection } from '@shared/components/settings/providers/PrivacyMaskSection'
 import type { EnvSetResult, SecretClearResult } from '@shared/api/types'
@@ -218,6 +219,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   __resetDeferredCommits()
+  __resetPageDrafts()
   useToastStore.setState({ items: [] })
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -291,10 +293,11 @@ describe('清除密钥', () => {
     fireEvent.click(within(dialog).getByLabelText('清除 API Key'))
     const input = await within(dialog).findByPlaceholderText('未设置')
     fireEvent.change(input, { target: { value: 'fake-new-key' } })
-    fireEvent.click(within(dialog).getByText('保存 API Key'))
+    fireEvent.blur(input)
     await waitFor(() => expect(writes).toHaveLength(2))
     expect(writes.map((w) => w.body)).toEqual([{ apiKey: null }, { apiKey: 'fake-new-key' }])
     expect(await within(dialog).findByPlaceholderText(/····9999/)).toBeTruthy()
+    expect(within(dialog).getByText('已保存')).toBeTruthy()
   })
 
   test('关掉弹窗不会丢掉清除，也不会提前提交', async () => {
@@ -366,7 +369,7 @@ describe('默认服务商的 Key 在本机还有一份', () => {
     expect(lastToast().detail).toContain('「AI 邮件预处理」也会停用')
     const input = await within(dialog).findByPlaceholderText('未设置')
     fireEvent.change(input, { target: { value: 'fake-new-key' } })
-    fireEvent.click(within(dialog).getByText('保存 API Key'))
+    fireEvent.blur(input)
     await waitFor(() => expect(local.setSecret).toHaveBeenCalledWith('llmApiKey', 'fake-new-key'))
     expect(local.clearSecret).toHaveBeenCalledTimes(1)
     expect(local.envSet.mock.calls.map(([patch]) => patch)).toEqual([
@@ -380,7 +383,7 @@ describe('默认服务商的 Key 在本机还有一份', () => {
     const dialog = await openDialog('DEFAULT', '连接与安全')
     const input = await within(dialog).findByPlaceholderText(/····1234/)
     fireEvent.change(input, { target: { value: 'fake-new-key' } })
-    fireEvent.click(within(dialog).getByText('保存 API Key'))
+    fireEvent.blur(input)
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(local.envSet).not.toHaveBeenCalled()
   })
@@ -529,7 +532,7 @@ describe('配置脱敏规则', () => {
 })
 
 describe('隐私脱敏', () => {
-  test('保存期间其他开关仍可用；连续切换两项，两项都存下来，不弹成功提示', async () => {
+  test('保存期间其他开关仍可用；连续关掉两项，两项都存下来，各给一条能撤销的提示', async () => {
     const release: Array<() => void> = []
     intercept = () => new Promise<void>((resolve) => release.push(resolve))
     mount(<PrivacyMaskSection />)
@@ -544,7 +547,28 @@ describe('隐私脱敏', () => {
     await waitFor(() => expect(writes).toHaveLength(2))
     release[1]()
     await waitFor(() => expect(privacy.builtIn).toMatchObject({ phone: false, email: false }))
-    expect(toasts()).toEqual([])
+    await waitFor(() =>
+      expect(toasts().map((x) => x.title)).toEqual(['已关闭「手机号码」', '已关闭「邮箱地址」'])
+    )
+  })
+
+  test('关掉内置规则后可以撤销；重新打开不弹提示', async () => {
+    mount(<PrivacyMaskSection />)
+    const phone = await screen.findByRole('switch', { name: '手机号码' })
+    fireEvent.click(phone)
+    await waitFor(() => expect(lastToast()?.title).toBe('已关闭「手机号码」'))
+    expect(privacy.builtIn.phone).toBe(false)
+    undoLast()
+    await waitFor(() => expect(privacy.builtIn.phone).toBe(true))
+    await waitFor(() => expect(phone.getAttribute('aria-checked')).toBe('true'))
+
+    const titles = toasts().length
+    fireEvent.click(screen.getByRole('switch', { name: '银行卡号' }))
+    await waitFor(() => expect(privacy.builtIn.bank_card).toBe(false))
+    fireEvent.click(screen.getByRole('switch', { name: '银行卡号' }))
+    await waitFor(() => expect(privacy.builtIn.bank_card).toBe(true))
+    expect(toasts().filter((x) => x.title === '已关闭「银行卡号」')).toHaveLength(1)
+    expect(toasts().length).toBeLessThanOrEqual(titles + 1)
   })
 
   test('关闭某项失败后，下一次保存不会把这次关闭带进去', async () => {
@@ -561,7 +585,12 @@ describe('隐私脱敏', () => {
     await waitFor(() => expect(writes).toHaveLength(2))
     await waitFor(() => expect(privacy.builtIn).toMatchObject({ phone: true, email: false }))
     await waitFor(() => expect(phone.getAttribute('aria-checked')).toBe('true'))
-    expect(toasts().map((x) => x.title)).toEqual(['未能切换「手机号码」，已恢复原状态'])
+    await waitFor(() =>
+      expect(toasts().map((x) => x.title)).toEqual([
+        '未能切换「手机号码」，已恢复原状态',
+        '已关闭「邮箱地址」'
+      ])
+    )
   })
 
   test('删除规则：窗口内规则仍然生效，撤销后回到列表', async () => {
@@ -598,5 +627,21 @@ describe('隐私脱敏', () => {
     expect([name.disabled, name.readOnly]).toEqual([false, true])
     await screen.findByText('未添加，输入内容已保留，可以修改后重试')
     expect(name.value).toBe('合同号')
+  })
+
+  test('没添加的规则离开这一页还在；添加成功后清空', async () => {
+    mount(<PrivacyMaskSection />)
+    fireEvent.change(await screen.findByPlaceholderText('规则名称'), {
+      target: { value: '合同号' }
+    })
+    fireEvent.change(screen.getByPlaceholderText('EMP-\\d{6}'), { target: { value: 'CT-\\d+' } })
+    cleanup()
+
+    mount(<PrivacyMaskSection />)
+    const name = await screen.findByPlaceholderText<HTMLInputElement>('规则名称')
+    expect(name.value).toBe('合同号')
+    fireEvent.click(screen.getByText('添加规则'))
+    await waitFor(() => expect(name.value).toBe(''))
+    expect(privacy.customRules.at(-1)).toMatchObject({ name: '合同号', pattern: 'CT-\\d+' })
   })
 })

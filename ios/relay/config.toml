@@ -1,0 +1,18 @@
+# iroh 中继，由 nginx 接 443 后转到这里。
+http_bind_addr = "127.0.0.1:3340"
+relay_urls = ["https://relay.chenge.ink/"]
+metrics_bind_addr = "127.0.0.1:9090"
+# 告诉手机和电脑各自的公网地址，帮它们直接连上。要在安全组放行 UDP 7842。
+enable_quic_addr_discovery = true
+
+[tls]
+https_bind_addr = "127.0.0.1:3343"
+quic_bind_addr = "[::]:7842"
+cert_mode = "Reloading"
+manual_cert_path = "/etc/iroh-relay/fullchain.pem"
+manual_key_path = "/etc/iroh-relay/privkey.pem"
+
+# 每个连接最多 2 MB/s，防止别人占满带宽；5 MB 以内的附件不受影响。
+[limits.client.rx]
+bytes_per_second = 2000000
+max_burst_bytes = 5000000

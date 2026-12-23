@@ -12,6 +12,7 @@ import {
 } from '@shared/api/standingRules'
 import { Button } from '@shared/components/ui/button'
 import { RadioGroup, RadioGroupItem } from '@shared/components/ui/radio-group'
+import { Surface } from '@shared/components/ui/Surface'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import {
@@ -21,6 +22,7 @@ import {
   type StandingScopeKind
 } from '@shared/lib/standingRuleVocab'
 
+import { SettingSelect } from '../parts/SettingSelect'
 import { RuleSentence } from './RuleSentence'
 import {
   actionLabel,
@@ -38,8 +40,8 @@ const FORM_ERROR_CODES = [
   'E_INVALID_ARG'
 ]
 
-const selectClass =
-  'h-8 w-full rounded-md border border-ink-border input-surface px-2 text-aux text-ink-fg ' +
+const textareaClass =
+  'w-full rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-1.5 font-mono text-aux text-ink-fg ' +
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
 
 const scopeKey = (s: StandingRuleScopeOption): string =>
@@ -53,21 +55,27 @@ function parseRecipients(text: string): string[] {
   return out
 }
 
+export interface NewRuleDraft {
+  actionClass: StandingActionClass
+  levelChoice: string | null
+  scopeChoice: string | null
+  recipientsText: string
+}
+
 export function NewRuleForm({
+  draft,
+  onDraftChange,
   windowSeconds,
   onClose
 }: {
+  draft: NewRuleDraft
+  onDraftChange: (draft: NewRuleDraft) => void
   windowSeconds: number | undefined
   onClose: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const client = useQueryClient()
-  const [actionClass, setActionClass] = React.useState<StandingActionClass>(
-    STANDING_ACTION_CLASSES[0]
-  )
-  const [levelChoice, setLevelChoice] = React.useState<string | null>(null)
-  const [scopeChoice, setScopeChoice] = React.useState<string | null>(null)
-  const [recipientsText, setRecipientsText] = React.useState('')
+  const { actionClass, levelChoice, scopeChoice, recipientsText } = draft
   const [problem, setProblem] = React.useState<string | null>(null)
 
   const preview = useQuery({
@@ -130,147 +138,146 @@ export function NewRuleForm({
   const ready = answer !== undefined && level !== null && scope !== null
 
   return (
-    <form
-      onSubmit={submit}
-      className="space-y-3 border-t border-ink-border-soft px-[var(--settings-tile-px,1rem)] py-3"
-      aria-label={t('settings.standingRules.form.title')}
-    >
-      <div className="text-aux font-medium text-ink-fg">
-        {t('settings.standingRules.form.title')}
-      </div>
+    <Surface className="mb-2.5">
+      <form
+        onSubmit={submit}
+        className="space-y-3"
+        aria-label={t('settings.standingRules.form.title')}
+      >
+        <div className="text-aux font-semibold text-ink-fg">
+          {t('settings.standingRules.form.title')}
+        </div>
 
-      <div className="grid gap-1">
-        <label htmlFor="standing-rule-action" className="text-aux text-ink-fg-1">
-          {t('settings.standingRules.form.action')}
-        </label>
-        <select
-          id="standing-rule-action"
-          className={selectClass}
-          value={actionClass}
-          onChange={(e) => {
-            setActionClass(e.target.value as StandingActionClass)
-            setProblem(null)
-          }}
-        >
-          {STANDING_ACTION_CLASSES.map((value) => (
-            <option key={value} value={value}>
-              {actionLabel(t, value)}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {preview.isError && (
-        <p role="alert" className="text-aux text-warn">
-          {t('settings.standingRules.form.previewFailed')}
-        </p>
-      )}
-      {preview.isPending && (
-        <p className="text-aux text-ink-fg-2">{t('settings.standingRules.form.previewLoading')}</p>
-      )}
-      {answer !== undefined && levels.length === 0 && (
-        <p className="text-aux text-ink-fg-2">{t('settings.standingRules.form.levelNone')}</p>
-      )}
-
-      {levels.length > 0 && (
-        <div className="grid gap-1.5">
-          <span id="standing-rule-level-label" className="text-aux text-ink-fg-1">
-            {t('settings.standingRules.form.level')}
-          </span>
-          <RadioGroup
-            aria-labelledby="standing-rule-level-label"
-            value={level ?? ''}
-            onValueChange={(value) => {
-              setLevelChoice(value)
+        <div className="grid gap-1">
+          <label htmlFor="standing-rule-action" className="text-aux text-ink-fg-1">
+            {t('settings.standingRules.form.action')}
+          </label>
+          <SettingSelect<StandingActionClass>
+            id="standing-rule-action"
+            ariaLabel={t('settings.standingRules.form.action')}
+            className="justify-self-start"
+            value={actionClass}
+            options={STANDING_ACTION_CLASSES.map((value) => ({
+              value,
+              label: actionLabel(t, value)
+            }))}
+            onChange={(next) => {
+              onDraftChange({ ...draft, actionClass: next })
               setProblem(null)
             }}
-            className="flex flex-wrap gap-x-4 gap-y-1.5"
-          >
-            {levels.map((value) => (
-              <label key={value} className="flex items-center gap-1.5 text-aux text-ink-fg">
-                <RadioGroupItem value={value} aria-label={levelLabel(t, value)} />
-                <span aria-hidden>{levelLabel(t, value)}</span>
-              </label>
-            ))}
-          </RadioGroup>
-        </div>
-      )}
-
-      {scopes.length > 0 && (
-        <div className="grid gap-1">
-          <label htmlFor="standing-rule-scope" className="text-aux text-ink-fg-1">
-            {t('settings.standingRules.form.scope')}
-          </label>
-          <select
-            id="standing-rule-scope"
-            className={selectClass}
-            value={scope !== null ? scopeKey(scope) : ''}
-            onChange={(e) => setScopeChoice(e.target.value)}
-          >
-            {scopes.map((s) => (
-              <option key={scopeKey(s)} value={scopeKey(s)}>
-                {scopeLabel(t, s)}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {email && (
-        <div className="grid gap-1">
-          <label htmlFor="standing-rule-recipients" className="text-aux text-ink-fg-1">
-            {t('settings.standingRules.form.recipients')}
-          </label>
-          <textarea
-            id="standing-rule-recipients"
-            rows={3}
-            value={recipientsText}
-            onChange={(e) => setRecipientsText(e.target.value)}
-            className={`${selectClass} h-auto py-1.5 font-mono`}
-            spellCheck={false}
           />
-          <span className="text-aux text-ink-fg-2">
-            {t('settings.standingRules.form.recipientsHelper')}
-          </span>
         </div>
-      )}
 
-      {ready && (
-        <RuleSentence
-          rule={{
-            action_class: actionClass,
-            level,
-            scope_kind: scope.scope_kind,
-            scope_matter_id: scope.scope_matter_id,
-            scope_matter_public_id: scope.scope_matter_public_id,
-            scope_agent_id: scope.scope_agent_id,
-            recipients: recipients.length > 0 ? recipients : null
-          }}
-          windowSeconds={windowSeconds}
-          floors={answer.floors}
-        />
-      )}
+        {preview.isError && (
+          <p role="alert" className="text-aux text-warn">
+            {t('settings.standingRules.form.previewFailed')}
+          </p>
+        )}
+        {preview.isPending && (
+          <p className="text-aux text-ink-fg-2">
+            {t('settings.standingRules.form.previewLoading')}
+          </p>
+        )}
+        {answer !== undefined && levels.length === 0 && (
+          <p className="text-aux text-ink-fg-2">{t('settings.standingRules.form.levelNone')}</p>
+        )}
 
-      {problem !== null && (
-        <p role="alert" className="text-aux text-warn" data-testid="standing-rule-form-problem">
-          {problem}
-        </p>
-      )}
+        {levels.length > 0 && (
+          <div className="grid gap-1.5">
+            <span id="standing-rule-level-label" className="text-aux text-ink-fg-1">
+              {t('settings.standingRules.form.level')}
+            </span>
+            <RadioGroup
+              aria-labelledby="standing-rule-level-label"
+              value={level ?? ''}
+              onValueChange={(value) => {
+                onDraftChange({ ...draft, levelChoice: value })
+                setProblem(null)
+              }}
+              className="flex flex-wrap gap-x-4 gap-y-1.5"
+            >
+              {levels.map((value) => (
+                <label key={value} className="flex items-center gap-1.5 text-aux text-ink-fg">
+                  <RadioGroupItem value={value} aria-label={levelLabel(t, value)} />
+                  <span aria-hidden>{levelLabel(t, value)}</span>
+                </label>
+              ))}
+            </RadioGroup>
+          </div>
+        )}
 
-      <div className="flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={!ready} pending={create.isPending}>
-          {t('settings.standingRules.form.submit')}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={create.isPending}
-          onClick={onClose}
-        >
-          {t('settings.standingRules.form.cancel')}
-        </Button>
-      </div>
-    </form>
+        {scopes.length > 0 && (
+          <div className="grid gap-1">
+            <label htmlFor="standing-rule-scope" className="text-aux text-ink-fg-1">
+              {t('settings.standingRules.form.scope')}
+            </label>
+            <SettingSelect<string>
+              id="standing-rule-scope"
+              ariaLabel={t('settings.standingRules.form.scope')}
+              className="justify-self-start"
+              value={scope !== null ? scopeKey(scope) : ''}
+              options={scopes.map((s) => ({ value: scopeKey(s), label: scopeLabel(t, s) }))}
+              onChange={(value) => onDraftChange({ ...draft, scopeChoice: value })}
+            />
+          </div>
+        )}
+
+        {email && (
+          <div className="grid gap-1">
+            <label htmlFor="standing-rule-recipients" className="text-aux text-ink-fg-1">
+              {t('settings.standingRules.form.recipients')}
+            </label>
+            <textarea
+              id="standing-rule-recipients"
+              rows={3}
+              value={recipientsText}
+              onChange={(e) => onDraftChange({ ...draft, recipientsText: e.target.value })}
+              className={textareaClass}
+              spellCheck={false}
+            />
+            <span className="text-aux text-ink-fg-2">
+              {t('settings.standingRules.form.recipientsHelper')}
+            </span>
+          </div>
+        )}
+
+        {ready && (
+          <RuleSentence
+            rule={{
+              action_class: actionClass,
+              level,
+              scope_kind: scope.scope_kind,
+              scope_matter_id: scope.scope_matter_id,
+              scope_matter_public_id: scope.scope_matter_public_id,
+              scope_agent_id: scope.scope_agent_id,
+              recipients: recipients.length > 0 ? recipients : null
+            }}
+            windowSeconds={windowSeconds}
+            floors={answer.floors}
+          />
+        )}
+
+        {problem !== null && (
+          <p role="alert" className="text-aux text-warn" data-testid="standing-rule-form-problem">
+            {problem}
+          </p>
+        )}
+
+        <div className="flex items-center gap-2">
+          <Button type="submit" size="sm" disabled={!ready} pending={create.isPending}>
+            {t('settings.standingRules.form.submit')}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={create.isPending}
+            onClick={onClose}
+          >
+            {t('settings.standingRules.form.cancel')}
+          </Button>
+        </div>
+      </form>
+    </Surface>
   )
 }

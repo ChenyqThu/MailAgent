@@ -1,13 +1,17 @@
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import type { AgentPluginImportResult, SkillDraftSummary } from '@shared/api/types'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Loader2 } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { Disclosure } from '@shared/components/ui/Disclosure'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError, errorKindOf } from '@shared/lib/describeError'
 import { enumLabel } from '@shared/lib/enumLabel'
@@ -68,7 +72,7 @@ function ValidationSummary({
   t: TFunction
 }): React.ReactElement {
   if (validation === null) {
-    return <p className="text-aux text-ink-fg-3">{t('settings.skillDrafts.validation.pending')}</p>
+    return <p className="text-aux text-ink-fg-2">{t('settings.skillDrafts.validation.pending')}</p>
   }
   const errors = Array.isArray(validation.errors)
     ? validation.errors.filter((e): e is string => typeof e === 'string')
@@ -76,7 +80,7 @@ function ValidationSummary({
   const raw = JSON.stringify(validation, null, 2)
   return (
     <div className="space-y-1.5">
-      <p className={errors.length === 0 ? 'text-aux text-ok' : 'text-aux text-fail'}>
+      <p className={errors.length === 0 ? 'text-aux text-ink-fg' : 'text-aux text-fail'}>
         {errors.length === 0
           ? t('settings.skillDrafts.validation.ready')
           : t('settings.skillDrafts.validation.needsFix', { count: errors.length })}
@@ -89,22 +93,19 @@ function ValidationSummary({
               <li key={index}>
                 <span>{t(`settings.skillDrafts.validation.issue.${issue.key}`, issue.vars)}</span>
                 {issue.location && (
-                  <span className="ml-1.5 font-mono text-ink-fg-3">{issue.location}</span>
+                  <span className="ml-1.5 font-mono text-ink-fg-2">{issue.location}</span>
                 )}
               </li>
             )
           })}
         </ul>
       )}
-      <details className="text-aux">
-        <summary className="cursor-pointer text-ink-fg-3">
-          {t('settings.skillDrafts.validation.technical')}
-        </summary>
-        <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-ink-2 p-2">
+      <Disclosure title={t('settings.skillDrafts.validation.technical')}>
+        <pre className="mb-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-[var(--r-ctl)] bg-ink-fg/[0.04] p-2 font-mono">
           {raw}
         </pre>
         <CopyDetailsButton details={raw} />
-      </details>
+      </Disclosure>
     </div>
   )
 }
@@ -250,7 +251,7 @@ export function SkillDraftsSection(): React.ReactElement | null {
   return (
     <Section title={t('settings.skillDrafts.title')} helper={t('settings.skillDrafts.desc')}>
       {pluginsEnabled === true ? (
-        <div className="border-b border-ink-border-soft px-4 py-3">
+        <div className="py-2.5">
           <input
             ref={fileRef}
             type="file"
@@ -261,22 +262,22 @@ export function SkillDraftsSection(): React.ReactElement | null {
               if (file) void importPlugin(file)
             }}
           />
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="secondary"
             disabled={importing}
             aria-busy={importing || undefined}
-            className="inline-flex items-center gap-1.5 rounded-md border border-ink-border px-3 py-1.5 text-meta disabled:opacity-60"
             onClick={() => fileRef.current?.click()}
           >
-            {importing && <Loader2 className="size-3.5 animate-spin" />}
+            {importing && <Loader2 className="animate-spin" />}
             {t('settings.skillDrafts.pluginImport')}
-          </button>
+          </Button>
           {pluginResult ? (
-            <div className="mt-3 space-y-2 text-meta">
+            <div className="mt-3 space-y-2 text-aux text-ink-fg">
               <div>{pluginResult.plugin.name}</div>
               {pluginResult.skills.map((item) => (
                 <div key={item.path} className="space-y-1">
-                  <div className={item.status === 'ready' ? 'text-ok' : 'text-fail'}>
+                  <div className={item.status === 'ready' ? undefined : 'text-fail'}>
                     {t('settings.skillDrafts.pluginItem', {
                       path: item.path,
                       status: t(
@@ -303,11 +304,11 @@ export function SkillDraftsSection(): React.ReactElement | null {
                 </div>
               ))}
               {pluginResult.mcpServers.length ? (
-                <div className="rounded-md bg-ink-2 p-2 text-ink-fg-2">
+                <Surface className="text-ink-fg-2">
                   {t('settings.skillDrafts.mcpDetected', {
                     names: pluginResult.mcpServers.map((item) => item.name).join(', ')
                   })}
-                </div>
+                </Surface>
               ) : null}
             </div>
           ) : null}
@@ -322,33 +323,41 @@ export function SkillDraftsSection(): React.ReactElement | null {
           onRetry={() => void draftsQ.refetch()}
         />
       ) : draftsQ.isPending ? (
-        <div className="flex items-center gap-2 px-4 py-3 text-aux text-ink-fg-2">
+        <div className="flex items-center gap-2 py-2.5 text-aux text-ink-fg-2">
           <Loader2 className="size-3.5 animate-spin" />
           {t('settings.skillDrafts.loading')}
         </div>
       ) : drafts.length === 0 ? (
-        <div className="px-4 py-3 text-aux text-ink-fg-3">{t('settings.skillDrafts.empty')}</div>
+        <div className="py-2.5 text-aux text-ink-fg-2">{t('settings.skillDrafts.empty')}</div>
       ) : (
         drafts.map((draft) => {
           const detail = details[draft.id] ?? draft
           return (
-            <div
-              key={draft.id}
-              className="border-b border-ink-border-soft px-4 py-3 last:border-b-0"
-            >
+            <div key={draft.id} className="py-2.5">
               <button
                 type="button"
-                className="flex w-full items-center gap-2 text-left"
+                className="flex w-full items-center gap-2 rounded-[var(--r-small)] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                 onClick={() => void expand(draft)}
               >
-                {open === draft.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                <span className="font-medium">{draft.name}</span>
-                <span className="rounded-full bg-ink-3 px-2 py-0.5 text-aux">
-                  {enumLabel(t, 'settings.skillDrafts.status', draft.status, { onUnknown: 'generic' }).text}
-                </span>
+                <CollapseChevron
+                  expanded={open === draft.id}
+                  size={14}
+                  className="text-ink-fg-2"
+                />
+                <span className="text-body text-ink-fg">{draft.name}</span>
+                <StatusText
+                  tone={draft.status === 'invalid' ? 'fail' : 'neutral'}
+                  className="ml-auto shrink-0"
+                >
+                  {
+                    enumLabel(t, 'settings.skillDrafts.status', draft.status, {
+                      onUnknown: 'generic'
+                    }).text
+                  }
+                </StatusText>
               </button>
               {open === draft.id ? (
-                <div className="mt-3 space-y-2 text-meta text-ink-fg-2">
+                <div className="mt-2.5 space-y-2 text-aux text-ink-fg-2">
                   {docErrors[draft.id] !== undefined ? (
                     <LoadFailureLine
                       title={t('settings.skillDrafts.skillMdLoadError')}
@@ -362,9 +371,11 @@ export function SkillDraftsSection(): React.ReactElement | null {
                       {t('settings.skillDrafts.loading')}
                     </div>
                   ) : (
-                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-ink-2 p-2">
-                      {docs[draft.id] || t('settings.skillDrafts.noSkillMd')}
-                    </pre>
+                    <Surface>
+                      <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-ink-fg-1">
+                        {docs[draft.id] || t('settings.skillDrafts.noSkillMd')}
+                      </pre>
+                    </Surface>
                   )}
                   {detailErrors[draft.id] !== undefined && (
                     <LoadFailureLine
@@ -399,7 +410,8 @@ export function SkillDraftsSection(): React.ReactElement | null {
                     {draft.status !== 'published' ? (
                       <Button
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
+                        className="text-fail"
                         disabled={publishing.has(draft.id)}
                         onClick={() => discard(draft)}
                       >
@@ -433,7 +445,7 @@ function LoadFailureLine({
     <div role="alert" className="flex flex-wrap items-center gap-2 text-aux text-fail">
       <span>{title}</span>
       <span className="text-ink-fg-2">{described.message}</span>
-      <Button size="sm" variant="outline" onClick={onReload}>
+      <Button size="sm" variant="secondary" onClick={onReload}>
         {t('common.reload')}
       </Button>
       {described.details !== '' && <CopyDetailsButton details={described.details} />}

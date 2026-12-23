@@ -13,7 +13,7 @@ import type { AssistantIdentity } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { primeAssistantIdentity, useAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { describeError } from '@shared/lib/describeError'
-import { StandingDocsSection } from '@shared/components/settings/CustomAiSection'
+import { StandingDocsSection } from '@shared/components/settings/custom-ai/StandingDocsSection'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
 import { AgentIdentityHeader } from '../AgentAvatar'

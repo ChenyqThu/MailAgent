@@ -1,0 +1,47 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「邮件账户与连接」",
+    "button「文件夹」",
+    "button「同步」",
+    "button「Microsoft Teams」",
+    "button「Notion 集成」",
+    "button「邮件签名」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "button「刷新」",
+    "button「管理文件夹」 [不可用]",
+    "checkbox「Projects」",
+    "button「管理文件夹」",
+    "checkbox「Receipts」 [已选]",
+    "checkbox「Archive」",
+    "button「调整「Receipts」的顺序，第 1 位，共 1 项」",
+    "button「更换「Receipts」的图标」",
+    "switch「Receipts 通知」",
+    "switch「Receipts AI」 [已选]",
+    "switch「草稿箱同步」 [已选]",
+    "switch「别处已读同步」",
+    "button「「每个文件夹最多读取」的更多说明」",
+    "textbox「每个文件夹最多读取」",
+    "button「更多文件夹与发件设置 设置检查哪些邮箱、首次同步多少天，以及发件箱和草稿箱用哪个文件夹。」"
+  ],
+  "页面": [
+    "button「放弃」",
+    "button「保存」"
+  ]
+}

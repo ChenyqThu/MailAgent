@@ -29,12 +29,19 @@ import {
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ChevronRight, GripVertical, Loader2, Plus, RefreshCw } from 'lucide-react'
 
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import {
+  ChevronRightIcon,
+  GripVerticalIcon,
+  Loader2,
+  PlusIcon,
+  RefreshCwIcon
+} from '@shared/components/icons'
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
 import {
   Dialog,
   DialogContent,
@@ -42,6 +49,7 @@ import {
   DialogTitle
 } from '@shared/components/ui/dialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { Switch } from '@shared/components/ui/switch'
 import {
   LLM_PROVIDER_HIDE_SCOPE,
@@ -89,26 +97,25 @@ function inOrderOf(
   )
 }
 
-/** 状态点和它旁边的说明。绿色只表示现在这套设置最近一次测试连接成功，存了 Key 不算。 */
+/** 「上次测试连接成功」只在现在这套设置最近一次测试通过时说，存了 Key 不算。 */
 function providerStatus(
   provider: LlmProviderSummary,
   t: TFunction,
   locale: string
-): { dot: string; label: string } {
-  if (!provider.enabled)
-    return { dot: 'bg-ink-fg-3/50', label: t('settings.providers.disabledBadge') }
+): { tone: StatusTextTone; label: string } {
+  if (!provider.enabled) return { tone: 'neutral', label: t('settings.providers.disabledBadge') }
   if (!provider.hasKey && !isLocalNoKeyProvider(provider.id))
-    return { dot: 'bg-warn', label: t('settings.providers.keyMissingBadge') }
+    return { tone: 'warn', label: t('settings.providers.keyMissingBadge') }
   const last = provider.lastTest
   if (!last)
     return {
-      dot: 'border border-ink-fg-3',
+      tone: 'neutral',
       label: t(
         provider.hasKey ? 'settings.providers.status.untested' : 'settings.providers.status.untestedNoKey'
       )
     }
   if (last.stale)
-    return { dot: 'border border-ink-fg-3', label: t('settings.providers.status.changed') }
+    return { tone: 'neutral', label: t('settings.providers.status.changed') }
   const time = new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
@@ -116,9 +123,9 @@ function providerStatus(
     minute: '2-digit'
   }).format(last.testedAt)
   return last.ok
-    ? { dot: 'bg-ok', label: t('settings.providers.status.lastOk', { time }) }
+    ? { tone: 'neutral', label: t('settings.providers.status.lastOk', { time }) }
     : {
-        dot: 'bg-fail',
+        tone: 'fail',
         label: t('settings.providers.status.lastFailed', {
           time,
           reason: providerErrorText(last.error, t).message
@@ -161,9 +168,10 @@ function SortableProviderRow({
       style={style}
       id={llmProviderAnchorId(provider.id)}
       className={cn(
-        'group flex items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-ink-2/60',
+        'flex items-center gap-3 py-2.5',
         AI_TAB_ANCHOR_SCROLL_MT,
-        isDragging && 'relative z-10 rounded-lg bg-ink-2 opacity-75 shadow-sm'
+        isDragging &&
+          'relative z-10 rounded-[var(--r-ctl)] bg-[var(--surface-card)] opacity-75 shadow-sm'
       )}
     >
       {!readOnly && (
@@ -174,18 +182,18 @@ function SortableProviderRow({
           aria-label={t('settings.providers.dragAria', {
             name: provider.displayName || provider.id
           })}
-          className="-ml-1 shrink-0 cursor-grab touch-none rounded p-1 text-ink-fg-3 opacity-55 transition-opacity hover:opacity-100 active:cursor-grabbing"
+          className="-ml-1 shrink-0 cursor-grab touch-none rounded-[var(--r-ctl)] p-1 text-ink-fg-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 active:cursor-grabbing"
         >
-          <GripVertical className="size-4" />
+          <GripVerticalIcon size={16} />
         </button>
       )}
 
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-[var(--r-ctl)] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--surface-card)]">
           <ProviderBrandIcon
             customIcon={provider.customIcon}
             providerId={provider.id}
@@ -197,37 +205,30 @@ function SortableProviderRow({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="truncate text-body font-medium text-ink-fg">
+            <span className="truncate text-body text-ink-fg">
               {provider.displayName || provider.id}
             </span>
-            <span className="shrink-0 rounded bg-ink-3 px-1.5 py-0.5 font-mono text-meta text-ink-fg-2">
-              {provider.protocol}
-            </span>
-            {provider.isDefault && (
-              <span className="shrink-0 whitespace-nowrap rounded bg-ink-3 px-1.5 py-0.5 text-aux leading-none text-ink-fg-2">
-                {t('settings.providers.defaultBadge')}
-              </span>
-            )}
+            <Chip className="font-mono">{provider.protocol}</Chip>
+            {provider.isDefault && <Chip>{t('settings.providers.defaultBadge')}</Chip>}
             {provider.privacyMaskEnabled && (
-              <span className="shrink-0 whitespace-nowrap rounded bg-ok/12 px-1.5 py-0.5 text-aux leading-none text-ok">
-                {t('settings.providers.privacyMaskBadge')}
-              </span>
+              <Chip>{t('settings.providers.privacyMaskBadge')}</Chip>
             )}
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <span
-              aria-hidden="true"
-              className={cn('size-1.5 shrink-0 rounded-full', status.dot)}
-            />
-            <span className="text-aux text-ink-fg-3">{status.label}</span>
+          <div className="flex flex-wrap items-center gap-x-2">
+            {/* 失败原因是整句话，要能折行，不用会截断的 StatusText。 */}
+            {status.tone === 'fail' ? (
+              <span className="text-aux text-fail">{status.label}</span>
+            ) : (
+              <StatusText tone={status.tone}>{status.label}</StatusText>
+            )}
             {totalCount > 0 && (
-              <span className="font-mono text-meta tabular-nums text-ink-fg-3">
+              <span className="text-aux tabular-nums text-ink-fg-2">
                 {`${enabledCount}/${totalCount}`}
               </span>
             )}
           </div>
           {usedBy && (
-            <div className="mt-0.5 text-aux text-ink-fg-3">
+            <div className="text-aux text-ink-fg-2">
               {t('settings.providers.inUseBy', { features: usedBy })}
             </div>
           )}
@@ -253,7 +254,7 @@ function SortableProviderRow({
           })}
         >
           <span>{t('settings.providers.configureButton')}</span>
-          <ChevronRight className="size-3.5 text-ink-fg-2" aria-hidden="true" />
+          <ChevronRightIcon size={14} className="text-ink-fg-2" aria-hidden="true" />
         </Button>
       </div>
     </div>
@@ -287,7 +288,7 @@ export function ModelServicesSection(): React.ReactElement {
         id: 'add',
         label: t('palette.commands.addProvider'),
         keywords: ['add provider', 'model provider', '添加服务商', '模型服务'],
-        icon: Plus,
+        icon: PlusIcon,
         enabled: !isWeb,
         run: () => setAddOpen(true)
       }
@@ -417,15 +418,13 @@ export function ModelServicesSection(): React.ReactElement {
     )
   } else if (isLoading) {
     content = (
-      <div className="flex items-center gap-2 px-4 py-3.5 text-aux text-ink-fg-2">
+      <div className="flex items-center gap-2 py-2.5 text-aux text-ink-fg-2">
         <Loader2 className="size-3.5 shrink-0 animate-spin" />
         {t('settings.providers.loading')}
       </div>
     )
   } else if (providers.length === 0) {
-    content = (
-      <div className="px-4 py-3.5 text-aux text-ink-fg-3">{t('settings.providers.empty')}</div>
-    )
+    content = <div className="py-2.5 text-aux text-ink-fg-2">{t('settings.providers.empty')}</div>
   } else {
     content = (
       <DndContext
@@ -437,7 +436,7 @@ export function ModelServicesSection(): React.ReactElement {
           items={providers.map((p) => p.id)}
           strategy={verticalListSortingStrategy}
         >
-          <div className="divide-y divide-ink-border-soft">
+          <div className="divide-y divide-[var(--hairline)]">
             {providers.map((p) => (
               <SortableProviderRow
                 key={p.id}
@@ -456,37 +455,29 @@ export function ModelServicesSection(): React.ReactElement {
 
   return (
     <Section
-      title={t('settings.providers.title')}
       helper={t('settings.providers.helper')}
       meta={
-        <div className="flex items-center gap-3">
+        <div className="-mb-1 flex items-center gap-1">
           <HoverTip text={t('settings.providers.catalogTip')} side="bottom" portal>
-            <button
+            <Button
               type="button"
-              disabled={catalog.refreshing}
+              variant="ghost"
+              size="sm"
+              pending={catalog.refreshing}
+              pendingLabel={t('settings.providers.catalogRefreshing')}
               onClick={() => void handleCatalogRefresh()}
               aria-label={`${t('settings.providers.catalogRefresh')} · ${t('settings.providers.catalogStatus', { date: catalogDate })}`}
-              className="inline-flex items-center gap-1 font-sans text-aux text-ink-fg-3 transition-colors hover:text-ink-fg disabled:opacity-50"
+              className="font-normal text-ink-fg-2"
             >
-              {catalog.refreshing ? (
-                <Loader2 className="size-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3.5" />
-              )}
-              {catalog.refreshing
-                ? t('settings.providers.catalogRefreshing')
-                : t('settings.providers.catalogStatus', { date: catalogDate })}
-            </button>
+              <RefreshCwIcon size={14} />
+              {t('settings.providers.catalogStatus', { date: catalogDate })}
+            </Button>
           </HoverTip>
           {!isWeb && (
-            <button
-              type="button"
-              onClick={() => setAddOpen(true)}
-              className="flex items-center gap-1 text-aux font-medium text-ink-fg-2 transition-colors hover:text-ink-fg"
-            >
-              <Plus className="size-3.5" />
+            <Button type="button" variant="secondary" size="sm" onClick={() => setAddOpen(true)}>
+              <PlusIcon size={14} />
               {t('settings.providers.addButton')}
-            </button>
+            </Button>
           )}
         </div>
       }

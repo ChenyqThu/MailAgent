@@ -1,7 +1,7 @@
 import UIKit
 
 /// 一个 Teams 会话。
-final class ChatController: UIViewController, UICollectionViewDelegate {
+final class ChatController: UIViewController, Placed, UICollectionViewDelegate {
     private nonisolated enum Item: Hashable { case digest(String), day(String), note(Int, String), new, message(Int) }
     private struct Pending { var message: Message; var outbound: String?; var state: String; var canUndo: Bool }
 
@@ -25,6 +25,7 @@ final class ChatController: UIViewController, UICollectionViewDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    var place: Place.Page { .chat(id, name: name) }
     private var base: String { "/api/teams/conversations/\(id.segment)" }
     private var isGroup: Bool { info?.isGroup ?? (Set(messages.filter { !$0.isFromMe }.compactMap(\.senderName)).count > 1) }
 

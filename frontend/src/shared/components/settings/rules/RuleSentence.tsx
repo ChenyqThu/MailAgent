@@ -39,7 +39,7 @@ export function RuleSentence({
           {recipients.map((address, index) => (
             <li
               key={`${index}:${address}`}
-              className="max-w-full whitespace-pre-wrap break-all rounded bg-ink-3 px-1.5 py-0.5 font-mono text-micro text-ink-fg-1"
+              className="max-w-full whitespace-pre-wrap break-all rounded-[var(--r-tag)] bg-ink-4 px-1.5 py-0.5 font-mono text-meta text-ink-fg-1"
             >
               {address}
             </li>

@@ -61,14 +61,14 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ chat: { kosDoctor: vi.fn(async () => []) } })
 }))
 
-import { IntegrationsTab } from '../../src/shared/components/settings/tabs/IntegrationsTab'
+import { IntegrationsKosPage } from '../../src/shared/components/settings/tabs/IntegrationsTab'
 
 const WARNING_KEY = 'settings.integrations.kos.requireLabeled.deadlockWarning'
 const CTA_KEY = 'settings.integrations.kos.requireLabeled.goToAgents'
 
 function renderTab(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(createElement(QueryClientProvider, { client: qc }, createElement(IntegrationsTab)))
+  render(createElement(QueryClientProvider, { client: qc }, createElement(IntegrationsKosPage)))
 }
 
 function setEnv(values: Record<string, string>): void {
@@ -116,7 +116,7 @@ describe('KOS 仅推已标注 × AI 分类关 — 联动死锁警告', () => {
   test('警告里的 CTA 点击 → navigate 到 /agents（不是静态文案）', () => {
     setEnv({ KOS_REQUIRE_LABELED: 'true' })
     renderTab()
-    fireEvent.click(screen.getByText(CTA_KEY))
+    fireEvent.click(screen.getByRole('button', { name: CTA_KEY }))
     expect(mockNavigate).toHaveBeenCalledWith({ to: '/agents' })
   })
 })

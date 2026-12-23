@@ -6,6 +6,7 @@
 export const SETTINGS_TABS = [
   'general',
   'accounts',
+  'phone',
   'ai',
   'connectors',
   'matters',
@@ -39,6 +40,7 @@ export const SETTINGS_ANCHORS = {
   historySync: 'settings-accounts-history-sync',
   notion: 'settings-accounts-notion',
   teams: 'settings-accounts-teams',
+  phoneRelay: 'settings-phone-relay',
   notificationsDesktop: 'settings-notifications-desktop',
   mailNotify: 'settings-notifications-mail',
   meetingNotify: 'settings-notifications-meeting',
@@ -52,6 +54,34 @@ export const SETTINGS_ANCHORS = {
   mcp: 'settings-connectors-mcp',
   mattersAutonomy: 'settings-matters-autonomy'
 } as const
+
+/** 「模型与 AI」各小节的锚点。值即 DOM id；`skillPacks` 和 `execPolicy` 的旧值已被外部链接使用，不能改名。 */
+export const AI_TAB_ANCHOR_IDS = {
+  modelServices: 'settings-ai-model-services',
+  privacyMask: 'settings-ai-privacy-mask',
+  usage: 'settings-ai-usage',
+  gateway: 'settings-ai-gateway',
+  translate: 'settings-ai-translate',
+  imageGenModel: 'settings-ai-image-gen-model',
+  cache: 'settings-ai-cache',
+  autoTitle: 'settings-ai-auto-title',
+  teamsDigest: 'settings-ai-teams-digest',
+  autoCompact: 'settings-ai-auto-compact',
+  approval: 'settings-ai-approval',
+  skills: 'settings-ai-skills',
+  connectors: 'settings-ai-connectors',
+  imFeishu: 'settings-ai-im-feishu',
+  systemCapabilities: 'settings-ai-system-capabilities',
+  skillPacks: 'settings-skill-packs',
+  memory: 'settings-ai-memory',
+  userMdCompile: 'settings-ai-user-md-compile',
+  memoryCaptureModel: 'settings-ai-memory-capture-model',
+  standingDocs: 'settings-ai-standing-docs',
+  execPolicy: 'settings-exec-policy'
+} as const
+
+/** 单个模型服务商那一行的锚点前缀，后面接服务商 id。 */
+export const LLM_PROVIDER_ANCHOR_PREFIX = 'settings-ai-llm-provider-'
 
 export const LEGACY_SETTINGS_ANCHOR_MAP: Readonly<Record<LegacySettingsTab, string>> = {
   sync: SETTINGS_ANCHORS.sync,

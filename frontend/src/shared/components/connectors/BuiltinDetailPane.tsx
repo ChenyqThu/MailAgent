@@ -13,14 +13,16 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Ban, Check, Hand, Loader2, Lock } from 'lucide-react'
 
+import { Ban, Check, HandIcon, LockIcon, TriangleAlert } from '@shared/components/icons'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { cn } from '@shared/lib/cn'
 import { formatList } from '@shared/lib/formatList'
 import { toastFailure } from '@shared/lib/toastFailure'
+import { useSettingsDraft } from '@shared/components/settings/parts/pageDraft'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { toolTitle } from '@shared/components/chat/tool_steps'
 import { toastSuccess } from '@shared/state/toast'
 import type {
@@ -29,7 +31,7 @@ import type {
   ToolApprovalTierValue
 } from '@shared/api/types'
 
-import { PILL_BASE, withTier } from './consoleShared'
+import { withTier } from './consoleShared'
 import { BulkMenu, SegIconSelect, ToolCategoryGroup, type SegOption } from './parts'
 import type { useTierWrites } from './useTierWrites'
 
@@ -38,7 +40,7 @@ const TIER_ICONS: Record<
   React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
 > = {
   auto: Check,
-  ask: Hand,
+  ask: HandIcon,
   deny: Ban
 }
 
@@ -61,44 +63,42 @@ function ToolPrefRow({
     })
   )
   return (
-    <div className="flex items-start gap-3 py-1.5">
+    <div className="flex items-start gap-3 py-2.5">
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <HoverTip text={tool.title}>
-            <span className="break-all text-aux text-ink-fg">{tool.text}</span>
+            <span className="break-all text-body text-ink-fg">{tool.text}</span>
           </HoverTip>
           {row.dangerAuto ? (
-            <span className={cn(PILL_BASE, 'bg-warn/15 text-warn')}>
-              <AlertTriangle className="size-2.5" aria-hidden="true" />
-              {t('settings.ai.toolPrefs.danger')}
-            </span>
+            <StatusText tone="warn">{t('settings.ai.toolPrefs.danger')}</StatusText>
           ) : null}
           {!row.configurable ? (
-            <span className={cn(PILL_BASE, 'bg-ink-4 text-ink-fg-3')}>
-              <Lock className="size-2.5" aria-hidden="true" />
+            <StatusText icon={<LockIcon size={14} active={false} />}>
               {t('settings.ai.toolPrefs.fixedAsk')}
-            </span>
+            </StatusText>
           ) : null}
         </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-micro text-ink-fg-3">
+        <div className="flex flex-wrap items-center gap-x-1.5 text-aux text-ink-fg-2">
           <span>{t(`settings.ai.toolPrefs.effective.${row.effectiveTier}`)}</span>
           {row.tier == null ? (
-            <span>· {t('settings.ai.toolPrefs.followDefault')}</span>
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{t('settings.ai.toolPrefs.followDefault')}</span>
+            </>
           ) : row.configurable ? (
-            <button
-              type="button"
-              className="rounded px-1 text-micro text-ink-fg-3 underline decoration-ink-fg-3/40 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 px-1.5 font-normal text-ink-fg-2 underline"
               onClick={() => onClear(row)}
             >
               {t('settings.ai.toolPrefs.clearOverride')}
-            </button>
+            </Button>
           ) : null}
         </div>
         {/* 不可配置行不能只是灰掉：把「为什么锁着」摊开写在行下（PRD §5 硬要求）。 */}
         {!row.configurable ? (
-          <div className="mt-0.5 text-micro leading-relaxed text-ink-fg-3">
-            {t('settings.ai.toolPrefs.fixedAskTip')}
-          </div>
+          <div className="text-aux text-ink-fg-2">{t('settings.ai.toolPrefs.fixedAskTip')}</div>
         ) : null}
       </div>
       <SegIconSelect
@@ -123,9 +123,10 @@ function SendWhitelistEditor({
 }): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
-  const [draft, setDraft] = React.useState(entries.join(', '))
+  // null = 没改过，显示已保存的名单。
+  const [edited, setEdited] = useSettingsDraft<string | null>('send-whitelist', null)
+  const draft = edited ?? entries.join(', ')
   const [saving, setSaving] = React.useState(false)
-  const [dirty, setDirty] = React.useState(false)
 
   async function save(): Promise<void> {
     setSaving(true)
@@ -135,11 +136,9 @@ function SendWhitelistEditor({
         .map((s) => s.trim())
         .filter((s) => s.length > 0)
       const normalized = await api.chat.setSendWhitelist(recipients)
+      // 服务端回的是规范化后的名单，写进缓存后直接显示它。
       onSaved(normalized)
-      // 服务端回**规范化**列表 —— 草稿直接对齐它（旧实现靠「entries 变了且不 dirty 就同步」
-      // 的 effect；本页里 entries 的唯一外部来源就是这次保存，直接写省掉 set-state-in-effect）。
-      setDraft(normalized.join(', '))
-      setDirty(false)
+      setEdited(null)
       toastSuccess(t('settings.ai.toolPrefs.sendWhitelist.saved', { count: normalized.length }))
     } catch (err) {
       toastFailure({ title: t('settings.ai.toolPrefs.sendWhitelist.saveFailed'), error: err, t })
@@ -149,11 +148,11 @@ function SendWhitelistEditor({
   }
 
   return (
-    <div className="mt-4 rounded-[var(--r-card)] border border-ink-border-soft p-3">
-      <div className="text-aux font-medium text-ink-fg">
+    <Surface className="mt-4">
+      <div className="text-body font-semibold text-ink-fg">
         {t('settings.ai.toolPrefs.sendWhitelist.label')}
       </div>
-      <div className="mt-0.5 text-meta text-ink-fg-2">
+      <div className="text-aux text-ink-fg-2">
         {t('settings.ai.toolPrefs.sendWhitelist.helper')}
       </div>
       <div className="mt-2 flex items-start gap-2">
@@ -162,23 +161,20 @@ function SendWhitelistEditor({
           rows={2}
           spellCheck={false}
           placeholder={t('settings.ai.toolPrefs.sendWhitelist.placeholder')}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            setDirty(true)
-          }}
-          className="min-h-[3.25rem] flex-1 resize-y rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2 py-1.5 font-mono text-micro text-ink-fg outline-none transition-colors duration-fast placeholder:text-ink-fg-3 focus:border-ink-border"
+          onChange={(e) => setEdited(e.target.value)}
+          className="min-h-[3.25rem] flex-1 resize-y rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-1.5 font-mono text-aux text-ink-fg placeholder:text-ink-fg-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         />
         <Button
           size="sm"
           variant="secondary"
-          disabled={saving || !dirty}
+          pending={saving}
+          disabled={edited === null}
           onClick={() => void save()}
         >
-          {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {t('settings.ai.toolPrefs.sendWhitelist.save')}
         </Button>
       </div>
-    </div>
+    </Surface>
   )
 }
 
@@ -259,16 +255,16 @@ export function BuiltinDetailPane({
     <div>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lead font-medium text-ink-fg">
+          <h2 className="text-lead font-semibold text-ink-fg">
             {t(`settings.ai.toolPrefs.group.${group}`)}
           </h2>
-          <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">
+          <p className="mt-1 text-aux text-ink-fg-2">
             {t(`connectorsConsole.builtinGroupDesc.${group}`, {
               defaultValue: t('settings.ai.toolPrefs.helper')
             })}
           </p>
           {readOnlyToolsNote != null ? (
-            <p className="mt-1 text-meta leading-relaxed text-ink-fg-3">{readOnlyToolsNote}</p>
+            <p className="mt-1 text-aux text-ink-fg-2">{readOnlyToolsNote}</p>
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -298,9 +294,9 @@ export function BuiltinDetailPane({
       </div>
 
       {confirmDanger != null ? (
-        <div className="mt-3 rounded-[var(--r-ctl)] border border-[rgb(var(--c-fail)/0.35)] bg-[rgb(var(--c-fail)/0.08)] px-3 py-2">
-          <div className="flex items-center gap-1.5 text-meta font-medium text-[rgb(var(--c-fail))]">
-            <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+        <Surface className="mt-3">
+          <div className="flex items-center gap-1.5 text-aux font-semibold text-fail">
+            <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
             {t('settings.ai.toolPrefs.dangerConfirmTitle', {
               tool:
                 confirmDanger.kind === 'row'
@@ -311,7 +307,7 @@ export function BuiltinDetailPane({
                     )
             })}
           </div>
-          <p className="mt-1 text-micro leading-relaxed text-ink-fg-2">
+          <p className="mt-1 text-aux text-ink-fg-2">
             {t('settings.ai.toolPrefs.dangerConfirmBody')}
           </p>
           <div className="mt-2 flex justify-end gap-1.5">
@@ -339,7 +335,7 @@ export function BuiltinDetailPane({
               )}
             </Button>
           </div>
-        </div>
+        </Surface>
       ) : null}
 
       <div className="mt-3">
@@ -347,11 +343,7 @@ export function BuiltinDetailPane({
           id={`console-builtin-${group}`}
           expanded={expanded}
           onToggle={() => setExpanded((v) => !v)}
-          labelPill={
-            <span className={cn(PILL_BASE, 'bg-ink-4 text-ink-fg-2')}>
-              {t(`settings.ai.toolPrefs.group.${group}`)}
-            </span>
-          }
+          label={t(`settings.ai.toolPrefs.group.${group}`)}
           count={rows.length}
           bulk={
             <BulkMenu
@@ -361,7 +353,7 @@ export function BuiltinDetailPane({
             />
           }
         >
-          <div>
+          <div className="divide-y divide-[var(--hairline)]">
             {rows.map((row) => (
               <ToolPrefRow
                 key={row.toolName}

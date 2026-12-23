@@ -39,9 +39,9 @@ export function TaskGrantsBlock(): React.ReactElement {
   })
 
   return (
-    <div data-testid="standing-task-grants" className="border-t border-ink-border-soft">
-      <div className="space-y-0.5 px-[var(--settings-tile-px,1rem)] py-3">
-        <h3 className="text-aux font-medium text-ink-fg">
+    <div data-testid="standing-task-grants">
+      <div className="py-2.5">
+        <h3 className="text-body font-semibold text-ink-fg">
           {t('settings.standingRules.taskGrants.title')}
         </h3>
         <p className="text-aux text-ink-fg-2">{t('settings.standingRules.taskGrants.helper')}</p>
@@ -50,17 +50,17 @@ export function TaskGrantsBlock(): React.ReactElement {
         view={view}
         errorTitle={t('settings.standingRules.taskGrants.loadFailed')}
         empty={
-          <p className="px-[var(--settings-tile-px,1rem)] pb-3 text-aux text-ink-fg-2">
+          <p className="pb-2.5 text-aux text-ink-fg-2">
             {t('settings.standingRules.taskGrants.empty')}
           </p>
         }
       >
         {({ items }) => (
-          <ul className="divide-y divide-ink-border-soft border-t border-ink-border-soft">
+          <ul className="divide-y divide-[var(--hairline)] border-t border-[var(--hairline)]">
             {items.map((grant) => (
               <li
                 key={grant.id}
-                className="flex items-start gap-3 px-[var(--settings-tile-px,1rem)] py-3"
+                className="flex items-start gap-4 py-2.5"
               >
                 <div className="min-w-0 flex-1 space-y-0.5 text-aux">
                   <p className="text-ink-fg">
@@ -83,7 +83,8 @@ export function TaskGrantsBlock(): React.ReactElement {
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
+                  variant="ghost"
+                  className="text-fail"
                   aria-label={t('settings.standingRules.taskGrants.revokeAria', {
                     id: grant.session_id
                   })}

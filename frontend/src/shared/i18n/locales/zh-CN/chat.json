@@ -204,6 +204,7 @@
       "computer_use_run": "操作桌面与浏览器",
       "plan_update": "更新计划",
       "suggest_followups": "准备追问建议",
+      "settings_search": "查找设置位置",
       "submit_feedback": "提交产品反馈",
       "generate_image": "生成图片",
       "library_list": "浏览资料库",
@@ -1362,7 +1363,7 @@
       "previewFailed": "暂时读不到可选项，稍后再试。",
       "notApplicable": "这一类操作不支持建立规则。",
       "created": "已建立规则",
-      "createdHint": "可在设置的「规则与放行」里撤销。",
+      "createdHint": "可在设置的「对外动作的规则」里撤销。",
       "levelLabel": "处理方式",
       "level": {
         "deny": "不做",

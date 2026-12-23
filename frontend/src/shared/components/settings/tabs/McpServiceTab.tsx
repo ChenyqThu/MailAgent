@@ -15,16 +15,15 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Loader2 } from 'lucide-react'
 
 import type { McpKeyWithPlaintext } from '@shared/api/types'
+import { Loader2 } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 import { navigateToSettingsTab } from '@shared/navigation/registry'
 
-import { PageHeader } from '../parts/PageHeader'
 import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
 import { ConnectionSection } from './mcp-service/McpConnectionSection'
@@ -59,18 +58,12 @@ export function McpServiceTab(): React.ReactElement {
 
   return (
     <>
-      <PageHeader
-        eyebrow={t('settings.mcp.page.eyebrow')}
-        title={t('settings.mcp.page.title')}
-        description={t('settings.mcp.page.intro')}
-      />
-
       {notRunning ? (
         <Section title={t('settings.mcp.connection.title')}>
           <Row label={t('settings.mcp.offline.label')} helper={t('settings.mcp.offline.hint')}>
             <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               onClick={() => navigateToSettingsTab(navigate, 'remote')}
             >
               {t('settings.mcp.offline.cta')}
@@ -85,14 +78,14 @@ export function McpServiceTab(): React.ReactElement {
               <span className="text-fail">{describeError(statusQuery.error, t).message}</span>
             }
           >
-            <Button size="sm" variant="outline" onClick={() => void statusQuery.refetch()}>
+            <Button size="sm" variant="secondary" onClick={() => void statusQuery.refetch()}>
               {t('common.reload')}
             </Button>
           </Row>
         </Section>
       ) : !running || !statusQuery.data ? (
         <div className="flex justify-center py-10">
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
+          <Loader2 className="size-4 animate-spin text-ink-fg-2" aria-label={t('common.loading')} />
         </div>
       ) : (
         <RunningSections

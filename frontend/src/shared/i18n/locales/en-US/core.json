@@ -249,6 +249,9 @@
     "localServices": {
       "reason": "Local services can only be managed in the desktop app"
     },
+    "phonePairing": {
+      "reason": "Phones can only be added in the desktop app"
+    },
     "envWrite": {
       "reason": "This setting can only be changed in the desktop app"
     },
@@ -559,9 +562,16 @@
   },
   "admin": {
     "title": "Sync Status",
-    "healthy": "Healthy",
-    "unhealthy": "Unhealthy",
+    "subtitle": "Whether anything is stuck between your mail, Teams and Notion. Items with a red dot need attention.",
+    "healthy": "OK",
+    "unhealthy": "Needs attention",
     "loading": "Loading…",
+    "database": "Database",
+    "bar": {
+      "updatedAt": "Updated {time}",
+      "failed": "Couldn't read: {names}",
+      "refresh": "Refresh"
+    },
     "retry": "Retry",
     "retryOk": "Email #{id} re-queued",
     "retryFail": "Email #{id} retry failed",
@@ -584,13 +594,13 @@
     "tables": "Tables",
     "allTablesPresent": "All present",
     "missingTables": "{n} missing",
-    "dbAccessible": "Accessible",
-    "schemaOk": "Database structure OK",
+    "dbAccessible": "Database access",
+    "schemaOk": "Database structure",
     "healthNotes": "Diagnostics",
-    "syncStore": "Sync store",
+    "syncStore": "Mail database",
     "totalEmails": "Total emails",
-    "failureQueue": "Failure queue",
-    "failureQueueHint": "Pending retry + gave up retrying",
+    "failureQueue": "Mail that failed to write",
+    "failureQueueHint": "Includes mail waiting to retry and mail that gave up",
     "dbSize": "Database size",
     "lastRowId": "Last synced email ID",
     "statusDist": "Status distribution",
@@ -610,8 +620,10 @@
       "unreachable": "Unreachable",
       "failures": "{n, plural, one {# failure in a row} other {# failures in a row}}",
       "loginFailed": "Sign-in rejected: sending works, but new mail can't be fetched",
+      "loginFailedCount": "{n, plural, one {Sign-in rejected # time in a row: sending works, but new mail can't be fetched} other {Sign-in rejected # times in a row: sending works, but new mail can't be fetched}}",
+      "loginThreshold": "{n, plural, one {Counts as critical after # failure in a row} other {Counts as critical after # failures in a row}}",
       "throttle": "Throttled by the server (last 5 min)",
-      "throttleHint": "Throttling entries in the DavMail log (EWS / Graph throttling)",
+      "throttleHint": "From throttling entries in the DavMail log",
       "throttleCount": "{n, plural, one {# time} other {# times}}",
       "backfillPaused": "Message-ID backfill paused",
       "backfillHint": "A background task numbering older mail. It resumes on its own once the server stops throttling",
@@ -623,16 +635,16 @@
     },
     "teams": {
       "title": "Microsoft Teams bridge",
-      "bridge": "Local bridge process",
+      "bridge": "Teams connector",
       "syncStatus": "Conversation sync",
       "conversationsCount": "{count, plural, one {# conversation} other {# conversations}}",
       "lastSync": "Last synced: {time}",
       "neverSynced": "Not synced yet",
       "noRefreshYet": "No refresh recorded",
-      "rateLimitTitle": "Rate limit & queue",
+      "rateLimitTitle": "Request throttling",
       "circuitClosed": "Healthy",
-      "circuitOpen": "Circuit open",
-      "queueDepth": "Queued requests: {count}"
+      "circuitOpen": "Throttled by Teams, sending requests more slowly",
+      "queueDepth": "{count, plural, one {# request waiting} other {# requests waiting}}"
     },
     "syncStatus": {
       "synced": "Synced",
@@ -649,7 +661,6 @@
     "v4TrendEmpty": "Not enough snapshots yet",
     "deadLetter": "Mail not written to Notion",
     "noDeadLetter": "No mail failed to write",
-    "noDeadLetterHint": "No mail that failed to write to Notion needs your attention right now.",
     "deadLetterLoadError": "Couldn't load mail that failed to write",
     "deadLetterReason": {
       "unreachable": "Couldn't reach Notion",
@@ -680,43 +691,66 @@
     "deadLetterCollapse": "Hide rows",
     "healthRow": {
       "openAction": "{label}: {value}. Select to resolve",
+      "viewAction": "{label}: {value}. Select to view",
+      "needsAttention": "Some items need attention",
+      "attentionCount": "{count, plural, one {# item needs attention} other {# items need attention}}",
+      "severity": {
+        "critical": "Critical",
+        "warning": "Warning"
+      },
+      "detail": "{severity}: {reason}",
+      "reasonSeparator": ", ",
+      "reason": {
+        "backendDown": "The background service isn't responding",
+        "dbUnreadable": "The background service is running but can't read the database",
+        "notProbed": "DavMail hasn't been checked yet",
+        "imapDown": "incoming mail can't connect",
+        "smtpDown": "outgoing mail can't connect",
+        "loginRejected": "connects but can't sign in, so no new mail",
+        "throttled": "{n, plural, one {throttled by the server # time in the last 5 min} other {throttled by the server # times in the last 5 min}}",
+        "teamsSignedOut": "sign-in expired, new messages can't be fetched",
+        "teamsDown": "the Teams connector isn't connected",
+        "teamsPaused": "Teams stays disconnected while paused"
+      },
       "davmailLabel": "DavMail bridge",
       "teamsLabel": "Teams bridge",
       "teams": {
-        "reauthRequired": "Re-auth required"
+        "reauthRequired": "Sign in again"
       },
       "title": "System health",
       "backend": "Background service",
       "up": "Up",
-      "dbDown": "Database unreadable",
-      "unreachable": "Unreachable",
+      "dbDown": "Needs attention",
+      "unreachable": "Disconnected",
       "dbVersion": "Database version",
       "davmail": {
         "ok": "OK",
-        "warning": "Warning",
-        "critical": "Critical",
-        "unknown": "Not started"
+        "warning": "Needs attention",
+        "critical": "Needs attention",
+        "unknown": "Couldn't read"
       },
       "deadLetter": "Not written to Notion",
-      "outbox": "Outbox pending",
-      "outboxHint": "How many changes haven't been sent out yet, and how long the oldest one has waited",
+      "outbox": "Waiting to write back",
+      "outboxHint": "How many changes haven't been written back to your mailbox or Notion, and how long the oldest one has waited",
       "outboxValue": "{n} · {age, select, lt_1m {all under 1 min} lt_5m {oldest under 5 min} lt_30m {oldest under 30 min} other {oldest over 30 min}}",
-      "kosDead": "Knowledge brain needs attention",
+      "kosDead": "Knowledge brain ingest",
+      "kosDeadValue": "{n, plural, one {# needs attention} other {# need attention}}",
       "kosDeadHint": "All-time count; does not follow the range chips",
       "readFailed": "Couldn't read",
-      "kosReadFailedHint": "Couldn't read the knowledge-base ingest status. Open it to reload.",
+      "kosReadFailedHint": "Couldn't read the knowledge brain ingest status. Open it to reload",
       "agentPending": "Approvals",
       "alerts": "Critical alerts"
     },
     "outbox": {
-      "title": "Dispatch queue",
-      "pending": "Pending",
-      "processing": "Processing",
+      "title": "Write-back queue",
+      "pending": "Waiting",
+      "processing": "Writing back",
       "failed": "Failed",
       "deadLetter": "Gave up",
       "byTarget": "By target (excludes done)",
-      "ageDist": "Pending age",
-      "ageHint": "Not yet dispatched only",
+      "byTargetEmpty": "Nothing waiting to write back",
+      "ageDist": "Time waiting",
+      "ageHint": "Only changes not written back yet",
       "unavailable": "Read failed"
     },
     "outboxAge": {

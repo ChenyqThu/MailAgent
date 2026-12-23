@@ -1,42 +1,48 @@
-// Sprint 18 review — Settings tab page header.
-//
-// Mockup-settings.html §appearance / §accounts 等每 tab 顶部都是 3 段:
-//   1. eyebrow — 英文界面是 text-micro 等宽大写的分组名；中文界面换成 text-aux
-//   2. h1 26px font-semibold tracking-tight — 中文 / 本地化标题
-//   3. text-aux ink-fg-1 introduction — 一句话说明该 tab 干嘛
-//
-// 抽成 parts/ 共用组件让 8 个 tab 节奏整齐 (block-rhythm = mb-7,
-// 同 Section.tsx 默认 gap). Tab 文件只传 i18n key 即可.
+// 设置子页的页头：插图、标题、一句说明，右边放整页的操作。
+// 正文容器已经限宽并留了左右边距，这里去掉公共页头自带的那一份。
 
 import * as React from 'react'
+import { useTranslation } from 'react-i18next'
 
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
+import { PageHeader as UiPageHeader } from '@shared/components/ui/PageHeader'
 import { cn } from '@shared/lib/cn'
+import type { SettingsPageId } from '@shared/lib/settingsPages'
+
+import { PageScene, type PageSceneHandle } from '../PageScene'
+import { settingsPageIntroKey, settingsPageTitleKey } from '../settingsTabMeta'
 
 interface PageHeaderProps {
-  /** 标题上方的小字。 */
-  eyebrow: React.ReactNode
-  /** 大字号本地化标题. */
-  title: React.ReactNode
-  /** 可选 1-2 行说明文字. */
-  description?: React.ReactNode
+  page: SettingsPageId
+  actions?: React.ReactNode
   className?: string
 }
 
-export function PageHeader({
-  eyebrow,
-  title,
-  description,
-  className
-}: PageHeaderProps): React.ReactElement {
-  const eyebrowClass = useCjkMonoSwap('text-micro font-mono uppercase tracking-wider')
+export function PageHeader({ page, actions, className }: PageHeaderProps): React.ReactElement {
+  const { t } = useTranslation()
+  const scene = React.useRef<PageSceneHandle>(null)
   return (
-    <header className={cn('mb-[var(--settings-block-gap,1.75rem)]', className)}>
-      <div className={cn(eyebrowClass, 'text-ink-fg-2 mb-1')}>{eyebrow}</div>
-      <h1 className="text-[26px] leading-tight font-semibold tracking-tight text-ink-fg">
-        {title}
-      </h1>
-      {description ? <p className="text-aux text-ink-fg-1 mt-1.5">{description}</p> : null}
-    </header>
+    <div
+      className={cn('flex items-center gap-[18px] [container-type:inline-size]', className)}
+      onPointerEnter={() => scene.current?.play()}
+    >
+      {/* 说明一行不足 20 个汉字就收起插图：插图 168、间距 18、说明 260，有操作时再给操作留 314。 */}
+      <PageScene
+        ref={scene}
+        id={page}
+        className={cn(
+          'hidden',
+          actions == null
+            ? '[@container_(min-width:446px)]:flex'
+            : '[@container_(min-width:760px)]:flex'
+        )}
+      />
+      <UiPageHeader
+        width="full"
+        title={t(settingsPageTitleKey(page))}
+        description={t(settingsPageIntroKey(page))}
+        actions={actions}
+        className="min-w-0 flex-1 p-0"
+      />
+    </div>
   )
 }

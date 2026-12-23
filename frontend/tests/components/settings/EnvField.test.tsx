@@ -265,7 +265,7 @@ describe('清除密钥', () => {
     renderSecret()
     fireEvent.click(screen.getByRole('button', { name: '清除「Token」' }))
     act(() => void undoLatestToast())
-    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(placeholder()).toBe('已设置（留空保持不变）')
     await advance(20_000)
     expect(envSet).not.toHaveBeenCalled()
   })
@@ -277,7 +277,7 @@ describe('清除密钥', () => {
     fireEvent.click(button)
     expect(document.activeElement?.getAttribute('aria-label')).toBe('撤销清除「Token」')
     fireEvent.click(document.activeElement!)
-    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(placeholder()).toBe('已设置（留空保持不变）')
     await advance(20_000)
     expect(envSet).not.toHaveBeenCalled()
   })
@@ -299,7 +299,7 @@ describe('清除密钥', () => {
     fireEvent.blur(input)
     await advance(20_000)
     expect(envSet.mock.calls).toEqual([[{ NOTION_TOKEN: null }], [{ NOTION_TOKEN: 'fake-new' }]])
-    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(placeholder()).toBe('已设置（留空保持不变）')
   })
 
   test('点「显示」或「清除」不让输入框失焦，免得把没填完的内容存进去', async () => {
@@ -321,7 +321,7 @@ describe('清除密钥', () => {
     renderSecret()
     fireEvent.click(screen.getByRole('button', { name: '清除「Token」' }))
     await advance(8_100)
-    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(placeholder()).toBe('已设置（留空保持不变）')
     expect(toasts().at(-1)?.title).toBe('没能清除「Token」')
   })
 })
@@ -365,7 +365,7 @@ describe('EnvSecretField（钥匙串和 .env 双写）', () => {
     expect(secrets.clearSecret).not.toHaveBeenCalled()
     expect(secrets.setSecret).not.toHaveBeenCalled()
     expect(envSet).not.toHaveBeenCalled()
-    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(placeholder()).toBe('已设置（留空保持不变）')
   })
 
   test.each(['beforeunload', 'pagehide'])(
@@ -391,7 +391,7 @@ describe('EnvSecretField（钥匙串和 .env 双写）', () => {
     await advance(8_100)
     expect(toasts().at(-1)?.title).toBe('没能清除「API Key」')
     expect(toasts().at(-1)?.detail).toContain('系统钥匙串里的没清掉')
-    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(placeholder()).toBe('已设置（留空保持不变）')
     expect(useRestartStore.getState().changedKeys).toEqual(['LLM_API_KEY'])
 
     clickClear()
@@ -409,7 +409,7 @@ describe('EnvSecretField（钥匙串和 .env 双写）', () => {
     clickClear()
     await advance(8_100)
     expect(toasts().at(-1)?.detail).toContain(expected)
-    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(placeholder()).toBe('已设置（留空保持不变）')
     expect(useRestartStore.getState().changedKeys).toEqual([])
   })
 
@@ -417,7 +417,7 @@ describe('EnvSecretField（钥匙串和 .env 双写）', () => {
     keychain.add('llmApiKey')
     renderDual(false)
     await advance(50)
-    expect(placeholder()).toBe('已设置(留空保持不变)')
+    expect(placeholder()).toBe('已设置（留空保持不变）')
     expect(screen.getByRole('button', { name: '清除「API Key」' })).toBeTruthy()
   })
 
@@ -498,6 +498,37 @@ describe('读屏与键盘', () => {
     fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'abc' } })
     const reveal = screen.getByRole('button', { name: '显示' })
     expect(reveal.getAttribute('tabindex')).not.toBe('-1')
+  })
+})
+
+describe('单位和补充说明', () => {
+  test('单位写在输入框右边，读屏念完名称接着念单位；报错时两样都念', async () => {
+    setEnv({ RADAR_POLL_INTERVAL: '5' })
+    render(
+      <EnvField envKey="RADAR_POLL_INTERVAL" control="number" label="检查间隔" unit="秒" min={1} />
+    )
+    const input = screen.getByRole('spinbutton', { name: '检查间隔', description: '秒' })
+    fireEvent.change(input, { target: { value: '0' } })
+    fireEvent.blur(input)
+    await advance(0)
+    expect(screen.getByRole('spinbutton', { name: '检查间隔', description: /^秒 .+/ })).toBeTruthy()
+    expect(envSet).not.toHaveBeenCalled()
+  })
+
+  test('补充说明的按钮带上字段名，聚焦就显示；字段名本身不变', async () => {
+    setEnv({ RADAR_POLL_INTERVAL: '5' })
+    render(
+      <EnvField
+        envKey="RADAR_POLL_INTERVAL"
+        control="number"
+        label="检查间隔"
+        tip="太短会更费电。"
+      />
+    )
+    expect(screen.getByLabelText('检查间隔').tagName).toBe('INPUT')
+    fireEvent.focus(screen.getByRole('button', { name: '「检查间隔」的更多说明' }))
+    await advance(500)
+    expect(screen.getByRole('tooltip').textContent).toBe('太短会更费电。')
   })
 })
 

@@ -25,33 +25,20 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery } from '@tanstack/react-query'
 import { qk } from '@shared/lib/queryKeys'
 import { useNavigate } from '@tanstack/react-router'
-import {
-  ArrowUpRight,
-  Bot,
-  Calendar,
-  Database,
-  Globe,
-  Lock,
-  Mail,
-  MessageSquare,
-  Package,
-  Terminal,
-  UserCog,
-  Wrench
-} from 'lucide-react'
+import { ArrowUpRightIcon, LockIcon } from '@shared/components/icons'
 
 import { useOpennessFlags } from '@shared/components/agents/hooks'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { caps } from '@shared/lib/caps'
-import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { Button } from '@shared/components/ui/button'
+import { StatusText } from '@shared/components/ui/StatusText'
 
+import { scrollToAnchorWhenReady } from '../aiTabAnchors'
 import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
@@ -60,9 +47,6 @@ import { useOptimisticEnvToggle } from '../parts/useOptimisticEnvToggle'
 import { fetchManagedFeatureFlags, useEnvFlagIntent } from './shared'
 import { SYSTEM_CAP_SCROLL_TARGETS } from './scrollTargets'
 
-// 同页交叉引用滚动锚点（CustomAiSection 里 SkillPacksSection / ExecPolicySection 各裹一个 id div）。
-// 值本身自 08-01 PR4 起下沉到零依赖叶子 ./scrollTargets（锚点导航是第二个消费方，不该为两个
-// 字符串把本文件的依赖树拉进一个常量模块）；此处保留同名 re-export，既有 import 站点不动。
 export { SYSTEM_CAP_SCROLL_TARGETS } from './scrollTargets'
 
 export const WEB_TOOL_COUNT = 2
@@ -72,22 +56,15 @@ export const CONFIG_TOOL_COUNT = 4
 export const SELF_MOUNT_TOOL_COUNT = 3
 export const CALENDAR_TOOL_COUNT = 5
 
-function scrollToSection(id: string): void {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
 type CapabilitySource =
   | { kind: 'flag'; flagName: string }
   | { kind: 'always'; note: React.ReactNode }
 
-/** 右侧状态：徽标加一个不可操作的开关。这里没有可切换的能力，徽标的提示说明它归谁管。
- *  `enabled` 为 undefined = 开关的值没取到，不当成开着。 */
-function CapabilityStateControl({
-  title,
+/** 右侧状态文字，悬停说明它归谁管。`enabled` 为 undefined = 开关的值没取到，不当成开着。 */
+function CapabilityState({
   source,
   enabled
 }: {
-  title: string
   source: CapabilitySource
   enabled: boolean | undefined
 }): React.ReactElement {
@@ -95,30 +72,16 @@ function CapabilityStateControl({
   const always = source.kind === 'always'
   const on = always || enabled === true
   const state = always ? 'alwaysOn' : on ? 'enabled' : enabled === false ? 'disabled' : 'unknown'
-  const label = t(`settings.systemCapabilities.${state}Badge`)
   return (
-    <div className="flex items-center gap-2">
-      <HoverTip
-        text={t(`settings.systemCapabilities.${state}Tip`)}
-        side="left"
-        portal
-      >
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro',
-            on ? 'text-ink-fg-2' : 'text-ink-fg-3'
-          )}
-        >
-          {on ? <Lock className="size-2.5" /> : null}
-          {label}
-        </span>
-      </HoverTip>
-      <Switch checked={on} disabled aria-label={`${title} · ${label}`} />
-    </div>
+    <HoverTip text={t(`settings.systemCapabilities.${state}Tip`)} side="left" portal>
+      <StatusText icon={on ? <LockIcon active={false} /> : null}>
+        {t(`settings.systemCapabilities.${state}Badge`)}
+      </StatusText>
+    </HoverTip>
   )
 }
 
-/** 单行 helper：一句说明 + 控制来源行（env flag code 样式 / 恒可用说明）+ 工具数 pill。 */
+/** 单行 helper：一句说明，下面一行是控制来源（env flag code 样式 / 恒可用说明）和工具数。 */
 function CapabilityHelper({
   desc,
   source,
@@ -133,22 +96,21 @@ function CapabilityHelper({
   return (
     <span className="flex flex-col gap-0.5">
       <span>{desc}</span>
-      <span className="text-ink-fg-3">
-        {source.kind === 'flag' ? (
-          <>
-            {t('settings.systemCapabilities.controlledBy')}{' '}
-            <code className="rounded bg-ink-4 border border-ink-border px-1 py-px text-micro font-mono text-ink-fg-2">
-              {source.flagName}
-            </code>
-          </>
-        ) : (
-          source.note
-        )}
-      </span>
-      <span className="mt-0.5">
-        <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-2">
-          {t('settings.skills.toolCount', { n: toolCount })}
+      <span className="flex flex-wrap items-center gap-x-1.5">
+        <span>
+          {source.kind === 'flag' ? (
+            <>
+              {t('settings.systemCapabilities.controlledBy')}{' '}
+              <code className="rounded-[var(--r-small)] bg-ink-4 px-1 py-px font-mono text-meta text-ink-fg-1">
+                {source.flagName}
+              </code>
+            </>
+          ) : (
+            source.note
+          )}
         </span>
+        <span aria-hidden>·</span>
+        <span>{t('settings.skills.toolCount', { n: toolCount })}</span>
       </span>
     </span>
   )
@@ -189,23 +151,12 @@ export function WebCapabilityRow(): React.ReactElement {
   return (
     <>
       <Row
-        label={
-          <span className="flex items-center gap-2">
-            <Globe className="size-3.5 shrink-0 text-ink-fg-2" />
-            {t('settings.systemCapabilities.web.title')}
-          </span>
-        }
+        label={t('settings.systemCapabilities.web.title')}
         helper={
           <span className="flex flex-col gap-0.5">
             <span>{t('settings.systemCapabilities.web.desc')}</span>
-            <span className="text-ink-fg-3">
-              {t('settings.systemCapabilities.web.restartHint')}
-            </span>
-            <span className="mt-0.5">
-              <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-2">
-                {t('settings.skills.toolCount', { n: WEB_TOOL_COUNT })}
-              </span>
-            </span>
+            <span>{t('settings.systemCapabilities.web.restartHint')}</span>
+            <span>{t('settings.skills.toolCount', { n: WEB_TOOL_COUNT })}</span>
           </span>
         }
       >
@@ -239,7 +190,6 @@ export const CORE_EMAIL_TOOL_COUNT = 8
 
 interface CapabilityRow {
   key: string
-  icon: React.ReactNode
   title: string
   desc: string
   source: CapabilitySource
@@ -250,7 +200,6 @@ interface CapabilityRow {
 
 export function SystemCapabilitiesSection(): React.ReactElement {
   const { t } = useTranslation()
-  const microCls = useCjkMonoSwap('text-micro')
   const navigate = useNavigate()
   const flags = useOpennessFlags(true)
 
@@ -272,7 +221,6 @@ export function SystemCapabilitiesSection(): React.ReactElement {
   const capabilityRows: CapabilityRow[] = [
     {
       key: 'coreEmail',
-      icon: <Mail className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.coreEmail.title'),
       desc: t('settings.systemCapabilities.coreEmail.desc'),
       source: { kind: 'always', note: t('settings.systemCapabilities.coreEmail.control') },
@@ -281,7 +229,6 @@ export function SystemCapabilitiesSection(): React.ReactElement {
     },
     {
       key: 'kos',
-      icon: <Database className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.kos.title'),
       desc: t('settings.systemCapabilities.kos.desc'),
       source: { kind: 'always', note: t('settings.systemCapabilities.kos.control') },
@@ -292,7 +239,6 @@ export function SystemCapabilitiesSection(): React.ReactElement {
     },
     {
       key: 'session',
-      icon: <MessageSquare className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.session.title'),
       desc: t('settings.systemCapabilities.session.desc'),
       source: { kind: 'flag', flagName: 'MAILAGENT_OPENNESS_SESSION_TOOLS' },
@@ -301,7 +247,6 @@ export function SystemCapabilitiesSection(): React.ReactElement {
     },
     {
       key: 'config',
-      icon: <UserCog className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.config.title'),
       desc: t('settings.systemCapabilities.config.desc'),
       source: { kind: 'flag', flagName: 'MAILAGENT_OPENNESS_CONFIG_TOOLS' },
@@ -310,7 +255,6 @@ export function SystemCapabilitiesSection(): React.ReactElement {
     },
     {
       key: 'selfMount',
-      icon: <Wrench className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.selfMount.title'),
       desc: t('settings.systemCapabilities.selfMount.desc'),
       source: { kind: 'flag', flagName: 'MAILAGENT_SKILL_SELF_MOUNT' },
@@ -319,7 +263,6 @@ export function SystemCapabilitiesSection(): React.ReactElement {
     },
     {
       key: 'calendar',
-      icon: <Calendar className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.calendar.title'),
       desc: t('settings.systemCapabilities.calendar.desc'),
       source: { kind: 'flag', flagName: 'MAILAGENT_CALENDAR_AGENT_TOOLS' },
@@ -332,7 +275,6 @@ export function SystemCapabilitiesSection(): React.ReactElement {
   //    目标区块本身也不渲染）。
   const crossRefs: Array<{
     key: string
-    icon: React.ReactNode
     title: string
     desc: string
     action: string
@@ -342,25 +284,22 @@ export function SystemCapabilitiesSection(): React.ReactElement {
   }> = [
     {
       key: 'exec',
-      icon: <Terminal className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.crossRef.exec.title'),
       desc: t('settings.systemCapabilities.crossRef.exec.desc'),
       action: t('settings.systemCapabilities.crossRef.exec.action'),
       enabled: flags.execToolsEnabled,
-      onGo: () => scrollToSection(SYSTEM_CAP_SCROLL_TARGETS.exec)
+      onGo: () => scrollToAnchorWhenReady(SYSTEM_CAP_SCROLL_TARGETS.exec)
     },
     {
       key: 'skillPacks',
-      icon: <Package className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.crossRef.skillPacks.title'),
       desc: t('settings.systemCapabilities.crossRef.skillPacks.desc'),
       action: t('settings.systemCapabilities.crossRef.skillPacks.action'),
       enabled: managed?.skillInstallEnabled,
-      onGo: () => scrollToSection(SYSTEM_CAP_SCROLL_TARGETS.skillPacks)
+      onGo: () => scrollToAnchorWhenReady(SYSTEM_CAP_SCROLL_TARGETS.skillPacks)
     },
     {
       key: 'customAgents',
-      icon: <Bot className="size-3.5 shrink-0 text-ink-fg-2" />,
       title: t('settings.systemCapabilities.crossRef.customAgents.title'),
       desc: t('settings.systemCapabilities.crossRef.customAgents.desc'),
       action: t('settings.systemCapabilities.crossRef.customAgents.action'),
@@ -370,24 +309,16 @@ export function SystemCapabilitiesSection(): React.ReactElement {
   ]
 
   return (
-    <Section
-      title={t('settings.systemCapabilities.title')}
-      helper={t('settings.systemCapabilities.desc')}
-    >
+    <Section helper={t('settings.systemCapabilities.desc')}>
       {capabilityRows.map((cap) => (
         <Row
           key={cap.key}
-          label={
-            <span className="flex items-center gap-2">
-              {cap.icon}
-              {cap.title}
-            </span>
-          }
+          label={cap.title}
           helper={
             <CapabilityHelper desc={cap.desc} source={cap.source} toolCount={cap.toolCount} />
           }
         >
-          <CapabilityStateControl title={cap.title} source={cap.source} enabled={cap.enabled} />
+          <CapabilityState source={cap.source} enabled={cap.enabled} />
         </Row>
       ))}
 
@@ -397,34 +328,29 @@ export function SystemCapabilitiesSection(): React.ReactElement {
       {crossRefs.map((ref) => (
         <Row
           key={ref.key}
-          label={
-            <span className="flex items-center gap-2">
-              {ref.icon}
-              {ref.title}
-            </span>
-          }
+          label={ref.title}
           helper={<span>{ref.desc}</span>}
           trailing={
             ref.enabled ? undefined : (
-              <span
-                className={cn(
-                  'inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-ink-fg-3',
-                  microCls
-                )}
-                title={t(
+              <HoverTip
+                text={t(
                   `settings.systemCapabilities.${ref.enabled === false ? 'disabled' : 'unknown'}Tip`
                 )}
+                side="left"
+                portal
               >
-                {t(
-                  `settings.systemCapabilities.${ref.enabled === false ? 'disabled' : 'unknown'}Badge`
-                )}
-              </span>
+                <StatusText>
+                  {t(
+                    `settings.systemCapabilities.${ref.enabled === false ? 'disabled' : 'unknown'}Badge`
+                  )}
+                </StatusText>
+              </HoverTip>
             )
           }
         >
           <Button size="sm" variant="ghost" onClick={ref.onGo} disabled={!ref.enabled}>
             {ref.action}
-            <ArrowUpRight className="ml-1 size-3.5" />
+            <ArrowUpRightIcon size={14} />
           </Button>
         </Row>
       ))}

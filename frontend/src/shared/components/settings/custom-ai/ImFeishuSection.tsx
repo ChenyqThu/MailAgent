@@ -32,9 +32,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, MessageCircle } from 'lucide-react'
 
 import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
@@ -46,9 +44,13 @@ import { request } from '@shared/api/http_client'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
 import { toastSuccess } from '@shared/state/toast'
+import { Check, CircleAlert, Loader2, X } from '@shared/components/icons'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { Input } from '@shared/components/ui/input'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { Switch } from '@shared/components/ui/switch'
 import { toolTitle } from '@shared/components/chat/tool_steps'
 
@@ -56,6 +58,7 @@ import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { settleEnvWrite } from '../parts/envWrite'
+import { useSettingsDraft } from '../parts/pageDraft'
 import { useOptimisticEnvToggle } from '../parts/useOptimisticEnvToggle'
 import { resolveApiBaseUrl } from './shared'
 
@@ -154,24 +157,16 @@ function postPair(rebind: boolean): Promise<{ code: string; expires_at: number }
   return request(resolveApiBaseUrl(), 'POST', '/im/pair', { body: { rebind } })
 }
 
-// ── 连接状态徽标 ─────────────────────────────────────────────────────────────
-
-const PILL_BASE =
-  'inline-flex items-center gap-1 rounded-full border border-ink-border px-1.5 py-0.5 text-micro'
+// ── 连接状态 ─────────────────────────────────────────────────────────────────
 
 /** `src/im/state.py` 的 `STATUS_*` 值域（disabled/connecting/connected/disconnected/
- *  conflict/error/stopped）→ 药丸配色，外加一个**纯 UI 态** `unknown`（状态还没读到 /
- *  读失败，见下方 `effectiveStatus`）。未知值走 fallback 中性档（后端加了新态时不至于
- *  渲染成空白，而是显示原始字符串 —— fail-visible 胜过静默）。 */
-const STATUS_PILL_CLASS: Record<string, string> = {
-  unknown: 'bg-ink-4 text-ink-fg-3',
-  connected: 'bg-ok/15 text-ok',
-  connecting: 'bg-warn/15 text-warn',
-  disconnected: 'bg-warn/15 text-warn',
-  conflict: 'bg-fail/15 text-fail',
-  error: 'bg-fail/15 text-fail',
-  stopped: 'bg-ink-4 text-ink-fg-2',
-  disabled: 'bg-ink-4 text-ink-fg-3'
+ *  conflict/error/stopped）里需要上色的几个，其余（含纯 UI 态 `unknown`）用中性档。后端加了
+ *  新态时照样走中性档并显示原始字符串 —— fail-visible 胜过静默。 */
+const STATUS_TONE: Record<string, StatusTextTone> = {
+  connecting: 'warn',
+  disconnected: 'warn',
+  conflict: 'fail',
+  error: 'fail'
 }
 
 const STATUS_LABEL_KEYS: Record<string, string> = {
@@ -228,7 +223,7 @@ function ReadFailure({
         {title} {message}
       </span>
       <div className="flex items-center gap-1.5">
-        <Button size="sm" variant="outline" onClick={onRetry}>
+        <Button size="sm" variant="secondary" onClick={onRetry}>
           {t('common.reload')}
         </Button>
         <CopyDetailsButton details={details} />
@@ -241,7 +236,6 @@ function ReadFailure({
 
 function PairCodeBox({ code, expiresAt }: { code: string; expiresAt: number }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const [nowSec, setNowSec] = React.useState(() => Math.floor(Date.now() / 1000))
   React.useEffect(() => {
     const id = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000)
@@ -253,7 +247,7 @@ function PairCodeBox({ code, expiresAt }: { code: string; expiresAt: number }): 
   const ss = Math.max(left, 0) % 60
 
   return (
-    <div className="mt-2 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-4/60 px-3 py-2.5">
+    <Surface className="mt-2">
       <div
         className={cn(
           'font-mono text-lead tracking-[0.35em]',
@@ -262,23 +256,30 @@ function PairCodeBox({ code, expiresAt }: { code: string; expiresAt: number }): 
       >
         {code}
       </div>
-      <div className={cn('mt-1 text-ink-fg-2', metaCls)}>
+      <div className="mt-1 text-aux tabular-nums text-ink-fg-2">
         {expired
           ? t('settings.imFeishu.pair.expired')
           : t('settings.imFeishu.pair.countdown', {
               time: `${mm}:${String(ss).padStart(2, '0')}`
             })}
       </div>
-      <div className="mt-1 text-meta text-ink-fg-3">{t('settings.imFeishu.pair.howto')}</div>
-    </div>
+      <div className="mt-1 text-aux text-ink-fg-2">{t('settings.imFeishu.pair.howto')}</div>
+    </Surface>
   )
 }
 
 // ── Section ─────────────────────────────────────────────────────────────────
 
+interface IssuedPairCode {
+  code: string
+  expiresAt: number
+  /** 换绑码要换掉的账号；首次绑定时为空。 */
+  replaces: string
+  replacesBoundAt: string
+}
+
 export function ImFeishuSection(): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const qc = useQueryClient()
   const isWeb = !caps.envWrite
   const bindDisabledId = React.useId()
@@ -286,18 +287,11 @@ export function ImFeishuSection(): React.ReactElement {
   const envState = useEnvStore((s) => s.state)
 
   const [pairing, setPairing] = React.useState(false)
-  const [issued, setIssued] = React.useState<{
-    code: string
-    expiresAt: number
-    /** 换绑码要换掉的账号；首次绑定时为空。 */
-    replaces: string
-    replacesBoundAt: string
-  } | null>(null)
-  const [appIdDraft, setAppIdDraft] = React.useState('')
-  // 已把哪个「已落库 app_id」同步进上面的草稿（见下方渲染期同步块）。
-  const [appIdSyncedFrom, setAppIdSyncedFrom] = React.useState('')
-  // 🔴 secret 明文只活到提交为止（提交成功即清空），且永远不从服务端读回来。
-  const [secretDraft, setSecretDraft] = React.useState('')
+  const [issued, setIssued] = useSettingsDraft<IssuedPairCode | null>('im-feishu-pair-code', null)
+  // null = 没改过，显示已保存的 App ID。
+  const [appIdDraft, setAppIdDraft] = useSettingsDraft<string | null>('im-feishu-app-id', null)
+  // 🔴 secret 明文只活到提交成功或离开设置为止，且永远不从服务端读回来。
+  const [secretDraft, setSecretDraft] = useSettingsDraft('im-feishu-app-secret', '')
   const [savingCredential, setSavingCredential] = React.useState(false)
 
   const status = useQuery<ImStatus>({
@@ -332,12 +326,13 @@ export function ImFeishuSection(): React.ReactElement {
   })
 
   async function handleSaveCredential(): Promise<void> {
-    const appId = appIdDraft.trim()
+    const appId = appIdValue.trim()
     const appSecret = secretDraft.trim()
     if (!appId || !appSecret) return
     setSavingCredential(true)
     try {
       const data = await postCredential(appId, appSecret)
+      setAppIdDraft(appId)
       setSecretDraft('')
       await qc.invalidateQueries({ queryKey: QK_IM_STATUS })
       // 凭证 gate（`feishu_im_ready`）在 spawn **之前**，worker 没起时它不会重跑；已在跑
@@ -392,19 +387,12 @@ export function ImFeishuSection(): React.ReactElement {
   //   · flag off → `connection_status` 是**上次记录**（serve 被 kill -9 时它可能还停在
   //     connected），直接当现状显示同样是撒谎，故强制 disabled 档。
   const effectiveStatus = s == null ? 'unknown' : s.enabled ? s.connection_status : 'disabled'
-  const pillClass = STATUS_PILL_CLASS[effectiveStatus] ?? 'bg-ink-4 text-ink-fg-2'
   const statusLabelKey = STATUS_LABEL_KEYS[effectiveStatus]
 
   // App ID 不是 secret（状态面本来就展示它）→ 已存值预填进输入框。不只是省事：手打一遍
   // 还会踩到「打错一个字符 = 被当成换了另一个应用 → 连坐解绑」。
-  // 用 React 官方的「渲染期调整 state」写法而不是 effect（effect 版多一次提交，且被
-  // react-hooks/set-state-in-effect 判为反模式）。判据是**已落库的 app_id 变没变**，所以
-  // 等绑定码时的状态轮询不会把用户正在输入的内容冲掉；真变了（比如刚保存成功）才同步。
   const storedAppId = s?.bot_app_id ?? ''
-  if (storedAppId !== appIdSyncedFrom) {
-    setAppIdSyncedFrom(storedAppId)
-    setAppIdDraft(storedAppId)
-  }
+  const appIdValue = appIdDraft ?? storedAppId
 
   // 绑定一变，手上这个码就不作数了（多半是已经兑换掉）。
   // 同一个账号重新绑定时 open_id 不变，只有 bound_at 会变。
@@ -416,13 +404,13 @@ export function ImFeishuSection(): React.ReactElement {
   const isBound = Boolean(s?.bound_open_id)
   React.useEffect(() => {
     if (!codeUsed) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 兑换发生在飞书那头，只能从轮询结果得知
+    // 兑换发生在飞书那头，只能从轮询结果得知。
     setIssued(null)
     // 变成空 = 换了应用被解绑，不是绑定成功。
     if (isBound) toastSuccess(t('settings.imFeishu.bind.bound'))
-  }, [codeUsed, isBound, t])
+  }, [codeUsed, isBound, setIssued, t])
 
-  const nextAppId = appIdDraft.trim()
+  const nextAppId = appIdValue.trim()
   const changesApp =
     Boolean(s?.bound_open_id) && storedAppId !== '' && nextAppId !== '' && nextAppId !== storedAppId
 
@@ -438,7 +426,7 @@ export function ImFeishuSection(): React.ReactElement {
     }
     if (!s) {
       return (
-        <div className="flex items-center gap-2 text-meta text-ink-fg-2">
+        <div className="flex items-center gap-2 text-aux text-ink-fg-2">
           <Loader2 className="size-3.5 shrink-0 animate-spin" />
           {t('settings.imFeishu.loading')}
         </div>
@@ -447,7 +435,7 @@ export function ImFeishuSection(): React.ReactElement {
     const connectedAt = formatIso(s.connected_at)
     const lastEventAt = formatIso(s.last_event_at)
     return (
-      <span className="flex flex-col gap-0.5 text-meta text-ink-fg-2">
+      <span className="flex flex-col gap-0.5">
         {!s.enabled ? <span>{t('settings.imFeishu.disabledHint')}</span> : null}
         {s.enabled && connectedAt ? (
           <span>{t('settings.imFeishu.connectedAt', { time: connectedAt })}</span>
@@ -460,7 +448,7 @@ export function ImFeishuSection(): React.ReactElement {
         ) : null}
         {s.conflict ? (
           <span className="flex flex-wrap items-start gap-1 text-fail">
-            <AlertTriangle className="mt-0.5 size-3 shrink-0" />
+            <CircleAlert className="mt-[3px] size-3.5 shrink-0" />
             <span>{t('settings.imFeishu.conflict')}</span>
             {s.conflict_reason ? (
               <CopyDetailsButton details={redactSecrets(s.conflict_reason)} />
@@ -490,8 +478,8 @@ export function ImFeishuSection(): React.ReactElement {
       ) : null
     if (s.bound_open_id) {
       return (
-        <span className="flex flex-col gap-0.5 text-meta text-ink-fg-2">
-          <span className="font-mono break-all">
+        <span className="flex flex-col gap-0.5">
+          <span className="break-all">
             {t('settings.imFeishu.bind.boundTo', { openId: s.bound_open_id })}
           </span>
           {boundAt ? <span>{t('settings.imFeishu.bind.boundAt', { time: boundAt })}</span> : null}
@@ -503,13 +491,13 @@ export function ImFeishuSection(): React.ReactElement {
           </span>
           {/* 🔴 C6 实证的同名陷阱：owner 环境里对话 app 与通知 app 都叫「MailAgent」，
               光看名字分不出在跟哪个 bot 说话。所以这一行永远把 app_id 摆出来。 */}
-          <span className="text-ink-fg-3">{t('settings.imFeishu.bind.sameNameTrap')}</span>
+          <span>{t('settings.imFeishu.bind.sameNameTrap')}</span>
           {codePending}
         </span>
       )
     }
     return (
-      <span className="flex flex-col gap-0.5 text-meta text-ink-fg-2">
+      <span className="flex flex-col gap-0.5">
         <span>{t('settings.imFeishu.bind.unbound')}</span>
         {codePending}
       </span>
@@ -528,7 +516,7 @@ export function ImFeishuSection(): React.ReactElement {
     }
     if (!approvals.data) {
       return (
-        <div className="flex items-center gap-2 text-meta text-ink-fg-2">
+        <div className="flex items-center gap-2 text-aux text-ink-fg-2">
           <Loader2 className="size-3.5 shrink-0 animate-spin" />
           {t('settings.imFeishu.approvals.loading')}
         </div>
@@ -537,19 +525,19 @@ export function ImFeishuSection(): React.ReactElement {
     if (!approvals.data.available) {
       // 🔴 「读不到」≠「零条」。分开说，别把不可达渲染成「没批过任何操作」。
       return (
-        <div className="flex flex-wrap items-center gap-2 text-aux text-ink-fg-3">
+        <div className="flex flex-wrap items-center gap-2 text-aux text-ink-fg-2">
           <span>{t('settings.imFeishu.approvals.unavailable')}</span>
-          <Button size="sm" variant="outline" onClick={() => void approvals.refetch()}>
+          <Button size="sm" variant="secondary" onClick={() => void approvals.refetch()}>
             {t('common.reload')}
           </Button>
         </div>
       )
     }
     if (approvals.data.items.length === 0) {
-      return <div className="text-meta text-ink-fg-3">{t('settings.imFeishu.approvals.empty')}</div>
+      return <div className="text-aux text-ink-fg-2">{t('settings.imFeishu.approvals.empty')}</div>
     }
     return (
-      <ul className="flex flex-col gap-1.5">
+      <ul className="divide-y divide-[var(--hairline)]">
         {approvals.data.items.map((item, i) => {
           const rejected = item.approval_status === 'rejected'
           const at = formatEpochMs(item.decided_at)
@@ -557,19 +545,17 @@ export function ImFeishuSection(): React.ReactElement {
           return (
             <li
               key={`${item.session_id}-${item.tool_name}-${item.decided_at ?? i}`}
-              className="flex flex-wrap items-center gap-2 text-meta text-ink-fg-2"
+              className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5 text-aux"
             >
-              <span
-                className={cn(PILL_BASE, rejected ? 'bg-fail/15 text-fail' : 'bg-ok/15 text-ok')}
-              >
+              <StatusText icon={rejected ? <X /> : <Check />}>
                 {rejected
                   ? t('settings.imFeishu.approvals.rejected')
                   : t('settings.imFeishu.approvals.approved')}
-              </span>
+              </StatusText>
               <span className="text-ink-fg" title={tool.title}>
                 {tool.text}
               </span>
-              {at ? <span className="text-ink-fg-3">{at}</span> : null}
+              {at ? <span className="ml-auto tabular-nums text-ink-fg-2">{at}</span> : null}
             </li>
           )
         })}
@@ -578,20 +564,12 @@ export function ImFeishuSection(): React.ReactElement {
   })()
 
   return (
-    <Section title={t('settings.imFeishu.title')} helper={t('settings.imFeishu.desc')}>
+    <Section helper={t('settings.imFeishu.desc')}>
       {/* ① 连接状态 */}
-      <Row
-        label={
-          <span className="flex items-center gap-2">
-            <MessageCircle className="size-3.5 shrink-0 text-ink-fg-2" />
-            {t('settings.imFeishu.connection')}
-          </span>
-        }
-        helper={connectionBody}
-      >
-        <span className={cn(PILL_BASE, pillClass)}>
+      <Row label={t('settings.imFeishu.connection')} helper={connectionBody}>
+        <StatusText tone={STATUS_TONE[effectiveStatus]}>
           {statusLabelKey ? t(statusLabelKey) : effectiveStatus}
-        </span>
+        </StatusText>
       </Row>
       {/* 后台服务和 AI 网关都只在启动时读这个开关，改完要退出重开 App，不进重启横幅。 */}
       {s && !s.enabled ? (
@@ -606,11 +584,9 @@ export function ImFeishuSection(): React.ReactElement {
       ) : null}
 
       {/* ② 应用凭证 —— 写 `external_credential` 行（不是 env！见文件头最后一条）。 */}
-      <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-        <div className="text-aux font-medium text-ink-fg">
-          {t('settings.imFeishu.credential.title')}
-        </div>
-        <div className={cn('mt-0.5 text-ink-fg-2', metaCls)}>
+      <div className="py-2.5">
+        <div className="text-body text-ink-fg">{t('settings.imFeishu.credential.title')}</div>
+        <div className="text-aux text-ink-fg-2">
           {s?.credential_present
             ? t('settings.imFeishu.credential.present', {
                 appId: s.bot_app_id || '—',
@@ -618,13 +594,13 @@ export function ImFeishuSection(): React.ReactElement {
               })
             : t('settings.imFeishu.credential.absent')}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <Input
-            value={appIdDraft}
+            value={appIdValue}
             disabled={isWeb || savingCredential || !s?.enabled}
             placeholder={t('settings.imFeishu.credential.appIdPlaceholder')}
             onChange={(e) => setAppIdDraft(e.target.value)}
-            className="h-7 w-[220px] font-mono text-[12px]"
+            className="w-[220px] font-mono"
             aria-label={t('settings.imFeishu.credential.appIdLabel')}
           />
           <Input
@@ -633,21 +609,20 @@ export function ImFeishuSection(): React.ReactElement {
             disabled={isWeb || savingCredential || !s?.enabled}
             placeholder={t('settings.imFeishu.credential.secretPlaceholder')}
             onChange={(e) => setSecretDraft(e.target.value)}
-            className="h-7 w-[220px]"
+            className="w-[220px]"
             aria-label={t('settings.imFeishu.credential.secretLabel')}
           />
           <Button
             size="sm"
-            disabled={
-              isWeb || savingCredential || !s?.enabled || !appIdDraft.trim() || !secretDraft.trim()
-            }
+            variant="secondary"
+            pending={savingCredential}
+            disabled={isWeb || !s?.enabled || !appIdValue.trim() || !secretDraft.trim()}
             onClick={() => void handleSaveCredential()}
           >
-            {savingCredential ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {t('settings.imFeishu.credential.save')}
           </Button>
         </div>
-        <div className="mt-1.5 flex flex-col gap-0.5 text-meta text-ink-fg-3">
+        <div className="mt-1.5 flex flex-col items-start gap-0.5 text-aux text-ink-fg-2">
           {changesApp ? (
             <span className="text-warn">
               {t('settings.imFeishu.credential.appIdChangeWarning')}
@@ -659,12 +634,14 @@ export function ImFeishuSection(): React.ReactElement {
             <span>{t('settings.imFeishu.bind.flagOffDisabled')}</span>
           ) : null}
           <span>{t('settings.imFeishu.credential.restartHint')}</span>
-          <details open={s?.credential_present === false}>
-            <summary className="cursor-pointer text-ink-fg-2 hover:text-ink-fg">
-              {t('settings.imFeishu.credential.setupGuide')}
-            </summary>
-            <p className="mt-1">{t('settings.imFeishu.credential.platformHint')}</p>
-          </details>
+          {/* key 跟着凭证状态走：没配置时展开，配置好后收起。 */}
+          <Disclosure
+            key={String(s?.credential_present)}
+            title={t('settings.imFeishu.credential.setupGuide')}
+            defaultOpen={s?.credential_present === false}
+          >
+            <p>{t('settings.imFeishu.credential.platformHint')}</p>
+          </Disclosure>
         </div>
       </div>
 
@@ -676,7 +653,7 @@ export function ImFeishuSection(): React.ReactElement {
             {bindingBody}
             {/* 开关关着的原因已在凭证区说过，这里只补远程网页版的。 */}
             {isWeb && s ? (
-              <span id={bindDisabledId} className="block text-aux text-ink-fg-3">
+              <span id={bindDisabledId} className="block">
                 {t('settings.imFeishu.bind.webDisabled')}
               </span>
             ) : null}
@@ -687,11 +664,11 @@ export function ImFeishuSection(): React.ReactElement {
           <Button
             size="sm"
             variant={s.bound_open_id ? 'ghost' : 'default'}
-            disabled={isWeb || pairing || !s.enabled}
+            pending={pairing}
+            disabled={isWeb || !s.enabled}
             aria-describedby={isWeb ? bindDisabledId : undefined}
             onClick={() => void handlePair(s.bound_open_id)}
           >
-            {pairing ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {s.bound_open_id
               ? t('settings.imFeishu.bind.rebind')
               : t('settings.imFeishu.bind.issue')}
@@ -699,7 +676,7 @@ export function ImFeishuSection(): React.ReactElement {
         ) : null}
       </Row>
       {waitingCode ? (
-        <div className="px-[var(--settings-tile-px,1rem)] py-3">
+        <div className="py-2.5">
           {waitingCode.replaces !== '' ? (
             <div className="text-aux text-ink-fg-2">
               {t('settings.imFeishu.bind.rebindPendingHint')}
@@ -710,10 +687,10 @@ export function ImFeishuSection(): React.ReactElement {
       ) : null}
 
       {/* ④ IM 工具集 —— 陈述，不是配置（见文件头取舍 2）。 */}
-      <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-        <div className="text-aux font-medium text-ink-fg">{t('settings.imFeishu.tools.title')}</div>
-        <div className="mt-0.5 text-meta text-ink-fg-2">{t('settings.imFeishu.tools.desc')}</div>
-        <ul className="mt-1.5 flex flex-col gap-1 text-meta text-ink-fg-2">
+      <div className="py-2.5">
+        <div className="text-body text-ink-fg">{t('settings.imFeishu.tools.title')}</div>
+        <div className="text-aux text-ink-fg-2">{t('settings.imFeishu.tools.desc')}</div>
+        <ul className="mt-1.5 flex flex-col gap-1 text-aux text-ink-fg-2">
           <li>{t('settings.imFeishu.tools.read')}</li>
           <li>{t('settings.imFeishu.tools.write')}</li>
           <li>{t('settings.imFeishu.tools.connector')}</li>
@@ -728,10 +705,8 @@ export function ImFeishuSection(): React.ReactElement {
         helper={
           <span className="flex flex-col gap-0.5">
             <span>{t('settings.imFeishu.web.desc')}</span>
-            <span className="text-ink-fg-3">{t('settings.imFeishu.web.restartHint')}</span>
-            {isWeb ? (
-              <span className="text-ink-fg-3">{t('settings.imFeishu.web.webDisabled')}</span>
-            ) : null}
+            <span>{t('settings.imFeishu.web.restartHint')}</span>
+            {isWeb ? <span>{t('settings.imFeishu.web.webDisabled')}</span> : null}
           </span>
         }
       >
@@ -744,13 +719,9 @@ export function ImFeishuSection(): React.ReactElement {
       </Row>
 
       {/* ⑥ 审批历史 */}
-      <div className="px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-        <div className="text-aux font-medium text-ink-fg">
-          {t('settings.imFeishu.approvals.title')}
-        </div>
-        <div className="mt-0.5 mb-1.5 text-meta text-ink-fg-2">
-          {t('settings.imFeishu.approvals.desc')}
-        </div>
+      <div className="py-2.5">
+        <div className="text-body text-ink-fg">{t('settings.imFeishu.approvals.title')}</div>
+        <div className="mb-1.5 text-aux text-ink-fg-2">{t('settings.imFeishu.approvals.desc')}</div>
         {approvalsBody}
       </div>
     </Section>

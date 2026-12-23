@@ -17,12 +17,12 @@ export function AppIconPicker(): React.ReactElement {
   const setAppIcon = useAppearance((s) => s.setAppIcon)
 
   return (
-    <div className="tile rounded-[var(--r-card)] p-5 border border-ink-border-soft">
+    <div className="py-2.5">
       <RadioGroup
         value={appIcon}
         onValueChange={(id) => setAppIcon(id as AppIconId)}
         aria-label={t('settings.general.appIcon.title')}
-        className="mb-3 grid-cols-[repeat(auto-fill,minmax(100px,1fr))]"
+        className="mb-2 grid-cols-[repeat(auto-fill,minmax(100px,1fr))]"
       >
         {APP_ICON_IDS.map((id) => (
           <RadioGroupTile key={id} value={id}>
@@ -36,7 +36,7 @@ export function AppIconPicker(): React.ReactElement {
           </RadioGroupTile>
         ))}
       </RadioGroup>
-      <p className="text-aux text-ink-fg-2 leading-relaxed">
+      <p className="text-aux text-ink-fg-2">
         {t(`settings.general.appIcon.${detectUiPlatform() === 'darwin' ? 'noteMac' : 'noteOther'}`)}
       </p>
     </div>

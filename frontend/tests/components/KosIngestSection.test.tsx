@@ -122,7 +122,7 @@ describe('KosIngestSection — 门控', () => {
     renderUi()
 
     const reload = await screen.findByRole('button', { name: '重新加载' })
-    expect(screen.getByText('没能读取知识库入库状态')).toBeTruthy()
+    expect(screen.getByText('没能读取知识大脑入库状态')).toBeTruthy()
     expect(screen.queryByText(/E_CLI_FAILED/)).toBeNull()
     // 不先确认入库开没开：不画区标题和骨架。
     expect(screen.queryByTestId('kos-ingest-skeleton')).toBeNull()
@@ -171,13 +171,13 @@ describe('KosIngestSection — gate 显因（issue #64）', () => {
 
     // 🔴 区块必须还在 —— 「整区凭空消失」正是这个 issue 的病根。
     await waitFor(() => expect(screen.queryByTestId('kos-ingest-section')).not.toBeNull())
-    expect(screen.queryByText('知识库入库')).not.toBeNull()
+    expect(screen.queryByText('知识大脑入库')).not.toBeNull()
 
     const block = screen.getByTestId('kos-gate-missing')
     expect(block.textContent).toContain('MAILAGENT_BULK_CLIENT_ID')
     expect(block.textContent).toContain('MAILAGENT_BULK_CLIENT_SECRET')
     // 光说「缺了」不够, 得指到能补的地方：现行的设置路径，加一个直达按钮。
-    expect(block.textContent).toContain('设置 → 知识库与集成 → 知识大脑 (KOS) → 高级')
+    expect(block.textContent).toContain('设置 → 知识库与集成 → 知识大脑（KOS）→ 高级')
     expect(block.textContent).not.toMatch(/Producer|后端|设置 → 集成/)
     fireEvent.click(screen.getByRole('button', { name: '去设置' }))
     expect(navigateFn).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'integrations' } })
@@ -314,8 +314,8 @@ describe('KosIngestSection — dead 警示态', () => {
     // 请手动补漏」(对从未重试过的永久错误那半是误导, 手动补也会同样失败)。
     expect(warn.textContent).toContain('错误码')
     expect(warn.textContent).not.toContain('bulk-ingest')
-    // 警示卡容器（StatCard tone='warn'）用 warn 色, 不与普通计数卡同形。
-    expect(warn.closest('.border-warn\\/30')).not.toBeNull()
+    // 数字本身也用警告色，不和旁边的普通计数长得一样。
+    expect(screen.getAllByText('7').some((el) => el.closest('.text-warn'))).toBe(true)
   })
 })
 
@@ -495,7 +495,7 @@ describe('KosIngestSection — 取数门控与换 range 不塌版', () => {
 
     const reload = await screen.findByRole('button', { name: '重新加载' })
     expect(screen.queryByTestId('kos-ingest-skeleton')).toBeNull()
-    expect(screen.getByText('没能读取知识库入库的统计')).toBeTruthy()
+    expect(screen.getByText('没能读取知识大脑入库的统计')).toBeTruthy()
     // 运维页「KOS 需人工」要能定位到这里。
     expect(document.querySelector('[data-section="kos"]')).not.toBeNull()
 

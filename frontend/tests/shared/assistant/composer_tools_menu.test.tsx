@@ -473,11 +473,14 @@ describe('ComposerToolsMenu — AI 对话输入框的「＋」', () => {
 })
 
 describe('ComposerToolsMenu — 深链', () => {
-  test('「管理工具和技能」跳设置-AI 并收起菜单', async () => {
+  test('「管理工具和技能」跳到设置的技能页并收起菜单', async () => {
     renderMenu()
     await openMenu()
     fireEvent.click(screen.getByRole('menuitem', { name: 'chat.tools.settingsLink' }))
-    expect(navigateMock).toHaveBeenCalledWith({ to: '/settings', search: { tab: 'ai' } })
+    expect(navigateMock).toHaveBeenCalledWith({
+      to: '/settings',
+      search: { tab: 'ai', section: 'skills' }
+    })
     await waitFor(() => expect(screen.queryByRole('menu', { name: TOOLS_LABEL })).toBeNull())
   })
 })

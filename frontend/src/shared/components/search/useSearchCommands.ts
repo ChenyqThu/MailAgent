@@ -12,13 +12,12 @@ import {
   commandMatches,
   useGlobalPaletteCommands
 } from '@shared/components/command/paletteCommands'
-import { useMattersEnabled } from '@shared/components/matters/hooks'
 import { openSettingsEntry } from '@shared/components/settings/openSettingsEntry'
 import {
   searchSettingsItems,
-  settingsEntryTitle
+  settingsEntryPlace
 } from '@shared/components/settings/settingsSearchIndex'
-import { settingsTabLabelKey } from '@shared/components/settings/settingsTabMeta'
+import { useVisibleSettingsPages } from '@shared/components/settings/useSettingsPages'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { calendarUiEnabled, detectUiPlatform } from '@shared/lib/mailBackend'
 import { ARCHIVE_LABEL, viewForMailbox } from '@shared/lib/mailboxSemantics'
@@ -91,7 +90,7 @@ export function useSearchCommands({
   const registrations = useCommandContext((s) => s.registrations)
   const globalCommands = useGlobalPaletteCommands()
   const navEntries = useVisibleNavEntries()
-  const mattersEnabled = useMattersEnabled()
+  const settingsPages = useVisibleSettingsPages()
   const saved = useSearchHistory((s) => s.saved)
   const history = useSearchHistory((s) => s.history)
   const { markAllRead, reRunAi } = useSearchBatchActions()
@@ -214,10 +213,10 @@ export function useSearchCommands({
       group(
         'settings',
         t('palette.settings.title'),
-        searchSettingsItems('', mattersEnabled, t).map((entry) => ({
+        searchSettingsItems('', settingsPages, t).map((entry) => ({
           id: entry.id,
-          label: settingsEntryTitle(entry, t),
-          note: t(settingsTabLabelKey(entry.tab)),
+          label: t(entry.titleKey),
+          note: settingsEntryPlace(entry, t),
           run: () => openSettingsEntry(navigate, entry)
         }))
       )
@@ -226,7 +225,7 @@ export function useSearchCommands({
     registrations,
     globalCommands,
     navEntries,
-    mattersEnabled,
+    settingsPages,
     mailboxes,
     saved,
     history,
@@ -242,7 +241,7 @@ export function useSearchCommands({
   const groups = useMemo((): SearchCommandGroup[] => {
     // 设置项有自己的搜索规则（显示名命中的在前，关键词也能搜到）。
     const settings = new Map(
-      searchSettingsItems(filter, mattersEnabled, t).map((entry, i) => [entry.id, i])
+      searchSettingsItems(filter, settingsPages, t).map((entry, i) => [entry.id, i])
     )
     const quick = quickEvent(filter, t)
     return all
@@ -260,7 +259,7 @@ export function useSearchCommands({
         }
       })
       .filter((group) => group.commands.length > 0)
-  }, [all, filter, mattersEnabled, t])
+  }, [all, filter, settingsPages, t])
 
   return useMemo(
     () => ({

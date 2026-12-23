@@ -1056,12 +1056,13 @@ describe('buildGatewayTools × contextMode (registration-time filter wiring)', (
     expect(keys).toEqual(expected)
   })
 
-  // W6 — the ONE read-class tool with a registration-time VENUE gate: suggest_followups is
-  // interactive UI supply (end-of-message chips), registered only
-  // in manual_chat. The class matrix's "reads register everywhere" deliberately does not apply to
-  // it — see the registration comment in tools/index.ts.
+  // Read-class tools with a registration-time VENUE gate: suggest_followups (end-of-message
+  // chips) and settings_search (where a setting is) serve the person at the app, so they register
+  // only in manual_chat. The class matrix's "reads register everywhere" deliberately does not
+  // apply to them — see the registration comments in tools/index.ts.
   const VENUE_GATED_READ_TOOLS = new Set([
     'suggest_followups',
+    'settings_search',
     'teams_people_search',
     ...CONDITIONAL_HEADLESS_READ_TOOLS
   ])

@@ -3,7 +3,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastSuccess } from '@shared/state/toast'
@@ -11,6 +10,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import type { CompileUserMdResult } from '@shared/api/types'
 import { Button } from '@shared/components/ui/button'
+import { Surface } from '@shared/components/ui/Surface'
 
 import { Section } from '../parts/Section'
 import { fetchUserMdCompileEnabled } from './shared'
@@ -63,40 +63,43 @@ export function UserMdCompileSection(): React.ReactElement | null {
 
   return (
     <Section title={t('settings.userMdCompile.title')} helper={t('settings.userMdCompile.desc')}>
-      <div className="px-4 py-3.5 space-y-3">
+      <div className="space-y-3 py-2.5">
         <Button
           size="sm"
-          variant="outline"
+          variant="secondary"
           onClick={() => void handleCompile()}
-          disabled={compiling || rollingBack}
+          pending={compiling}
+          pendingLabel={t('settings.userMdCompile.compiling')}
+          disabled={rollingBack}
         >
-          {compiling ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-          {compiling ? t('settings.userMdCompile.compiling') : t('settings.userMdCompile.button')}
+          {t('settings.userMdCompile.button')}
         </Button>
 
         {result && !result.changed ? (
-          <p className="text-aux text-ink-fg-3">{t('settings.userMdCompile.noChange')}</p>
+          <p className="text-aux text-ink-fg-2">{t('settings.userMdCompile.noChange')}</p>
         ) : null}
 
         {result && result.changed ? (
           <div className="space-y-2">
-            <p className="text-aux text-ink-fg-3">{t('settings.userMdCompile.diffLabel')}</p>
-            <pre className="text-micro text-ink-fg-2 whitespace-pre-wrap break-all font-mono leading-snug bg-ink-bg-2 rounded p-2 max-h-32 overflow-auto">
-              {result.before.trim()}
-            </pre>
-            <pre className="text-micro text-ink-fg-1 whitespace-pre-wrap break-all font-mono leading-snug bg-ink-bg-2 rounded p-2 max-h-32 overflow-auto">
-              {result.after.trim()}
-            </pre>
+            <p className="text-aux text-ink-fg-2">{t('settings.userMdCompile.diffLabel')}</p>
+            <Surface>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-aux leading-snug text-ink-fg-2">
+                {result.before.trim()}
+              </pre>
+            </Surface>
+            <Surface>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-aux leading-snug text-ink-fg">
+                {result.after.trim()}
+              </pre>
+            </Surface>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => void handleRollback()}
-              disabled={rollingBack}
+              pending={rollingBack}
+              pendingLabel={t('settings.userMdCompile.rollingBack')}
             >
-              {rollingBack ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-              {rollingBack
-                ? t('settings.userMdCompile.rollingBack')
-                : t('settings.userMdCompile.rollback')}
+              {t('settings.userMdCompile.rollback')}
             </Button>
           </div>
         ) : null}

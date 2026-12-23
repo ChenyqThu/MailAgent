@@ -1,0 +1,29 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「资料库」",
+    "button「实时更新与数据」",
+    "button「远程访问」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "button「重新扫描资料库」",
+    "button「添加文件夹」",
+    "button「查找本机模型服务」",
+    "button「下载语义模型（208 MB）」"
+  ]
+}

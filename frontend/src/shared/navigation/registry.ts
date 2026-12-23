@@ -31,6 +31,7 @@ import type { useNavigate, useRouter } from '@tanstack/react-router'
 
 import type { EmailView } from '@shared/state/email-filter'
 import type { DeeplinkTarget } from '@shared/lib/deeplink_target'
+import { splitSettingsPageId, type SettingsPageId } from '@shared/lib/settingsPages'
 import type { LegacySettingsTab, SettingsTab } from '@shared/lib/settingsTabs'
 import {
   BotIcon,
@@ -437,7 +438,7 @@ const ENTRIES = [
     icon: () => createElement(ChartPieIcon),
     gate: 'always',
     match: { exact: ['/llm'], prefix: ['/admin/llm'] },
-    panel: { order: 0 },
+    panel: { order: 1 },
     palette: { order: 50, metaI18nKey: 'palette.jump.llmMeta', searchOnly: true },
     deeplinkKind: 'llm'
   },
@@ -449,7 +450,7 @@ const ENTRIES = [
     icon: () => createElement(ChartLineIcon),
     gate: 'always',
     match: { exact: ['/admin/kanban', '/admin'] },
-    panel: { order: 1 },
+    panel: { order: 0 },
     rail: { order: 11 },
     palette: { order: 20, metaI18nKey: 'palette.jump.adminMeta' },
     notificationRoute: true,
@@ -777,14 +778,33 @@ export function navigateToNavEntry(navigate: NavigateFn, entry: NavEntry): void 
   }
 }
 
-/** 设置域面板 tab 行的落点（path 字面量不出 registry）。tab 词表单源
- *  `@shared/lib/settingsTabs`（`import type` 编译期擦除，叶子纪律不破）。 */
+/** 打开设置的某个大类，落在它的第一页（path 字面量不出 registry）。要指定子页用
+ *  `openSettingsPage`。 */
 export function navigateToSettingsTab(
   navigate: NavigateFn,
   tab: SettingsTab | LegacySettingsTab
 ): void {
   // LegacySettingsTab 传入 URL 后由 router-instance validateSearch 自动重定向至合并目标与 anchor。
   void navigate({ to: '/settings', search: { tab: tab as SettingsTab } })
+}
+
+/** 打开设置的某个子页，例如 `ai/rules`。`anchor` 是页内要滚到的那一节，`item` 是连接器页的
+ *  选中项。 */
+export function openSettingsPage(
+  navigate: NavigateFn,
+  page: SettingsPageId,
+  options: { anchor?: string; item?: string; replace?: boolean } = {}
+): void {
+  const { anchor, item, replace } = options
+  void navigate({
+    to: '/settings',
+    search: {
+      ...splitSettingsPageId(page),
+      ...(anchor === undefined ? {} : { anchor }),
+      ...(item === undefined ? {} : { item })
+    },
+    ...(replace === undefined ? {} : { replace })
+  })
 }
 
 /** 某一份报告的落点（报告清单行点击 / 通知中心「报告完成」深链共用）。

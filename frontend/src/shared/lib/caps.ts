@@ -28,6 +28,8 @@ const PROBES = {
   connectorSetup: () => !isWebBuild(),
   /** 在本机部署、启停后台进程（内置 DavMail、重启后台服务）。 */
   localServices: () => canInvokeElectronIpc(),
+  /** 添加和管理用扫码连接的手机：允许之前要在这台电脑跟前核对数字。 */
+  phonePairing: () => !isWebBuild(),
   /** 改写本机配置里的密钥和连接参数。 */
   envWrite: () => !isWebBuild(),
   /** ⌘K 的 AI 搜索（模型密钥在本机）。 */

@@ -1,0 +1,40 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「模型与 AI」",
+    "button「默认模型」",
+    "button「模型服务商」",
+    "button「出站隐私脱敏」",
+    "button「审批与规则」",
+    "button「技能」",
+    "button「记忆与身份」",
+    "button「系统能力」",
+    "button「飞书对话」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "switch「（无名称）」",
+    "button「打开「内置工具」」",
+    "button「新建规则」",
+    "button「已撤销（最近 30 天）」",
+    "button「「发出前等待」的更多说明」",
+    "textbox「发出前等待」",
+    "switch「启用或停用策略：{\"realpath_prefix\":\"/Users/example/Documents\"}」 [已选]",
+    "button「删除策略：{\"realpath_prefix\":\"/Users/example/Documents\"}」",
+    "switch「启用或停用策略：{\"origin\":\"https://docs.example.com\"}」",
+    "button「删除策略：{\"origin\":\"https://docs.example.com\"}」"
+  ]
+}

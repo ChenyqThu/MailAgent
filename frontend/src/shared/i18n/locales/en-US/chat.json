@@ -204,6 +204,7 @@
       "computer_use_run": "Operate desktop & browser",
       "plan_update": "Update plan",
       "suggest_followups": "Suggesting follow-ups",
+      "settings_search": "Find a setting",
       "submit_feedback": "Submit product feedback",
       "generate_image": "Generate image",
       "library_list": "Browse library",
@@ -1362,7 +1363,7 @@
       "previewFailed": "The options cannot be loaded right now. Try again later.",
       "notApplicable": "Rules cannot be created for this kind of action.",
       "created": "Rule created",
-      "createdHint": "It can be revoked under Settings, Rules and releases.",
+      "createdHint": "It can be revoked in Settings, under Rules for outgoing actions.",
       "levelLabel": "Handling",
       "level": {
         "deny": "Never do",

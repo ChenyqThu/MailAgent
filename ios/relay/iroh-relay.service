@@ -1,0 +1,22 @@
+[Unit]
+Description=iroh relay for MailAgent phones
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=iroh-relay
+ExecStart=/usr/local/bin/iroh-relay --config-path /etc/iroh-relay/config.toml
+# 手机每次正常断开都会记一条警告，去掉这一类
+Environment=RUST_LOG=warn,iroh_relay::server::client=error
+Restart=always
+RestartSec=5
+MemoryMax=512M
+LimitNOFILE=65536
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

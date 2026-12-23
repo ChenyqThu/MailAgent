@@ -1,0 +1,75 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「连接器」",
+    "button「内置工具」",
+    "button「对外 MCP 服务」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "button「重置此连接的全部审批方式」",
+    "button「同步工具」",
+    "button「卸载」",
+    "button「查看并调整」",
+    "button「知道了」",
+    "switch「启用此连接」 [已选]",
+    "switch「允许邮件预处理调用」",
+    "radio「CuaDriver 后台原生驱动 推荐 通过 CuaDriver 在后台操作其他应用的窗口，不抢鼠标和焦点。」",
+    "radio「Agent Desktop（传统兼容） 只能操作当前看得见的窗口，用来兼容旧配置。」 [已选]",
+    "button「刷新状态」",
+    "button「前往系统设置」",
+    "button「请求系统授权」",
+    "button「只读 2」",
+    "button「批量 · 只读」",
+    "button「写入 1」",
+    "button「批量 · 写入」",
+    "button「更新 1」",
+    "button「批量 · 更新」"
+  ],
+  "设置 / banner": [
+    "button「检查更新」",
+    "button「收起设置导航以加宽」",
+    "button「展开/收起左侧工具栏」"
+  ],
+  "设置 / 连接器": [
+    "option「Composio 账户」",
+    "button「添加自定义 MCP」"
+  ],
+  "连接器 / 可以添加": [
+    "option「Asana 经 Composio 连接」",
+    "option「Atlassian (Jira / Confluence) 直连 连接」",
+    "option「Figma 经 Composio 连接」",
+    "option「GitHub 经 Composio 连接」",
+    "option「Gmail 经 Composio 连接」",
+    "option「Google Calendar 经 Composio 连接」",
+    "option「Google Drive 经 Composio 连接」",
+    "option「Intercom 经 Composio 连接」",
+    "option「Outlook 经 Composio 连接」",
+    "option「PayPal 经 Composio 连接」",
+    "option「Sentry 经 Composio 连接」",
+    "option「Slack 经 Composio 连接」",
+    "option「Stripe 经 Composio 连接」",
+    "option「X (Twitter) 经 Composio 连接」",
+    "option「Artifact Server 连接」"
+  ],
+  "连接器 / 已添加": [
+    "option「Notion 直连」",
+    "option「授权已失效 Linear 直连」",
+    "option「Browser Use 本机托管」",
+    "option「Desktop Use 本机托管」"
+  ]
+}

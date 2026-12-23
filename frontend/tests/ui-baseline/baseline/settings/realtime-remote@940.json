@@ -1,0 +1,36 @@
+{
+  "主导航": [
+    "combobox「全局搜索设置」",
+    "button「v」",
+    "link「GitHub」",
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "主导航 / 设置": [
+    "button「通用与外观」",
+    "button「账户与同步」",
+    "button「手机」",
+    "button「模型与 AI」",
+    "button「工具与 MCP」",
+    "button「事项」",
+    "button「通知与常驻」",
+    "button「知识库与集成」",
+    "button「存储与远程」",
+    "button「资料库」",
+    "button「实时更新与数据」",
+    "button「远程访问」",
+    "button「实验室」"
+  ],
+  "设置": [
+    "button「「运行本机 API 服务」的更多说明」",
+    "switch「运行本机 API 服务」 [已选]",
+    "textbox「Application Audience Tag」",
+    "textbox「团队域名」",
+    "textbox「本机 API 端口」",
+    "textbox「允许访问的邮箱」",
+    "button「刷新状态」",
+    "button「重启本机 API 服务」",
+    "link「〈本机地址行〉」",
+    "link「在浏览器打开」",
+    "button「复制」"
+  ]
+}

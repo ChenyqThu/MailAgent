@@ -7,13 +7,17 @@ final class MailListController: PageController, UICollectionViewDelegate {
     private var filter = Filter.need
     private var mails: [Int: Mail] = [:]
     private var order: [Int] = []
-    private var loaded = false, more = true, loadingMore = false
+    private var more = true, loadingMore = false
     /// 已归档但还能撤销的，先从列表里拿掉
     private var hidden: Set<Int> = []
     private var source: UICollectionViewDiffableDataSource<Int, Item>!
     private let page = 80
 
-    override var isEmpty: Bool { !loaded }
+    override var isEmpty: Bool { source.snapshot().numberOfItems <= 1 }
+    override var emptyText: (icon: String, title: String, text: String) {
+        let title = switch filter { case .need: "没有要处理的邮件"; case .all: "没有邮件"; case .unread: "没有未读"; case .flagged: "没有标旗的邮件" }
+        return ("tray", title, "")
+    }
 
     override func makeLayout() -> UICollectionViewLayout {
         var config = UICollectionLayoutListConfiguration(appearance: .plain)
@@ -63,7 +67,6 @@ final class MailListController: PageController, UICollectionViewDelegate {
             // 已经往下翻过的，保留后面几页，只更新第一页
             let rest = cached || order.count <= page ? [] : order.dropFirst(page).filter { !first.contains($0) }
             order = first + rest
-            loaded = true
             apply()
         }
     }
@@ -81,11 +84,6 @@ final class MailListController: PageController, UICollectionViewDelegate {
         shot.reconfigureItems(shot.itemIdentifiers.filter(had.contains))
         source.apply(shot, animatingDifferences: animated && list.window != nil && had.count > 1)
         settle()
-        if shot.numberOfItems == 1 {
-            var config = UIContentUnavailableConfiguration.empty()
-            config.text = ["需要处理": "没有要处理的邮件", "未读": "没有未读", "标旗": "没有标旗的邮件"][filter.rawValue] ?? "没有邮件"
-            contentUnavailableConfiguration = config
-        }
     }
 
     private func choose(_ next: Filter) {

@@ -2,7 +2,6 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle } from 'lucide-react'
 
 import type { FolderPrefPatch, FolderTreeNode } from '@shared/api/types'
 import {
@@ -10,8 +9,10 @@ import {
   type ReorderItem,
   type ReorderMessages
 } from '@shared/components/ui/DragReorderList'
-import type { FolderIconKey } from '@shared/components/icons'
+import { TriangleAlert, type FolderIconKey } from '@shared/components/icons'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import type { FolderPrefValue } from '@shared/hooks/useFolderPrefs'
 
 import {
@@ -105,45 +106,43 @@ export function FolderSyncedOrderSection({
               开关对它们**不生效** (后端 gate 先判 is_custom_folder_mailbox)。列在这里
               是为了看清自定义文件夹接在它们后面。 */}
       {orderItems.length > 0 ? (
-        <div className="px-3 py-2.5 border-t border-ink-border-soft">
+        <div className="border-t border-[var(--hairline)] py-3">
           <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-aux font-medium text-ink-fg">
+            <span className="text-aux font-semibold text-ink-fg-2">
               {t('settings.folder.picker.pref.builtinTitle')}
             </span>
-            <span className="rounded-[3px] border border-ink-border px-1 py-px text-micro text-ink-fg-2">
+            <StatusText className="rounded-[var(--r-tag)] bg-ink-fg/[0.06] px-1.5">
               {t('settings.folder.picker.pref.builtinReadonly')}
-            </span>
-            <span className="text-meta text-ink-fg-2">
+            </StatusText>
+            <span className="text-aux text-ink-fg-2">
               {t('settings.folder.picker.pref.builtinHint')}
             </span>
           </div>
           <PrefColumnHeader globalNotify={globalNotify} globalAi={globalAi} />
           <BuiltinPrefRows />
-          <p className="mt-1.5 text-meta leading-relaxed text-ink-fg-3">
+          <p className="mt-1.5 text-aux text-ink-fg-2">
             {t('settings.folder.picker.pref.builtinNote')}
           </p>
         </div>
       ) : null}
       {/* 已同步文件夹 (排序 task + per-folder 配置) — 数组序 = 侧边栏显示顺序 */}
       {orderItems.length > 0 ? (
-        <div className="px-3 py-2.5 border-t border-ink-border-soft">
+        <div className="border-t border-[var(--hairline)] pt-3">
           <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-aux font-medium text-ink-fg">
+            <span className="text-aux font-semibold text-ink-fg-2">
               {t('settings.folder.picker.order.title')}
             </span>
-            <span className="text-meta text-ink-fg-2">
-              {t('settings.folder.picker.order.hint')}
-            </span>
+            <span className="text-aux text-ink-fg-2">{t('settings.folder.picker.order.hint')}</span>
           </div>
-          <p className="mb-2 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 py-2 text-meta leading-relaxed text-ink-fg-2">
+          <Surface className="mb-2 text-aux text-ink-fg-2">
             {t('settings.folder.picker.pref.archiveNote')}
-          </p>
+          </Surface>
           <PrefColumnHeader globalNotify={globalNotify} globalAi={globalAi} />
           <DragReorderList
             items={orderItems}
             onReorder={handleReorder}
             messages={reorderMessages}
-            rowClassName="py-2 pr-3"
+            rowClassName="px-0 py-2"
             renderItem={(item, index) => {
               const pref = prefOf(item.id)
               return (
@@ -177,7 +176,7 @@ export function FolderSyncedOrderSection({
               )
             }}
           />
-          <p className="mt-1.5 text-meta leading-relaxed text-ink-fg-3">
+          <p className="mt-1.5 text-aux text-ink-fg-2">
             {t('settings.folder.picker.pref.defaultsHint')}
           </p>
         </div>
@@ -234,8 +233,8 @@ export function FolderDeleteConfirmDialog({
                 count: target.message_count
               })
             : t('settings.folder.picker.manage.deleteBody')}
-          <span className="mt-3 flex items-start gap-2 rounded-md bg-warn/10 px-3 py-2 text-ink-fg-1">
-            <AlertTriangle size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-warn" />
+          <span className="mt-3 flex items-start gap-2 text-warn">
+            <TriangleAlert size={14} className="mt-[3px] shrink-0" aria-hidden="true" />
             <span>{t('settings.folder.picker.manage.deleteWarn')}</span>
           </span>
         </>

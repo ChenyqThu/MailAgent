@@ -2,11 +2,11 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 
 import type { McpApiKey, McpKeyBase, McpKeyWithPlaintext } from '@shared/api/types'
+import { Loader2 } from '@shared/components/icons'
+import { SettingSelect } from '@shared/components/settings/parts/SettingSelect'
 import { Button } from '@shared/components/ui/button'
 import { Checkbox } from '@shared/components/ui/checkbox'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -21,6 +21,7 @@ import {
 } from '@shared/components/ui/dialog'
 import { Input } from '@shared/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@shared/components/ui/radio-group'
+import { Surface } from '@shared/components/ui/Surface'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
@@ -43,7 +44,6 @@ export function KeyScopesDialog({
   onUpdated: (key: McpApiKey) => void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMailApi()
   const scopeText = useScopeText()
   const editing = target.mode === 'edit' ? target.key : null
@@ -160,7 +160,6 @@ export function KeyScopesDialog({
 
   const canSubmit =
     options != null &&
-    !submitting &&
     (editing != null || label.trim() !== '') &&
     (!granularMode || granularScopes.length > 0)
 
@@ -200,7 +199,7 @@ export function KeyScopesDialog({
 
         {editing ? null : (
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="mcp-key-label" className="text-aux font-medium text-ink-fg">
+            <label htmlFor="mcp-key-label" className="text-body font-semibold text-ink-fg">
               {t('settings.mcp.create.nameLabel')}
             </label>
             <Input
@@ -215,14 +214,14 @@ export function KeyScopesDialog({
         {optionsQuery.isError ? (
           <div className="flex items-center justify-between gap-2 text-aux">
             <span className="text-fail">{describeError(optionsQuery.error, t).message}</span>
-            <Button size="sm" variant="outline" onClick={() => void optionsQuery.refetch()}>
+            <Button size="sm" variant="secondary" onClick={() => void optionsQuery.refetch()}>
               {t('common.reload')}
             </Button>
           </div>
         ) : !options ? (
           <div className="flex justify-center py-4">
             <Loader2
-              className="size-4 animate-spin text-ink-fg-3"
+              className="size-4 animate-spin text-ink-fg-2"
               aria-label={t('common.loading')}
             />
           </div>
@@ -231,113 +230,111 @@ export function KeyScopesDialog({
             {!granularMode ? (
               <>
                 <div className="flex flex-col gap-1.5">
-                  <div className="text-aux font-medium text-ink-fg">
+                  <div className="text-body font-semibold text-ink-fg">
                     {t('settings.mcp.create.baseLabel')}
                   </div>
                   <RadioGroup
                     value={base}
                     onValueChange={(v) => setBase(v as McpKeyBase)}
                     aria-label={t('settings.mcp.create.baseLabel')}
+                    className="gap-0 divide-y divide-[var(--hairline)]"
                   >
                     {options.bases.map(({ id: b }) => {
                       const id = `mcp-base-${b}`
                       return (
-                        <div
-                          key={b}
-                          className={cn(
-                            'flex items-start gap-2.5 rounded-md border px-3 py-2.5',
-                            'transition-colors duration-fast ease-standard',
-                            base === b ? 'border-coral/60' : 'border-ink-border-soft'
-                          )}
-                        >
-                          <RadioGroupItem value={b} id={id} className="mt-1" />
-                          <div className="min-w-0 flex-1">
-                            <label
-                              htmlFor={id}
-                              className="block text-aux text-ink-fg cursor-pointer"
-                            >
+                        <label key={b} className="flex cursor-pointer items-start gap-2.5 py-2">
+                          <RadioGroupItem
+                            value={b}
+                            id={id}
+                            aria-labelledby={`${id}-label`}
+                            aria-describedby={`${id}-desc`}
+                            className="mt-[3px] shrink-0"
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span id={`${id}-label`} className="block text-body text-ink-fg">
                               {t(`settings.mcp.presets.${b}.label`)}
-                            </label>
-                            <div className={cn('text-ink-fg-2 mt-0.5 leading-relaxed', metaCls)}>
+                            </span>
+                            <span id={`${id}-desc`} className="block text-aux text-ink-fg-2">
                               {t(`settings.mcp.presets.${b}.desc`)}
-                            </div>
-                          </div>
-                        </div>
+                            </span>
+                          </span>
+                        </label>
                       )
                     })}
                   </RadioGroup>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <div className="text-aux font-medium text-ink-fg">
+                  <div className="text-body font-semibold text-ink-fg">
                     {t('settings.mcp.create.extraLabel')}
                   </div>
-                  {options.extras.map(({ scope, risk }) => {
-                    const high = risk === 'high'
-                    const checked = extra.includes(scope)
-                    const descId = `mcp-extra-${scope.replace(/[^a-zA-Z0-9]/g, '-')}-desc`
-                    const desc = scopeText.desc(scope)
-                    return (
-                      <label
-                        key={scope}
-                        data-risk={risk}
-                        className={cn(
-                          'flex items-start gap-2.5 rounded-md border px-3 py-2.5 cursor-pointer',
-                          'transition-colors duration-fast ease-standard',
-                          checked ? 'border-coral/60' : 'border-ink-border-soft'
-                        )}
-                      >
-                        <Checkbox
-                          className="mt-0.5"
-                          checked={checked}
-                          onCheckedChange={(next) => toggleExtra(scope, next)}
-                          aria-label={scopeText.label(scope)}
-                          aria-describedby={desc ? descId : undefined}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className={cn('text-aux', high ? 'text-warn' : 'text-ink-fg')}>
-                            {scopeText.label(scope)}
-                          </div>
-                          {desc ? (
+                  <div className="divide-y divide-[var(--hairline)]">
+                    {options.extras.map(({ scope, risk }) => {
+                      const high = risk === 'high'
+                      const checked = extra.includes(scope)
+                      const descId = `mcp-extra-${scope.replace(/[^a-zA-Z0-9]/g, '-')}-desc`
+                      const desc = scopeText.desc(scope)
+                      return (
+                        <label
+                          key={scope}
+                          data-risk={risk}
+                          className="flex cursor-pointer items-start gap-2.5 py-2"
+                        >
+                          <Checkbox
+                            className="mt-0.5"
+                            checked={checked}
+                            onCheckedChange={(next) => toggleExtra(scope, next)}
+                            aria-label={scopeText.label(scope)}
+                            aria-describedby={desc ? descId : undefined}
+                          />
+                          <div className="min-w-0 flex-1">
+                            {/* 没有说明可上色时，风险落在名称上。 */}
                             <div
-                              id={descId}
                               className={cn(
-                                'text-aux mt-0.5 leading-relaxed',
-                                high ? 'text-warn' : 'text-ink-fg-2'
+                                'text-body',
+                                high && !desc ? 'text-warn' : 'text-ink-fg'
                               )}
                             >
-                              {desc}
+                              {scopeText.label(scope)}
                             </div>
-                          ) : null}
-                        </div>
-                      </label>
-                    )
-                  })}
+                            {desc ? (
+                              <div
+                                id={descId}
+                                className={cn('text-aux', high ? 'text-warn' : 'text-ink-fg-2')}
+                              >
+                                {desc}
+                              </div>
+                            ) : null}
+                          </div>
+                        </label>
+                      )
+                    })}
+                  </div>
                 </div>
               </>
             ) : null}
 
             {hasGranularCapabilities ? (
-              <div className="border-t border-ink-border-soft pt-2.5">
+              <div className="border-t border-[var(--hairline)] pt-2.5">
                 <button
                   type="button"
                   aria-expanded={advancedOpen}
                   onClick={() => setAdvancedOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 text-aux text-coral hover:underline"
+                  className="flex min-h-6 items-center gap-1.5 rounded-[var(--r-small)] text-aux text-ink-fg-1 transition-colors duration-fast hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                 >
                   <CollapseChevron expanded={advancedOpen} />
                   <span>{t('settings.mcp.policy.advancedToggle')}</span>
                 </button>
                 {advancedOpen ? (
-                  <div className="mt-2.5 space-y-3 rounded-md border border-ink-border-soft bg-ink-1/40 p-3">
+                  <Surface className="mt-2 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-aux font-medium text-ink-fg">
+                      <span className="text-aux font-semibold text-ink-fg">
                         {t('settings.mcp.policy.scopeModeLabel')}
                       </span>
                       <Button
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="secondary"
                         onClick={() => {
                           if (granularMode) setGranularMode(false)
                           else enableGranularMode()
@@ -357,23 +354,25 @@ export function KeyScopesDialog({
                               <span className="text-aux text-ink-fg-2">
                                 {t('settings.mcp.policy.readScopesLabel')}
                               </span>
-                              <button
+                              <Button
                                 type="button"
+                                size="sm"
+                                variant="ghost"
                                 onClick={() =>
                                   setGranularScopes((cur) =>
                                     Array.from(new Set([...cur, ...(options.read_scopes ?? [])]))
                                   )
                                 }
-                                className="text-aux text-coral hover:underline"
+                                className="h-6 px-1.5 font-normal text-ink-fg-2"
                               >
                                 {t('settings.mcp.policy.selectAllRead')}
-                              </button>
+                              </Button>
                             </div>
-                            <div className="grid grid-cols-2 gap-1.5">
+                            <div className="grid grid-cols-2 gap-x-3">
                               {(options.read_scopes ?? []).map((scope) => (
                                 <label
                                   key={scope}
-                                  className="flex items-center gap-2 rounded border border-ink-border-soft px-2 py-1.5 text-aux text-ink-fg cursor-pointer"
+                                  className="flex cursor-pointer items-center gap-2 py-1 text-aux text-ink-fg"
                                 >
                                   <Checkbox
                                     checked={granularScopes.includes(scope)}
@@ -393,11 +392,11 @@ export function KeyScopesDialog({
                             <div className="text-aux text-ink-fg-2">
                               {t('settings.mcp.policy.writeScopesLabel')}
                             </div>
-                            <div className="grid grid-cols-2 gap-1.5">
+                            <div className="grid grid-cols-2 gap-x-3">
                               {(options.write_scopes ?? []).map(({ scope, risk }) => (
                                 <label
                                   key={scope}
-                                  className="flex items-center gap-2 rounded border border-ink-border-soft px-2 py-1.5 text-aux cursor-pointer"
+                                  className="flex cursor-pointer items-center gap-2 py-1 text-aux"
                                 >
                                   <Checkbox
                                     checked={granularScopes.includes(scope)}
@@ -427,26 +426,28 @@ export function KeyScopesDialog({
                         <label htmlFor="mcp-key-ttl" className="mb-1 block text-aux text-ink-fg-2">
                           {t('settings.mcp.policy.ttlLabel')}
                         </label>
-                        <select
+                        <SettingSelect
                           id="mcp-key-ttl"
+                          ariaLabel={t('settings.mcp.policy.ttlLabel')}
                           value={ttlChoice}
-                          onChange={(e) => setTtlChoice(e.target.value)}
-                          className="h-8 w-full rounded-[var(--r-ctl)] border border-ink-border bg-ink-1 px-2 text-aux text-ink-fg outline-none focus:border-coral"
-                        >
-                          {currentExpiry ? (
-                            <option value="keep">
-                              {t('settings.mcp.policy.ttlKeep', { time: currentExpiry })}
-                            </option>
-                          ) : null}
-                          <option value="never">{t('settings.mcp.policy.ttlNever')}</option>
-                          <option value="7">{t('settings.mcp.policy.ttlDays', { days: 7 })}</option>
-                          <option value="30">
-                            {t('settings.mcp.policy.ttlDays', { days: 30 })}
-                          </option>
-                          <option value="90">
-                            {t('settings.mcp.policy.ttlDays', { days: 90 })}
-                          </option>
-                        </select>
+                          onChange={setTtlChoice}
+                          className="w-full max-w-none"
+                          options={[
+                            ...(currentExpiry
+                              ? [
+                                  {
+                                    value: 'keep',
+                                    label: t('settings.mcp.policy.ttlKeep', { time: currentExpiry })
+                                  }
+                                ]
+                              : []),
+                            { value: 'never', label: t('settings.mcp.policy.ttlNever') },
+                            ...[7, 30, 90].map((days) => ({
+                              value: String(days),
+                              label: t('settings.mcp.policy.ttlDays', { days })
+                            }))
+                          ]}
+                        />
                       </div>
                       <div>
                         <label htmlFor="mcp-key-rpm" className="mb-1 block text-aux text-ink-fg-2">
@@ -472,14 +473,14 @@ export function KeyScopesDialog({
                         <div className="text-aux text-ink-fg-2">
                           {t('settings.mcp.policy.disabledToolsLabel')}
                         </div>
-                        <div className="max-h-36 space-y-1 overflow-y-auto rounded border border-ink-border-soft p-2 scrollbar-thin">
+                        <div className="max-h-36 overflow-y-auto border-y border-[var(--hairline)] py-1 scrollbar-thin">
                           {(options.available_tools ?? []).map((tool) => {
                             const rawToolName = tool.tool || tool.name.replace(/^mailagent_/, '')
                             const isOff = disabledTools.includes(rawToolName)
                             return (
                               <label
                                 key={tool.name}
-                                className="flex items-center justify-between gap-2 text-aux cursor-pointer"
+                                className="flex min-h-6 cursor-pointer items-center justify-between gap-2 text-aux"
                               >
                                 <HoverTip text={tool.name}>
                                   <span className="truncate text-aux text-ink-fg">
@@ -506,7 +507,7 @@ export function KeyScopesDialog({
                         </div>
                       </div>
                     )}
-                  </div>
+                  </Surface>
                 ) : null}
               </div>
             ) : null}
@@ -514,11 +515,10 @@ export function KeyScopesDialog({
         )}
 
         <DialogFooter>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             {t('settings.mcp.cancel')}
           </Button>
-          <Button onClick={() => void handleSubmit()} disabled={!canSubmit}>
-            {submitting ? <Loader2 className="size-3.5 animate-spin" /> : null}
+          <Button pending={submitting} onClick={() => void handleSubmit()} disabled={!canSubmit}>
             {editing ? t('settings.mcp.editScopes.submit') : t('settings.mcp.create.submit')}
           </Button>
         </DialogFooter>

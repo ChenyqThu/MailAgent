@@ -8,15 +8,15 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { cn } from '@shared/lib/cn'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Loader2 } from 'lucide-react'
+
+import { Loader2 } from '@shared/components/icons'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { readSkillOverrides, writeSkillOverrides } from '@shared/lib/skill_overrides'
 import { useSkillToggle } from '@shared/hooks/useSkillToggle'
+import { cn } from '@shared/lib/cn'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { asWriteError } from '@shared/lib/ipcErrors'
@@ -28,6 +28,7 @@ import type { MailApi, SkillSummary, SkillTrustRule } from '@shared/api/types'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -35,10 +36,12 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
+import { Surface } from '@shared/components/ui/Surface'
 import { Switch } from '@shared/components/ui/switch'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 
 import { Section } from '../parts/Section'
+import { useSettingsDraft } from '../parts/pageDraft'
 import { Row } from '../parts/Row'
 import { NotionAgentSkillConfig } from './NotionAgentSkillConfig'
 import { fetchAgentPluginsEnabled, fetchSkillCreatorEnabled, resolveApiBaseUrl, useEnvFlagIntent } from './shared'
@@ -88,64 +91,85 @@ function scopeName(code: string, t: TFunction): string {
   return label.known ? label.text : code
 }
 
-/** The label + helper cell content of a skill row — shared by the plain Row and the expandable
- *  config header so the two render identically. `extraNote` (task 07-22) carries a per-skill
- *  clarification line (calendar chat-tools scope / notion_agent master-flag off). */
-function SkillMeta({
+/** 技能行的标题，可展开和不可展开的行共用。 */
+function SkillTitle({ skill }: { skill: SkillSummary }): React.ReactElement {
+  return <span className={skill.available ? '' : 'opacity-60'}>{skill.title}</span>
+}
+
+/** 技能的问题说明，`details` 是后端给的原文。 */
+function SkillProblem({
+  kind,
+  details,
+  className
+}: {
+  kind: 'unavailable' | 'lastError'
+  details: string
+  className?: string
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <span className={cn('flex flex-wrap items-center gap-1.5', className)}>
+      {skillProblemText(kind, details, t)}
+      <CopyDetailsButton details={details} />
+    </span>
+  )
+}
+
+function UnavailableNote({ skill }: { skill: SkillSummary }): React.ReactElement | null {
+  if (skill.available || !skill.unavailableReason) return null
+  return <SkillProblem kind="unavailable" details={skill.unavailableReason} />
+}
+
+function LastErrorNote({ skill }: { skill: SkillSummary }): React.ReactElement | null {
+  if (!skill.lastError) return null
+  return <SkillProblem kind="lastError" details={skill.lastError} className="text-fail" />
+}
+
+/** 技能行标题下面的部分。`extraNote` 是个别技能的补充说明。可展开的行把它放在按钮里，
+ *  按钮里不能再套「复制详情」，所以问题说明由那一行放到按钮外面（`problemsBelow`）。 */
+function SkillDetail({
   skill,
-  extraNote
+  extraNote,
+  problemsBelow = false
 }: {
   skill: SkillSummary
   extraNote?: React.ReactNode
+  problemsBelow?: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
-  const microCls = useCjkMonoSwap('text-micro')
+  const facts = [
+    t('settings.skills.toolCount', { n: skill.toolCount }),
+    skill.scopes.length > 0
+      ? `${t('settings.skills.scopes')}: ${skill.scopes.map((code) => scopeName(code, t)).join(', ')}`
+      : null,
+    skill.sourceType === 'builtin'
+      ? t('settings.skills.sourceBuiltin')
+      : skill.sourceType === 'user_created'
+        ? t('settings.skills.sourceUserCreated')
+        : t('settings.skills.sourceThirdParty'),
+    skill.sourceType !== 'builtin'
+      ? t(
+          skill.trustState
+            ? TRUST_STATE_KEYS[skill.trustState]
+            : 'settings.skills.trustState.none'
+        )
+      : null
+  ].filter((fact): fact is string => Boolean(fact))
   return (
-    <>
-      <div className="text-aux font-medium text-ink-fg">
-        <span className={skill.available ? '' : 'opacity-60'}>{skill.title}</span>
-      </div>
-      <div className="text-meta text-ink-fg-2 mt-0.5">
-        <span className="flex flex-col gap-0.5">
-          <span>{skill.description}</span>
-          {!skill.available && skill.unavailableReason ? (
-            <span className="flex flex-wrap items-center gap-1.5 text-meta text-ink-fg-3 italic">
-              {skillProblemText('unavailable', skill.unavailableReason, t)}
-              <CopyDetailsButton details={skill.unavailableReason} />
-            </span>
-          ) : null}
-          {extraNote ? <span className="text-meta text-ink-fg-3 italic">{extraNote}</span> : null}
-          <span className="flex items-center gap-2 mt-0.5">
-            <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-micro text-ink-fg-2">
-              {t('settings.skills.toolCount', { n: skill.toolCount })}
-            </span>
-            {skill.scopes.length > 0 ? (
-              <span className="text-micro text-ink-fg-3">
-                {t('settings.skills.scopes')}: {skill.scopes.map((code) => scopeName(code, t)).join(', ')}
-              </span>
-            ) : null}
-            <span className={cn('rounded-full border border-ink-border px-1.5 py-0.5', microCls)}>
-              {skill.sourceType === 'builtin' ? t('settings.skills.sourceBuiltin') : skill.sourceType === 'user_created' ? t('settings.skills.sourceUserCreated') : t('settings.skills.sourceThirdParty')}
-            </span>
-            {skill.sourceType !== 'builtin' ? (
-              <span className="text-aux">
-                {t(
-                  skill.trustState
-                    ? TRUST_STATE_KEYS[skill.trustState]
-                    : 'settings.skills.trustState.none'
-                )}
-              </span>
-            ) : null}
-          </span>
-          {skill.lastError ? (
-            <span className="flex flex-wrap items-center gap-1.5 text-meta text-fail">
-              {skillProblemText('lastError', skill.lastError, t)}
-              <CopyDetailsButton details={skill.lastError} />
-            </span>
-          ) : null}
-        </span>
-      </div>
-    </>
+    <span className="flex flex-col gap-0.5">
+      <span>{skill.description}</span>
+      {problemsBelow ? null : <UnavailableNote skill={skill} />}
+      {extraNote ? <span>{extraNote}</span> : null}
+      <span className="flex flex-wrap items-center gap-x-1.5">
+        {facts.map((fact, index) => (
+          <React.Fragment key={index}>
+            {index > 0 ? <span aria-hidden>·</span> : null}
+            <span>{fact}</span>
+          </React.Fragment>
+        ))}
+      </span>
+      {problemsBelow ? null : <LastErrorNote skill={skill} />}
+    </span>
   )
 }
 
@@ -179,7 +203,32 @@ async function exportSkillPackage(name: string, format: 'skill' | 'plugin'): Pro
 }
 
 const PACKAGE_CHANGED = 'E_PACKAGE_CHANGED'
-const TRUST_FIELD_CLASS = 'mt-1 w-full rounded-md border border-ink-border bg-ink-1 px-2 py-1'
+const TRUST_TEXTAREA_CLASS =
+  'mt-1 w-full rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-1.5 text-aux text-ink-fg transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 focus-visible:border-coral/60'
+
+interface TrustForm {
+  /** 空 = 用技能包里的第一个脚本。 */
+  entrypoint: string
+  argvPattern: string
+  /** 空 = 用技能目录。 */
+  cwdScope: string
+  readScopes: string
+  writeScopes: string
+  networkMode: 'off' | 'gated'
+  secretNames: string
+}
+
+const EMPTY_TRUST_FORM: TrustForm = {
+  entrypoint: '',
+  argvPattern: '',
+  cwdScope: '',
+  readScopes: '',
+  writeScopes: '',
+  networkMode: 'off',
+  secretNames: ''
+}
+
+const NONE_EXPANDED: ReadonlySet<string> = new Set()
 
 function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement | null {
   const { t } = useTranslation()
@@ -206,18 +255,15 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
   })
   const trust = trustQuery.data
   const candidates = entrypointsQ.data?.find((item) => item.name === skill.name)
-  const [selected, setSelected] = React.useState('')
-  const [argvPattern, setArgvPattern] = React.useState('')
-  const [cwdScope, setCwdScope] = React.useState('')
-  const [readScopes, setReadScopes] = React.useState('')
-  const [writeScopes, setWriteScopes] = React.useState('')
-  const [networkMode, setNetworkMode] = React.useState<'off' | 'gated'>('off')
-  const [secretNames, setSecretNames] = React.useState('')
+  const [form, setForm] = useSettingsDraft(`skill-trust/${skill.name}`, EMPTY_TRUST_FORM)
+  const { argvPattern, cwdScope, readScopes, writeScopes, networkMode, secretNames } = form
+  const patchForm = (patch: Partial<TrustForm>): void =>
+    setForm((current) => ({ ...current, ...patch }))
   /** 正在进行的动作；同一时间只做一件，其余按钮先停用。 */
   const [busy, setBusy] = React.useState<string | null>(null)
   if (enabled !== true || skill.sourceType === 'builtin') return null
   const entrypoint =
-    selected || (candidates?.files[0] ? `${candidates.dir}/${candidates.files[0]}` : '')
+    form.entrypoint || (candidates?.files[0] ? `${candidates.dir}/${candidates.files[0]}` : '')
 
   async function refreshTrust(): Promise<void> {
     await Promise.all([
@@ -307,29 +353,26 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
     })
   }
 
-  const spinner = (action: string): React.ReactNode =>
-    busy === action ? <Loader2 className="size-3.5 animate-spin" /> : null
-
   return (
-    <div className="space-y-2 border-t border-ink-border-soft px-4 py-3 text-aux">
+    <Surface className="mb-2.5 space-y-2.5 text-aux">
       {pluginsEnabled === true && skill.installDir ? (
         <div className="flex gap-2">
           <Button
             size="sm"
-            variant="outline"
-            disabled={busy !== null}
+            variant="secondary"
+            pending={busy === 'skill'}
+            disabled={busy !== null && busy !== 'skill'}
             onClick={() => download('skill')}
           >
-            {spinner('skill')}
             {t('settings.skills.exportSkill')}
           </Button>
           <Button
             size="sm"
-            variant="outline"
-            disabled={busy !== null}
+            variant="secondary"
+            pending={busy === 'plugin'}
+            disabled={busy !== null && busy !== 'plugin'}
             onClick={() => download('plugin')}
           >
-            {spinner('plugin')}
             {t('settings.skills.exportPlugin')}
           </Button>
         </div>
@@ -337,7 +380,7 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
       <div>
         {t('settings.skills.currentHash')}:{' '}
         {trustQuery.isPending ? (
-          <span className="text-ink-fg-3">{t('settings.skills.loading')}</span>
+          <span className="text-ink-fg-2">{t('settings.skills.loading')}</span>
         ) : (
           <PackageHash hash={trust?.currentPackageHash ?? null} />
         )}
@@ -345,12 +388,12 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
       {entrypointsQ.isError ? (
         <div className="flex items-center justify-between gap-2 text-fail">
           <span>{t('settings.skills.entrypointLoadError')}</span>
-          <Button size="sm" variant="outline" onClick={() => void entrypointsQ.refetch()}>
+          <Button size="sm" variant="secondary" onClick={() => void entrypointsQ.refetch()}>
             {t('common.reload')}
           </Button>
         </div>
       ) : null}
-      <Select value={entrypoint} onValueChange={setSelected} disabled={!candidates?.files.length}>
+      <Select value={entrypoint} onValueChange={(value) => patchForm({ entrypoint: value })} disabled={!candidates?.files.length}>
         <SelectTrigger aria-label={t('settings.skills.entrypoint')}>
           <SelectValue
             placeholder={
@@ -378,39 +421,39 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
           {t('settings.skills.argvPattern')}
           <textarea
             value={argvPattern}
-            onChange={(event) => setArgvPattern(event.target.value)}
-            className={TRUST_FIELD_CLASS}
+            onChange={(event) => patchForm({ argvPattern: event.target.value })}
+            className={TRUST_TEXTAREA_CLASS}
           />
         </label>
         <label>
           {t('settings.skills.cwdScope')}
-          <input
+          <Input
             value={cwdScope || candidates?.dir || ''}
-            onChange={(event) => setCwdScope(event.target.value)}
-            className={TRUST_FIELD_CLASS}
+            onChange={(event) => patchForm({ cwdScope: event.target.value })}
+            className="mt-1"
           />
         </label>
         <label>
           {t('settings.skills.readScopes')}
-          <input
+          <Input
             value={readScopes}
-            onChange={(event) => setReadScopes(event.target.value)}
-            className={TRUST_FIELD_CLASS}
+            onChange={(event) => patchForm({ readScopes: event.target.value })}
+            className="mt-1"
           />
         </label>
         <label>
           {t('settings.skills.writeScopes')}
-          <input
+          <Input
             value={writeScopes}
-            onChange={(event) => setWriteScopes(event.target.value)}
-            className={TRUST_FIELD_CLASS}
+            onChange={(event) => patchForm({ writeScopes: event.target.value })}
+            className="mt-1"
           />
         </label>
         <div>
           <span id={networkLabelId}>{t('settings.skills.networkMode')}</span>
           <Select
             value={networkMode}
-            onValueChange={(value) => setNetworkMode(value as 'off' | 'gated')}
+            onValueChange={(value) => patchForm({ networkMode: value as 'off' | 'gated' })}
           >
             <SelectTrigger aria-labelledby={networkLabelId} className="mt-1">
               <SelectValue />
@@ -423,54 +466,56 @@ function SkillTrustPanel({ skill }: { skill: SkillSummary }): React.ReactElement
         </div>
         <label>
           {t('settings.skills.secretNames')}
-          <input
+          <Input
             value={secretNames}
-            onChange={(event) => setSecretNames(event.target.value)}
-            className={TRUST_FIELD_CLASS}
+            onChange={(event) => patchForm({ secretNames: event.target.value })}
+            className="mt-1"
           />
         </label>
       </div>
-      <p className="text-ink-fg-3">{t('settings.skills.trustScopeNote')}</p>
+      <p className="text-ink-fg-2">{t('settings.skills.trustScopeNote')}</p>
       <Button
         size="sm"
-        variant="outline"
+        variant="secondary"
         disabled={!entrypoint || busy !== null}
         onClick={grant}
       >
-        {spinner('grant')}
+        {busy === 'grant' ? <Loader2 className="animate-spin" /> : null}
         {t('settings.skills.trustVersion')}
       </Button>
       {trustQuery.isError ? (
         <div className="flex items-center justify-between gap-2 text-fail">
           <span>{t('settings.skills.trustLoadError')}</span>
-          <Button size="sm" variant="outline" onClick={() => void trustQuery.refetch()}>
+          <Button size="sm" variant="secondary" onClick={() => void trustQuery.refetch()}>
             {t('common.reload')}
           </Button>
         </div>
       ) : null}
-      {(trust?.trusts ?? []).map((item) => (
-        <div
-          key={item.id}
-          className="flex items-center justify-between gap-2 rounded-md bg-ink-2 p-2"
-        >
-          <span className="min-w-0 break-all">
-            {t(TRUST_STATE_KEYS[item.state])} · <PackageHash hash={item.packageHash} /> ·{' '}
-            <span className="font-mono">{item.entrypoint}</span>
-          </span>
-          {item.revokedAt == null ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy !== null}
-              onClick={() => revoke(item)}
-            >
-              {spinner(item.id)}
-              {t('settings.skills.revokeTrust')}
-            </Button>
-          ) : null}
+      {trust && trust.trusts.length > 0 ? (
+        <div className="divide-y divide-[var(--hairline)]">
+          {trust.trusts.map((item) => (
+            <div key={item.id} className="flex items-center justify-between gap-2 py-1.5">
+              <span className="min-w-0 break-all">
+                {t(TRUST_STATE_KEYS[item.state])} · <PackageHash hash={item.packageHash} /> ·{' '}
+                <span className="font-mono">{item.entrypoint}</span>
+              </span>
+              {item.revokedAt == null ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-fail"
+                  pending={busy === item.id}
+                  disabled={busy !== null && busy !== item.id}
+                  onClick={() => revoke(item)}
+                >
+                  {t('settings.skills.revokeTrust')}
+                </Button>
+              ) : null}
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      ) : null}
+    </Surface>
   )
 }
 
@@ -503,7 +548,7 @@ function useSkillExtraNote(): (skill: SkillSummary) => React.ReactNode {
       return (
         <button
           type="button"
-          className="text-left underline decoration-ink-border underline-offset-2 hover:text-ink-fg-2"
+          className="rounded-[var(--r-small)] text-left underline decoration-ink-border underline-offset-2 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60"
           onClick={() => void navigate({ to: '/connectors', search: { item: 'builtin:supply' } })}
         >
           {t('settings.skills.skillCreatorChatNote')}
@@ -513,7 +558,7 @@ function useSkillExtraNote(): (skill: SkillSummary) => React.ReactNode {
       return (
         <button
           type="button"
-          className="text-left underline decoration-ink-border underline-offset-2 hover:text-ink-fg-2"
+          className="rounded-[var(--r-small)] text-left underline decoration-ink-border underline-offset-2 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60"
           onClick={() => void navigate({ to: '/connectors', search: { item: 'builtin:agents' } })}
         >
           {t('settings.skills.customAgentChatNote')}
@@ -549,7 +594,7 @@ export function SkillsSection(): React.ReactElement {
   })
 
   // task 07-21 — which config-panel rows are expanded (only rows in CONFIG_PANELS get a chevron).
-  const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set())
+  const [expanded, setExpanded] = useSettingsDraft('skills-expanded', NONE_EXPANDED)
 
   // Run the one-time localStorage→backend override migration once on mount.
   React.useEffect(() => {
@@ -572,7 +617,7 @@ export function SkillsSection(): React.ReactElement {
   const rows: React.ReactNode = (() => {
     if (isLoading) {
       return (
-        <div className="flex items-center gap-2 px-4 py-3.5 text-aux text-ink-fg-2">
+        <div className="flex items-center gap-2 py-2.5 text-aux text-ink-fg-2">
           <Loader2 className="size-3.5 animate-spin shrink-0" />
           {t('settings.skills.loading')}
         </div>
@@ -599,7 +644,11 @@ export function SkillsSection(): React.ReactElement {
       if (!hasDetails) {
         // Plain toggle row (unchanged) — no config panel for this skill.
         return (
-          <Row key={skill.name} label={<SkillMeta skill={skill} extraNote={extraNote} />}>
+          <Row
+            key={skill.name}
+            label={<SkillTitle skill={skill} />}
+            helper={<SkillDetail skill={skill} extraNote={extraNote} />}
+          >
             <Switch
               checked={skill.enabled}
               onCheckedChange={(next) => toggle(skill, next)}
@@ -615,19 +664,30 @@ export function SkillsSection(): React.ReactElement {
       const bodyId = `skill-config-${skill.name}`
       return (
         <div key={skill.name}>
-          <div className="flex items-center gap-3 px-[var(--settings-tile-px,1rem)] py-[var(--settings-tile-py,0.875rem)]">
-            <button
-              type="button"
-              onClick={() => toggleExpanded(skill.name)}
-              aria-expanded={isOpen}
-              aria-controls={bodyId}
-              className="flex flex-1 min-w-0 items-start gap-2 text-left -my-1 py-1 rounded transition-colors duration-fast hover:bg-ink-fg/[0.025]"
-            >
-              <CollapseChevron expanded={isOpen} size={16} className="mt-0.5 text-ink-fg-2" />
-              <span className="flex-1 min-w-0">
-                <SkillMeta skill={skill} extraNote={extraNote} />
-              </span>
-            </button>
+          <div className="flex items-center gap-4 py-2.5">
+            <div className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => toggleExpanded(skill.name)}
+                aria-expanded={isOpen}
+                aria-controls={bodyId}
+                className="-my-1 flex w-full items-start gap-2 rounded-[var(--r-small)] py-1 text-left transition-colors duration-fast hover:bg-ink-fg/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60"
+              >
+                <CollapseChevron expanded={isOpen} size={16} className="mt-0.5 text-ink-fg-2" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body text-ink-fg">
+                    <SkillTitle skill={skill} />
+                  </span>
+                  <span className="block text-aux text-ink-fg-2">
+                    <SkillDetail skill={skill} extraNote={extraNote} problemsBelow />
+                  </span>
+                </span>
+              </button>
+              <div className="mt-1.5 flex flex-col gap-0.5 pl-6 text-aux text-ink-fg-2 empty:hidden">
+                <UnavailableNote skill={skill} />
+                <LastErrorNote skill={skill} />
+              </div>
+            </div>
             <div className="shrink-0">
               <Switch
                 checked={skill.enabled}
@@ -646,8 +706,6 @@ export function SkillsSection(): React.ReactElement {
   })()
 
   return (
-    <Section title={t('settings.skills.title')} helper={t('settings.skills.desc')}>
-      {rows}
-    </Section>
+    <Section helper={t('settings.skills.desc')}>{rows}</Section>
   )
 }

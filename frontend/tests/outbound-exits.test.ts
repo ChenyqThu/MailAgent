@@ -44,7 +44,7 @@ const EXITS: Readonly<Record<string, Exit>> = {
   'shared/components/settings/rules/HitsBlock.tsx::mutationFn::email.cancelScheduledSend': {
     count: 1,
     status: 'undo',
-    note: '放行记录里撤回排队中的信，不是新的发送出口'
+    note: '规则命中记录里撤回排队中的信，不是新的发送出口'
   },
   'ai-gateway/tools/send.ts::run::sendApproved': {
     count: 1,

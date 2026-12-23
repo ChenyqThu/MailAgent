@@ -12,13 +12,14 @@ import { useState, type ReactElement } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, ExternalLink, RotateCcw } from 'lucide-react'
 
 import type { LibraryEmbedProbeResponse, LibraryEmbedStatus } from '@shared/api/library'
 import { EMBED_MODEL_APPROX_BYTES } from '@shared/libraryConstants'
 import type { LibraryMount } from '@shared/api/types/library'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { DownloadIcon, RotateCcwIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { toastLibraryFailure } from '@shared/components/library/failure'
 import { useLibraryApi } from '@shared/components/library/hooks'
 import { revealLibraryTarget, libraryUsageBytes } from '@shared/components/library/libraryIpc'
@@ -28,9 +29,7 @@ import {
   useLibraryMountsQuery,
   useRemoveMountWithUndo
 } from '@shared/components/library/mountHooks'
-import { Pill } from '@shared/components/library/parts'
 import { formatFileSize } from '@shared/format'
-import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { toastSuccess } from '@shared/state/toast'
@@ -38,6 +37,7 @@ import { toastSuccess } from '@shared/state/toast'
 import { AI_TAB_ANCHOR_SCROLL_MT } from './aiTabAnchors'
 import { Row } from './parts/Row'
 import { Section } from './parts/Section'
+import { SettingSelect } from './parts/SettingSelect'
 
 /** 作业跑着时约 1s 一次，跑完停（design §9.1：设置页轮询它）。 */
 const JOB_POLL_MS = 1_000
@@ -47,7 +47,7 @@ export function LibrarySection(): ReactElement {
 
   return (
     <>
-      <Section title={t('library.settings.title')}>
+      <Section>
         <UsageRow />
         <RescanRow />
         <Row label={t('library.settings.trashPolicy')} helper={t('library.trash.notice')}>
@@ -75,7 +75,7 @@ function UsageRow(): ReactElement {
   })
   return (
     <Row label={t('library.settings.usage')}>
-      <span className="font-mono text-aux tabular-nums text-ink-fg-1">
+      <span className="text-aux tabular-nums text-ink-fg-1">
         {usage.data === undefined ? '—' : formatFileSize(usage.data)}
       </span>
     </Row>
@@ -111,8 +111,8 @@ function RescanRow(): ReactElement {
 
   return (
     <Row label={t('library.settings.rescan')} helper={t('library.settings.rescanHint')}>
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void rescan()}>
-        <RotateCcw size={13} aria-hidden />
+      <Button size="sm" variant="secondary" pending={busy} onClick={() => void rescan()}>
+        <RotateCcwIcon size={14} />
         {t('library.settings.rescan')}
       </Button>
     </Row>
@@ -137,14 +137,12 @@ function MountsSection(): ReactElement {
           onRetry={() => void mountsQuery.refetch()}
         />
       ) : mountsQuery.isSuccess && rows.length === 0 ? (
-        <p className="px-[var(--settings-tile-px,1rem)] pt-3 text-aux text-ink-fg-3">
-          {t('library.settings.mountsEmpty')}
-        </p>
+        <p className="py-2.5 text-aux text-ink-fg-2">{t('library.settings.mountsEmpty')}</p>
       ) : null}
       {rows.map((mount) => (
         <MountRow key={mount.id} mount={mount} />
       ))}
-      <div className="flex items-center gap-2 px-[var(--settings-tile-px,1rem)] py-3">
+      <div className="flex items-center gap-2 py-2.5">
         <Button
           size="sm"
           variant="secondary"
@@ -158,9 +156,9 @@ function MountsSection(): ReactElement {
           {t('library.mount.add')}
         </Button>
         {desktopOnly !== null ? (
-          <span className="shrink-0 text-meta text-ink-fg-3">{desktopOnly}</span>
+          <span className="shrink-0 text-aux text-ink-fg-2">{desktopOnly}</span>
         ) : null}
-        <span className="min-w-0 flex-1 text-meta text-ink-fg-3">
+        <span className="min-w-0 flex-1 text-aux text-ink-fg-2">
           {t('library.tree.menu.unmountHint')}
         </span>
       </div>
@@ -175,36 +173,24 @@ function MountRow({ mount }: { mount: LibraryMount }): ReactElement {
   const unavailable = mount.status !== 'ok'
 
   return (
-    <div className="flex items-start gap-3 px-[var(--settings-tile-px,1rem)] py-3">
-      <span
-        className={cn(
-          'mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border',
-          unavailable
-            ? 'border-warn/30 bg-warn/10 text-warn'
-            : 'border-ink-border bg-ink-2 text-ink-fg-2'
-        )}
-      >
-        <ExternalLink size={13} strokeWidth={1.9} aria-hidden />
-      </span>
+    <div className="flex items-start gap-3 py-2.5">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-aux font-medium text-ink-fg">@{mount.label}</span>
-          <Pill tone={mount.mode === 'rw' ? 'ok' : 'ink'}>
+          <span className="text-body text-ink-fg">@{mount.label}</span>
+          <StatusText>
             {t(mount.mode === 'rw' ? 'library.mount.rw' : 'library.mount.ro')}
-          </Pill>
-          <span className="font-mono text-micro tabular-nums text-ink-fg-3">
-            {mount.file_count}
-          </span>
+          </StatusText>
+          <span className="text-aux tabular-nums text-ink-fg-2">{mount.file_count}</span>
         </div>
         {/* 🔴 全应用唯一的绝对路径展示点。 */}
         <div
           data-testid="library-mount-abs-path"
-          className="mt-0.5 break-all font-mono text-micro text-ink-fg-3"
+          className="break-all font-mono text-meta text-ink-fg-2"
         >
           {mount.abs_path}
         </div>
         {unavailable ? (
-          <div className="mt-1 text-meta text-warn">{t('library.tree.mountUnavailable')}</div>
+          <div className="text-aux text-warn">{t('library.tree.mountUnavailable')}</div>
         ) : null}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
@@ -357,10 +343,7 @@ function SemanticSection(): ReactElement {
             onRetry={() => void status.refetch()}
           />
         ) : (
-          <p
-            role="status"
-            className="px-[var(--settings-tile-px,1rem)] py-3 text-aux text-ink-fg-3"
-          >
+          <p role="status" className="py-2.5 text-aux text-ink-fg-2">
             {t('library.settings.semanticLoading')}
           </p>
         )}
@@ -368,7 +351,8 @@ function SemanticSection(): ReactElement {
     )
   }
 
-  let downloadHelper = job !== null ? `${formatFileSize(job.done)} / ${formatFileSize(job.total)}` : ''
+  let downloadHelper =
+    job !== null ? `${formatFileSize(job.done)} / ${formatFileSize(job.total)}` : ''
   if (job !== null && job.speed_bps != null && job.speed_bps > 0) {
     const parts = [downloadHelper, `${formatFileSize(job.speed_bps)}/s`]
     if (job.eta_seconds != null && job.eta_seconds > 0) parts.push(formatEta(job.eta_seconds, t))
@@ -415,40 +399,29 @@ function SemanticSection(): ReactElement {
       {probeData !== null && (
         <Row label={t('library.settings.providerLocalServer')}>
           {runningServers.length === 0 ? (
-            <span className="text-aux text-ink-fg-3">{t('library.settings.noLocalServers')}</span>
+            <span className="text-aux text-ink-fg-2">{t('library.settings.noLocalServers')}</span>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label={t('library.settings.providerLocalServer')}
+              <SettingSelect
+                ariaLabel={t('library.settings.providerLocalServer')}
                 value={activeServer?.base_url ?? ''}
-                onChange={(e) => {
-                  const nextUrl = e.target.value
+                onChange={(nextUrl) => {
                   setSelectedServerUrl(nextUrl)
                   const srv = runningServers.find((s) => s.base_url === nextUrl)
                   setSelectedLocalModel(srv?.models[0]?.id ?? '')
                 }}
-                className="h-8 rounded-md border border-ink-border bg-ink-2 px-2 text-aux text-ink-fg"
-              >
-                {runningServers.map((s) => (
-                  <option key={s.base_url} value={s.base_url}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={t('library.settings.selectLocalModel')}
+                options={runningServers.map((s) => ({ value: s.base_url, label: s.label }))}
+              />
+              <SettingSelect
+                ariaLabel={t('library.settings.selectLocalModel')}
                 value={effectiveLocalModel}
-                onChange={(e) => setSelectedLocalModel(e.target.value)}
-                className="h-8 max-w-[200px] rounded-md border border-ink-border bg-ink-2 px-2 text-aux text-ink-fg"
-              >
-                {modelChoices.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedLocalModel}
+                options={modelChoices.map((m) => ({ value: m.id, label: m.id }))}
+                className="max-w-[200px]"
+              />
               <Button
                 size="sm"
+                variant="secondary"
                 disabled={busy || !activeServer || !effectiveLocalModel}
                 onClick={() =>
                   void switchProvider({
@@ -487,14 +460,17 @@ function SemanticSection(): ReactElement {
         </Row>
       ) : null}
 
-      {providerKind === 'builtin_onnx' && !running && data !== undefined && !data.model.available ? (
+      {providerKind === 'builtin_onnx' &&
+      !running &&
+      data !== undefined &&
+      !data.model.available ? (
         <>
           {job?.cancelled === true ? (
             <Row label={t('library.settings.downloadCancelled')}>{null}</Row>
           ) : null}
           <Row label={t('library.settings.semanticNotReady')}>
             <Button size="sm" disabled={busy} onClick={() => void run('download')}>
-              <Download size={13} aria-hidden />
+              <DownloadIcon size={14} />
               {resumedDownload
                 ? t('library.settings.resumeDownload')
                 : t('library.settings.downloadModel', { size: approxSize })}
@@ -517,7 +493,7 @@ function SemanticSection(): ReactElement {
             }
           >
             {data.model.bytes_on_disk > 0 ? (
-              <span className="font-mono text-meta tabular-nums text-ink-fg-2">
+              <span className="text-aux tabular-nums text-ink-fg-2">
                 {formatFileSize(data.model.bytes_on_disk)}
               </span>
             ) : null}
@@ -530,7 +506,12 @@ function SemanticSection(): ReactElement {
                 total: data.index.files_total
               })}
             >
-              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run('rebuild')}>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void run('rebuild')}
+              >
                 {t('library.settings.rebuildIndex')}
               </Button>
             </Row>

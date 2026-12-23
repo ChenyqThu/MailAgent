@@ -19,14 +19,12 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowUpCircle, Ban, Check, Hand, Info, Loader2 } from 'lucide-react'
 
+import { ArrowUpIcon, Ban, Check, HandIcon, Loader2 } from '@shared/components/icons'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { caps } from '@shared/lib/caps'
-import { cn } from '@shared/lib/cn'
 import { commitDeferredFor } from '@shared/lib/deferredCommit'
 import { inOrder } from '@shared/lib/inOrder'
 import { qk } from '@shared/lib/queryKeys'
@@ -44,21 +42,24 @@ import type {
 } from '@shared/api/types'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
+import { Checkbox } from '@shared/components/ui/checkbox'
+import { Chip } from '@shared/components/ui/Chip'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { Switch } from '@shared/components/ui/switch'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
+import { Row } from '@shared/components/settings/parts/Row'
 
 import {
   AUTH_POLL_INTERVAL_MS,
   CRUD_LABEL_KEYS,
   CRUD_ORDER,
-  CRUD_PILL_CLASS,
   COMPOSIO_KEY_CLEAR_ID,
   COMPOSIO_KEY_CLEAR_SCOPE,
   DEFAULT_AUTH_TIMEOUT_SECONDS,
   EFFECTIVE_MODE_LABEL_KEYS,
-  PILL_BASE,
   STATUS_LABEL_KEYS,
-  STATUS_PILL_CLASS,
   TOOL_MODE_LABEL_KEYS,
   connectorErrorText,
   countOf,
@@ -88,8 +89,17 @@ const TOOL_MODE_ICONS: Record<
   React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>
 > = {
   auto: Check,
-  ask: Hand,
+  ask: HandIcon,
   off: Ban
+}
+
+/** 连接状态的颜色：只有「现在用不了」的两种上色。 */
+const STATUS_TONE: Record<ConnectorStatusValue, StatusTextTone> = {
+  connected: 'neutral',
+  authorizing: 'neutral',
+  needs_reauth: 'fail',
+  error: 'fail',
+  disconnected: 'neutral'
 }
 
 /** 把一批工具改成同一档。已失效的行不动，与服务端一致。 */
@@ -119,32 +129,24 @@ function ToolRow({
     icon: TOOL_MODE_ICONS[mode]
   }))
   return (
-    <div className="flex items-start gap-3 py-1.5">
+    <div className="flex items-start gap-3 py-2.5">
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="break-all font-mono text-micro text-ink-fg">{tool.name}</span>
-          <span className={cn(PILL_BASE, CRUD_PILL_CLASS[tool.crud_type])}>
-            {t(CRUD_LABEL_KEYS[tool.crud_type])}
-          </span>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="break-all font-mono text-aux text-ink-fg">{tool.name}</span>
+          <Chip>{t(CRUD_LABEL_KEYS[tool.crud_type])}</Chip>
           {tool.destructive ? (
-            <span className={cn(PILL_BASE, 'bg-warn/15 text-warn')}>
-              <AlertTriangle className="size-2.5" aria-hidden="true" />
-              {t('settings.connectors.tools.destructive')}
-            </span>
+            <StatusText tone="fail">{t('settings.connectors.tools.destructive')}</StatusText>
           ) : null}
           {tool.orphan ? (
-            <span
-              className={cn(PILL_BASE, 'bg-ink-4 text-ink-fg-3')}
-              title={t('settings.connectors.tools.orphanTip')}
-            >
-              {t('settings.connectors.tools.orphan')}
-            </span>
+            <HoverTip text={t('settings.connectors.tools.orphanTip')}>
+              <StatusText>{t('settings.connectors.tools.orphan')}</StatusText>
+            </HoverTip>
           ) : null}
         </div>
         {tool.description ? (
-          <div className="mt-0.5 text-meta text-ink-fg-2 line-clamp-2">{tool.description}</div>
+          <div className="mt-0.5 line-clamp-2 text-aux text-ink-fg-2">{tool.description}</div>
         ) : null}
-        <div className="mt-0.5 text-micro text-ink-fg-3">
+        <div className="text-aux text-ink-fg-2">
           {t(EFFECTIVE_MODE_LABEL_KEYS[tool.effective_mode])}
           {tool.mode_override == null ? ` · ${t('settings.connectors.tools.followDefault')}` : ''}
         </div>
@@ -175,7 +177,6 @@ export function ConnectorDetailPane({
   nowMs: number
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const api = useMailApi()
   const qc = useQueryClient()
   const id = connector.connector_id
@@ -604,19 +605,20 @@ export function ConnectorDetailPane({
             <Button
               size="sm"
               variant="secondary"
-              disabled={syncing}
+              pending={syncing}
+              pendingLabel={t('settings.connectors.syncing')}
               onClick={() => void handleSync()}
             >
-              {syncing ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {syncing ? t('settings.connectors.syncing') : t('settings.connectors.sync')}
+              {t('settings.connectors.sync')}
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              disabled={isWeb || uninstallingManaged}
+              className="text-fail hover:text-fail"
+              pending={uninstallingManaged}
+              disabled={isWeb}
               onClick={() => setUninstallConfirmOpen(true)}
             >
-              {uninstallingManaged ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {t('settings.connectors.managed.uninstallButton')}
             </Button>
           </>
@@ -626,15 +628,16 @@ export function ConnectorDetailPane({
         <>
           <Button
             size="sm"
-            disabled={isWeb || installingManaged || connector.platform_supported === false}
+            pending={installingManaged}
+            disabled={isWeb || connector.platform_supported === false}
             onClick={() => void handleInstallManaged()}
           >
-            {installingManaged ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {t('settings.connectors.managed.installAndEnable')}
           </Button>
           <Button
             size="sm"
             variant="ghost"
+            className="text-fail hover:text-fail"
             disabled={isWeb || uninstallingManaged}
             onClick={() => setUninstallConfirmOpen(true)}
           >
@@ -682,15 +685,20 @@ export function ConnectorDetailPane({
           <Button
             size="sm"
             variant="secondary"
-            disabled={syncing}
+            pending={syncing}
+            pendingLabel={t('settings.connectors.syncing')}
             onClick={() => void handleSync()}
           >
-            {syncing ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {syncing ? t('settings.connectors.syncing') : t('settings.connectors.sync')}
+            {t('settings.connectors.sync')}
           </Button>
           {connector.is_custom === true ? (
             !isWeb && (
-              <Button size="sm" variant="ghost" onClick={() => setDeleteCustomOpen(true)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-fail hover:text-fail"
+                onClick={() => setDeleteCustomOpen(true)}
+              >
                 {t('settings.connectors.custom.deleteButton')}
               </Button>
             )
@@ -698,6 +706,7 @@ export function ConnectorDetailPane({
             <Button
               size="sm"
               variant="ghost"
+              className="text-fail hover:text-fail"
               onClick={() => {
                 // 每次打开都按当前行状态重算勾选（useState 初值只在挂载那一次生效）。
                 setPurgeOnDisconnect(connector.superseded_by_catalog)
@@ -716,10 +725,10 @@ export function ConnectorDetailPane({
       <>
         <Button
           size="sm"
-          disabled={isWeb || starting}
+          pending={starting}
+          disabled={isWeb}
           onClick={() => void handleConnect()}
         >
-          {starting ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {connector.status === 'needs_reauth'
             ? t('settings.connectors.reconnect')
             : t('settings.connectors.connect')}
@@ -727,6 +736,7 @@ export function ConnectorDetailPane({
         <Button
           size="sm"
           variant="ghost"
+          className="text-fail hover:text-fail"
           onClick={() => {
             setPurgeOnDisconnect(connector.superseded_by_catalog)
             setConfirmOpen(true)
@@ -760,7 +770,7 @@ export function ConnectorDetailPane({
     }
     if (toolsQuery.data.length === 0) {
       return (
-        <div className="py-1.5 text-aux text-ink-fg-3">{t('settings.connectors.tools.empty')}</div>
+        <div className="py-1.5 text-aux text-ink-fg-2">{t('settings.connectors.tools.empty')}</div>
       )
     }
     const orphanCount = toolsQuery.data.filter((x) => x.orphan).length
@@ -770,7 +780,7 @@ export function ConnectorDetailPane({
     })).filter((g) => g.tools.length > 0)
     return (
       <>
-        <div className="pb-1 text-micro text-ink-fg-3">
+        <div className="text-aux text-ink-fg-2">
           {t('settings.connectors.tools.defaultHint')}
         </div>
         {groups.map((group) => (
@@ -786,11 +796,7 @@ export function ConnectorDetailPane({
                 return next
               })
             }
-            labelPill={
-              <span className={cn(PILL_BASE, CRUD_PILL_CLASS[group.crud])}>
-                {t(CRUD_LABEL_KEYS[group.crud])}
-              </span>
-            }
+            label={t(CRUD_LABEL_KEYS[group.crud])}
             count={group.tools.length}
             bulk={
               <BulkMenu
@@ -804,7 +810,7 @@ export function ConnectorDetailPane({
               />
             }
           >
-            <div>
+            <div className="divide-y divide-[var(--hairline)]">
               {group.tools.map((tool) => (
                 <ToolRow key={tool.name} tool={tool} onChange={handleToolMode} />
               ))}
@@ -817,10 +823,9 @@ export function ConnectorDetailPane({
             <Button
               size="sm"
               variant="ghost"
-              disabled={purging}
+              pending={purging}
               onClick={() => void handlePurgeOrphans()}
             >
-              {purging ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {t('settings.connectors.tools.purgeOrphans', { count: orphanCount })}
             </Button>
           </div>
@@ -831,45 +836,42 @@ export function ConnectorDetailPane({
 
   return (
     <div>
-      {/* ── 顶部：标题 + 药丸 + 一句话说明 + 右上角操作 ─────────────────────── */}
+      {/* ── 顶部：标题 + 状态和来源 + 一句话说明 + 右上角操作 ─────────────────────── */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lead font-medium text-ink-fg">{connector.display_name}</h2>
-            <span className={cn(PILL_BASE, STATUS_PILL_CLASS[status])}>
-              {t(STATUS_LABEL_KEYS[status])}
-            </span>
-            {/* 出站告知：每行如实说这条连接的**执行路线**。判据是服务端字段，不靠 URL 长相猜。 */}
-            <span
-              className={cn(
-                PILL_BASE,
-                isManagedLocal ? 'text-aux bg-ink-4 text-ink-fg-2' : 'bg-ink-4 text-ink-fg-3'
-              )}
-            >
-              {connector.is_custom === true
-                ? connector.transport === 'stdio'
-                  ? t('settings.connectors.custom.badgeStdio')
-                  : connector.transport === 'sse'
-                    ? t('settings.connectors.custom.badgeSse')
-                    : t('settings.connectors.custom.badgeHttp')
-                : connector.source === 'composio'
-                  ? t('settings.connectors.viaComposio')
-                  : connector.source === 'managed_local'
-                    ? t('settings.connectors.viaManagedLocal')
-                    : t('settings.connectors.viaDirect')}
-            </span>
-            {isManagedLocal && connector.runtime_version ? (
-              <span className={cn(PILL_BASE, 'bg-ink-4 font-mono text-ink-fg-2')}>
-                {connector.runtime_version}
+            <h2 className="text-lead font-semibold text-ink-fg">{connector.display_name}</h2>
+            <StatusText tone={STATUS_TONE[status]}>{t(STATUS_LABEL_KEYS[status])}</StatusText>
+            <div className="flex flex-wrap items-center gap-x-1.5 text-aux text-ink-fg-2">
+              <span aria-hidden="true">·</span>
+              {/* 出站告知：每行如实说这条连接的**执行路线**。判据是服务端字段，不靠 URL 长相猜。 */}
+              <span>
+                {connector.is_custom === true
+                  ? connector.transport === 'stdio'
+                    ? t('settings.connectors.custom.badgeStdio')
+                    : connector.transport === 'sse'
+                      ? t('settings.connectors.custom.badgeSse')
+                      : t('settings.connectors.custom.badgeHttp')
+                  : connector.source === 'composio'
+                    ? t('settings.connectors.viaComposio')
+                    : connector.source === 'managed_local'
+                      ? t('settings.connectors.viaManagedLocal')
+                      : t('settings.connectors.viaDirect')}
               </span>
-            ) : null}
+              {isManagedLocal && connector.runtime_version ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">{connector.runtime_version}</span>
+                </>
+              ) : null}
+            </div>
           </div>
           {catalogEntry ? (
-            <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">
+            <p className="mt-1 text-aux text-ink-fg-2">
               {t(catalogEntry.description_key)}
             </p>
           ) : null}
-          <div className="mt-1 flex flex-col gap-0.5 text-meta text-ink-fg-2">
+          <div className="mt-1 flex flex-col gap-0.5 text-aux text-ink-fg-2">
             {connector.transport === 'stdio' && connector.stdio_command ? (
               <span className="truncate font-mono">
                 {`${connector.stdio_command.command} ${(connector.stdio_command.args ?? []).join(' ')}`.trim()}
@@ -879,14 +881,14 @@ export function ConnectorDetailPane({
             )}
             {connector.is_custom === true &&
               (connector.custom_header_names?.length ?? 0) > 0 && (
-                <span className="text-aux text-ink-fg-3">
+                <span>
                   {t('settings.connectors.custom.existingKeys', {
                     keys: connector.custom_header_names?.join(', ')
                   })}
                 </span>
               )}
             {connector.is_custom === true && (connector.stdio_env_keys?.length ?? 0) > 0 && (
-              <span className="text-aux text-ink-fg-3">
+              <span>
                 {t('settings.connectors.custom.existingKeys', {
                   keys: connector.stdio_env_keys?.join(', ')
                 })}
@@ -922,20 +924,18 @@ export function ConnectorDetailPane({
             {connected ? (
               <>
                 {connector.scopes && connector.scopes.length > 0 ? (
-                  <span className="flex flex-wrap items-center gap-1">
-                    <span className="text-ink-fg-3">{t('settings.connectors.scopes')}</span>
-                    {connector.scopes.map((scope) => (
-                      <span
-                        key={scope}
-                        className={cn(PILL_BASE, 'bg-ink-4 font-mono text-ink-fg-2')}
-                      >
-                        {scope}
-                      </span>
+                  <span className="flex flex-wrap items-center gap-x-1.5">
+                    <span>{t('settings.connectors.scopes')}</span>
+                    {connector.scopes.map((scope, index) => (
+                      <React.Fragment key={scope}>
+                        {index > 0 ? <span aria-hidden="true">·</span> : null}
+                        <span className="break-all font-mono">{scope}</span>
+                      </React.Fragment>
                     ))}
                   </span>
                 ) : null}
                 {!isManagedLocal ? (
-                  <span className={expired ? 'text-warn' : undefined}>
+                  <span className={expired ? 'tabular-nums text-warn' : 'tabular-nums'}>
                     {/* 🔴 `expires_at == null` 的真实语义是「**由自动刷新维护**」，不是「未知」。 */}
                     {connector.credential == null
                       ? t('settings.connectors.tokenNone')
@@ -946,7 +946,7 @@ export function ConnectorDetailPane({
                           : t('settings.connectors.tokenExpires', { time: expiresAt })}
                   </span>
                 ) : null}
-                <span>
+                <span className="tabular-nums">
                   {lastSynced == null
                     ? t('settings.connectors.neverSynced')
                     : t('settings.connectors.lastSynced', { time: lastSynced })}
@@ -972,11 +972,9 @@ export function ConnectorDetailPane({
               </span>
             ) : null}
             {isManagedLocal && isWeb ? (
-              <span className="text-aux text-ink-fg-3">
-                {t('settings.connectors.managed.webDisabled')}
-              </span>
+              <span>{t('settings.connectors.managed.webDisabled')}</span>
             ) : !connected && isWeb ? (
-              <span className="text-ink-fg-3">{t('settings.connectors.connectWeb')}</span>
+              <span>{t('settings.connectors.connectWeb')}</span>
             ) : null}
           </div>
         </div>
@@ -984,18 +982,18 @@ export function ConnectorDetailPane({
       </div>
 
       {updateInfo?.updateAvailable ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[var(--r-card)] border border-warn/40 bg-warn/[0.06] px-3 py-2.5">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <ArrowUpCircle className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden="true" />
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2 text-aux font-medium text-ink-fg">
-                <span>
+        <Surface className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-2">
+            <ArrowUpIcon size={14} active={false} className="mt-0.5 shrink-0 text-warn" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-aux text-ink-fg">
+                <span className="font-semibold">
                   {updateInfo.updateKind === 'runtime_version'
                     ? t('connectorsConsole.updates.runtimeBannerTitle')
                     : t('connectorsConsole.updates.driftBannerTitle')}
                 </span>
                 {updateInfo.updateKind === 'runtime_version' && (
-                  <span className="font-mono text-micro text-ink-fg-2">
+                  <span className="tabular-nums text-ink-fg-2">
                     {`${updateInfo.installedVersion ?? '—'} -> ${updateInfo.latestVersion ?? '—'}`}
                   </span>
                 )}
@@ -1014,32 +1012,32 @@ export function ConnectorDetailPane({
           {updateInfo.canAutoUpdate && (
             <Button
               size="sm"
-              variant="outline"
-              disabled={
-                (isManagedLocal && (isWeb || updatingConnector)) ||
-                (!isManagedLocal && syncing)
+              variant="secondary"
+              pending={isManagedLocal ? updatingConnector : syncing}
+              pendingLabel={
+                updatingConnector
+                  ? t('connectorsConsole.updates.updating')
+                  : isManagedLocal
+                    ? t('connectorsConsole.updates.updateNow')
+                    : t('connectorsConsole.updates.syncNow')
               }
+              disabled={isManagedLocal && isWeb}
               onClick={() =>
                 void (isManagedLocal ? handleUpdateConnector() : handleSync())
               }
             >
-              {updatingConnector || syncing ? (
-                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-              ) : null}
-              {updatingConnector
-                ? t('connectorsConsole.updates.updating')
-                : isManagedLocal
-                  ? t('connectorsConsole.updates.updateNow')
-                  : t('connectorsConsole.updates.syncNow')}
+              {isManagedLocal
+                ? t('connectorsConsole.updates.updateNow')
+                : t('connectorsConsole.updates.syncNow')}
             </Button>
           )}
-        </div>
+        </Surface>
       ) : isManagedLocal &&
         id === 'desktop_use' &&
         updateInfo?.upstreamLatestVersion &&
         updateInfo.latestVersion &&
         updateInfo.upstreamLatestVersion !== updateInfo.latestVersion ? (
-        <div className="mt-2 text-aux text-ink-fg-3">
+        <div className="mt-2 text-aux text-ink-fg-2">
           {t('connectorsConsole.updates.desktopUpstreamNote', {
             upstream: updateInfo.upstreamLatestVersion,
             pinned: updateInfo.latestVersion
@@ -1049,13 +1047,12 @@ export function ConnectorDetailPane({
 
       {/* 一次性概览：N 读 M 写 K 破坏性、各自的默认档、可在下方调档。 */}
       {noticePending ? (
-        <div className="mt-3 flex items-start gap-3 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2 px-3 py-3">
-          <Info className="mt-0.5 size-3.5 shrink-0 text-ink-fg-2" aria-hidden="true" />
+        <Surface className="mt-3 flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <div className="text-aux font-medium text-ink-fg">
+            <div className="text-aux font-semibold text-ink-fg">
               {t('settings.connectors.toolfaceNotice.title')}
             </div>
-            <div className={cn('mt-0.5 text-ink-fg-2', metaCls)}>
+            <div className="mt-0.5 text-aux text-ink-fg-2">
               {toolsQuery.data
                 ? t('settings.connectors.toolfaceNotice.body', {
                     reads: toolsQuery.data.filter((x) => !x.orphan && x.crud_type === 'read')
@@ -1092,42 +1089,32 @@ export function ConnectorDetailPane({
               {t('settings.connectors.toolfaceNotice.dismiss')}
             </Button>
           </div>
-        </div>
+        </Surface>
       ) : null}
 
       {/* 整体启停 + 邮件预处理独立授权位（connected 才有意义）。 */}
       {connected ? (
-        <div className="mt-3 rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft">
-          <div className="flex items-center gap-3 px-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="text-aux font-medium text-ink-fg">
-                {t('settings.connectors.enabled')}
-              </div>
-              <div className="mt-0.5 text-meta text-ink-fg-2">
-                {t('settings.connectors.enabledHelper')}
-              </div>
-            </div>
+        <div className="mt-3 divide-y divide-[var(--hairline)]">
+          <Row
+            label={t('settings.connectors.enabled')}
+            helper={t('settings.connectors.enabledHelper')}
+          >
             <Switch
               checked={connector.enabled}
               onCheckedChange={(next) => setFlag.mutate({ field: 'enabled', next })}
               aria-label={t('settings.connectors.enabled')}
             />
-          </div>
-          <div className="flex items-center gap-3 px-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="text-aux font-medium text-ink-fg">
-                {t('settings.connectors.preprocess')}
-              </div>
-              <div className="mt-0.5 text-meta text-ink-fg-2">
-                {t('settings.connectors.preprocessHelper')}
-              </div>
-            </div>
+          </Row>
+          <Row
+            label={t('settings.connectors.preprocess')}
+            helper={t('settings.connectors.preprocessHelper')}
+          >
             <Switch
               checked={connector.preprocess_enabled}
               onCheckedChange={(next) => setFlag.mutate({ field: 'preprocess_enabled', next })}
               aria-label={t('settings.connectors.preprocess')}
             />
-          </div>
+          </Row>
         </div>
       ) : null}
 
@@ -1191,19 +1178,18 @@ export function ConnectorDetailPane({
           <>
             {t('settings.connectors.disconnectDialog.desc')}
             <label className="mt-3 flex items-start gap-2 text-ink-fg-2">
-              <input
-                type="checkbox"
+              <Checkbox
                 className="mt-0.5"
                 checked={purgeOnDisconnect}
                 disabled={disconnecting}
-                onChange={(e) => setPurgeOnDisconnect(e.target.checked)}
+                onCheckedChange={setPurgeOnDisconnect}
                 aria-label={t('settings.connectors.disconnectDialog.purge')}
               />
               <span>
                 <span className="text-ink-fg">
                   {t('settings.connectors.disconnectDialog.purge')}
                 </span>
-                <span className="block text-ink-fg-3">
+                <span className="block">
                   {t('settings.connectors.disconnectDialog.purgeHelper')}
                 </span>
               </span>

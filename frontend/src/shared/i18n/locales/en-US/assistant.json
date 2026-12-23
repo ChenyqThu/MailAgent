@@ -79,17 +79,17 @@
       },
       "presence": {
         "label": "Presence",
-        "helper": "Records only whether anyone is at the computer, never app names, window titles, or keystrokes"
+        "helper": "Records only whether anyone is at the computer, never app names, window titles, or keystrokes."
       },
       "catchUpAfter": {
         "label": "Catch-up threshold",
-        "helper": "Show a catch-up note only after being away at least this long",
+        "helper": "Show a catch-up note only after being away at least this long.",
         "minutes": "{count} min",
         "hours": "{count} h"
       },
       "shortcuts": {
         "label": "Global shortcuts",
-        "helper": "Only brings up the window; never sends, approves, or changes anything",
+        "helper": "Only brings up the window; never sends, approves, or changes anything.",
         "needsMe": "Open Needs me",
         "quickAdd": "Open Quick add",
         "desktopOnly": "Desktop app only",

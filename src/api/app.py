@@ -16,6 +16,7 @@ bind 127.0.0.1:8200，经 cloudflared tunnel 暴露给 https://mail.chenge.ink�
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import threading
@@ -262,6 +263,10 @@ ERROR_CODE_TO_HTTP: dict[str, int] = {
     "E_BUILD_FAILED": 422,
     "E_DEPENDENCY": 503,
     "E_REMOTE_ERROR": 502,
+    # 手机直连 (src/phone/link.py)
+    "E_PHONE_UNSUPPORTED": 409,  # 这台电脑没有对应的连接库 (Intel Mac)
+    "E_PHONE_IDENTITY": 500,  # 电脑的身份密钥读不出来
+    "E_RELAY_UNREACHABLE": 502,
 }
 
 
@@ -369,9 +374,22 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             ).start()
     except Exception:  # noqa: BLE001 — 无 .env 或裸测试环境跳过
         pass
+    phone_link = None
+    if getattr(_app.state, "serve_phones", False):
+        from src.phone import get_phone_link
+
+        try:
+            # 在接第一个请求之前建好, 之后各处拿到的才是同一份
+            phone_link = await asyncio.to_thread(get_phone_link)
+            phones_starting = asyncio.create_task(phone_link.start())
+        except Exception as exc:  # noqa: BLE001 — 手机连不上不能让整个接口服务起不来
+            logger.error(f"[phone] 直连没有启动: {exc}")
     try:
         yield
     finally:
+        if phone_link:
+            phones_starting.cancel()
+            await phone_link.stop()
         cjk2_stop.set()
         semantic_stop.set()
         contact_warmup_stop.set()
@@ -556,6 +574,7 @@ from src.api.routers import (  # noqa: E402
     matters,
     mcp_service,
     notifications,
+    phones,
     reports,
     search,
     settings,
@@ -601,6 +620,7 @@ _ROUTER_SPECS = (
     skills.router,
     skills.mcp_router,
     mcp_service.router,
+    phones.router,
     davmail.router,
     agent.router,
     web.router,

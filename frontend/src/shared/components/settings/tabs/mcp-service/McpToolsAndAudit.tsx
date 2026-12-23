@@ -2,16 +2,16 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, RefreshCw } from 'lucide-react'
 
 import type { McpAuditEntry, McpExposedTool } from '@shared/api/types'
+import { Loader2, RefreshCwIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
 
@@ -72,13 +72,13 @@ export function ToolsSection(): React.ReactElement {
           label={t('settings.mcp.loadFailed')}
           helper={<span className="text-fail">{describeError(toolsQuery.error, t).message}</span>}
         >
-          <Button size="sm" variant="outline" onClick={() => void toolsQuery.refetch()}>
+          <Button size="sm" variant="secondary" onClick={() => void toolsQuery.refetch()}>
             {t('common.reload')}
           </Button>
         </Row>
       ) : toolsQuery.isPending ? (
         <Row label={t('settings.mcp.loading')}>
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
+          <Loader2 className="size-4 animate-spin text-ink-fg-2" aria-label={t('common.loading')} />
         </Row>
       ) : (
         groups.map((g) => (
@@ -123,17 +123,17 @@ function ToolGroupBlock({
         aria-expanded={expanded}
         aria-controls={regionId}
         className={cn(
-          'flex w-full items-center gap-1.5 px-[var(--settings-tile-px,1rem)] py-2 text-left',
-          'text-meta text-ink-fg-2 hover:bg-ink-3',
-          'transition-colors duration-fast ease-standard'
+          'flex w-full items-center gap-1.5 rounded-[var(--r-small)] py-2 text-left',
+          'transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.04]',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70'
         )}
       >
-        <CollapseChevron expanded={expanded} />
-        <span className="font-medium">
+        <CollapseChevron expanded={expanded} className="text-ink-fg-2" />
+        <span className="text-body font-semibold text-ink-fg">
           {t('settings.mcp.tools.groupTitle', { name, count: group.items.length })}
         </span>
         {keyCount !== null ? (
-          <span className="ml-auto text-ink-fg-3">
+          <span className="ml-auto shrink-0 text-aux tabular-nums text-ink-fg-2">
             {t('settings.mcp.tools.groupKeys', { count: keyCount })}
           </span>
         ) : null}
@@ -141,7 +141,7 @@ function ToolGroupBlock({
       <CollapsibleRegion
         expanded={expanded}
         id={regionId}
-        bodyClassName="border-t border-ink-border-soft divide-y divide-ink-border-soft"
+        bodyClassName="divide-y divide-[var(--hairline)] border-t border-[var(--hairline)] pl-[18px]"
       >
         {group.items.map((tool) => (
           <ToolRow key={tool.name} tool={tool} />
@@ -153,19 +153,18 @@ function ToolGroupBlock({
 
 function ToolRow({ tool }: { tool: McpExposedTool }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const readOnly = tool.annotations.readOnlyHint
   return (
     <Row
       compact
       label={tool.title || tool.name}
       helper={
-        <span title={tool.description} className="font-mono">
-          {tool.name}
-        </span>
+        <HoverTip asChild multiline text={tool.description}>
+          <span className="font-mono">{tool.name}</span>
+        </HoverTip>
       }
     >
-      <span className={cn(metaCls, readOnly ? 'text-ink-fg-2' : 'text-warn')}>
+      <span className={cn('text-aux', readOnly ? 'text-ink-fg-2' : 'text-warn')}>
         {readOnly ? t('settings.mcp.tools.suggestAuto') : t('settings.mcp.tools.suggestAsk')}
       </span>
     </Row>
@@ -188,20 +187,17 @@ export function AuditSection(): React.ReactElement {
       title={t('settings.mcp.audit.title')}
       meta={
         <HoverTip asChild text={t('settings.mcp.audit.refresh')}>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
+            pending={auditQuery.isFetching}
             onClick={() => void auditQuery.refetch()}
-            disabled={auditQuery.isFetching}
             aria-label={t('settings.mcp.audit.refresh')}
-            className={cn(
-              'inline-flex h-7 w-7 items-center justify-center rounded-md',
-              'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-              'transition-colors duration-fast ease-standard',
-              'disabled:opacity-40 disabled:pointer-events-none'
-            )}
+            className="size-7 px-0 text-ink-fg-2 [&_svg]:size-3.5"
           >
-            <RefreshCw className={cn('size-3.5', auditQuery.isFetching && 'animate-spin')} />
-          </button>
+            <RefreshCwIcon size={14} />
+          </Button>
         </HoverTip>
       }
     >
@@ -214,7 +210,7 @@ export function AuditSection(): React.ReactElement {
         </Row>
       ) : auditQuery.isPending ? (
         <Row label={t('settings.mcp.loading')}>
-          <Loader2 className="size-4 animate-spin text-ink-fg-3" aria-label={t('common.loading')} />
+          <Loader2 className="size-4 animate-spin text-ink-fg-2" aria-label={t('common.loading')} />
         </Row>
       ) : entries.length === 0 ? (
         <Row label={t('settings.mcp.audit.empty')}>
@@ -229,7 +225,6 @@ export function AuditSection(): React.ReactElement {
 
 function AuditRow({ entry }: { entry: McpAuditEntry }): React.ReactElement {
   const { t } = useTranslation()
-  const statusCls = useCjkMonoSwap('text-meta font-mono')
   const ok = entry.status === 'ok'
   const helper = [
     formatEpoch(entry.created_at),
@@ -244,9 +239,9 @@ function AuditRow({ entry }: { entry: McpAuditEntry }): React.ReactElement {
       label={<span className="font-mono">{entry.tool ?? entry.route}</span>}
       helper={helper}
     >
-      <span className={cn(statusCls, ok ? 'text-ok' : 'text-fail')}>
+      <StatusText tone={ok ? 'neutral' : 'fail'}>
         {ok ? t('settings.mcp.audit.ok') : (entry.error_code ?? t('settings.mcp.audit.failed'))}
-      </span>
+      </StatusText>
     </Row>
   )
 }

@@ -25,6 +25,7 @@ import { applySkillGating } from './skill_gating'
 import { applyToolDisplayNames } from './display_names'
 import { createSelfMountTools } from './self_mount'
 import { createSessionTools } from './sessions'
+import { createSettingsTools } from './settings'
 import { createProfileTools } from './profile'
 import { createWebTools } from './web'
 import { createExecTools } from './exec'
@@ -315,21 +316,24 @@ export const GATEWAY_READ_TOOL_NAMES = [
 
 /** Tools present in the default manual gateway assembly. `report_write` and `plan_update` are
  * local, silent artifacts, so they are available without the approval-gated domain write families.
- * `suggest_followups` (W6) is the flag-free interactive follow-up supply — part of every MANUAL
- * assembly (the one venue-gated member: it does not register outside manual_chat, and every
- * consumer of this const asserts a manual assembly). */
+ * `suggest_followups` (W6) is the flag-free interactive follow-up supply and `settings_search`
+ * tells the user where a setting is — both part of every MANUAL assembly of the main agent (the
+ * venue-gated members: they do not register outside manual_chat, and every consumer of this const
+ * asserts a manual assembly). */
 export const GATEWAY_DEFAULT_TOOL_NAMES = [
   ...GATEWAY_READ_TOOL_NAMES,
   'report_write',
   'plan_update',
-  'suggest_followups'
+  'suggest_followups',
+  'settings_search'
 ] as const
 
 /** Exact pre-P0 manual default surface, used to pin the emergency flag-off rollback shape. */
 export const GATEWAY_PLAN_TOOL_OFF_NAMES = [
   ...GATEWAY_READ_TOOL_NAMES,
   'report_write',
-  'suggest_followups'
+  'suggest_followups',
+  'settings_search'
 ] as const
 
 /** Compose the gateway tool set. 03a → read tools only. The optional `collector` is
@@ -367,10 +371,15 @@ export function buildGatewayTools(
   // chat (no flag — it is part of the manual default set). NOT registered headless/im/search:
   // follow-up chips have no meaning without a composer, and its hasToolCall stop condition
   // (prepareChatRun) must never be able to end an unattended run early. This is a VENUE gate on
-  // top of its 'read' class — the one read tool with a registration-time mode condition (the
-  // class matrix alone would register reads everywhere; policy.test.ts documents the carve-out).
+  // top of its 'read' class (the class matrix alone would register reads everywhere;
+  // policy.test.ts documents the carve-out).
   if (contextMode === 'manual_chat') {
     Object.assign(tools, createFollowupTools(collector))
+  }
+  // settings_search answers "where do I change X" for the person at the app, so it registers only
+  // in the main agent's manual chat: unattended / im runs and team-member sessions do without it.
+  if (contextMode === 'manual_chat' && opts.sessionAgentId == null) {
+    Object.assign(tools, createSettingsTools(collector))
   }
   // S1 R1 — chat-session read tools behind MAILAGENT_OPENNESS_SESSION_TOOLS (default off →
   // not added, byte-identical to the v1.2.0 set). Silent reads with CHAT_HISTORY-fenced output;

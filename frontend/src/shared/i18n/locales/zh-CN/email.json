@@ -773,16 +773,17 @@
   },
   "llm": {
     "title": "AI 用量",
-    "subtitle": "看 AI 用了多少、缓存命中了多少、自检是否通过，以及邮件预处理的进度。",
-    "emailPipelineTitle": "邮件 AI 预处理流水线",
-    "emailPipelineSubtitle": "后台自动分类、抽取与摘要任务的成功率、延迟与按模型分布。",
+    "subtitle": "AI 处理了多少内容、用了多少 token、有没有失败，以及知识大脑收进了多少邮件。",
+    "usageTitle": "用量与花费",
+    "emailPipelineTitle": "AI 邮件预处理",
+    "emailPipelineSubtitle": "收到新邮件后，AI 会先分类、提炼要点。这里看处理了多少、有没有失败、花了多久。",
     "loading": "加载中…",
     "error": "无法加载模型用量",
     "success": "成功",
     "total": "合计",
     "cacheTarget": "目标 ≥ 70%",
     "rangeDays": "{n} 天",
-    "errorHint": "后台服务没有响应。确认后台服务正在运行后，点「重新加载」。",
+    "usageRangeCap": "最多看 30 天",
     "byModelTokensHint": "输入 {input} · 输出 {output} · 缓存命中 {cached}",
     "status": {
       "success": "成功",
@@ -819,7 +820,7 @@
   },
   "kos": {
     "ingest": {
-      "title": "知识库入库",
+      "title": "知识大脑入库",
       "pushed": "已入库",
       "failed": "失败",
       "pendingRetry": "待重试积压 {n} 封（全量）",
@@ -840,11 +841,11 @@
       "healthDown": "不可达",
       "healthUnknown": "未探测",
       "cumulative": "累计 {n}",
-      "gateMissing": "入库开关已开，但以下配置缺失 —— 邮件不会被推进知识库，这里也就没有数据可显示：",
-      "gateMissingHow": "在「设置 → 知识库与集成 → 知识大脑 (KOS) → 高级」里填好入库用的 Client ID 和 Client Secret，然后重启 MailAgent。",
+      "gateMissing": "入库已经打开，但还缺下面的配置，邮件不会存进知识大脑。",
+      "gateMissingHow": "在「设置 → 知识库与集成 → 知识大脑（KOS）→ 高级」里填好入库用的 Client ID 和 Client Secret，然后重启 MailAgent。",
       "gateMissingAction": "去设置",
-      "loadError": "没能读取知识库入库的统计",
-      "statusLoadError": "没能读取知识库入库状态"
+      "loadError": "没能读取知识大脑入库的统计",
+      "statusLoadError": "没能读取知识大脑入库状态"
     }
   },
   "davmailReauth": {

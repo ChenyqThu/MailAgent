@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 //
-// issue #67 item 7 — the LOGIN-failure line must show the count AGAINST its threshold.
+// issue #67 item 7 — the LOGIN-failure line shows the count, and its tooltip the threshold
+// that turns it critical.
 //
 // The watchdog propagates the threshold it actually applied via sync_state
 // `davmail.login_fail_threshold` (F5) precisely so the UI can't drift from the alerting rule,
@@ -15,7 +16,7 @@
 // configured DAVMAIL_LOGIN_FAIL_THRESHOLD to something else.
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 
@@ -64,13 +65,13 @@ afterEach(() => {
 })
 
 describe('DavMailHealthCard — LOGIN failure count vs threshold', () => {
-  test('threshold present (desktop) → renders count/threshold', async () => {
+  test('threshold present → counts the failures, the tooltip says when it turns critical', async () => {
     davmailHealthFn.mockResolvedValue(
       health({ consecutive_login_failures: 2, login_fail_threshold: 3 })
     )
     renderCard()
-    await waitFor(() => expect(screen.getByText(/登录被拒绝/)).toBeTruthy())
-    expect(screen.getByText(/×2\/3/)).toBeTruthy()
+    fireEvent.focus(await screen.findByText(/登录被拒绝.*已连续失败 2 次$/))
+    expect(screen.getByRole('tooltip').textContent).toBe('连续失败 3 次就算严重')
   })
 
   test('non-default threshold is shown verbatim, never assumed to be 3', async () => {
@@ -78,23 +79,23 @@ describe('DavMailHealthCard — LOGIN failure count vs threshold', () => {
       health({ consecutive_login_failures: 4, login_fail_threshold: 5 })
     )
     renderCard()
-    await waitFor(() => expect(screen.getByText(/×4\/5/)).toBeTruthy())
+    fireEvent.focus(await screen.findByText(/已连续失败 4 次/))
+    expect(screen.getByRole('tooltip').textContent).toBe('连续失败 5 次就算严重')
   })
 
-  test('threshold absent (web半 / older backend) → bare count, no invented denominator', async () => {
+  test('threshold absent (web半 / older backend) → bare count, no invented threshold', async () => {
     davmailHealthFn.mockResolvedValue(health({ consecutive_login_failures: 2 }))
     renderCard()
-    await waitFor(() => expect(screen.getByText(/登录被拒绝/)).toBeTruthy())
-    expect(screen.queryByText(/×2\/3/)).toBeNull()
-    expect(screen.getByText(/×2/)).toBeTruthy()
+    fireEvent.focus(await screen.findByText(/已连续失败 2 次/))
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
-  test('zero failures → no count at all (unchanged)', async () => {
+  test('zero failures → no count at all', async () => {
     davmailHealthFn.mockResolvedValue(
       health({ consecutive_login_failures: 0, login_fail_threshold: 3 })
     )
     renderCard()
-    await waitFor(() => expect(screen.getByText(/登录被拒绝/)).toBeTruthy())
-    expect(screen.queryByText(/×0/)).toBeNull()
+    expect(await screen.findByText(/登录被拒绝/)).toBeTruthy()
+    expect(screen.queryByText(/连续失败/)).toBeNull()
   })
 })

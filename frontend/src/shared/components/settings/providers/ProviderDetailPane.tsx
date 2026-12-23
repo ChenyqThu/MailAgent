@@ -1,24 +1,24 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
+import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import {
-  ChevronDown,
+  Check,
   Eye,
   EyeOff,
-  KeyRound,
-  Loader2,
-  Plug,
-  Plus,
+  PlugIcon,
+  PlusIcon,
   Trash2,
   X
-} from 'lucide-react'
-
-import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
+} from '@shared/components/icons'
 import { ProviderBrandIcon } from '@shared/components/icons/providers'
 import { PROVIDER_ICON_PRESETS } from '@shared/components/providers/modelSelect.lib'
 import { Button } from '@shared/components/ui/button'
+import { Chip } from '@shared/components/ui/Chip'
+import { CollapseChevron } from '@shared/components/ui/collapsible'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
 import {
   Select,
@@ -45,6 +45,7 @@ import { isOpencodeBaseUrl } from '@shared/lib/opencodeSession'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 
+import { useSettingsDraft } from '../parts/pageDraft'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
 import type { CreatedProviderOutcome } from './AddProviderDialog'
@@ -71,14 +72,18 @@ function FieldRow({
   )
 }
 
+const NO_HEADER_DRAFTS: Readonly<Record<string, string>> = {}
+
 /** 增量式 Header 编辑器：底层走 PATCH headerPatch，增删改单键绝不动未改动的高敏 Header。 */
 function IncrementalHeadersEditor({
+  providerId,
   headerNames,
   readOnly,
   busy,
   onPatch,
   onRemove
 }: {
+  providerId: string
   headerNames: readonly string[]
   readOnly: boolean
   /** 保存中：输入框只读、动作不重复提交，但这一行留在原处，焦点不丢。 */
@@ -87,9 +92,12 @@ function IncrementalHeadersEditor({
   onRemove: (name: string) => void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const [draftValues, setDraftValues] = React.useState<Record<string, string>>({})
-  const [newKey, setNewKey] = React.useState('')
-  const [newValue, setNewValue] = React.useState('')
+  const [draftValues, setDraftValues] = useSettingsDraft(
+    `provider-headers/${providerId}`,
+    NO_HEADER_DRAFTS
+  )
+  const [newKey, setNewKey] = useSettingsDraft(`provider-new-header-name/${providerId}`, '')
+  const [newValue, setNewValue] = useSettingsDraft(`provider-new-header-value/${providerId}`, '')
   const [saveStatus, setSaveStatus] = useSaveStatus()
 
   async function saveExisting(name: string): Promise<void> {
@@ -121,7 +129,7 @@ function IncrementalHeadersEditor({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="flex items-center gap-2 text-aux text-ink-fg-3">
+      <p className="flex items-center gap-2 text-aux text-ink-fg-2">
         <span className="min-w-0 flex-1">{t('settings.providers.headers.incrementalHint')}</span>
         <SavedIndicator status={saveStatus} />
       </p>
@@ -129,7 +137,7 @@ function IncrementalHeadersEditor({
         const val = draftValues[name] ?? ''
         return (
           <div key={name} className="flex items-center gap-1.5">
-            <span className="w-[140px] shrink-0 truncate font-mono text-[12px] text-ink-fg-2">
+            <span className="w-[140px] shrink-0 truncate font-mono text-aux text-ink-fg-2">
               {name}
             </span>
             <Input
@@ -139,7 +147,7 @@ function IncrementalHeadersEditor({
               value={val}
               placeholder={t('settings.providers.headers.setPlaceholder')}
               onChange={(e) => setDraftValues((prev) => ({ ...prev, [name]: e.target.value }))}
-              className="h-7 flex-1 font-mono text-[12px]"
+              className="h-7 flex-1 font-mono text-aux"
               aria-label={name}
             />
             {!readOnly && (
@@ -153,14 +161,16 @@ function IncrementalHeadersEditor({
                 >
                   {t('settings.providers.headers.update')}
                 </Button>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => onRemove(name)}
                   aria-label={t('settings.providers.headers.deleteAria', { name })}
-                  className="rounded p-1 text-ink-fg-3 transition-colors hover:bg-ink-3 hover:text-fail"
+                  className="size-7 px-0 text-ink-fg-2 hover:text-fail"
                 >
-                  <X className="size-3.5" />
-                </button>
+                  <X aria-hidden />
+                </Button>
               </>
             )}
           </div>
@@ -174,7 +184,7 @@ function IncrementalHeadersEditor({
             onChange={(e) => setNewKey(e.target.value)}
             placeholder={t('settings.providers.headers.keyPlaceholder')}
             aria-label={t('settings.providers.headers.keyPlaceholder')}
-            className="h-7 w-[140px] shrink-0 font-mono text-[12px]"
+            className="h-7 w-[140px] shrink-0 font-mono text-aux"
           />
           <Input
             type="password"
@@ -183,7 +193,7 @@ function IncrementalHeadersEditor({
             onChange={(e) => setNewValue(e.target.value)}
             placeholder={t('settings.providers.headers.valuePlaceholder')}
             aria-label={t('settings.providers.headers.valuePlaceholder')}
-            className="h-7 flex-1 font-mono text-[12px]"
+            className="h-7 flex-1 font-mono text-aux"
           />
           <Button
             type="button"
@@ -192,7 +202,7 @@ function IncrementalHeadersEditor({
             disabled={newKey.trim().length === 0 || newValue.length === 0}
             onClick={() => void addNewHeader()}
           >
-            <Plus className="size-3" />
+            <PlusIcon size={14} />
             {t('settings.providers.headers.add')}
           </Button>
         </div>
@@ -245,8 +255,13 @@ export function ProviderDetailPane({
   const [iconOpen, setIconOpen] = React.useState(false)
   const [customIconDraft, setCustomIconDraft] = React.useState(provider.customIcon ?? '')
 
-  const [poolOpen, setPoolOpen] = React.useState((provider.extraKeyLast4s?.length ?? 0) > 0)
-  const [extraKeysText, setExtraKeysText] = React.useState('')
+  const [extraKeysText, setExtraKeysText] = useSettingsDraft(
+    `provider-extra-keys/${provider.id}`,
+    ''
+  )
+  const [poolOpen, setPoolOpen] = React.useState(
+    (provider.extraKeyLast4s?.length ?? 0) > 0 || extraKeysText !== ''
+  )
   const [headersOpen, setHeadersOpen] = React.useState(provider.headerNames.length > 0)
   const keyReadyOnMount = provider.hasKey || isLocalNoKeyProvider(provider.id)
   const [activeTab, setActiveTab] = React.useState<PaneTab>(() =>
@@ -358,7 +373,7 @@ export function ProviderDetailPane({
         id: 'test',
         label: t('palette.commands.testProvider'),
         keywords: ['test connection', '测试连接'],
-        icon: Plug,
+        icon: PlugIcon,
         enabled: !testing && !readOnly && !isClearing,
         run: () => void handleTest()
       }
@@ -396,7 +411,7 @@ export function ProviderDetailPane({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 弹窗顶栏：图标选择器 + 名称/协议 + 快速测试连接 + 启停开关 + 删除 */}
-      <div className="shrink-0 border-b border-ink-border-soft bg-ink-1 px-6 py-4 pr-14">
+      <div className="shrink-0 border-b border-[var(--hairline)] px-6 py-4 pr-14">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <Popover open={iconOpen} onOpenChange={setIconOpen}>
@@ -406,7 +421,7 @@ export function ProviderDetailPane({
                     type="button"
                     disabled={readOnly}
                     aria-label={t('settings.providers.iconPicker.buttonAria')}
-                    className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2 transition-colors hover:border-ink-border-strong disabled:cursor-default"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-[var(--r-ctl)] bg-[var(--surface-card)] transition-colors hover:bg-ink-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 disabled:cursor-default"
                   >
                     <ProviderBrandIcon
                       customIcon={provider.customIcon}
@@ -419,7 +434,7 @@ export function ProviderDetailPane({
                 </PopoverTrigger>
               </HoverTip>
               <PopoverContent align="start" className="w-[272px] p-3">
-                <div className="mb-2 text-aux font-medium text-ink-fg">
+                <div className="mb-2 text-aux font-semibold text-ink-fg">
                   {t('settings.providers.iconPicker.title')}
                 </div>
                 <div className="grid grid-cols-7 gap-1">
@@ -437,10 +452,9 @@ export function ProviderDetailPane({
                           })
                         }}
                         className={cn(
-                          'flex h-8 w-8 items-center justify-center rounded border transition-colors',
-                          provider.customIcon === slug
-                            ? 'border-coral/60 bg-coral/10'
-                            : 'border-transparent hover:bg-ink-3'
+                          'flex h-8 w-8 items-center justify-center rounded-[var(--r-ctl)] transition-colors',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                          provider.customIcon === slug ? 'bg-ink-fg/10' : 'hover:bg-ink-fg/[0.06]'
                         )}
                       >
                         <ProviderBrandIcon
@@ -500,23 +514,17 @@ export function ProviderDetailPane({
                 <span className="truncate text-lead font-semibold text-ink-fg">
                   {provider.displayName || provider.id}
                 </span>
-                <span className="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-meta text-ink-fg-2">
-                  {provider.protocol}
-                </span>
-                {provider.isDefault && (
-                  <span className="rounded bg-ink-3 px-1.5 py-0.5 text-aux leading-none text-ink-fg-3">
-                    {t('settings.providers.defaultBadge')}
-                  </span>
-                )}
+                <Chip className="font-mono">{provider.protocol}</Chip>
+                {provider.isDefault && <Chip>{t('settings.providers.defaultBadge')}</Chip>}
                 {totalKeyCount > 1 && (
-                  <span className="rounded bg-coral/15 px-1.5 py-0.5 text-aux leading-none text-coral">
+                  <Chip>
                     {t('settings.providers.keyPool.countBadge', { count: totalKeyCount })}
-                  </span>
+                  </Chip>
                 )}
               </div>
-              <div className="truncate font-mono text-micro text-ink-fg-3">{provider.id}</div>
+              <div className="truncate font-mono text-meta text-ink-fg-2">{provider.id}</div>
               {usedBy && (
-                <div className="mt-0.5 text-aux text-ink-fg-3">
+                <div className="text-aux text-ink-fg-2">
                   {t('settings.providers.inUseBy', { features: usedBy })}
                 </div>
               )}
@@ -528,20 +536,13 @@ export function ProviderDetailPane({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={testing || readOnly || isClearing}
+              disabled={readOnly || isClearing}
+              pending={testing}
+              pendingLabel={t('settings.providers.test.running')}
               onClick={() => void handleTest()}
             >
-              {testing ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" />
-                  {t('settings.providers.test.running')}
-                </>
-              ) : (
-                <>
-                  <Plug className="size-3.5" />
-                  {t('settings.providers.test.button')}
-                </>
-              )}
+              <PlugIcon size={14} />
+              {t('settings.providers.test.button')}
             </Button>
             <Switch
               checked={provider.enabled}
@@ -558,6 +559,7 @@ export function ProviderDetailPane({
                   variant="ghost"
                   size="sm"
                   disabled={busy}
+                  className="size-7 px-0 text-ink-fg-2 hover:text-fail"
                   onClick={() => {
                     actions.remove(provider)
                     onClose()
@@ -566,7 +568,7 @@ export function ProviderDetailPane({
                     name: provider.displayName || provider.id
                   })}
                 >
-                  <Trash2 className="size-3.5 text-ink-fg-2 hover:text-fail" />
+                  <Trash2 aria-hidden />
                 </Button>
               </HoverTip>
             )}
@@ -586,10 +588,9 @@ export function ProviderDetailPane({
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={refetching}
+                pending={refetching}
                 onClick={() => void retryFirstFetch()}
               >
-                {refetching && <Loader2 className="size-3.5 animate-spin" />}
                 {t('settings.providers.models.refresh')}
               </Button>
             }
@@ -597,9 +598,9 @@ export function ProviderDetailPane({
         )}
         {testResult?.ok && (
           <div className="mt-2.5 flex items-center">
-            <span className="rounded bg-ok/15 px-2.5 py-0.5 text-aux text-ok">
+            <StatusText icon={<Check />}>
               {t('settings.providers.test.ok', { ms: testResult.latencyMs })}
-            </span>
+            </StatusText>
           </div>
         )}
         {testResult && !testResult.ok && !sameReason && (
@@ -612,51 +613,37 @@ export function ProviderDetailPane({
       </div>
 
       {/* 双 Tab 切换：模型列表 vs 连接与安全 */}
-      <div
-        role="tablist"
-        aria-label={provider.displayName || provider.id}
-        onKeyDown={handleTabKey}
-        className="flex shrink-0 items-center gap-1.5 border-b border-ink-border-soft bg-ink-2/35 px-6 py-2"
-      >
-        <button
-          type="button"
-          role="tab"
-          id={`${tabsId}-models`}
-          aria-controls={`${tabsId}-panel`}
-          aria-selected={activeTab === 'models'}
-          tabIndex={activeTab === 'models' ? 0 : -1}
-          onClick={() => setActiveTab('models')}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-aux transition-colors',
-            activeTab === 'models'
-              ? 'bg-ink-1 font-medium text-ink-fg shadow-sm'
-              : 'text-ink-fg-2 hover:bg-ink-2 hover:text-ink-fg'
-          )}
+      <div className="shrink-0 border-b border-[var(--hairline)] px-6 py-2">
+        <div
+          role="tablist"
+          aria-label={provider.displayName || provider.id}
+          onKeyDown={handleTabKey}
+          className="seg"
         >
-          <span>{t('settings.providers.modalTabs.models')}</span>
-          {modelTotalCount > 0 && (
-            <span className="font-mono text-meta tabular-nums text-ink-fg-3">
-              {`${modelEnabledCount}/${modelTotalCount}`}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          id={`${tabsId}-connection`}
-          aria-controls={`${tabsId}-panel`}
-          aria-selected={activeTab === 'connection'}
-          tabIndex={activeTab === 'connection' ? 0 : -1}
-          onClick={() => setActiveTab('connection')}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-aux transition-colors',
-            activeTab === 'connection'
-              ? 'bg-ink-1 font-medium text-ink-fg shadow-sm'
-              : 'text-ink-fg-2 hover:bg-ink-2 hover:text-ink-fg'
-          )}
-        >
-          <span>{t('settings.providers.modalTabs.connection')}</span>
-        </button>
+          {(['models', 'connection'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              id={`${tabsId}-${tab}`}
+              aria-controls={`${tabsId}-panel`}
+              aria-selected={activeTab === tab}
+              tabIndex={activeTab === tab ? 0 : -1}
+              onClick={() => setActiveTab(tab)}
+              className={cn(
+                'h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                activeTab === tab && 'on'
+              )}
+            >
+              <span>{t(`settings.providers.modalTabs.${tab}`)}</span>
+              {tab === 'models' && modelTotalCount > 0 && (
+                <span className="tabular-nums text-ink-fg-2">
+                  {`${modelEnabledCount}/${modelTotalCount}`}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* 弹窗滚动内容区 */}
@@ -673,7 +660,7 @@ export function ProviderDetailPane({
             readOnly={readOnly}
           />
         ) : (
-          <div className="divide-y divide-ink-border-soft">
+          <div className="divide-y divide-[var(--hairline)]">
             {/* 通栏双列：名称 + API 地址 */}
             <div className="grid grid-cols-1 gap-3 pb-3 md:grid-cols-2">
               <div className="flex flex-col gap-1">
@@ -718,11 +705,11 @@ export function ProviderDetailPane({
                       void patch({ baseUrl: baseUrlDraft })
                     }
                   }}
-                  className="h-8 w-full font-mono text-[12px]"
+                  className="h-8 w-full font-mono text-aux"
                   aria-label={t('settings.providers.baseUrl')}
                 />
                 {isOpencodeBaseUrl(baseUrlDraft) && (
-                  <p className="mt-1 text-aux text-ink-fg-3">
+                  <p className="mt-1 text-aux text-ink-fg-2">
                     {t('settings.providers.headers.opencodeSessionHint')}
                   </p>
                 )}
@@ -757,8 +744,10 @@ export function ProviderDetailPane({
                         : t('settings.providers.apiKey.showAria')
                     }
                   >
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="sm"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => setShowKey((v) => !v)}
                       aria-label={
@@ -766,23 +755,12 @@ export function ProviderDetailPane({
                           ? t('settings.providers.apiKey.hideAria')
                           : t('settings.providers.apiKey.showAria')
                       }
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-fg-3 hover:text-ink-fg"
+                      className="absolute inset-y-0 right-1 my-auto size-6 px-0 text-ink-fg-2"
                     >
-                      {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                    </button>
+                      {showKey ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                    </Button>
                   </HoverTip>
                 </div>
-                {!readOnly && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy || keyDraft.trim().length === 0}
-                    onClick={() => void submitPrimaryKey()}
-                  >
-                    {t('settings.providers.apiKey.save')}
-                  </Button>
-                )}
                 {provider.hasKey && !readOnly && (
                   <Button
                     type="button"
@@ -809,31 +787,25 @@ export function ProviderDetailPane({
                 type="button"
                 aria-expanded={poolOpen}
                 onClick={() => setPoolOpen((v) => !v)}
-                className="flex w-full items-center justify-between gap-2 text-left text-aux text-ink-fg-1 hover:text-ink-fg"
+                className="flex min-h-6 w-full items-center gap-1.5 rounded-[var(--r-ctl)] text-left text-aux text-ink-fg-1 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
-                <span className="inline-flex items-center gap-1.5">
-                  <KeyRound className="size-3.5 text-ink-fg-3" />
+                <CollapseChevron expanded={poolOpen} size={14} className="text-ink-fg-2" />
+                <span className="inline-flex flex-wrap items-center gap-1.5">
                   {t('settings.providers.keyPool.title')}
                   {(provider.extraKeyLast4s?.length ?? 0) > 0 && (
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex flex-wrap items-center gap-1">
                       {provider.extraKeyLast4s?.map((last4, idx) => (
-                        <span
-                          key={`${last4}-${idx}`}
-                          className="rounded bg-ink-3 px-1 py-0.5 font-mono text-micro text-ink-fg-2"
-                        >
+                        <Chip key={`${last4}-${idx}`} className="font-mono">
                           ····{last4}
-                        </span>
+                        </Chip>
                       ))}
                     </span>
                   )}
                 </span>
-                <ChevronDown
-                  className={cn('size-3.5 text-ink-fg-3 transition-transform', !poolOpen && '-rotate-90')}
-                />
               </button>
               {poolOpen && (
                 <div className="mt-2 flex flex-col gap-2 pl-5">
-                  <p className="text-aux text-ink-fg-3">{t('settings.providers.keyPool.helper')}</p>
+                  <p className="text-aux text-ink-fg-2">{t('settings.providers.keyPool.helper')}</p>
                   <textarea
                     rows={3}
                     disabled={readOnly}
@@ -842,7 +814,7 @@ export function ProviderDetailPane({
                     onChange={(e) => setExtraKeysText(e.target.value)}
                     placeholder={t('settings.providers.keyPool.placeholder')}
                     aria-label={t('settings.providers.keyPool.title')}
-                    className="w-full max-w-xl rounded-md border border-ink-border bg-ink-2 p-2 font-mono text-[12px] text-ink-fg placeholder:text-ink-fg-3 focus:outline-none focus:ring-2 focus:ring-coral/70"
+                    className="input-surface w-full max-w-xl rounded-[var(--r-ctl)] border border-ink-border p-2 font-mono text-aux text-ink-fg placeholder:text-ink-fg-3 focus-visible:border-coral/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
                   />
                   {!readOnly && (
                     <div className="flex items-center gap-2">
@@ -879,26 +851,20 @@ export function ProviderDetailPane({
                 type="button"
                 aria-expanded={headersOpen}
                 onClick={() => setHeadersOpen((v) => !v)}
-                className="flex w-full items-center justify-between gap-2 text-left text-aux text-ink-fg-1 hover:text-ink-fg"
+                className="flex min-h-6 w-full items-center gap-1.5 rounded-[var(--r-ctl)] text-left text-aux text-ink-fg-1 hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
               >
+                <CollapseChevron expanded={headersOpen} size={14} className="text-ink-fg-2" />
                 <span className="inline-flex items-center gap-2">
                   <span>{t('settings.providers.headers.label')}</span>
                   {provider.headerNames.length > 0 && (
-                    <span className="rounded bg-ink-3 px-1.5 py-0.5 font-mono text-meta text-ink-fg-2">
-                      {provider.headerNames.length}
-                    </span>
+                    <span className="tabular-nums text-ink-fg-2">{provider.headerNames.length}</span>
                   )}
                 </span>
-                <ChevronDown
-                  className={cn(
-                    'size-3.5 text-ink-fg-3 transition-transform',
-                    !headersOpen && '-rotate-90'
-                  )}
-                />
               </button>
               {headersOpen && (
                 <div className="mt-2 pl-1">
                   <IncrementalHeadersEditor
+                    providerId={provider.id}
                     headerNames={provider.headerNames}
                     readOnly={readOnly}
                     busy={busy}
@@ -923,15 +889,11 @@ export function ProviderDetailPane({
                       name: provider.displayName || provider.id
                     })}
                   />
-                  <button
-                    type="button"
-                    onClick={onOpenPrivacyRules}
-                    className="text-aux text-coral hover:underline"
-                  >
+                  <Button type="button" variant="secondary" size="sm" onClick={onOpenPrivacyRules}>
                     {t('settings.providers.privacyMask.configureRules')}
-                  </button>
+                  </Button>
                 </div>
-                <p className="text-aux text-ink-fg-3">{t('settings.providers.privacyMask.helper')}</p>
+                <p className="text-aux text-ink-fg-2">{t('settings.providers.privacyMask.helper')}</p>
               </div>
             </FieldRow>
 
@@ -940,7 +902,7 @@ export function ProviderDetailPane({
               <FieldRow label={t('settings.providers.test.modelAria')}>
                 <Select value={selectedTestModel} onValueChange={setSelectedTestModel}>
                   <SelectTrigger
-                    className="h-8 w-[240px]"
+                    className="w-[240px]"
                     aria-label={t('settings.providers.test.modelAria')}
                   >
                     <SelectValue />
@@ -950,7 +912,7 @@ export function ProviderDetailPane({
                       {t('settings.providers.test.modelAuto')}
                     </SelectItem>
                     {models.map((m) => (
-                      <SelectItem key={m.id} value={m.id} className="font-mono text-[12px]">
+                      <SelectItem key={m.id} value={m.id} className="font-mono">
                         {m.id}
                       </SelectItem>
                     ))}

@@ -8,6 +8,8 @@ import Synchronization
 nonisolated struct Pairing: Codable, Sendable {
     var mac: String
     var relay: String?
+    /// 上面那台中继不通时再试的
+    var backup: String?
     var key: Data
     var name = "MailAgent"
 
@@ -19,14 +21,15 @@ nonisolated struct Pairing: Codable, Sendable {
 
 /// 二维码或配对链接里的内容。
 nonisolated struct Invite: Sendable {
-    let mac: String, relay: String?, code: String
+    let mac: String, relay: String?, backup: String?, code: String
 
     init?(_ text: String) {
         guard let parts = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               parts.scheme == "mailagent", parts.host == "pair" else { return nil }
         let values = Dictionary((parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { $1 }
         guard let id = values["id"], (try? EndpointId.fromString(s: id)) != nil, let code = values["code"], !code.isEmpty else { return nil }
-        (mac, relay, self.code) = (id, values["relay"].flatMap { $0.isEmpty ? nil : $0 }, code)
+        func relay(_ name: String) -> String? { values[name].flatMap { $0.isEmpty ? nil : $0 } }
+        (mac, self.relay, backup, self.code) = (id, relay("relay"), relay("backup"), code)
     }
 }
 
@@ -152,10 +155,21 @@ actor Link {
         guard let pairing else { throw Failure.unreachable }
         hangUp()
         let start = ContinuousClock.now
-        let address = EndpointAddr(id: try .fromString(s: pairing.mac), relayUrl: pairing.relay, addresses: [])
-        let fresh = try await Endpoint.bind(options: EndpointOptions(preset: presetN0(), secretKey: pairing.key))
+        let mac = try EndpointId.fromString(s: pairing.mac)
+        // 只登记二维码里的主中继，平时不去连备用的
+        let relay = try pairing.relay.map { try RelayMode.customFromUrls(urls: [$0]) }
+        let options = EndpointOptions(preset: relay == nil ? presetN0() : presetMinimal(), secretKey: pairing.key, relayMode: relay)
+        let fresh = try await Endpoint.bind(options: options)
+        // 2 秒没通就同时从备用中继找 Mac。找到后下面那次连接会自己走过去，这里的结果不用
+        let spare = pairing.backup.map { backup in
+            Task {
+                try await Task.sleep(for: .seconds(2))
+                _ = try await fresh.connect(addr: EndpointAddr(id: mac, relayUrl: backup, addresses: []), alpn: Self.alpn)
+            }
+        }
+        defer { spare?.cancel() }
         do {
-            let found = try await within(8) { try await fresh.connect(addr: address, alpn: Self.alpn) }
+            let found = try await within(8) { try await fresh.connect(addr: EndpointAddr(id: mac, relayUrl: pairing.relay, addresses: []), alpn: Self.alpn) }
             try Task.checkCancellation()
             (endpoint, live) = (fresh, found)
             spent.dialing = start.duration(to: .now) / .seconds(1)
@@ -286,12 +300,12 @@ actor Link {
     // MARK: 配对
 
     /// 连上 Mac 并等用户点「允许」。`show` 收到两边要核对的六位数字。
-    func pair(_ invite: Invite, name: String, show: @MainActor @Sendable (String) -> Void) async throws -> Pairing {
-        var pairing = Pairing(mac: invite.mac, relay: invite.relay, key: SecretKey.generate().toBytes())
+    func pair(_ invite: Invite, name: String, model: String?, show: @MainActor @Sendable (String) -> Void) async throws -> Pairing {
+        var pairing = Pairing(mac: invite.mac, relay: invite.relay, backup: invite.backup, key: SecretKey.generate().toBytes())
         let phone = try SecretKey.fromBytes(bytes: pairing.key).public().toBytes()
         use(pairing)
         do {
-            let body = try JSONSerialization.data(withJSONObject: ["code": invite.code, "name": name])
+            let body = try JSONSerialization.data(withJSONObject: ["code": invite.code, "name": name, "model": model ?? ""])
             var misses = 0
             while true {
                 let connection: Connection
@@ -301,17 +315,24 @@ actor Link {
                     if misses > 2 { throw error }
                     continue
                 }
+                try Task.checkCancellation()
                 await show(Self.digits(mac: connection.remoteId().toBytes(), phone: phone, code: invite.code))
                 // 等待时切到别的 App 会断线，回来后用同一个码接着等
-                guard let reply = try? await Self.exchange(connection, ["method": "POST", "path": "/pair"], body), let data = try? await reply.rest() else {
+                let data = await withTaskCancellationHandler {
+                    try? await Self.exchange(connection, ["method": "POST", "path": "/pair"], body).rest()
+                } onCancel: {
+                    // 告诉 Mac 不用再等，它随即答复，这里也就结束
+                    Task { await self.leave() }
+                }
+                guard let data else {
                     try Task.checkCancellation()
                     if case .unpaired = Self.reason(connection) { throw Failure.refused("二维码已经失效") }
                     hangUp()
                     continue
                 }
+                try Task.checkCancellation()
                 let answer = try JSONDecoder().decode(Envelope<Welcome>.self, from: data)
                 guard let welcome = answer.data else { throw Failure.refused(answer.error?.message ?? "没有配对成功") }
-                try Task.checkCancellation()
                 pairing.name = welcome.name
                 return pairing
             }
@@ -323,10 +344,15 @@ actor Link {
 
     private struct Welcome: Decodable, Sendable { let name: String }
 
-    /// 手机这边主动断开时告诉 Mac，让它也删掉记录。连不上就算了。
+    /// 手机这边主动断开时告诉 Mac，让它也删掉记录。
     func unpair() async {
-        if let live { _ = try? await within(2) { try await Self.exchange(live, ["method": "POST", "path": "/unpair"], Data()) } }
+        await leave()
         use(nil)
+    }
+
+    /// 连不上就算了。
+    private func leave() async {
+        if let live { _ = try? await within(2) { try await Self.exchange(live, ["method": "POST", "path": "/unpair"], Data()) } }
     }
 
     /// 两边各自算出的六位数字，一样才说明没有别的设备抢先扫码。算法和 Mac 端一致。

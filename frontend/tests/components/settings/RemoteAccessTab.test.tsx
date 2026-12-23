@@ -52,7 +52,7 @@ afterEach(() => {
   __resetToastStore()
 })
 
-const toggle = (): HTMLElement => screen.getByRole('switch', { name: '启用本机 API 服务' })
+const toggle = (): HTMLElement => screen.getByRole('switch', { name: '运行本机 API 服务' })
 
 describe('本机 API 服务开关', () => {
   test('没设置过时显示为开（后端默认开）', () => {
@@ -112,10 +112,10 @@ describe('状态提示', () => {
     await waitFor(() => expect(statusRow().textContent).toContain('异常'))
   })
 
-  test('接在「存储与远程」下面，不再有第二个 h1', () => {
+  test('页标题由设置外壳给出，这里不再写一遍', () => {
     renderTab()
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
-    expect(screen.getByRole('heading', { level: 2, name: '远程访问' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: '远程访问' })).toBeNull()
   })
 
   test('没填 Audience 只是没配外网访问，不当成告警', () => {

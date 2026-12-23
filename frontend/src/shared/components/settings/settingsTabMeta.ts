@@ -1,4 +1,4 @@
-// 设置 tab 的表现层元数据（图标 + label key 约定）。
+// 设置大类和子页的表现层元数据（图标；名称和说明的 i18n key 在 `@shared/lib/settingsPages`）。
 // 键域 = SettingsTab 全集 —— 少一个 tab 编译期即红。
 
 import type { ComponentType } from 'react'
@@ -11,10 +11,17 @@ import {
   ConnectIcon,
   FlaskConicalIcon,
   SlidersHorizontalIcon,
+  SmartphoneIcon,
   UserIcon,
   WifiIcon
 } from '@shared/components/icons'
 import type { SettingsTab } from '@shared/lib/settingsTabs'
+
+export {
+  settingsPageIntroKey,
+  settingsPageTitleKey,
+  settingsTabLabelKey
+} from '@shared/lib/settingsPages'
 
 export type SettingsTabIcon = ComponentType<{
   size?: number
@@ -25,6 +32,7 @@ export type SettingsTabIcon = ComponentType<{
 export const SETTINGS_TAB_ICON: Record<SettingsTab, SettingsTabIcon> = {
   general: BlocksIcon,
   accounts: UserIcon,
+  phone: SmartphoneIcon,
   ai: BotMessageSquareIcon,
   connectors: SlidersHorizontalIcon,
   matters: BriefcaseBusinessIcon,
@@ -32,9 +40,4 @@ export const SETTINGS_TAB_ICON: Record<SettingsTab, SettingsTabIcon> = {
   integrations: ConnectIcon,
   realtime: WifiIcon,
   labs: FlaskConicalIcon
-}
-
-/** i18n key 约定统一为 `settings.tabs.<tab>`（抽成函数防三处消费方手拼漂移）。 */
-export function settingsTabLabelKey(tab: SettingsTab): string {
-  return `settings.tabs.${tab}`
 }

@@ -20,7 +20,7 @@ vi.mock('@shared/api/factory', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import { WebCapabilityRow } from '../../src/shared/components/settings/CustomAiSection'
+import { WebCapabilityRow } from '../../src/shared/components/settings/custom-ai/SystemCapabilitiesSection'
 import { flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'

@@ -353,20 +353,7 @@ export function writeComposioNoticeAck(): void {
 export const COMPOSIO_KEY_CLEAR_SCOPE = 'composio-api-key'
 export const COMPOSIO_KEY_CLEAR_ID = 'apiKey'
 
-// ── 徽标 / 词表 ─────────────────────────────────────────────────────────────
-
-export const PILL_BASE =
-  'inline-flex items-center gap-1 rounded-full border border-ink-border px-1.5 py-0.5 text-micro'
-
-export const STATUS_PILL_CLASS: Record<ConnectorStatusValue, string> = {
-  connected: 'bg-ok/15 text-ok',
-  authorizing: 'bg-warn/15 text-warn',
-  // needs_reauth 与 error 同吃危险色档：对用户是同一级别的「现在用不了」，区别在**主操作**
-  // （重新连接 vs 重试），那由按钮文案承担，不靠药丸颜色暗示。
-  needs_reauth: 'bg-fail/15 text-fail',
-  error: 'bg-fail/15 text-fail',
-  disconnected: 'bg-ink-4 text-ink-fg-2'
-}
+// ── 词表 ───────────────────────────────────────────────────────────────────
 
 export const STATUS_LABEL_KEYS: Record<ConnectorStatusValue, string> = {
   connected: 'settings.connectors.status.connected',
@@ -374,14 +361,6 @@ export const STATUS_LABEL_KEYS: Record<ConnectorStatusValue, string> = {
   needs_reauth: 'settings.connectors.status.needsReauth',
   error: 'settings.connectors.status.error',
   disconnected: 'settings.connectors.status.disconnected'
-}
-
-/** crud 三色：read 中性 · write 警示 · update 强调。🔴 08-03 起没有第四档 —— 「会不会毁
- *  数据」由 `destructive` 徽标单独承担。 */
-export const CRUD_PILL_CLASS: Record<ConnectorCrudType, string> = {
-  read: 'bg-ink-4 text-ink-fg-2',
-  write: 'bg-warn/15 text-warn',
-  update: 'bg-coral/15 text-coral'
 }
 
 export const CRUD_LABEL_KEYS: Record<ConnectorCrudType, string> = {

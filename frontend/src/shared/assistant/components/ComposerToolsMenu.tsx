@@ -371,7 +371,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
   const openSettings = (): void => {
     if (!router) return
     close()
-    void router.navigate({ to: '/settings', search: { tab: 'ai' } })
+    void router.navigate({ to: '/settings', search: { tab: 'ai', section: 'skills' } })
     scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.skills)
   }
 

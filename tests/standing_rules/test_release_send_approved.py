@@ -118,7 +118,7 @@ def test_release_notification_has_only_recipients_and_window(api, svc, db_path, 
     assert INTERNAL in note["body"] and "60" in note["body"]
     for secret in ("季度预算机密", "附上合同正文"):
         assert secret not in note["body"] and secret not in (note["payload_json"] or "")
-    assert json.loads(note["payload_json"])["link"] == {"type": "route", "to": "/settings", "search": {"tab": "ai"}}
+    assert json.loads(note["payload_json"])["link"] == {"type": "route", "to": "/settings", "search": {"tab": "ai", "section": "rules"}}
 
 
 # ── 失败：409、零外发、没有新行 ─────────────────────────────────────────────
