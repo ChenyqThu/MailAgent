@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
-import { Check, CheckCircle2, Copy, FileInput, MessageSquareMore } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 
 import {
   getTeamsApi,
@@ -20,8 +20,8 @@ import { useTeamsWorkspace } from '@shared/state/teams'
 import { toastSuccess } from '@shared/state/toast'
 
 import { readTeamsAttachmentSources, type TeamsAttachmentSource } from '../a2ui'
-import { CardFrame, CardParams, ToolRunFailure, type CardParam } from '../_cardShell'
-import { deriveCardPhase } from '../_cardShell.lib'
+import { CardFrame, CardParams, CardTextArea, ToolRunFailure, type CardParam } from '../_cardShell'
+import { CARD_BUTTON, deriveCardPhase } from '../_cardShell.lib'
 import { TeamsAttachmentNames } from './TeamsAttachmentNames'
 
 interface TeamsProposalData {
@@ -161,11 +161,9 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
       label: t('chat.teamsReplyProposal.conversation'),
       accent: true,
       value: (
-        <span className="inline-flex flex-wrap items-center gap-1.5">
+        <span className="inline-flex flex-wrap items-center gap-x-2.5">
           <span className="font-medium text-ink-fg">{conversationName}</span>
-          <span className="rounded bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
-            {chatTypeLabel.text}
-          </span>
+          <span className="text-ink-fg-2">{chatTypeLabel.text}</span>
         </span>
       )
     })
@@ -227,27 +225,23 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
 
   return (
     <CardFrame
-      icon={<MessageSquareMore size={13} strokeWidth={2} />}
       title={t('chat.teamsReplyProposal.title')}
       phase={phase}
     >
       {phase === 'error' ? (
         <ToolRunFailure
           title={t('chat.teamsReplyProposal.error')}
-          action="teams_reply_propose"
+          action={t('chat.teamsReplyProposal.title')}
           result={result}
         />
       ) : isConsumedOrFinished ? (
         <div
           data-testid="teams-reply-proposal-completed"
-          className="flex items-center gap-2 rounded-[var(--r-ctl)] border border-ok/30 bg-ok/10 px-2.5 py-2 text-aux text-ok"
+          className="text-aux text-ink-fg-2"
         >
-          <CheckCircle2 size={13} aria-hidden="true" />
-          <span>
-            {trackedStatus === 'discarded'
-              ? t('teams.proposals.consumedCompleted')
-              : t('teams.proposals.approvedCompleted')}
-          </span>
+          {trackedStatus === 'discarded'
+            ? t('teams.proposals.consumedCompleted')
+            : t('teams.proposals.approvedCompleted')}
         </div>
       ) : (
         <div className="space-y-2.5" data-testid="teams-reply-proposal-card">
@@ -256,11 +250,11 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
           <div>
             <label
               htmlFor={`teams-proposal-body-${toolCallId}`}
-              className="mb-1 block text-aux font-medium text-ink-fg-2"
+              className="mb-1 block text-aux text-ink-fg-2"
             >
               {t('chat.teamsReplyProposal.bodyLabel')}
             </label>
-            <textarea
+            <CardTextArea
               id={`teams-proposal-body-${toolCallId}`}
               data-testid="teams-reply-proposal-textarea"
               value={body}
@@ -269,40 +263,32 @@ export function TeamsReplyProposalCard(props: ToolCallMessagePartProps): React.J
                 setBody(e.target.value)
               }}
               rows={4}
-              className="scrollbar-thin w-full resize-y rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-aux leading-relaxed text-ink-fg outline-none transition-colors focus:border-coral/50"
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-aux text-ink-fg-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              data-testid="teams-reply-proposal-fill-btn"
+              disabled={!data.conversationId || body.trim().length === 0}
+              onClick={handleFillComposer}
+            >
+              {t('chat.teamsReplyProposal.fillBtn')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="teams-reply-proposal-copy-btn"
+              disabled={body.trim().length === 0}
+              onClick={() => void handleCopy()}
+              className={CARD_BUTTON}
+            >
+              {copied ? <Check strokeWidth={2} /> : <Copy strokeWidth={2} />}
+              {t('chat.messageActions.copy')}
+            </Button>
+            <span className="ml-auto text-aux text-ink-fg-3">
               {t('teams.proposals.neverAutoSendHint')}
             </span>
-            <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="teams-reply-proposal-copy-btn"
-                disabled={body.trim().length === 0}
-                onClick={() => void handleCopy()}
-                className="h-7 gap-1 px-2.5 text-aux"
-              >
-                {copied ? <Check size={12} /> : <Copy size={12} />}
-                <span>{t('chat.messageActions.copy')}</span>
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                data-testid="teams-reply-proposal-fill-btn"
-                disabled={!data.conversationId || body.trim().length === 0}
-                onClick={handleFillComposer}
-                className="h-7 gap-1.5 px-3 text-aux"
-              >
-                <FileInput size={12} />
-                <span>{t('chat.teamsReplyProposal.fillBtn')}</span>
-              </Button>
-            </div>
           </div>
         </div>
       )}

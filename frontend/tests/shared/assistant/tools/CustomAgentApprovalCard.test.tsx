@@ -85,9 +85,9 @@ describe('CustomAgentApprovalCard — create (pending)', () => {
         })}
       />
     )
-    expect(screen.getByText(/邮件=起草/)).toBeTruthy()
-    expect(screen.getByText(/日历=写入/)).toBeTruthy()
-    expect(screen.getByText(/报告=产出/)).toBeTruthy()
+    expect(screen.getByText(/邮件：起草/)).toBeTruthy()
+    expect(screen.getByText(/日历：写入/)).toBeTruthy()
+    expect(screen.getByText(/报告：产出/)).toBeTruthy()
     expect(screen.getByText(/开启本机执行/)).toBeTruthy()
     expect(screen.getByText(/全开放联网/)).toBeTruthy()
   })

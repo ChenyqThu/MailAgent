@@ -12,18 +12,18 @@
 // (approving an install you cannot review is never on the table).
 
 import { useEffect, useState } from 'react'
-import { PackageCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 
 import { buildToolA2UIPayload, type SkillInstallConfirmCardProps } from '../a2ui'
 import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { FailureInline } from '@shared/components/feedback/FailureInline'
-import { deriveCardPhase } from '../_cardShell.lib'
+import { CARD_BUTTON, deriveCardPhase } from '../_cardShell.lib'
 import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 
 /** The server-verified quarantine facts (GET /agent/skills/quarantine/{qid} data block). */
@@ -67,7 +67,7 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
   const { toolName, args, result, respondToApproval } = props
   const { t } = useTranslation()
   // 文件名保持等宽小字；末尾「等 N 个」是中文，单独换成可读字号。
-  const moreFilesCls = useCjkMonoSwap('', 'font-sans text-aux')
+  const moreFilesCls = useCjkMonoSwap('', 'font-sans')
   const hashCopy = useClipboardCopy()
   const phase = deriveCardPhase(props)
   const data = propsOf(toolName, args, result)
@@ -94,11 +94,7 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
   const fileNames = facts ? Object.keys(facts.files) : []
 
   return (
-    <CardFrame
-      icon={<PackageCheck size={13} strokeWidth={2} />}
-      title={t('chat.skillInstallConfirmCard.title')}
-      phase={phase}
-    >
+    <CardFrame title={t('chat.skillInstallConfirmCard.title')} phase={phase}>
       {phase === 'pending' ? (
         factsError || !qid ? (
           <>
@@ -113,15 +109,15 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
                 {t('chat.skillInstallConfirmCard.missingQid')}
               </div>
             )}
-            <div className="mt-2.5 flex items-center justify-end">
-              <button
-                type="button"
+            <div className="mt-3">
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => respondToApproval({ approved: false })}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-ink-border-soft bg-ink-2 px-2.5 text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-3"
+                className={CARD_BUTTON}
               >
-                <X size={12} strokeWidth={2.5} />
                 {t('chat.skillInstallConfirmCard.reject')}
-              </button>
+              </Button>
             </div>
           </>
         ) : !facts ? (
@@ -159,7 +155,7 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
                 <button
                   type="button"
                   onClick={() => hashCopy.copy(facts.packageHash, 'hash')}
-                  className="break-all text-left text-meta text-ink-fg-3 hover:text-ink-fg-2"
+                  className="break-all text-left text-aux text-ink-fg-3 hover:text-ink-fg-2"
                 >
                   {t('chat.skillInstallConfirmCard.packageHash', {
                     hash: facts.packageHash.slice(0, 8),
@@ -168,8 +164,8 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
                 </button>
               </HoverTip>
             </div>
-            <div className="mt-1.5 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1.5">
-              <div className="font-mono text-meta text-ink-fg-2">
+            <div className="mt-1.5">
+              <div className="break-all font-mono text-aux text-ink-fg-2">
                 {fileNames.slice(0, FILE_LIST_CAP).join('  ')}
                 {fileNames.length > FILE_LIST_CAP ? (
                   <span className={moreFilesCls}>
@@ -183,11 +179,11 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
             {facts.secretNames.length > 0 ? (
               <div className="mt-1.5 text-aux text-ink-fg-2">
                 {t('chat.skillInstallConfirmCard.secretsDeclared')}
-                <span className="font-mono text-meta">{` ${facts.secretNames.join(' / ')}`}</span>
+                <span className="font-mono">{` ${facts.secretNames.join(' / ')}`}</span>
               </div>
             ) : null}
             {facts.skillMdExcerpt ? (
-              <div className="mt-1.5 max-h-28 overflow-y-auto rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-1.5 text-meta text-ink-fg-3">
+              <div className="scrollbar-thin mt-1.5 max-h-28 overflow-y-auto text-aux text-ink-fg-2">
                 {facts.skillMdExcerpt.slice(0, EXCERPT_CAP)}
                 {facts.skillMdExcerpt.length > EXCERPT_CAP ? ' …' : ''}
               </div>
@@ -219,8 +215,8 @@ export function SkillInstallConfirmCard(props: ToolCallMessagePartProps): React.
         />
       ) : (
         <>
-          <div className="break-all font-mono text-meta text-ink-fg">{qid}</div>
-          <TerminalBanner phase={phase} />
+          <div className="break-all font-mono text-aux text-ink-fg">{qid}</div>
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>

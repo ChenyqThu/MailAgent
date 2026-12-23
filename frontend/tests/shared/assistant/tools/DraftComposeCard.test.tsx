@@ -19,7 +19,11 @@ await i18n.changeLanguage('zh-CN')
 
 // 转发来源和更新草稿的兜底用 EmailActionTarget 读邮件标题，要有 QueryClient。
 const emailGet = vi.hoisted(() =>
-  vi.fn(async (id: number) => ({ internal_id: id, subject: '转发的原邮件', sender: 'wang@example.com' }))
+  vi.fn(async (id: number) => ({
+    internal_id: id,
+    subject: '转发的原邮件',
+    sender: 'wang@example.com'
+  }))
 )
 vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => ({ email: { get: emailGet } }) }))
 
@@ -172,7 +176,9 @@ describe('DraftComposeCard — update (before → after)', () => {
     // the model's proposal wins where it made one
     expect((screen.getByLabelText('主题') as HTMLInputElement).value).toBe('new subject')
     // …and the change is spelled out as current → proposed
-    expect(screen.getByText(/current subject →/)).toBeTruthy()
+    expect(screen.getByText('current subject').closest('dd')?.textContent).toBe(
+      'current subject → new subject'
+    )
   })
 
   test('approving an unedited update POSTs no fields (the backfill stays server-side)', async () => {

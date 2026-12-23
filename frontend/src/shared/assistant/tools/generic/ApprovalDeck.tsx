@@ -115,7 +115,7 @@ export function ApprovalDeck({
     <div
       ref={deckRef}
       data-testid="approval-deck"
-      className="my-1.5 min-w-0"
+      className="my-2 min-w-0"
       onKeyDown={(event) => {
         const step = deckStep(event)
         if (step === null) return
@@ -126,7 +126,7 @@ export function ApprovalDeck({
       }}
     >
       <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
-        <span className="inline-flex items-center rounded-full bg-coral/15 px-2 py-0.5 text-aux font-medium tabular-nums text-coral">
+        <span className="inline-flex items-center text-aux font-medium tabular-nums text-ink-fg-1">
           {/* 多包一层：外层是 flex，文字和数字直接放进去会各成一项，「 / 」两边的空格就没了。 */}
           <span>
             {t('chat.approvalDeck.counter', { current: safeIndex + 1, total: indices.length })
@@ -143,7 +143,7 @@ export function ApprovalDeck({
               onClick={goPrev}
               disabled={!canPrev}
               aria-label={t('chat.approvalDeck.prev')}
-              className="grid size-6 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40"
+              className="grid size-6 place-items-center rounded-[var(--r-tag)] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-fg/[0.07] hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronLeft size={14} strokeWidth={2} />
             </button>
@@ -154,7 +154,7 @@ export function ApprovalDeck({
               onClick={goNext}
               disabled={!canNext}
               aria-label={t('chat.approvalDeck.next')}
-              className="grid size-6 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40"
+              className="grid size-6 place-items-center rounded-[var(--r-tag)] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-fg/[0.07] hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronRight size={14} strokeWidth={2} />
             </button>
@@ -172,7 +172,7 @@ export function ApprovalDeck({
           <motion.div
             aria-hidden="true"
             data-testid="approval-deck-ghost"
-            className="pointer-events-none absolute inset-x-0 bottom-3 top-0 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/70"
+            className="pointer-events-none absolute inset-x-0 bottom-3 top-0 rounded-[var(--r-card)] bg-ink-5"
             initial={false}
             animate={DECK_SLOTS[2]}
           />
@@ -185,7 +185,7 @@ export function ApprovalDeck({
             aria-hidden="true"
             data-testid="approval-deck-ghost"
             className={cn(
-              'pointer-events-none absolute inset-x-0 top-0 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/70',
+              'pointer-events-none absolute inset-x-0 top-0 rounded-[var(--r-card)] bg-ink-4',
               remainingBelow === 2 ? 'bottom-3' : 'bottom-1.5'
             )}
             initial={rise ? DECK_SLOTS[2] : false}
@@ -199,7 +199,8 @@ export function ApprovalDeck({
           key={`card-${active.fills}`}
           ref={activeCardRef}
           data-testid="approval-deck-active"
-          className="relative z-10 [&>*]:my-0"
+          // 卡片的灰底是半透明的，垫一层内容板的底色，下面两层才不会透上来。
+          className="relative z-10 rounded-[var(--r-card)] bg-ink-1 [&>*]:my-0"
           initial={rise ? DECK_SLOTS[1] : false}
           animate={DECK_SLOTS[0]}
           transition={SPRING_LAYOUT}

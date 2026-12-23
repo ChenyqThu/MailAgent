@@ -1,18 +1,18 @@
 {
   "AI 对话": [
     "button「8 个工具 · 有失败 准备发送邮件 ×2 · 准备发送 Teams 消息 · 改期日程 · 等 2 项」",
-    "button「复制详情」",
-    "button「让 AI 重试」",
     "button「以后这类……」",
     "button「将写入的内容」",
+    "button「复制详情」",
+    "button「让 AI 重试」",
     "button「复制」",
     "button「重新生成」",
-    "textbox「（无名称）」",
+    "textbox「输入消息」",
     "button「添加」",
     "button「快捷配置」",
-    "button「授权模式」",
-    "button「思考强度」",
     "button「切换模型」",
+    "button「思考强度」",
+    "button「授权模式」",
     "button「发送」 [不可用]"
   ],
   "AI 对话 / banner": [

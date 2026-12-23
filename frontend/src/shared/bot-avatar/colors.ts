@@ -1,6 +1,6 @@
 /* eslint-disable mailagent/no-raw-hex --
  * bot 头像的身体色是模块自带的视觉资产（内联进 SVG fill 的主题双值，非全局 token 面），
- * 与 BorderGlow / emailComposerHtml 的既有豁免同类。 */
+ * 与 emailComposerHtml 的既有豁免同类。 */
 // bot 头像 —— 色盘。身体色按主题取浅深两个值；眼睛跟背景走，深浅主题自动适配。
 // 本文件是跨语言一致性检查的抽取源，BOT_AVATAR_COLORS 保持 `[...] as const` 字面量写法。
 // 顺序参与按 id 派生默认外观（random.ts），不能重排。

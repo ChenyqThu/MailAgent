@@ -22,6 +22,7 @@ import { Mail, MessageSquareMore, Settings } from 'lucide-react'
 import type { ChatBackendKind, ChatSession, ReportAgentConfig, SearchHit } from '@shared/api/types'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
@@ -58,6 +59,7 @@ import {
 import { useApprovalDecideBusy } from '@shared/assistant/useApprovalDecideBusy'
 import { PendingApprovalPanel } from '@shared/assistant/PendingApprovalPanel'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
+import { ChatNotice } from '@shared/assistant/components/ChatNotice'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { BackgroundRunPresence } from '@shared/assistant/components/TurnPresence'
 import { QueuedInputBar } from '@shared/assistant/components/QueuedInputBar'
@@ -1281,15 +1283,13 @@ export function AgentConversation({
   if (needsApiKey) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-        <div className="grid h-10 w-10 place-items-center rounded-lg border border-coral/30 bg-coral/15">
-          <Settings size={18} strokeWidth={2} className="text-coral" />
-        </div>
+        <Settings size={20} strokeWidth={1.75} className="text-ink-fg-3" />
         <div className="text-aux text-ink-fg">{t('generalAgent.onboarding.hint')}</div>
         <button
           type="button"
           onClick={() => void navigate({ to: '/settings', search: { tab: 'ai' } })}
           className={cn(
-            'mt-1 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5',
+            'mt-1 inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] px-3 py-1.5',
             'bg-coral/100 text-aux font-medium text-accent-fg hover:bg-coral-hover',
             'transition-colors duration-fast'
           )}
@@ -1331,40 +1331,38 @@ export function AgentConversation({
       )}
       {/* D7 — gateway unreachable: error notice + retry; the session below stays readable. */}
       {gatewayDown && !gatewayDownEmpty && (
-        <div
+        <ChatNotice
           data-gateway-error-notice
-          className="mx-3 my-2 flex items-start gap-2 rounded-md border border-fail/30 bg-fail/10 px-3 py-2 text-aux text-fail"
+          tone="fail"
+          className="mx-3 my-2"
+          actions={
+            gatewayDegraded && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="bg-ink-fg/[0.07] hover:bg-ink-fg/10"
+                onClick={() => void healthQ.refetch()}
+              >
+                {t('chat.aiSdk.retryProbe')}
+              </Button>
+            )
+          }
         >
-          <span className="flex-1">{t('chat.aiSdk.degraded')}</span>
-          {gatewayDegraded && (
-            <button
-              type="button"
-              onClick={() => void healthQ.refetch()}
-              className="rounded px-2 py-0.5 text-aux text-fail transition-colors duration-fast hover:bg-fail/15"
-            >
-              {t('chat.aiSdk.retryProbe')}
-            </button>
-          )}
-        </div>
+          {t('chat.aiSdk.degraded')}
+        </ChatNotice>
       )}
       {/* D6 — legacy-engine session: read-only notice above the transcript. */}
       {isLegacySession && (
-        <div
-          data-legacy-readonly-notice
-          className="mx-3 my-2 rounded-md border border-ink-border bg-ink-3/70 px-3 py-2 text-aux text-ink-fg-2"
-        >
+        <ChatNotice data-legacy-readonly-notice className="mx-3 my-2">
           {t('chat.aiSdk.readOnlyLegacy')}
-        </div>
+        </ChatNotice>
       )}
       {/* 🔴 codex #2 —— 这条会话锚在某件事上，但公共编号没拿到。既然拿不到，就**如实说**并禁发；
           绝不静默降级成普通对话（那会让"更新这件事"在全局范围里跑）。 */}
       {matterContextUnresolved && (
-        <div
-          data-matter-context-unresolved
-          className="mx-3 my-2 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-aux text-ink-fg-1"
-        >
+        <ChatNotice data-matter-context-unresolved tone="warn" className="mx-3 my-2">
           {t('matters.chat.contextUnresolved')}
-        </div>
+        </ChatNotice>
       )}
 
       <ChatComposerControlsProvider value={composerControls}>

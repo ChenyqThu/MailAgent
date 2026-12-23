@@ -125,6 +125,7 @@
     },
     "scrollToBottom": "Scroll to bottom",
     "composer": {
+      "ariaLabel": "Message",
       "placeholder": "Message MailAgent (@ to mention an email, matter or agent; / for shortcuts)"
     },
     "mention": {

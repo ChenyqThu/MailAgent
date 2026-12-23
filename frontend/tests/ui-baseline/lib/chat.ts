@@ -174,7 +174,11 @@ export const LONG_CONVERSATION: Message[] = [
       ),
       done('email_search', { query: 'launch checklist' }, { items: [], total: 4 }),
       done('email_body', { internal_id: 1000 }, { body_markdown: 'Draft checklist.' }),
-      failed('calendar_events', { start: '2026-03-18' }, 'E_CALENDAR_UNAVAILABLE: sample failure'),
+      failed(
+        'calendar_events_list',
+        { start: '2026-03-18' },
+        'E_CALENDAR_UNAVAILABLE: sample failure'
+      ),
       done('library_search', { query: '就绪说明' }, { items: [], total: 1 }),
       done('plan_update', PLAN, PLAN),
       text(ANSWER),

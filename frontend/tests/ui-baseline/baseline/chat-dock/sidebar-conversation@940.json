@@ -1,27 +1,17 @@
 {
-  "〈人名行〉内": [
-    "button「标旗」",
-    "button「置顶 / 取消置顶」",
-    "button「展开线程（4 封）」",
-    "button「标记完成」"
-  ],
-  "收件箱视图": [
-    "tab「重点」",
-    "tab「其他」"
-  ],
-  "问 AI": [
+  "AI 对话": [
     "separator「拖动调整面板宽度」",
-    "button「工作区 (8)」 快捷键 Meta+.",
     "button「历史对话」",
-    "button「新建对话」 快捷键 Alt+Meta+N",
-    "button「换成浮窗」",
-    "button「关闭」 快捷键 Meta+J",
-    "button「已压缩上下文 #812 → #813」",
+    "button「工作区 (8)」 快捷键 Meta+.",
+    "button「新建对话」",
+    "button「切换显示模式」",
+    "button「收起侧边栏」",
+    "button「已压缩上下文 压缩前 164.3K 压缩后约 21.8K 原因：阈值」",
     "button「预览图片」",
     "button「〈文件〉 已存到资料库」",
     "button「〈文件〉 未存到资料库」 [不可用]",
     "button「已完成 3 步 · 搜索邮件 · 读取邮件正文」",
-    "button「calendar_events 2026-03-18」",
+    "button「查看日程 2026-03-18」",
     "button「复制详情」",
     "button「已完成 1 步 · 搜索资料库」",
     "link「上线就绪清单」",
@@ -32,21 +22,30 @@
     "link「https://docs.example.com/launch/2026/q2/readiness/checklist-and-open-dependencies?owner=ada-lin&view=full&section=partner-briefing」",
     "button「下载」",
     "button「复制」",
-    "link「上线就绪清单 · docs.example.com」",
-    "link「Quarterly payment terms for regional partners and resellers (2026 revision) · example.org」",
+    "link「Quarterly payment terms for regional partners and resellers (2026 revision)」",
     "link「status.example.com」",
     "button「重新生成」",
     "button「思考过程」",
     "button「给〈人名〉起草一封邮件」",
     "button「列出价格页的全部改动」",
     "button「把清单发给 〈人名〉」",
-    "textbox「（无名称）」",
+    "textbox「输入消息」",
     "button「添加」",
     "button「快捷配置」",
-    "button「授权模式」",
-    "button「思考强度」",
     "button「切换模型」",
+    "button「思考强度」",
+    "button「授权模式」",
     "button「发送」 [不可用]"
+  ],
+  "〈人名行〉内": [
+    "button「标旗」",
+    "button「置顶 / 取消置顶」",
+    "button「展开线程（4 封）」",
+    "button「标记完成」"
+  ],
+  "收件箱视图": [
+    "tab「重点」",
+    "tab「其他」"
   ],
   "页面": [
     "button「收件箱 切换文件夹」",

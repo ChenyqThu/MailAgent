@@ -428,7 +428,7 @@ export function ContextUsageRing(): React.JSX.Element | null {
         data-testid="context-usage"
         data-variant={view.variant}
         className={cn(
-          'inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-micro tabular-nums',
+          'inline-flex items-center gap-1 rounded-[var(--r-tag)] px-1 py-0.5 text-meta tabular-nums',
           'transition-colors duration-fast hover:bg-ink-4',
           view.variant === 'pill' ? 'text-ink-fg-3' : TONE_CLASS[view.tone],
           open && 'bg-ink-4'
@@ -450,9 +450,7 @@ export function ContextUsageRing(): React.JSX.Element | null {
           className="glass-pop absolute bottom-full right-0 z-50 mb-1.5 w-[260px] max-w-full rounded-[var(--r-ctl)] p-3"
         >
           {automaticCompactEnabled && view.ratio != null && view.ratio >= COMPACT_WARN_RATIO && (
-            <p className="mb-2 rounded-md bg-warn/10 px-2 py-1.5 text-aux text-warn">
-              {t('chat.contextUsage.nearLimit')}
-            </p>
+            <p className="mb-2 text-aux text-warn">{t('chat.contextUsage.nearLimit')}</p>
           )}
           <ContextUsageDetails
             breakdown={breakdown}
@@ -469,7 +467,7 @@ export function ContextUsageRing(): React.JSX.Element | null {
                 if (controls.compactActive) controls.onCompactStop?.()
                 else controls.onCompact?.()
               }}
-              className="mt-2 w-full rounded-md border border-ink-border px-2 py-1.5 text-left text-aux text-ink-fg hover:bg-ink-4 disabled:opacity-40"
+              className="mt-2 h-7 w-full rounded-[var(--r-ctl)] bg-ink-4 px-2 text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-fg/10 disabled:opacity-40"
             >
               {controls.compactActive ? t('chat.compact.stop') : t('chat.compact.action')}
             </button>

@@ -8,13 +8,12 @@
     "button「下一项」",
     "button「复制」 [不可用]",
     "button「答复用时」",
-    "button「滚动到底部」",
-    "textbox「（无名称）」",
+    "textbox「输入消息」",
     "button「添加」",
     "button「快捷配置」",
-    "button「授权模式」",
-    "button「思考强度」",
     "button「切换模型」",
+    "button「思考强度」",
+    "button「授权模式」",
     "button「发送」 [不可用]"
   ],
   "AI 对话 / banner": [
@@ -38,8 +37,8 @@
     "textbox「密送」",
     "textbox「主题」",
     "textbox「正文」",
-    "button「拒绝」",
-    "button「批准并发送」"
+    "button「批准并发送」",
+    "button「拒绝」"
   ],
   "AI 对话 / 对话工作区": [
     "button「收起工作区」 快捷键 Meta+.",

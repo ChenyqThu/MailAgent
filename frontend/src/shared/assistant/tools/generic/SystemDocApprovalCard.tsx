@@ -8,18 +8,12 @@
 // server-side (validate_rules_content) → the card then shows the error phase. The FULL new content
 // rides the editable approval input; the card shows a bounded preview.
 
-import { CheckCircle2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type SystemDocApprovalCardProps } from '../a2ui'
-import {
-  ApprovalActions,
-  ApprovalIcon,
-  CardFrame,
-  TerminalBanner,
-  ToolRunFailure
-} from '../_cardShell'
+import { ChatNotice } from '../../components/ChatNotice'
+import { ApprovalActions, CardFrame, CardText, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 // doc name → i18n key suffix (labels live under chat.systemDocApprovalCard.doc.<key>).
@@ -63,23 +57,19 @@ export function SystemDocApprovalCard(props: ToolCallMessagePartProps): React.JS
     : t('chat.systemDocApprovalCard.title')
 
   return (
-    <CardFrame icon={<ApprovalIcon />} title={title} phase={phase}>
+    <CardFrame title={title} phase={phase}>
       {phase === 'pending' ? (
         <>
           <div className="text-aux text-ink-fg">
             {t('chat.systemDocApprovalCard.lead', { label })}
           </div>
           {data.highRisk && (
-            <div className="mt-1 rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-meta text-fail">
+            <ChatNotice tone="fail" className="mt-1.5">
               {t('chat.systemDocApprovalCard.highRiskWarn')}
-            </div>
+            </ChatNotice>
           )}
-          {data.contentPreview && (
-            <div className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words text-aux text-ink-fg-2">
-              {data.contentPreview}
-            </div>
-          )}
-          <div className="mt-0.5 text-meta text-ink-fg-2">
+          {data.contentPreview && <CardText className="mt-1.5">{data.contentPreview}</CardText>}
+          <div className="mt-1 text-aux text-ink-fg-3">
             {t('chat.systemDocApprovalCard.lengthNote', { count: data.contentLength })}
           </div>
           <ApprovalActions
@@ -89,9 +79,8 @@ export function SystemDocApprovalCard(props: ToolCallMessagePartProps): React.JS
           />
         </>
       ) : phase === 'done' ? (
-        <div className="flex items-center gap-1.5 text-aux text-ink-fg">
-          <CheckCircle2 size={13} strokeWidth={2} className="shrink-0 text-ok" />
-          <span>{t('chat.systemDocApprovalCard.done', { label })}</span>
+        <div className="text-aux text-ink-fg-2">
+          {t('chat.systemDocApprovalCard.done', { label })}
         </div>
       ) : phase === 'error' ? (
         <ToolRunFailure
@@ -104,7 +93,7 @@ export function SystemDocApprovalCard(props: ToolCallMessagePartProps): React.JS
           <div className="text-aux text-ink-fg">
             {t('chat.systemDocApprovalCard.summary', { label })}
           </div>
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>

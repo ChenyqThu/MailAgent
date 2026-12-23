@@ -194,20 +194,20 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
         aria-haspopup="menu"
         aria-busy={saving || undefined}
         className={cn(
-          'flex h-7 min-w-0 items-center gap-1.5 rounded-full px-2 text-meta font-medium transition-colors duration-fast',
+          'flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-1.5 text-aux transition-colors duration-fast',
+          open ? 'bg-ink-4' : 'hover:bg-ink-4',
           isBypass
-            ? 'bg-[rgb(var(--c-fail)/0.12)] text-[rgb(var(--c-fail))]'
+            ? 'text-fail'
             : isUnknown
-              ? 'bg-[rgb(var(--c-warn)/0.15)] text-[rgb(var(--c-warn))]'
+              ? 'text-warn'
               : open
-                ? 'bg-coral/10 text-coral'
-                : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg',
+                ? 'text-ink-fg'
+                : 'text-ink-fg-2 hover:text-ink-fg',
           saving && 'opacity-70'
         )}
       >
         <ModeIcon mode={mode} size={14} />
-        {/* 窄档只留图标 + chevron（pill 底色保留 —— bypass / 未知的警示色是这枚 chip 的主要
-            信息量，收文字不等于收警示）。档位由 AgentComposer 的工具条行写在 group/composer
+        {/* 窄档只留图标 + chevron（bypass / 未知的警示色在图标上，收文字不等于收警示）。档位由 AgentComposer 的工具条行写在 group/composer
             上，见那里的阈值常量；没有那层 group 的场地（邮件面 icon variant）恒显示文字。 */}
         <span className="max-w-[104px] truncate group-data-[narrow=md]/composer:hidden group-data-[narrow=sm]/composer:hidden">
           {activeTitle}
@@ -219,7 +219,13 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
   return (
     // 包裹层是工具条那行的 flex item：默认 `min-width:auto` 会让整枚 chip 保持 max-content 宽度，
     // 触发器里的 truncate 永远不触发（同 ModelPicker 的注释）。icon 面是固定 28px 方钮 → shrink-0。
-    <div className={cn('relative', variant === 'chip' ? 'min-w-0' : 'shrink-0')} ref={ref}>
+    <div
+      className={cn(
+        'relative',
+        variant === 'chip' ? 'min-w-0 group-data-[narrow]/composer:static' : 'shrink-0'
+      )}
+      ref={ref}
+    >
       <HoverTip text={`${label} · ${activeTitle}`} side="top">
         {trigger}
       </HoverTip>
@@ -236,8 +242,8 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
           //   触发器 x = 12(px-3) + 2×28 + 2×4 = 76 → left-0 时 248px 弹层右缘 = 324 ≤ 348
           //   （360 - px-3）✓。而 WP6 那版的居中锚定在这个新位置会把左缘推到 76+14-124 = -34，
           //   顶出左边界 —— 所以这次是**从居中改回 left-0**，理由与当初改居中时同源。
-          // · chip（agent 面）：触发器是变宽的胶囊、且窄侧栏只有 ~288px 可用，left-0 会越右
-          //   边界 → 维持居中（中心两侧各 124，最坏情况仅贴边）。
+          // · chip（agent 面）：触发器变宽，位置又随模型名移动 → 居中；窄档包裹层改成 static，
+          //   弹层锚到整条工具条的左缘，不管触发器在哪都不越界。
           //
           // `-translate-x-1/2`（Tailwind v3 = 写 `transform`）与本组件的 GSAP 出入场**可以共存**：
           // GSAP 补间前会解析元素已有的 transform 并保留不参与补间的分量，只叠自己的 y/scale
@@ -246,18 +252,20 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
           // 源码序胜 —— 再挂 `shadow-[…]` 是死类）。
           className={cn(
             'absolute bottom-full z-50 mb-1.5 w-[248px]',
-            variant === 'icon' ? 'left-0' : 'left-1/2 -translate-x-1/2',
+            variant === 'icon'
+              ? 'left-0'
+              : 'left-1/2 -translate-x-1/2 group-data-[narrow]/composer:left-0 group-data-[narrow]/composer:translate-x-0',
             'rounded-[var(--r-ctl)] py-1',
             'glass-pop'
           )}
         >
           {confirmingBypass ? (
             <div className="px-3 py-2">
-              <div className="flex items-center gap-1.5 text-meta font-medium text-[rgb(var(--c-fail))]">
+              <div className="flex items-center gap-1.5 text-aux font-medium text-[rgb(var(--c-fail))]">
                 <ShieldAlert size={13} strokeWidth={2} className="shrink-0" />
                 {t('chat.approvalMode.bypassConfirmTitle')}
               </div>
-              <p className="mt-1.5 text-micro leading-relaxed text-ink-fg-2">
+              <p className="mt-1.5 text-aux leading-relaxed text-ink-fg-2">
                 {t('chat.approvalMode.bypassConfirmBody')}
               </p>
               <div className="mt-2 flex justify-end gap-1.5">
@@ -266,7 +274,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
                   data-autofocus
                   disabled={saving}
                   onClick={closeMenu}
-                  className="rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg disabled:pointer-events-none disabled:opacity-50"
+                  className="rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg disabled:pointer-events-none disabled:opacity-50"
                 >
                   {t('chat.approvalMode.cancel')}
                 </button>
@@ -288,7 +296,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
           ) : (
             <>
               {isUnknown && (
-                <p className="px-3 pb-1 pt-1.5 text-micro leading-snug text-[rgb(var(--c-warn))]">
+                <p className="px-3 pb-1 pt-1.5 text-aux leading-snug text-[rgb(var(--c-warn))]">
                   {t('chat.approvalMode.unknownHint')}
                 </p>
               )}
@@ -362,7 +370,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
                     closeMenu()
                     void router.navigate({ to: '/settings', search: { tab: 'connectors' } })
                   }}
-                  className="mt-1 flex w-full items-center gap-2 border-t border-ink-border-soft px-3 py-1.5 text-left text-micro text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+                  className="mt-1 flex w-full items-center gap-2 border-t border-ink-border-soft px-3 py-1.5 text-left text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
                 >
                   <Settings2 size={12} strokeWidth={2} className="shrink-0" />
                   {t('chat.approvalMode.settingsLink')}

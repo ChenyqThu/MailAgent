@@ -42,7 +42,7 @@ const ICON_BTN =
   'grid h-7 w-7 place-items-center rounded-md transition-[color,background-color,transform] duration-fast'
 
 const MENU_ITEM =
-  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg'
+  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg'
 
 // 阴影由 `.glass-pop` 自带的 `--pop-shadow` 提供 —— 这里**不能**再挂 `shadow-[…]`：
 // authored 的 `.glass-pop` 排在 `@tailwind utilities` **之后**，同特异度下源码序后者胜，
@@ -160,8 +160,8 @@ export function ComposerPlusMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         className={cn(
-          'relative grid size-7 shrink-0 place-items-center rounded-full transition-colors duration-fast',
-          open ? 'bg-coral/10 text-coral' : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg'
+          'relative grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] transition-colors duration-fast',
+          open ? 'bg-ink-4 text-ink-fg' : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg'
         )}
       >
         {triggerBody}

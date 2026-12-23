@@ -36,7 +36,10 @@ afterEach(() => {
   cleanup()
 })
 
-function stubChatHelpers(status: string, messages: unknown[]): Parameters<typeof useAISDKRuntime>[0] {
+function stubChatHelpers(
+  status: string,
+  messages: unknown[]
+): Parameters<typeof useAISDKRuntime>[0] {
   return {
     status,
     messages,
@@ -151,10 +154,33 @@ describe('TurnProcessGroup — unified auto-collapse timeline', () => {
         role: 'assistant',
         parts: [
           { type: 'reasoning', text: 'step 0', state: 'done' },
-          { type: 'tool-email_search_fulltext', toolCallId: 't1', state: 'output-available', input: { query: 'first-hidden' }, output: { items: [] } },
-          { type: 'tool-email_get', toolCallId: 't2', state: 'output-available', input: {}, output: {} },
-          { type: 'tool-email_body', toolCallId: 't3', state: 'output-available', input: {}, output: {} },
-          { type: 'tool-kos_query', toolCallId: 't4', state: 'input-available', input: { q: 'visible-last' } }
+          {
+            type: 'tool-email_search_fulltext',
+            toolCallId: 't1',
+            state: 'output-available',
+            input: { query: 'first-hidden' },
+            output: { items: [] }
+          },
+          {
+            type: 'tool-email_get',
+            toolCallId: 't2',
+            state: 'output-available',
+            input: {},
+            output: {}
+          },
+          {
+            type: 'tool-email_body',
+            toolCallId: 't3',
+            state: 'output-available',
+            input: {},
+            output: {}
+          },
+          {
+            type: 'tool-kos_query',
+            toolCallId: 't4',
+            state: 'input-available',
+            input: { q: 'visible-last' }
+          }
         ]
       }
     ]
@@ -168,7 +194,7 @@ describe('TurnProcessGroup — unified auto-collapse timeline', () => {
     await waitFor(() => expect(screen.getByText('first-hidden')).toBeTruthy())
   })
 
-  test('renders borderless hairline rail without heavy box or competing shimmer inside group', async () => {
+  test('renders indented steps without heavy box or competing shimmer inside group', async () => {
     const runningTurn = [
       USER,
       {
@@ -192,7 +218,8 @@ describe('TurnProcessGroup — unified auto-collapse timeline', () => {
     expect(group.className).not.toContain('bg-ink-2')
     expect(group.className).not.toContain('rounded-lg')
     expect(group.querySelector('.shimmer-text')).toBeNull()
-    expect(group.querySelector('.border-l.border-ink-border-soft')).toBeTruthy()
+    // 展开的步骤靠缩进表示层级，不画线。
+    expect(group.querySelector('[class*="border"]')).toBeNull()
     expect(group.querySelectorAll('.timeline-step-enter').length).toBe(3)
     expect(screen.getByText('先核对历史告警邮件。')).toBeTruthy()
   })
@@ -231,7 +258,13 @@ describe('TurnProcessGroup — unified auto-collapse timeline', () => {
               input: { query: 'evicted-step' },
               output: { items: [] }
             },
-            { type: 'tool-email_get', toolCallId: 't2', state: 'output-available', input: {}, output: {} },
+            {
+              type: 'tool-email_get',
+              toolCallId: 't2',
+              state: 'output-available',
+              input: {},
+              output: {}
+            },
             {
               type: 'tool-kos_query',
               toolCallId: 't3',
@@ -261,8 +294,20 @@ describe('TurnProcessGroup — unified auto-collapse timeline', () => {
               input: { query: 'evicted-step' },
               output: { items: [] }
             },
-            { type: 'tool-email_get', toolCallId: 't2', state: 'output-available', input: {}, output: {} },
-            { type: 'tool-email_body', toolCallId: 't3', state: 'output-available', input: {}, output: {} },
+            {
+              type: 'tool-email_get',
+              toolCallId: 't2',
+              state: 'output-available',
+              input: {},
+              output: {}
+            },
+            {
+              type: 'tool-email_body',
+              toolCallId: 't3',
+              state: 'output-available',
+              input: {},
+              output: {}
+            },
             {
               type: 'tool-kos_query',
               toolCallId: 't4',
@@ -279,7 +324,10 @@ describe('TurnProcessGroup — unified auto-collapse timeline', () => {
 
       await waitFor(() => expect(screen.getByText('展开全部 4 步')).toBeTruthy())
       expect(animateSpy).toHaveBeenCalled()
-      const firstCall = animateSpy.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions]
+      const firstCall = animateSpy.mock.calls[0] as unknown as [
+        Keyframe[],
+        KeyframeAnimationOptions
+      ]
       expect(firstCall[0]).toEqual([
         { transform: expect.stringMatching(/^translateY\(\d+px\)$/) },
         { transform: 'translateY(0)' }

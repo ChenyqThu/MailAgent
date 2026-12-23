@@ -122,8 +122,7 @@ export function AgentThread({
           scrollToBottomOnInitialize={!restoringScroll}
           className={cn(
             // overflow-x-hidden 显式钉死横轴：overflow-y-auto 会把未声明的 overflow-x 隐式当 auto，
-            // 窄浮窗/抽屉里 composer 的 edge-light 外扩（inset:-glow）+ strands banner 任何溢出都会触发
-            // 横向滚动条（dogfood 反馈）。显式 hidden 根治，且裁掉的只是远端很淡的外发光。
+            // 窄浮窗/抽屉里 strands banner 任何溢出都会触发横向滚动条。
             'scrollbar-thin relative flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto scroll-smooth px-4 pt-4',
             !isEmpty && 'chat-viewport-fade',
             // 空态：welcome + composer 整组垂直居中（"new chat"）。Strands 现是 AgentWelcome 文案上方的
@@ -135,7 +134,7 @@ export function AgentThread({
             {quietEmpty === undefined ? (
               <AgentWelcome override={welcomeOverride} />
             ) : (
-              <p className="px-0.5 text-body text-ink-fg-2">{quietEmpty}</p>
+              <p className="px-0.5 text-aux text-ink-fg-2">{quietEmpty}</p>
             )}
           </AuiIf>
 
@@ -152,13 +151,10 @@ export function AgentThread({
             className={cn(
               'relative mx-auto flex w-full max-w-[var(--thread-max-width)] flex-col gap-3 pb-3',
               // 空态：footer 不铺底色，让 Strands 氛围背景在 composer 周围连续透出。
-              // 有消息：sticky docked 到底部。dogfood 反馈：进对话/出 suggestions 后叠一层
-              // bg-ink-1 会与 composer 自带的 bg-ink-2 圆角卡形成双层「底色框」→ 去掉不铺底色，
-              // 让 composer 卡像空态一样悬浮。composer 卡本身不透明（BorderGlow --rb-card-bg
-              // = ink-2）已遮挡其正后方滚动的消息；composer 在 footer 最底、pb-3 之上，其下无消息
-              // 渲染，故无穿透。（0804 dogfood 1d 起 footer 里已无 suggestion chips —— 追问 chips
-              // 搬进了最后一条助手消息的尾部，随消息流一起滚动。）
-              (!isEmpty || quietEmpty !== undefined) && 'sticky bottom-0 mt-auto'
+              // 有消息：停在底部，铺内容板的底色。输入框的浅灰底是半透明的，不铺底色滚过的消息会透
+              // 出来；顶上一小段渐变让消息淡出，看不到底色的边。
+              (!isEmpty || quietEmpty !== undefined) &&
+                'sticky bottom-0 mt-auto bg-[var(--aa-cutout)] before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3.5 before:bg-[linear-gradient(to_top,var(--aa-cutout),transparent)]'
             )}
           >
             {isEmpty && quietEmpty !== undefined ? null : <AgentScrollToBottom />}
@@ -174,9 +170,7 @@ export function AgentThread({
               chip 同处对话框内，故整块下沉给 AgentComposer → ComposerFrame 的 chip 行。这里只
               负责把宿主给的节点传下去；`readOnly` 时 composer 整个不渲染，chip 也随之消失，
               与下沉前同义。 */}
-            {!readOnly && (
-              <AgentComposer contextChip={contextChip} quiet={quietEmpty !== undefined} />
-            )}
+            {!readOnly && <AgentComposer contextChip={contextChip} />}
             {quietEmpty === undefined ? (
               <AuiIf condition={isNewChatView}>
                 <AuiIf condition={(s) => s.composer.isEmpty}>
@@ -225,7 +219,7 @@ function AgentWelcome({
       {override?.icon != null ? (
         <>
           <h1
-            className="relative flex flex-wrap animate-in items-center justify-center gap-2.5 fade-in slide-in-from-bottom-1 fill-mode-both text-2xl font-semibold text-ink-fg duration-200"
+            className="relative flex flex-wrap animate-in items-center justify-center gap-2.5 fade-in slide-in-from-bottom-1 fill-mode-both text-subj font-semibold text-ink-fg duration-200"
             data-welcome-agent-row
           >
             {override.titlePre != null && <span className="shrink-0">{override.titlePre}</span>}
@@ -236,18 +230,18 @@ function AgentWelcome({
             </span>
             <span className="min-w-0 text-balance">{override.title}</span>
           </h1>
-          <p className="relative mt-2 text-aux text-ink-fg-3">{override.hint}</p>
+          <p className="relative mt-2 text-aux text-ink-fg-2">{override.hint}</p>
         </>
       ) : (
         <>
-          {/* 固定成右侧一栏时地方窄，事项标题又可能很长：字号降一级，最多两行。 */}
+          {/* 固定成右侧一栏时地方窄，事项标题又可能很长：最多两行。 */}
           <h1
             title={override?.title}
-            className="relative animate-in fade-in slide-in-from-bottom-1 fill-mode-both text-balance text-2xl font-semibold text-ink-fg duration-200 [[data-chat-dock=column]_&]:line-clamp-2 [[data-chat-dock=column]_&]:text-subj"
+            className="relative animate-in fade-in slide-in-from-bottom-1 fill-mode-both text-balance text-subj font-semibold text-ink-fg duration-200 [[data-chat-dock=column]_&]:line-clamp-2"
           >
             {override?.title ?? t('agentView.welcome')}
           </h1>
-          <p className="relative mt-2 text-aux text-ink-fg-3">
+          <p className="relative mt-2 text-aux text-ink-fg-2">
             {override?.hint ?? t('agentView.emptyHint')}
           </p>
         </>

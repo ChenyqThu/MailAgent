@@ -1,31 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
-import {
-  CheckCircle2,
-  CircleDashed,
-  Clock3,
-  ExternalLink,
-  OctagonX,
-  Square,
-  XCircle
-} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { cn } from '@shared/lib/cn'
 
 import type { AgentRunState, ReportAgentConfig } from '@shared/api/types'
 import type { AgentCallReference } from '@shared/agentCallReference'
+import { StepIcon } from '@shared/agent-activity'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
+import { formatList } from '@shared/lib/formatList'
 import { AgentAvatar } from '@shared/components/agents/AgentAvatar'
 import { requestOpenAgentSession } from '@shared/state/ai-chat-panel'
 import { projectAgentCallState, type AgentCallProjectedState } from '@shared/lib/agentCallState'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
 import { resolveAiGatewayBaseUrl } from '../../runtime/flags'
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
+import { ChatNotice } from '../../components/ChatNotice'
+import { ApprovalActions, CardFrame, CardHead, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { FailureInline } from '@shared/components/feedback/FailureInline'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
-import { deriveCardPhase } from '../_cardShell.lib'
+import { CARD_BUTTON, deriveCardPhase } from '../_cardShell.lib'
 import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 
 const POLL_MS = 3_000
@@ -178,17 +173,8 @@ function projectedView(run: AgentRunPoll, previous: AgentCallView): AgentCallVie
   }
 }
 
-function statusIcon(status: AgentCallView['status']): React.ReactNode {
-  if (status === 'completed') return <CheckCircle2 size={15} />
-  if (status === 'failed') return <OctagonX size={15} />
-  if (status === 'stopped') return <XCircle size={15} />
-  if (status === 'waiting_approval') return <Clock3 size={15} />
-  return <CircleDashed size={15} className="animate-spin motion-reduce:animate-none" />
-}
-
 export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.Element {
-  const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const phase = deriveCardPhase(props)
   const args = useMemo(() => parseArgs(props.args), [props.args])
@@ -321,11 +307,11 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
     ].filter((item): item is string => item != null)
     return (
       <CardFrame
-        icon={
+        leading={
           <AgentAvatar
             agentId={args.agent_id ?? 'unknown-agent'}
             config={facts?.avatar}
-            size={16}
+            size={20}
           />
         }
         title={t('chat.agentCallCard.approvalTitle')}
@@ -343,11 +329,11 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
                   </HoverTip>
                 ))}
             </p>
-            <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-meta text-ink-fg-2">
+            <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-aux text-ink-fg-1">
               {args.instruction || t('chat.agentCallCard.noInstruction')}
             </p>
           </div>
-          <div className="rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-2 text-meta text-ink-fg-2">
+          <div className="text-aux text-ink-fg-2">
             <p>{t('chat.agentCallCard.contextCount', { count: contextRefCount(args) })}</p>
             <p className="mt-1 font-medium text-ink-fg">
               {facts == null && !factsFailed
@@ -373,62 +359,67 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
   if (phase === 'rejected' || phase === 'expired' || phase === 'error') {
     return (
       <CardFrame
-        icon={
+        leading={
           <AgentAvatar
             agentId={args.agent_id ?? 'unknown-agent'}
             config={facts?.avatar}
-            size={16}
+            size={20}
           />
         }
         title={t('chat.agentCallCard.title')}
         phase={phase}
       >
-        <TerminalBanner phase={phase} />
+        {phase === 'error' ? (
+          <ToolRunFailure
+            title={t('chat.agentCallCard.error')}
+            action={t('chat.agentCallCard.title')}
+            result={props.result}
+          />
+        ) : (
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
+        )}
       </CardFrame>
     )
   }
 
   if (!view) {
     return (
-      <section className="my-1.5 rounded-[var(--r-card)] border border-ink-border-soft bg-ink-1 px-3 py-2.5">
-        <p className="text-aux font-medium text-ink-fg">{t('chat.agentCallCard.title')}</p>
-        <p className="mt-1 text-meta text-ink-fg-3">{t('chat.agentCallCard.invalid')}</p>
-      </section>
+      <Surface className="my-2">
+        <CardHead title={t('chat.agentCallCard.title')} />
+        <p className="text-aux text-ink-fg-3">{t('chat.agentCallCard.invalid')}</p>
+      </Surface>
     )
   }
 
   const refs = view.references ?? inputReferences(args, view.sessionId)
   const terminal = ['completed', 'failed', 'stopped'].includes(view.status)
   return (
-    <section
-      className="my-1.5 min-w-0 overflow-hidden rounded-[var(--r-card)] border border-ink-border-soft bg-ink-1"
-      aria-label={t('chat.agentCallCard.title')}
-    >
-      <div className="flex items-center gap-2 border-b border-ink-border-soft px-3 py-2">
-        <AgentAvatar agentId={view.agentId} config={facts?.avatar} size={20} />
-        <span className="min-w-0 flex-1 truncate text-aux font-medium text-ink-fg">
-          {view.agentTitle}
-        </span>
-        <span
-          className={cn(
-            'inline-flex items-center gap-1 rounded-full bg-ink-2 px-2 py-0.5 font-medium text-ink-fg-2',
-            metaCls
-          )}
-        >
-          {statusIcon(view.status)}
-          {t(`chat.agentCallCard.status.${view.status}`)}
-        </span>
-      </div>
-      <div className="space-y-2.5 px-3 py-2.5">
+    <Surface role="group" className="my-2 min-w-0" aria-label={t('chat.agentCallCard.title')}>
+      <CardHead
+        title={view.agentTitle}
+        leading={<AgentAvatar agentId={view.agentId} config={facts?.avatar} size={20} />}
+        status={
+          <StatusText
+            tone={view.status === 'failed' ? 'fail' : 'neutral'}
+            icon={
+              view.status === 'running' ? (
+                <StepIcon state="running" className="h-3.5 w-3.5" />
+              ) : undefined
+            }
+            className="shrink-0"
+          >
+            {t(`chat.agentCallCard.status.${view.status}`)}
+          </StatusText>
+        }
+      />
+      <div className="space-y-2">
         {(view.status === 'queued' || view.status === 'running') && (
           <p className="text-aux text-ink-fg-2">
             {view.summary || t(`chat.agentCallCard.${view.status}Hint`)}
           </p>
         )}
         {view.status === 'waiting_approval' && (
-          <div className="rounded-md border border-warn/30 bg-warn/10 px-2.5 py-2 text-aux text-ink-fg">
-            {t('chat.agentCallCard.waitingHint')}
-          </div>
+          <ChatNotice tone="warn">{t('chat.agentCallCard.waitingHint')}</ChatNotice>
         )}
         {view.status === 'completed' && (
           <div>
@@ -436,10 +427,10 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
               {view.finalAnswer || view.summary || t('chat.agentCallCard.emptyAnswer')}
             </p>
             {view.truncated && (
-              <p className="mt-1 text-meta text-warn">{t('chat.agentCallCard.truncated')}</p>
+              <p className="mt-1 text-aux text-warn">{t('chat.agentCallCard.truncated')}</p>
             )}
             {typeof view.durationMs === 'number' && (
-              <p className="mt-1 text-meta text-ink-fg-3">
+              <p className="mt-1 text-aux text-ink-fg-3">
                 {t('chat.agentCallCard.duration', {
                   seconds: Math.max(0, Math.round(view.durationMs / 1000))
                 })}
@@ -451,47 +442,43 @@ export function CustomAgentCallCard(props: ToolCallMessagePartProps): React.JSX.
           <FailureInline
             title={t('chat.agentCallCard.notFinished')}
             error={view.error ?? new Error(t('chat.agentCallCard.unknownError'))}
+            className="text-aux"
           />
         )}
         {view.status === 'completed' && refs.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {refs.map((ref, index) => (
-              <span
-                key={`${ref.type}:${String(ref.id)}:${index}`}
-                className="rounded-full border border-ink-border-soft bg-ink-2 px-2 py-0.5 text-meta text-ink-fg-2"
-              >
-                {ref.title || `${ref.type}:${String(ref.id)}`}
-              </span>
-            ))}
-          </div>
+          <p className="break-words text-aux text-ink-fg-2">
+            {t('chat.sources.label')}
+            {formatList(
+              refs.map((ref) => ref.title || `${ref.type}:${String(ref.id)}`),
+              i18n.language,
+              'unit'
+            )}
+          </p>
         )}
-        {actionError && <FailureInline title={actionError.title} error={actionError.cause} />}
-        <div className="flex flex-wrap items-center gap-2 border-t border-ink-border-soft pt-2">
-          <button
-            type="button"
-            onClick={openSession}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-ink-border-soft bg-ink-2 px-2.5 text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-3"
-          >
-            <ExternalLink size={12} />
+        {actionError && (
+          <FailureInline title={actionError.title} error={actionError.cause} className="text-aux" />
+        )}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button variant="ghost" size="sm" onClick={openSession} className={CARD_BUTTON}>
             {t('chat.agentCallCard.openSession')}
-          </button>
+          </Button>
           {!terminal && (view.status === 'queued' || view.status === 'running') && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={actionBusy}
               onClick={() => void stopOrCancel()}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-danger/30 bg-danger/10 px-2.5 text-aux text-danger transition-opacity duration-fast hover:opacity-80 disabled:opacity-40"
+              className={CARD_BUTTON}
             >
-              <Square size={11} fill="currentColor" />
               {t(
                 view.status === 'queued'
                   ? 'chat.agentCallCard.cancelQueued'
                   : 'chat.agentCallCard.stop'
               )}
-            </button>
+            </Button>
           )}
         </div>
       </div>
-    </section>
+    </Surface>
   )
 }

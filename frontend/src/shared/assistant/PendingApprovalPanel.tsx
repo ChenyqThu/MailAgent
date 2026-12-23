@@ -36,7 +36,6 @@
 import { useId, useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { qk } from '@shared/lib/queryKeys'
@@ -44,12 +43,21 @@ import { ageLabel } from '@shared/lib/ageLabel'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { Checkbox } from '@shared/components/ui/checkbox'
+import { Button } from '@shared/components/ui/button'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
+import { ChatNotice } from '@shared/assistant/components/ChatNotice'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { approvalFieldLabel, factHoldsAfter } from '@shared/assistant/approvalFields'
 import { PendingApprovalDetails } from '@shared/assistant/PendingApprovalDetails'
-import { ApprovalActions } from '@shared/assistant/tools/_cardShell'
+import {
+  ApprovalActions,
+  CardCheck,
+  CardHead,
+  CardTextArea
+} from '@shared/assistant/tools/_cardShell'
+import { CARD_FOCUS } from '@shared/assistant/tools/_cardShell.lib'
 import { useApprovalPaletteCommands } from '@shared/assistant/tools/useApprovalPaletteCommands'
 import { useApprovalCard } from '@shared/assistant/tools/approvalKeyboard'
 import { formatToolDisplayTitle } from '@shared/assistant/tools/toolNarration'
@@ -60,7 +68,6 @@ import {
   postRememberWebPolicy,
   type PendingApprovalInfo
 } from '@shared/assistant/approvalRecordClient'
-import { ReportIcon } from '@shared/components/agents/primitives'
 import { ruleCoversCall } from '@shared/assistant/rules/decision'
 import { recipientsFromInput } from '@shared/assistant/rules/recipients'
 import { RuleFromCardSheet } from '@shared/assistant/rules/RuleFromCardSheet'
@@ -196,7 +203,6 @@ export function PendingApprovalPanel({
   onDecideBusyChange?: (busy: boolean, sessionId: number | null) => void
 }): React.ReactElement | null {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const qc = useQueryClient()
   // Prefix-shared with qk.agentApprovalPending(sessionId) so existing invalidations
   // (AgentRecordView's settle handler) still hit; refreshKey extends the key without breaking them.
@@ -211,6 +217,7 @@ export function PendingApprovalPanel({
   })
   const pending = q.data ?? null
   const titleId = useId()
+  const editRegionId = useId()
   const { cardProps, statusRef } = useApprovalCard(
     pending?.approvalId ?? null,
     t('chat.approvalShell.announce')
@@ -378,94 +385,62 @@ export function PendingApprovalPanel({
   if (pending) {
     const ago = ageLabel(t, pending.ageMs)
     return (
-      <div
+      <Surface
         {...cardProps}
         data-in-record-approval-card
         aria-labelledby={titleId}
-        className="mx-auto w-full max-w-[var(--thread-max-width)] rounded-xl border border-ai/30 bg-ink-2 px-3.5 py-3"
+        className={cn('mx-auto w-full max-w-[var(--thread-max-width)]', CARD_FOCUS)}
       >
         <span ref={statusRef} role="status" className="sr-only" />
-        <div className="flex items-center gap-2">
-          <ReportIcon name="bell" size={13} />
-          <span id={titleId} className="text-aux font-medium text-ink-fg">
-            {t('agents.custom.runs.approvalTitle')}
-          </span>
-          <span className="text-meta text-ink-fg-3 ml-auto">{ago}</span>
-        </div>
-        <div className="mt-1.5 text-aux text-ink-fg-2 leading-snug">
+        <CardHead
+          title={t('agents.custom.runs.approvalTitle')}
+          titleId={titleId}
+          status={<StatusText className="shrink-0">{ago}</StatusText>}
+        />
+        <div className="text-aux leading-snug text-ink-fg-2">
           {approvalBody(t, agentName, pending.toolName)}
         </div>
         <PendingApprovalDetails pending={pending} edits={editedOverlay(rows, editValues)} />
         {rows.length > 0 && (
-          <div className="mt-2">
-            <button
-              type="button"
-              aria-expanded={editOpen}
-              onClick={() => setEditOpen(!editOpen)}
-              className={cn(
-                'rounded-md text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2',
-                metaCls
-              )}
-            >
-              {editOpen
-                ? t('agents.custom.runs.editParamsClose')
-                : t('agents.custom.runs.editParams')}
-            </button>
-            <CollapsibleRegion
-              key={pending.approvalId}
-              expanded={editOpen}
-              unmountOnExit
-              bodyClassName="mt-1.5 space-y-2 rounded-md border border-ink-border-soft bg-ink-1/60 px-2.5 py-2"
-            >
-              <div className="text-meta text-ink-fg-3">
-                {t('agents.custom.runs.editParamsHint')}
-              </div>
-              {rows.map((row) => (
-                <label key={row.name} className="block">
-                  <span className="mb-0.5 block text-aux text-ink-fg-3">
-                    {approvalFieldLabel(row.name, t)}
-                  </span>
-                  <textarea
-                    rows={row.kind === 'list' ? 2 : 3}
-                    value={editValues[row.name] ?? row.initial}
-                    onChange={(e) => setEditValues({ ...editValues, [row.name]: e.target.value })}
-                    className={cn(
-                      'w-full resize-y rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1.5',
-                      'text-aux text-ink-fg focus:border-ink-border focus:outline-none'
-                    )}
-                  />
-                </label>
-              ))}
-            </CollapsibleRegion>
-          </div>
+          <CollapsibleRegion
+            key={pending.approvalId}
+            id={editRegionId}
+            expanded={editOpen}
+            unmountOnExit
+            bodyClassName="space-y-2 pt-3"
+          >
+            <div className="text-aux text-ink-fg-3">{t('agents.custom.runs.editParamsHint')}</div>
+            {rows.map((row) => (
+              <label key={row.name} className="block">
+                <span className="mb-1 block text-aux text-ink-fg-2">
+                  {approvalFieldLabel(row.name, t)}
+                </span>
+                <CardTextArea
+                  rows={row.kind === 'list' ? 2 : 3}
+                  value={editValues[row.name] ?? row.initial}
+                  onChange={(e) => setEditValues({ ...editValues, [row.name]: e.target.value })}
+                />
+              </label>
+            ))}
+          </CollapsibleRegion>
         )}
         {rememberToolAvailable && (
-          <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-md border border-ink-border-soft bg-ink-1/60 px-2.5 py-2">
-            <Checkbox checked={rememberTool} onCheckedChange={setRememberTool} className="mt-0.5" />
-            <span className="text-aux text-ink-fg-2">
-              {t('agents.custom.runs.rememberTool')}
-              <span className="mt-0.5 block text-ink-fg-3">
-                {t('agents.custom.runs.rememberToolHint', {
-                  tool: formatToolDisplayTitle(pending.toolName, t)
-                })}
-              </span>
-            </span>
-          </label>
+          <CardCheck
+            checked={rememberTool}
+            onChange={setRememberTool}
+            label={t('agents.custom.runs.rememberTool')}
+            hint={t('agents.custom.runs.rememberToolHint', {
+              tool: formatToolDisplayTitle(pending.toolName, t)
+            })}
+          />
         )}
         {isAgentWebFetch && (
-          <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-md border border-ink-border-soft bg-ink-1/60 px-2.5 py-2">
-            <Checkbox
-              checked={rememberDomain}
-              onCheckedChange={setRememberDomain}
-              className="mt-0.5"
-            />
-            <span className="text-aux text-ink-fg-2">
-              {t('agents.custom.runs.rememberDomain')}
-              <span className="mt-0.5 block text-ink-fg-3">
-                {t('agents.custom.runs.rememberDomainHint')}
-              </span>
-            </span>
-          </label>
+          <CardCheck
+            checked={rememberDomain}
+            onChange={setRememberDomain}
+            label={t('agents.custom.runs.rememberDomain')}
+            hint={t('agents.custom.runs.rememberDomainHint')}
+          />
         )}
         <ApprovalActions
           // Same reason as the scratch reset above: the action row owns the reject-reason draft, and
@@ -480,8 +455,23 @@ export function PendingApprovalPanel({
           // into the model-visible `execution-denied {reason}` on the resumed turn.
           onReject={(reason) => decide('reject', reason)}
           rejectReason
+          extra={
+            rows.length > 0 ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-expanded={editOpen}
+                aria-controls={editRegionId}
+                onClick={() => setEditOpen(!editOpen)}
+              >
+                {editOpen
+                  ? t('agents.custom.runs.editParamsClose')
+                  : t('agents.custom.runs.editParams')}
+              </Button>
+            ) : undefined
+          }
         />
-      </div>
+      </Surface>
     )
   }
 
@@ -509,7 +499,7 @@ export function PendingApprovalPanel({
       return (
         <div
           data-in-record-approval-check-failed
-          className="mx-auto w-full max-w-[var(--thread-max-width)] rounded-lg border border-ink-border bg-ink-3/70"
+          className="mx-auto w-full max-w-[var(--thread-max-width)] rounded-[var(--r-card)] bg-[var(--surface-card)]"
         >
           <QueryErrorState
             title={t('agents.custom.runs.approvalCheckFailed')}
@@ -521,12 +511,12 @@ export function PendingApprovalPanel({
       )
     }
     return (
-      <div
+      <ChatNotice
         data-in-record-approval-expired
-        className="mx-auto w-full max-w-[var(--thread-max-width)] rounded-lg border border-ink-border bg-ink-3/70 px-3 py-2 text-meta text-ink-fg-2"
+        className="mx-auto w-full max-w-[var(--thread-max-width)]"
       >
         {t('agents.custom.runs.approvalExpired')}
-      </div>
+      </ChatNotice>
     )
   }
   return null

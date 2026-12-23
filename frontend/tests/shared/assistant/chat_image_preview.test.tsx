@@ -240,7 +240,7 @@ describe('composer 待发送 chip — 图片出缩略图', () => {
     await waitFor(() => expect(container.querySelector('img')).toBeTruthy())
     expect(revoked).toHaveLength(0)
 
-    fireEvent.click(screen.getByRole('button', { name: 'remove' }))
+    fireEvent.click(screen.getByRole('button', { name: '移除附件' }))
     await waitFor(() => expect(capturedAui!.composer().getState().attachments).toHaveLength(0))
     await waitFor(() => expect(revoked).toEqual([created[0]]))
   })

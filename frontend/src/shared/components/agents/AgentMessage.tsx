@@ -7,7 +7,7 @@
 //     getAssistantPartComponents() (text → Streamdown, reasoning → collapsible, tools → ToolTraceCard
 //     + A2UI by_name) PLUS a working indicator on the Empty slot — a shimmer line while a streamed
 //     reply has no content yet (the "thinking" moment before the first token).
-//   - User: right-aligned subtle bubble (bg-ink-3), demo-neutral (not the accent fill).
+//   - User: right-aligned neutral bubble, no border (not the accent fill).
 // EditComposer / SystemMessage reuse the shared renderers (no demo-specific layout needed in Phase 7).
 // Independent from the right pane: the runtime is provider-based (no singleton), so these render
 // safely inside the same AssistantRuntimeProvider that AgentConversation mounts.
@@ -52,20 +52,20 @@ export function AgentUserMessage(): React.JSX.Element {
     // 可视顶部留白的手段：pt-2.5 撑出视觉间隙，-mt-2.5 把撑高抵消掉，让消息流里的纵向间距逐像素不变。
     // 🔴 这两个 class 必须成对存在——删掉任意一个都会打破"留白但不改变行间距"的平衡，别当作冗余清理掉。
     <MessagePrimitive.Root className="group mx-auto flex w-full max-w-[var(--thread-max-width)] flex-col items-end pt-2.5 -mt-2.5">
-      <div className="relative max-w-[80%]">
+      <div className="relative max-w-[74%]">
         {hasBubbleContent && (
-          // 长 URL / 无空格长串必须能在词内断行, 否则撑破 max-w-[80%] 溢出聊天框(dogfood 08-14
+          // 长 URL / 无空格长串必须能在词内断行, 否则撑破 max-width 溢出聊天框(dogfood 08-14
           // owner 报: 粘一条 reddit 链接直接横向出界)。用 overflow-wrap:anywhere 而非 break-words:
           // 后者(break-word)不参与 min-content 计算, 在被 flex/max-w 约束的盒子里对单个超长 token
           // 仍会溢出; anywhere 会, 这正是这里需要的。break-all 不可用——它对中英文正文一律逐字断。
-          <div className="chat-user-enter rounded-2xl rounded-br-md border border-[var(--hairline)] bg-ink-3 px-3.5 py-2 text-body leading-relaxed text-ink-fg [overflow-wrap:anywhere]">
+          <div className="chat-user-enter rounded-[var(--r-card)] bg-ink-fg/[0.07] px-3 py-2 text-body leading-relaxed text-ink-fg [overflow-wrap:anywhere]">
             {/* dogfood 0903 —— 正文走共用的 UserMessageBody 而不是裸 Parts：run 期间入队的追问
                 是一条 `<queued_followups>` 信封消息，裸 Parts 会把那段 XML 原样打在气泡里
                 （owner 在事项跟进里撞到的就是这个）。 */}
             <UserMessageBody />
           </div>
         )}
-        {/* edit 按钮悬浮在气泡左侧外(demo idiom：absolute -translate-x-full)，hover 才出现(dogfood-2)。 */}
+        {/* 复制和编辑悬浮在气泡左侧外(demo idiom：absolute -translate-x-full)，hover 才出现(dogfood-2)。 */}
         <div className="absolute left-0 top-1/2 -translate-x-full -translate-y-1/2 pr-2">
           <UserActionBar />
         </div>
@@ -110,7 +110,7 @@ export function AgentAssistantMessage(): React.JSX.Element {
           助手消息带 followups 时壳会长出 chips 的高度，-mb-7 只吃掉其中 7 个单位，多出的部分才在
           gap-y-5 列表里占实际空间——即 0804 dogfood 1d 要的“chips 跟在 action bar 之后”新增高度。 */}
       <div className="-mb-7">
-        <div className="ml-1 flex min-h-7 items-center pr-1">
+        <div className="-ml-0.5 flex min-h-7 items-center pr-1">
           <AssistantActionBar inlineOnHover trailing={<MessageTiming />} />
         </div>
         <FollowupSuggestions className="ml-1 mt-1.5" />
@@ -121,7 +121,7 @@ export function AgentAssistantMessage(): React.JSX.Element {
 
 /** dogfood-3 — demo-fidelity 原位编辑（取代 re-export 的 shared EditComposer，后者无 MessagePrimitive.Root
  *  包裹 + self-end 导致编辑框脱离消息原位、跑到顶部）。复刻 demo base.tsx:898：MessagePrimitive.Root
- *  包裹让 assistant-ui 在该 user message 的原位渲染编辑框；内部 ComposerPrimitive ml-auto max-w-[85%]
+ *  包裹让 assistant-ui 在该 user message 的原位渲染编辑框；内部 ComposerPrimitive ml-auto max-w-[74%]
  *  右对齐成气泡形态（与 AgentUserMessage 对齐）+ footer 取消/更新。re-stream 走 runtime 的 onEdit
  *  适配器（与 shared EditComposer 同一条链路），仅布局换成原位 demo 形态。 */
 export function EditComposer(): React.JSX.Element {
@@ -136,21 +136,21 @@ export function EditComposer(): React.JSX.Element {
           if (sendDisabled) e.preventDefault()
           else offerEditUndo()
         }}
-        className="ml-auto flex w-full max-w-[85%] flex-col rounded-2xl border border-[var(--hairline)] bg-ink-2 shadow-[0_4px_16px_-8px_rgba(0,0,0,0.18),0_1px_2px_rgba(0,0,0,0.06)]"
+        className="ml-auto flex w-full max-w-[74%] flex-col rounded-[var(--r-card)] bg-[var(--surface-card)]"
       >
         <ComposerPrimitive.Input
           submitMode={sendDisabled ? 'none' : 'enter'}
           autoFocus
-          className="scrollbar-thin max-h-40 min-h-14 w-full resize-none bg-transparent px-4 pb-1 pt-3 text-body leading-relaxed text-ink-fg outline-none"
+          className="scrollbar-thin max-h-40 min-h-14 w-full resize-none bg-transparent px-3 pb-1 pt-2.5 text-body leading-relaxed text-ink-fg outline-none"
         />
-        <div className="mx-2.5 mb-2.5 flex items-center gap-1.5 self-end">
-          <ComposerPrimitive.Cancel className="h-8 rounded-full px-3.5 text-meta font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3">
+        <div className="mx-2 mb-2 flex items-center gap-1.5 self-end">
+          <ComposerPrimitive.Cancel className="h-7 rounded-[var(--r-ctl)] px-2.5 text-aux font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg">
             {t('chat.composer.cancel', { defaultValue: 'Cancel' })}
           </ComposerPrimitive.Cancel>
           <ComposerPrimitive.Send
             disabled={sendDisabled}
             onClick={offerEditUndo}
-            className="h-8 rounded-full bg-[rgb(var(--c-accent))] px-3.5 text-meta font-medium text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
+            className="h-7 rounded-[var(--r-ctl)] bg-[rgb(var(--c-accent))] px-2.5 text-aux font-medium text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
           >
             {t('chat.message.update', { defaultValue: 'Update' })}
           </ComposerPrimitive.Send>

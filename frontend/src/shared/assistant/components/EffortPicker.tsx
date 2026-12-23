@@ -15,9 +15,8 @@
 // 双 variant 分工抄 ModelPicker / ApprovalModePicker 的先例：'icon' = 邮件面 7×7 方角图标钮 ·
 // 'chip' = agent 面 7×7 圆钮。
 //
-// 🔴 弹层锚定 **right-0**（不是兄弟们的 left-0）：本控件在工具条**右组**（环 / effort / 模型 /
-// 发送），左锚会把 200px 弹层推出右边界。origin 同步改 'bottom right'，否则会从右缘外 200px
-// 处长出来。出入场配方其余部分与 MentionPopover 逐字同款（WP-03 体系）。
+// 弹层锚定：chip 在工具条左组，左对齐；icon 在右组，右对齐，左锚会把 200px 弹层推出右边界。
+// transformOrigin 跟着锚定的那一侧走，出入场配方其余部分与 MentionPopover 逐字同款（WP-03 体系）。
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -102,7 +101,12 @@ export function EffortPicker({
   const ref = useRef<HTMLDivElement>(null)
   const { shouldRender, scopeRef: menuRef } = useExitAnimation<HTMLDivElement>(open, {
     backdrop: false,
-    from: { autoAlpha: 0, y: 4, scale: 0.98, transformOrigin: 'bottom right' },
+    from: {
+      autoAlpha: 0,
+      y: 4,
+      scale: 0.98,
+      transformOrigin: variant === 'chip' ? 'bottom left' : 'bottom right'
+    },
     enterDuration: DUR.fast
   })
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -142,11 +146,11 @@ export function EffortPicker({
       className={cn(
         variant === 'icon'
           ? ICON_BTN
-          : 'grid size-7 shrink-0 place-items-center rounded-full transition-[color,background-color,transform] duration-fast',
+          : 'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] transition-[color,background-color,transform] duration-fast',
         disabled
           ? 'cursor-not-allowed text-ink-fg-3 opacity-50'
           : open
-            ? 'bg-coral/10 text-coral active:scale-[0.96]'
+            ? 'bg-ink-4 text-ink-fg active:scale-[0.96]'
             : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg active:scale-[0.96]'
       )}
     >
@@ -158,7 +162,13 @@ export function EffortPicker({
   return (
     // 定宽图标钮：包裹层是工具条那行的 flex item，明确 shrink-0，让窄宽度下的收缩落到旁边
     // 能 truncate 的模型 / 授权 chip 上（两面的触发器都是 28px 方钮，没有可压的文字）。
-    <div className="relative shrink-0" ref={ref}>
+    <div
+      className={cn(
+        'relative shrink-0',
+        variant === 'chip' && 'group-data-[narrow]/composer:static'
+      )}
+      ref={ref}
+    >
       <HoverTip
         text={disabled ? t('chat.effort.unsupported') : `${label} · ${activeText}`}
         side="top"
@@ -174,7 +184,8 @@ export function EffortPicker({
           // 右组控件 → right-0（见文件头）。宽度 200：档位名 + 「默认」标注 + 选中点，够用且
           // 在 320px 窄面里从右缘往左量也不越界。阴影走 `.glass-pop` 自带的 --pop-shadow。
           className={cn(
-            'absolute bottom-full right-0 z-50 mb-1.5 w-[200px] rounded-[var(--r-ctl)] py-1',
+            'absolute bottom-full z-50 mb-1.5 w-[200px] rounded-[var(--r-ctl)] py-1',
+            variant === 'chip' ? 'left-0' : 'right-0',
             'glass-pop'
           )}
         >
@@ -191,7 +202,7 @@ export function EffortPicker({
                   setOpen(false)
                 }}
                 className={cn(
-                  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta',
+                  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux',
                   'transition-colors duration-fast',
                   active
                     ? 'bg-coral/10 font-medium text-coral'
@@ -201,7 +212,7 @@ export function EffortPicker({
                 <TierIcon tier={tier} />
                 <span className="min-w-0 flex-1 truncate">{tierLabel(tier)}</span>
                 {tier === control.defaultTier && (
-                  <span className="shrink-0 text-micro text-ink-fg-3">
+                  <span className="shrink-0 text-aux text-ink-fg-3">
                     {t('chat.effort.default')}
                   </span>
                 )}
@@ -209,7 +220,7 @@ export function EffortPicker({
             )
           })}
           {control.passthroughUnknown && (
-            <p className="mt-1 border-t border-ink-border-soft px-3 pb-0.5 pt-1.5 text-micro leading-snug text-ink-fg-3">
+            <p className="mt-1 border-t border-ink-border-soft px-3 pb-0.5 pt-1.5 text-aux leading-snug text-ink-fg-3">
               {t('chat.effort.hedge')}
             </p>
           )}

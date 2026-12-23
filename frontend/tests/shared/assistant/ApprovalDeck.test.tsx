@@ -31,7 +31,10 @@ afterEach(() => {
   cleanup()
 })
 
-function stubChatHelpers(status: string, messages: unknown[]): Parameters<typeof useAISDKRuntime>[0] {
+function stubChatHelpers(
+  status: string,
+  messages: unknown[]
+): Parameters<typeof useAISDKRuntime>[0] {
   return {
     status,
     messages,
@@ -118,7 +121,7 @@ describe('ApprovalDeck — stacked multi-approval presentation', () => {
     render(<Harness messages={messages} />)
 
     const deck = await waitFor(() => screen.getByTestId('approval-deck'))
-    expect(deck.textContent).toContain('待批准 (1 / 2)')
+    expect(deck.textContent).toContain('待批准 1 / 2')
     expect(screen.getByText('https://example.test/one')).toBeTruthy()
     expect(screen.queryByText('https://example.test/two')).toBeNull()
 
@@ -132,14 +135,14 @@ describe('ApprovalDeck — stacked multi-approval presentation', () => {
 
     fireEvent.click(nextBtn)
     await waitFor(() => expect(screen.getByText('https://example.test/two')).toBeTruthy())
-    expect(deck.textContent).toContain('待批准 (2 / 2)')
+    expect(deck.textContent).toContain('待批准 2 / 2')
     expect(screen.queryByText('https://example.test/one')).toBeNull()
     expect(prevBtn.disabled).toBe(false)
     expect(nextBtn.disabled).toBe(true)
 
     fireEvent.click(prevBtn)
     await waitFor(() => expect(screen.getByText('https://example.test/one')).toBeTruthy())
-    expect(deck.textContent).toContain('待批准 (1 / 2)')
+    expect(deck.textContent).toContain('待批准 1 / 2')
   })
 
   test('← / → switch cards, focus lands on the new card and never on its Approve button', async () => {
@@ -196,10 +199,12 @@ describe('ApprovalDeck — stacked multi-approval presentation', () => {
       }
     ]
 
-    const { rerender } = render(<Harness messages={threePending} Assistant={AgentAssistantMessage} />)
+    const { rerender } = render(
+      <Harness messages={threePending} Assistant={AgentAssistantMessage} />
+    )
 
     const deck = await waitFor(() => screen.getByTestId('approval-deck'))
-    expect(deck.textContent).toContain('待批准 (1 / 3)')
+    expect(deck.textContent).toContain('待批准 1 / 3')
     // Three pending approvals -> capped at 2 ghost stack layers
     expect(screen.getAllByTestId('approval-deck-ghost')).toHaveLength(2)
 
@@ -207,7 +212,7 @@ describe('ApprovalDeck — stacked multi-approval presentation', () => {
     fireEvent.click(nextBtn)
     fireEvent.click(nextBtn)
     await waitFor(() => expect(screen.getByText('https://example.test/three')).toBeTruthy())
-    expect(deck.textContent).toContain('待批准 (3 / 3)')
+    expect(deck.textContent).toContain('待批准 3 / 3')
 
     // Resolve the 3rd approval -> deck shrinks to [0, 1], activeIndex clamps safely from 2 -> 1
     const twoPending = [
@@ -224,7 +229,9 @@ describe('ApprovalDeck — stacked multi-approval presentation', () => {
     ]
     rerender(<Harness messages={twoPending} Assistant={AgentAssistantMessage} />)
 
-    await waitFor(() => expect(screen.getByTestId('approval-deck').textContent).toContain('待批准 (2 / 2)'))
+    await waitFor(() =>
+      expect(screen.getByTestId('approval-deck').textContent).toContain('待批准 2 / 2')
+    )
     expect(screen.getByText('https://example.test/two')).toBeTruthy()
     expect(screen.getAllByTestId('approval-deck-ghost')).toHaveLength(1)
 
@@ -302,7 +309,10 @@ describe('ApprovalDeck — stacked multi-approval presentation', () => {
       fireEvent.click(screen.getByRole('button', { name: '下一项' }))
       await waitFor(() => expect(screen.getByText('https://example.test/two')).toBeTruthy())
       expect(animateSpy).toHaveBeenCalledTimes(1)
-      const [, options] = animateSpy.mock.calls[0] as unknown as [Keyframe[], KeyframeAnimationOptions]
+      const [, options] = animateSpy.mock.calls[0] as unknown as [
+        Keyframe[],
+        KeyframeAnimationOptions
+      ]
       expect(options).toMatchObject({
         duration: 220,
         easing: 'cubic-bezier(0.4, 0, 0.2, 1)'

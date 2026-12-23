@@ -125,6 +125,7 @@
     },
     "scrollToBottom": "滚动到底部",
     "composer": {
+      "ariaLabel": "输入消息",
       "placeholder": "给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）"
     },
     "mention": {

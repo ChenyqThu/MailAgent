@@ -15,7 +15,6 @@
 // 走的是 rehype-harden，不会执行脚本；这里不额外放 HTML 直通口。
 
 import { useTranslation } from 'react-i18next'
-import { FileInput, FilePen, FilePlus, FolderInput, Trash2 } from 'lucide-react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
@@ -23,35 +22,14 @@ import { displayPath } from '@shared/components/library/fileMeta'
 import { useLibraryFileQuery } from '@shared/components/library/hooks'
 import { TRASH_TTL_DAYS } from '@shared/libraryConstants'
 
-import { ApprovalActions, CardDetails, CardFrame, TerminalBanner } from '../_cardShell'
+import { ChatNotice } from '../../components/ChatNotice'
+import { ApprovalActions, CardDetails, CardFrame, CardParams, TerminalBanner, type CardParam } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 import {
   LIBRARY_WRITE_COPY_KEY,
   readLibraryWriteInput,
-  rendersAsMarkdown,
-  type LibraryWriteShape
+  rendersAsMarkdown
 } from './libraryWriteCard.lib'
-
-function iconFor(shape: LibraryWriteShape): React.ReactNode {
-  if (shape === 'overwrite') return <FilePen size={13} strokeWidth={2} />
-  if (shape === 'append') return <FileInput size={13} strokeWidth={2} />
-  if (shape === 'move') return <FolderInput size={13} strokeWidth={2} />
-  if (shape === 'delete') return <Trash2 size={13} strokeWidth={2} />
-  return <FilePlus size={13} strokeWidth={2} />
-}
-
-/** 一行「标签：位置」。显示资料库里看到的名字，真实路径放在悬停里供逐字核对。 */
-function PathLine({ label, path }: { label: string; path: string }): React.JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <div className="flex min-w-0 items-baseline gap-1.5">
-      <span className="shrink-0 text-meta text-ink-fg-3">{label}</span>
-      <span title={path} className="min-w-0 break-all text-meta text-ink-fg">
-        {displayPath(path, t)}
-      </span>
-    </div>
-  )
-}
 
 export function LibraryWriteCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { toolName, args, argsText, respondToApproval } = props
@@ -69,50 +47,65 @@ export function LibraryWriteCard(props: ToolCallMessagePartProps): React.JSX.Ele
   const copy = LIBRARY_WRITE_COPY_KEY[input.shape]
   const markdown = rendersAsMarkdown(input.path ?? detail.data?.path ?? null)
 
+  // 显示资料库里看到的名字，真实路径放在悬停里供逐字核对。
+  const pathValue = (path: string): React.JSX.Element => (
+    <span title={path}>{displayPath(path, t)}</span>
+  )
+  const rows: CardParam[] = []
+  if (resolvedPath !== null) {
+    rows.push({
+      id: 'path',
+      label: t(
+        input.shape === 'move'
+          ? 'chat.libraryWriteCard.fromLabel'
+          : 'chat.libraryWriteCard.fileLabel'
+      ),
+      value: pathValue(resolvedPath)
+    })
+  }
+  if (input.targetPath !== null) {
+    rows.push({
+      id: 'target',
+      label: t('chat.libraryWriteCard.toLabel'),
+      value: pathValue(input.targetPath)
+    })
+  }
+  if (input.changeNote !== null) {
+    rows.push({ id: 'note', label: t('chat.libraryWriteCard.noteLabel'), value: input.changeNote })
+  }
+
   const onApprove = (): Promise<void> => respondToApproval({ approved: true })
   const onReject = (reason?: string): Promise<void> =>
     respondToApproval({ approved: false, reason })
 
   return (
     <CardFrame
-      icon={iconFor(input.shape)}
       title={t(`chat.libraryWriteCard.${copy}.title`)}
       phase={phase}
     >
-      <div className="flex flex-col gap-1">
-        {resolvedPath !== null ? (
-          <PathLine
-            label={t(input.shape === 'move' ? 'chat.libraryWriteCard.fromLabel' : 'chat.libraryWriteCard.fileLabel')}
-            path={resolvedPath}
-          />
-        ) : null}
-        {input.targetPath !== null ? (
-          <PathLine label={t('chat.libraryWriteCard.toLabel')} path={input.targetPath} />
-        ) : null}
-        {input.changeNote !== null ? (
-          <div className="text-aux text-ink-fg-2">{input.changeNote}</div>
-        ) : null}
-      </div>
+      <CardParams items={rows} />
 
       {/* overwrite 没带 `expected_hash` = 不基于任何已读版本直接盖掉现有正文。服务端此时按
           「新建语义」判，路径已存在会 409；但只要模型带了 file_id 走的就是覆写，用户有权
           在批准前知道这一次没有版本基线。 */}
       {input.shape === 'overwrite' && !input.hasExpectedHash ? (
-        <div className="mt-1.5 text-meta text-warn">{t('chat.libraryWriteCard.noBaseline')}</div>
+        <ChatNotice tone="warn" className="mt-1.5">
+          {t('chat.libraryWriteCard.noBaseline')}
+        </ChatNotice>
       ) : null}
       {input.shape === 'delete' ? (
-        <div className="mt-1.5 text-meta text-ink-fg-2">
+        <div className="mt-1.5 text-aux text-ink-fg-2">
           {t('chat.libraryWriteCard.trashNote', { days: TRASH_TTL_DAYS })}
         </div>
       ) : null}
 
       {input.content !== null && input.content.length > 0 ? (
         <CardDetails label={t(`chat.libraryWriteCard.${copy}.contentLabel`)}>
-          <div className="scrollbar-thin mt-1 max-h-72 overflow-auto rounded-md border border-ink-border-soft bg-ink-2 px-2.5 py-2">
+          <div className="scrollbar-thin mt-1 max-h-72 overflow-auto">
             {markdown ? (
               <TranslatedBody text={input.content} />
             ) : (
-              <pre className="whitespace-pre-wrap break-all font-mono text-meta text-ink-fg">
+              <pre className="whitespace-pre-wrap break-all font-mono text-aux text-ink-fg-1">
                 {input.content}
               </pre>
             )}
@@ -121,7 +114,7 @@ export function LibraryWriteCard(props: ToolCallMessagePartProps): React.JSX.Ele
       ) : null}
 
       <ApprovalActions onApprove={onApprove} onReject={onReject} rejectReason />
-      {phase === 'rejected' || phase === 'expired' ? <TerminalBanner phase={phase} /> : null}
+      {phase === 'rejected' || phase === 'expired' ? <TerminalBanner phase={phase} reason={props.approval?.reason} /> : null}
     </CardFrame>
   )
 }

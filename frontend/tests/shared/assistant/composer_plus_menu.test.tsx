@@ -380,7 +380,7 @@ describe('composer 四个弹层 — 出入场（退场播完才卸载）', () =>
 })
 
 describe('ComposerPlusMenu — agent 面落点', () => {
-  test('AgentComposer 左组 = [+][滑块][授权]，「+」在最前且没有独立的 connector 圆钮', async () => {
+  test('AgentComposer 左组「+」在最前、滑块第二、授权在最后且没有独立的 connector 圆钮', async () => {
     render(
       <Harness>
         <AgentComposer />
@@ -392,7 +392,9 @@ describe('ComposerPlusMenu — agent 面落点', () => {
     const buttons = Array.from(row!.querySelectorAll('button'))
     expect(buttons.indexOf(plus as HTMLButtonElement)).toBe(0)
     expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.tools.label')))).toBe(1)
-    expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.approvalMode.label')))).toBe(2)
+    expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.approvalMode.label')))).toBe(
+      buttons.length - 1
+    )
     // 独立的「外部连接」钮已经不在动作行里（入口只剩滑块菜单这一处）。
     expect(screen.queryByLabelText(i18n.t('chat.connectors.label'))).toBeNull()
   })

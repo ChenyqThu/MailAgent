@@ -49,7 +49,7 @@ describe('ReasoningText — W3-① 折叠头耗时', () => {
     expect(screen.queryByText(/思考了/)).toBeNull()
 
     rerender(<ReasoningText {...reasoning('推理完了。', false)} />)
-    await waitFor(() => expect(screen.getByText(/^思考了 \d+(\.\d)?[sm]/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/^思考了 \d+(\.\d+)? ?(毫秒|秒|分)/)).toBeTruthy())
     expect(screen.queryByText('思考过程')).toBeNull()
   })
 })

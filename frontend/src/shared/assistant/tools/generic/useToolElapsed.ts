@@ -19,6 +19,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { formatDuration } from '@shared/format'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 
 /** Re-render cadence while a tool runs.
@@ -41,6 +42,11 @@ export function formatToolDuration(ms: number): string {
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
   const total = Math.floor(ms / 1000)
   return `${Math.floor(total / 60)}m${String(total % 60).padStart(2, '0')}s`
+}
+
+/** 已经停住的用时，写成人看的（「6秒」「1分钟3秒」）；不到 10 秒时留一位小数。 */
+export function settledDuration(ms: number, locale: string): string {
+  return formatDuration(ms / 1000, locale, ms < 10_000 ? 1 : 0)
 }
 
 /**

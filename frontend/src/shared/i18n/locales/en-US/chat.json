@@ -90,7 +90,8 @@
       "statusOk": "Done",
       "statusError": "Failed",
       "statusDenied": "Rejected",
-      "statusExpired": "Approval expired"
+      "statusExpired": "Approval expired",
+      "statusStopped": "Stopped"
     },
     "toolTitle": {
       "email_list_filter": "Filter mailbox",
@@ -268,7 +269,7 @@
       }
     },
     "approvalDeck": {
-      "counter": "Pending approval ({current} / {total})",
+      "counter": "Awaiting approval {current} / {total}",
       "prev": "Previous",
       "next": "Next"
     },
@@ -315,7 +316,8 @@
         "web": "Web access: {level}",
         "connectors": "External services: {count}",
         "tools": "Allowed tools: {count}"
-      }
+      },
+      "error": "Could not call this agent"
     },
     "customAgentCard": {
       "titleCreate": "Create Custom Agent",
@@ -415,7 +417,8 @@
       "yes": "Yes",
       "no": "No",
       "empty": "(empty)",
-      "inherited": "(not specified; kept from the original email or draft)"
+      "inherited": "(not specified; kept from the original email or draft)",
+      "scripts": "Scripts"
     },
     "approvalShell": {
       "countdown": "Expires in {time}",
@@ -446,7 +449,8 @@
       "rejectReasonLabel": "Reason for rejecting (optional)",
       "rejectReasonPlaceholder": "Say why, and what you want done instead",
       "rejectConfirm": "Confirm rejection",
-      "rejectBack": "Back"
+      "rejectBack": "Back",
+      "rejectedReason": "Reason: {reason}"
     },
     "toolError": {
       "connectorUnreachable": "Couldn't reach the external service. Check your network, or reconnect it in Settings → Tools & MCP.",
@@ -615,7 +619,18 @@
       "enabledYes": "Turned on right after publishing",
       "enabledNo": "Stays off after publishing",
       "replaceWarning": "This replaces the installed version; existing version trust becomes stale.",
-      "approve": "Publish"
+      "approve": "Publish",
+      "name": "Skill",
+      "filesLabel": "Files",
+      "tests": "Test cases",
+      "testKind": {
+        "positive": "Should trigger",
+        "negative": "Should not trigger",
+        "expected_output": "Expected output"
+      },
+      "testMissing": "{name} (missing)",
+      "published": "Published.",
+      "error": "The skill was not published"
     },
     "skillUninstallCard": {
       "title": "Uninstall skill",
@@ -914,15 +929,15 @@
       "completed": "Context compacted",
       "failed": "Context compact failed",
       "notNeeded": "Context is already within the compact target",
-      "tokensBefore": "Before",
-      "tokensAfter": "After (estimated)",
-      "model": "Model",
-      "reason": "Reason",
       "reasonValue": {
         "manual": "Manual",
         "threshold": "Threshold",
         "overflow": "Overflow recovery"
-      }
+      },
+      "before": "Before {tokens}",
+      "after": "After about {tokens}",
+      "why": "Reason: {reason}",
+      "scope": "Compacted through message #{from} with {model}; messages from #{to} are kept as is"
     },
     "queuedInput": {
       "queued": "Will send after the current task finishes",
@@ -1031,7 +1046,8 @@
       "actionCount": "{action} ×{count}",
       "moreActions": "+{n} more",
       "showAllSteps": "Show all {count} steps",
-      "resultCount": "Returned {count} results"
+      "resultCount": "Returned {count} results",
+      "elapsed": "{duration}"
     },
     "spinnerVerbs": {
       "pool": [
@@ -1236,7 +1252,8 @@
       },
       "delete": {
         "title": "Delete file"
-      }
+      },
+      "noteLabel": "Note"
     },
     "artifactWriteCard": {
       "title": "Interactive artifact",
@@ -1249,7 +1266,8 @@
       "preview": "Preview",
       "openPreview": "Open interactive preview",
       "htmlSourceLabel": "HTML source",
-      "codeSourceLabel": "TSX component source"
+      "codeSourceLabel": "TSX component source",
+      "fileCount": "{count} files"
     },
     "standingRules": {
       "releasedBy": {
@@ -1355,6 +1373,9 @@
         "E_INVALID_ARG": "The rule did not pass validation. Adjust it and try again.",
         "generic": "The rule was not created. It can be retried."
       }
+    },
+    "sources": {
+      "label": "Sources:"
     }
   },
   "groupChat": {

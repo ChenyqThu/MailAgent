@@ -64,7 +64,7 @@ export function FollowupSuggestions({
     <div
       data-testid="followup-suggestions"
       className={cn(
-        'flex flex-wrap gap-2 transition-opacity duration-slow motion-reduce:transition-none',
+        'flex flex-wrap gap-1.5 transition-opacity duration-slow motion-reduce:transition-none',
         revealed ? 'opacity-100' : 'opacity-0 pointer-events-none',
         className
       )}
@@ -76,11 +76,11 @@ export function FollowupSuggestions({
           autoSend
           disabled={sendDisabled}
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border border-ink-border-soft bg-ink-2 px-3 py-1.5 text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3',
+            'inline-flex items-center gap-1.5 rounded-[var(--r-ctl)] bg-ink-fg/[0.06] px-2.5 py-1 text-left text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-fg/10 hover:text-ink-fg',
             sendDisabled && 'cursor-not-allowed opacity-50'
           )}
         >
-          <CornerDownRight size={13} strokeWidth={1.75} className="shrink-0 text-coral" />
+          <CornerDownRight size={13} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
           {fu}
         </ThreadPrimitive.Suggestion>
       ))}

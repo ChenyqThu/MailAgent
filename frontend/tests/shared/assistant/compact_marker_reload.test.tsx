@@ -7,7 +7,7 @@
 // 🔴 这条闸必须真挂 runtime：只测 chatMessageToUIMessage 的形状，拦不住「形状对了但运行时仍拒收」。
 
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
@@ -108,7 +108,9 @@ describe('压缩标记回放进 runtime', () => {
       </QueryClientProvider>
     )
     expect(await screen.findByText('已压缩上下文')).toBeTruthy()
-    expect(screen.getByText('#1040 → #1041')).toBeTruthy()
     expect(screen.getByText('接着说')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /已压缩上下文/ }))
+    expect(screen.getByText(/#1040.*#1041/)).toBeTruthy()
+    expect(screen.getByText('十节摘要正文')).toBeTruthy()
   })
 })

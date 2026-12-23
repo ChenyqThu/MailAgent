@@ -232,7 +232,7 @@ function TurnStopwatch({
   const elapsed = useToolElapsed(live)
   if (!live || elapsed === null) return null
   return (
-    <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3" title={title}>
+    <span className="shrink-0 text-aux tabular-nums text-ink-fg-3" title={title}>
       {formatToolDuration(elapsed)}
     </span>
   )
@@ -473,8 +473,12 @@ export function TurnPresence({ config, className }: TurnPresenceProps): React.JS
       config={config ?? identity.config}
       imageSrc={config ? undefined : identity.imageSrc}
       assistantName={identity.name}
-      // 认得出原因时，消息底部的说明框已经写清楚了。
-      errorReason={classifyTurnError(errorText) === 'unknown' ? errorText : undefined}
+      // 认得出原因时，消息底部的说明已经写清楚了；JSON 原文只放在那里的详情里。
+      errorReason={
+        classifyTurnError(errorText) === 'unknown' && !/^[[{]/.test(errorText)
+          ? errorText
+          : undefined
+      }
       liveLabel={liveLabel}
       className={className}
     />
@@ -544,7 +548,7 @@ export function BackgroundRunPresence({
         <LiveSentence text={statusText} shimmer={reduce || shimmerClaimed} />
       </span>
       <BackgroundStopwatch anchorMs={startedAt} title={t('chat.runStatus.elapsed')} />
-      <span className="truncate text-meta text-ink-fg-3">{t('chat.runStatus.backgroundHint')}</span>
+      <span className="truncate text-aux text-ink-fg-3">{t('chat.runStatus.backgroundHint')}</span>
     </PresenceRow>
   )
 }
@@ -560,7 +564,7 @@ function BackgroundStopwatch({
   const elapsed = useRunElapsed(anchorMs)
   if (elapsed === null) return null
   return (
-    <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3" title={title}>
+    <span className="shrink-0 text-aux tabular-nums text-ink-fg-3" title={title}>
       {formatRunElapsed(elapsed)}
     </span>
   )
