@@ -1034,13 +1034,9 @@
       "openLlmDashboard": "Open AI Usage",
       "rangeAria": "Usage time range",
       "range": {
-        "24h": "24 hours",
-        "7d": "7 days",
-        "30d": "30 days"
+        "24h": "24 hours"
       },
       "callsCount": "{count, plural, one {# call} other {# calls}}",
-      "refreshAria": "Refresh usage analytics",
-      "loading": "Loading usage analytics…",
       "loadError": "Couldn't load usage stats. The background service may still be starting.",
       "emptyRange": "No AI calls in this period yet. Usage shows up here after you chat with the assistant or run automations.",
       "emptyBreakdown": "No breakdown entries yet.",

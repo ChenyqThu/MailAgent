@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 // 按收信方式显示设置：只对 Mail.app 有用的在「邮件账户与连接」，文件夹页只有 DavMail 才有。
 
-import * as React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 

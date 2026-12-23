@@ -589,18 +589,17 @@ const adminLlmRoute = createRoute({
     search.focus === 'kos' ? { focus: 'kos' } : {}
 })
 
-// /admin/kanban?focus=deadLetter|davmail|teams|outbox — 直达看板里的某个区块。
-export type KanbanFocus = 'deadLetter' | 'davmail' | 'teams' | 'outbox'
+// /admin/kanban?focus=… — 直达看板里的某个区块。
+const KANBAN_FOCUSES = ['deadLetter', 'davmail', 'teams', 'outbox', 'database'] as const
+export type KanbanFocus = (typeof KANBAN_FOCUSES)[number]
 
 const adminKanbanRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'kanban',
   component: lazyRouteComponent(() => import('./components/layout/AdminLayout'), 'AdminLayout'),
   validateSearch: (search: Record<string, unknown>): { focus?: KanbanFocus } => {
-    const focus = search.focus
-    return focus === 'deadLetter' || focus === 'davmail' || focus === 'teams' || focus === 'outbox'
-      ? { focus }
-      : {}
+    const focus = KANBAN_FOCUSES.find((known) => known === search.focus)
+    return focus ? { focus } : {}
   }
 })
 

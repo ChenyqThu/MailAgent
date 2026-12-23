@@ -198,7 +198,7 @@ export const KOS_MISSING = {
   missing_keys: ['KOS_MCP_BASE', 'MAILAGENT_BULK_CLIENT_ID']
 }
 
-/** 有失败的处理分布、知识库入库有失败和错误码、用量日志有成功和失败的记录。 */
+/** 有失败的处理分布、知识大脑入库有失败和错误码、用量日志有成功和失败的记录。 */
 export async function usageTrouble(page: Page): Promise<void> {
   await reply(page, '/api/llm/stats', LLM_STATS)
   await reply(page, '/api/kos/stats', KOS_ACTIVE)

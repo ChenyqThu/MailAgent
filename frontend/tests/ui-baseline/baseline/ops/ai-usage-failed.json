@@ -1,29 +1,31 @@
 {
   "AI 用量": [
-    "button「知识大脑入库需处理：没读到，点击处理」",
-    "button「刷新用量统计」",
+    "button「检查配置」",
+    "button「刷新」",
     "button「重新加载」",
     "button「复制详情」",
     "button「全部」",
     "button「仅异常」",
-    "button「清空」 [不可用]",
-    "button「7 天」",
-    "button「30 天」",
-    "button「90 天」"
-  ],
-  "AI 用量 / banner": [
-    "button「检查配置」"
+    "button「清空」 [不可用]"
   ],
   "AI 用量 / 统计时间窗口": [
     "button「24 小时」",
     "button「7 天」",
-    "button「30 天」"
+    "button「30 天」",
+    "button「90 天」"
   ],
   "主导航": [
+    "button「后台服务：正常，点击查看」",
+    "button「数据库版本：v87，点击查看」",
+    "button「Teams 通道：正常，点击查看」",
+    "button「没写进 Notion：0，点击查看」",
+    "button「等待回写：0，点击查看」",
+    "button「知识大脑入库：没读到，点击处理」",
+    "button「待批准：0，点击查看」",
     "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
-  "主导航 / navigation": [
-    "button「AI 用量」",
-    "button「同步状态」"
+  "主导航 / 运维": [
+    "button「同步状态」",
+    "button「AI 用量」"
   ]
 }

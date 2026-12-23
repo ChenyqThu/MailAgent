@@ -1,6 +1,6 @@
 // Phase 4 WP-4E — Cross-DB LLM Usage, Prompt Cache Hit Rate, & Probe Diagnostics hook.
 
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { request } from '@shared/api/http_client'
 import { qk } from '@shared/lib/queryKeys'
@@ -103,6 +103,8 @@ export function useLlmUsage(
   isLoading: boolean
   isFetching: boolean
   error: unknown
+  /** 最近一次成功的时间，epoch 毫秒；还没成功过是 0。 */
+  dataUpdatedAt: number
   refetch: () => Promise<unknown>
 } {
   const q = useQuery({
@@ -110,13 +112,16 @@ export function useLlmUsage(
     queryFn: (): Promise<LlmUsageData> => fetchLlmUsage(range),
     enabled,
     staleTime: 15_000,
-    retry: false
+    retry: false,
+    // 换时间范围时先留着旧数字，版面不跳。
+    placeholderData: keepPreviousData
   })
   return {
     data: q.data && typeof q.data.summary === 'object' ? q.data : null,
     isLoading: q.isLoading,
     isFetching: q.isFetching,
     error: q.error,
+    dataUpdatedAt: q.dataUpdatedAt,
     refetch: (): Promise<unknown> => q.refetch()
   }
 }

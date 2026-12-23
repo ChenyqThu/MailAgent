@@ -1034,13 +1034,9 @@
       "openLlmDashboard": "前往「AI 用量」",
       "rangeAria": "统计时间窗口",
       "range": {
-        "24h": "24 小时",
-        "7d": "7 天",
-        "30d": "30 天"
+        "24h": "24 小时"
       },
       "callsCount": "{count} 次",
-      "refreshAria": "刷新用量统计",
-      "loading": "正在聚合用量统计…",
       "loadError": "用量统计没加载出来，可能是后台服务还在启动。",
       "emptyRange": "这段时间里还没有 AI 调用。和助手对话或运行自动化后，这里会显示用量。",
       "emptyBreakdown": "暂无明细数据。",

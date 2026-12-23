@@ -68,25 +68,25 @@ afterEach(() => {
 })
 
 describe('DavMailHealthCard — 登录到期格', () => {
-  test('充裕（> 3 天）→ 约 N 天，正常色，按钮不突出', async () => {
+  test('充裕（> 3 天）→ 约 N 天，不上警告色，按钮不突出', async () => {
     const cell = await renderCard(health({ auth_days_left: 26.6 }))
     expect(cell.textContent).toBe('登录约 26 天后过期')
-    expect(cell.className).toContain('text-ok')
-    expect(reauthButton().getAttribute('data-emphasis')).toBeNull()
+    expect(cell.className).not.toMatch(/text-(warn|fail)/)
+    expect(reauthButton().getAttribute('data-attention')).toBeNull()
   })
 
   test('≤ 3 天 → warning 色 + 按钮突出', async () => {
     const cell = await renderCard(health({ level: 'warning', auth_days_left: 2.8 }))
     expect(cell.textContent).toBe('登录约 2 天后过期')
     expect(cell.className).toContain('text-warn')
-    expect(reauthButton().getAttribute('data-emphasis')).toBe('primary')
+    expect(reauthButton().getAttribute('data-attention')).toBe('true')
   })
 
   test('≤ 0 → 已过期，critical 色 + 按钮突出', async () => {
     const cell = await renderCard(health({ level: 'critical', auth_days_left: -0.5 }))
     expect(cell.textContent).toBe('登录已过期')
     expect(cell.className).toContain('text-fail')
-    expect(reauthButton().getAttribute('data-emphasis')).toBe('primary')
+    expect(reauthButton().getAttribute('data-attention')).toBe('true')
   })
 
   test('到期时间悬停显示本地化的绝对时间，不露 ISO 原串', async () => {
@@ -110,7 +110,7 @@ describe('DavMailHealthCard — 登录到期格', () => {
   test('无记录（null）→ 说明怎么开始计时，不显示天数', async () => {
     const cell = await renderCard(health({ auth_days_left: null }))
     expect(cell.textContent).toBe('未记录（在 App 内重新认证一次后开始计时）')
-    expect(cell.className).toContain('text-ink-fg-3')
+    expect(cell.className).not.toMatch(/text-(warn|fail)/)
   })
 
   test('老 token 天数不再参与判断：90 天前刷新、无到期记录也不报红', async () => {
@@ -121,7 +121,7 @@ describe('DavMailHealthCard — 登录到期格', () => {
 
   test('LOGIN 失败 → 按钮突出（到期还早也一样）', async () => {
     await renderCard(health({ auth_days_left: 20, imap_login_ok: false }))
-    expect(reauthButton().getAttribute('data-emphasis')).toBe('primary')
+    expect(reauthButton().getAttribute('data-attention')).toBe('true')
   })
 
   test('OAuth 错误横幅里的按钮也能打开弹窗', async () => {

@@ -27,6 +27,15 @@ test('sync-trouble', async ({ app, page }) => {
   await app.pop('sync-dead-letter-delete', page.getByRole('button', { name: '删除' }).first())
 })
 
+// 左列收起后，页头要说有几项需要处理。
+test('sync-list-collapsed', async ({ app, page }) => {
+  await fx.syncTrouble(page)
+  await app.open('admin/kanban')
+  await app.click(page.getByRole('button', { name: '收起列表' }))
+  await expect(page.getByRole('button', { name: /项需要处理$/ })).toBeVisible()
+  await app.capture('sync-list-collapsed', { narrow: true })
+})
+
 for (const [name, health] of Object.entries(fx.DAVMAIL_STATES)) {
   test(name, async ({ app, page }) => {
     await fx.usesDavMail(page)
@@ -59,6 +68,17 @@ test('sync-partial-failed', async ({ app, page }) => {
   await app.capture('sync-partial-failed', { tall: true })
 })
 
+// 用量那节最多看 30 天；大标题滚出去后操作条补上页名。
+test('ai-usage-90-days', async ({ app, page }) => {
+  await app.open('admin/llm')
+  await app.click(page.getByRole('button', { name: '90 天' }))
+  await expect(page.getByText('最多看 30 天')).toBeVisible()
+  await app.capture('ai-usage-90-days')
+  await page.getByRole('heading', { name: 'AI 邮件预处理' }).scrollIntoViewIfNeeded()
+  await page.getByText('按模型拆分').scrollIntoViewIfNeeded()
+  await app.capture('ai-usage-scrolled')
+})
+
 test('ai-usage-trouble', async ({ app, page }) => {
   await fx.usageTrouble(page)
   let selftest = fx.selftest(['LLM_API_KEY is empty', 'LLM_API_BASE is empty'])
@@ -67,14 +87,18 @@ test('ai-usage-trouble', async ({ app, page }) => {
   )
   await app.open('admin/llm')
   await app.capture('ai-usage-trouble', { narrow: true, tall: true })
-  // 提示条几秒后自己消失，等它走了再拍，页面上的检查结果会一直留着。
-  const check = page.getByRole('button', { name: '检查配置' })
+  // 提示条几秒后自己消失，等它走了再拍，页面上的检查结果会一直留着。它弹在这个按钮的位置，
+  // 指针停在上面会暂停计时，点完先移开。
   const toasts = page.getByRole('button', { name: '关闭提示' })
-  await app.click(check)
+  const check = async (): Promise<void> => {
+    await page.getByRole('button', { name: '检查配置' }).click()
+    await page.mouse.move(0, 0)
+  }
+  await check()
   await expect(toasts).toHaveCount(0, { timeout: 10_000 })
   await app.capture('ai-selftest-missing')
   selftest = fx.selftest([])
-  await app.click(check)
+  await check()
   await expect(toasts).toHaveCount(0, { timeout: 10_000 })
   await app.capture('ai-selftest-ok')
 })
@@ -89,7 +113,7 @@ test('ai-usage-failed', async ({ app, page }) => {
   await fail(page, '/api/llm/stats', '/api/llm/providers/usage', '/api/kos/stats')
   await app.open('admin/llm')
   await expect(page.getByRole('button', { name: '重新加载' }).first()).toBeVisible()
-  // 页顶状态行里知识库那一格最后才出现。
-  await expect(page.getByRole('button', { name: /^知识大脑入库需处理/ })).toBeVisible()
+  // 左列里知识库那一项最后才出现。
+  await expect(page.getByRole('button', { name: /^知识大脑入库：/ })).toBeVisible()
   await app.capture('ai-usage-failed', { tall: true })
 })

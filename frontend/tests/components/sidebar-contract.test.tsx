@@ -42,7 +42,16 @@ const { gates, signals, spies } = vi.hoisted(() => ({
     platform: 'darwin' as 'darwin' | 'win32' | 'other'
   },
   signals: { dispatches: 0, groupUnread: 0 },
-  spies: { listEnriched: vi.fn().mockResolvedValue([]) }
+  spies: {
+    listEnriched: vi.fn().mockResolvedValue([]),
+    adminHealth: vi.fn().mockResolvedValue({
+      db_accessible: true,
+      db_version: 1,
+      db_version_expected: 1,
+      schema_ok: true,
+      tables_missing: []
+    })
+  }
 }))
 
 // 平台判定 —— gate `calendar`（Windows 日历出范围）与 `desktopMac`（资料库域 macOS-only，
@@ -139,7 +148,15 @@ vi.mock('@shared/hooks/useMailApi', () => ({
       list: vi.fn().mockResolvedValue({ items: [], total: 0 }),
       listRuns: vi.fn().mockResolvedValue({ items: [], total: 0 })
     },
-    today: { get: vi.fn().mockResolvedValue({ reply: [], nextHardPoint: null }) }
+    today: { get: vi.fn().mockResolvedValue({ reply: [], nextHardPoint: null }) },
+    // 运维左列的系统健康。
+    admin: {
+      health: spies.adminHealth,
+      stats: vi.fn().mockResolvedValue({ sync_store: { by_status: {} } }),
+      davmailHealth: vi.fn().mockResolvedValue({ enabled: false }),
+      systemAlerts: vi.fn().mockResolvedValue({ critical_count: 0 })
+    },
+    kos: { stats: vi.fn().mockResolvedValue({ enabled: false, gate: 'flag_off' }) }
   })
 }))
 
@@ -311,9 +328,9 @@ function railLabels(container: HTMLElement, scope = '[data-nav-rail]'): string[]
   )
 }
 
-/** 面板行的可见文案（NavRow 的 label span 是 .flex-1.truncate 那个）。 */
-function panelRowLabels(container: HTMLElement): string[] {
-  return Array.from(container.querySelectorAll('[data-nav-panel] .row')).map(
+/** 运维左列上半部分的页面行，不含下面的系统健康。 */
+function panelRowLabels(container: HTMLElement, panel = '[data-nav-panel]'): string[] {
+  return Array.from(container.querySelectorAll(`${panel} nav > button`)).map(
     (row) => (row.querySelector('span.flex-1') as HTMLElement | null)?.textContent?.trim() ?? ''
   )
 }
@@ -621,6 +638,18 @@ describe('DomainPanel ↔ nav registry 投影', () => {
   test('运维域：面板行 = registry 投影', async () => {
     const { container } = await renderShell('/admin/llm')
     expect(panelRowLabels(container)).toEqual(projectedPanel('ops'))
+    expect(projectedPanel('ops')).toEqual(['同步状态', 'AI 用量'])
+  })
+
+  test('系统健康只在运维打开时取数，别的主菜单不轮询它', async () => {
+    spies.adminHealth.mockClear()
+    for (const path of ['/', '/settings', '/admin/calendar']) {
+      await renderShell(path)
+      cleanup()
+    }
+    expect(spies.adminHealth).not.toHaveBeenCalled()
+    await renderShell('/admin/llm')
+    await waitFor(() => expect(spies.adminHealth).toHaveBeenCalledTimes(1))
   })
 
   // 08-27 批：所有域恒有二级栏，差别只在 registry NAV_DOMAINS.second ——
@@ -881,11 +910,7 @@ describe('全域 peek（09-01 侧栏批）', () => {
     // peek 里的是 DomainPanel 的 peek 变体（不是契约闸认的常驻那份）。
     expect(container.querySelectorAll('[data-nav-panel]')).toHaveLength(1)
     expect(container.querySelectorAll('[data-nav-panel-peek]')).toHaveLength(1)
-    expect(
-      Array.from(container.querySelectorAll('[data-nav-panel-peek] .row')).map((row) =>
-        (row.querySelector('span.flex-1') as HTMLElement | null)?.textContent?.trim()
-      )
-    ).toEqual(panelRowLabels(container))
+    expect(panelRowLabels(container, '[data-nav-panel-peek]')).toEqual(projectedPanel('ops'))
     // 左列边界不动：浮层脱流。
     expect(document.documentElement.style.getPropertyValue('--app-nav-w')).toBe('56px')
     fireEvent.keyDown(document, { key: 'Escape' })

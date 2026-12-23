@@ -26,6 +26,7 @@ import {
 } from '@shared/lib/settingsPages'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
+import { PageBar } from '../layout/PageBar'
 import {
   AI_TAB_ANCHOR_SCROLL_MT,
   FOCUS_ANCHOR_EVENT,
@@ -103,19 +104,6 @@ export function SettingsShell(): React.ReactElement {
     return () => window.removeEventListener(FOCUS_ANCHOR_EVENT, onFocusAnchor)
   }, [navigate, requestedPage])
 
-  // 大标题滚到固定条下面后，固定条补上页名。记的是「哪一页的标题看不见了」，换页时不会闪一下旧状态。
-  const [titleHiddenOn, setTitleHiddenOn] = React.useState<SettingsPageId | null>(null)
-  React.useEffect(() => {
-    const heading = contentRef.current?.querySelector('h1')
-    if (split || !heading || typeof IntersectionObserver === 'undefined') return undefined
-    const observer = new IntersectionObserver(
-      ([entry]) => setTitleHiddenOn(entry.isIntersecting ? null : page),
-      { root: contentRef.current, rootMargin: `-${headerHeight}px 0px 0px 0px` }
-    )
-    observer.observe(heading)
-    return () => observer.disconnect()
-  }, [page, split, headerHeight])
-
   const reduceMotion = useReducedMotion()
   useGSAP(
     () => {
@@ -138,16 +126,13 @@ export function SettingsShell(): React.ReactElement {
       )}
     >
       <div ref={headerRef} data-settings-bar className="sticky top-0 z-20 shrink-0 bg-ink-1">
-        <div className="flex h-11 items-center gap-1.5 px-4 text-body">
-          <span className="shrink-0 text-ink-fg-2">{t(settingsTabLabelKey(tab))}</span>
-          {titleHiddenOn === page ? (
-            // 页名已经在 h1 里，读屏不用再听一遍。
-            <span aria-hidden="true" className="flex min-w-0 items-center gap-1.5 text-ink-fg">
-              <span className="shrink-0">›</span>
-              <span className="truncate">{t(settingsPageTitleKey(page))}</span>
-            </span>
-          ) : null}
-        </div>
+        <PageBar
+          lead={t(settingsTabLabelKey(tab))}
+          title={split ? null : t(settingsPageTitleKey(page))}
+          page={page}
+          scrollRef={contentRef}
+          offset={headerHeight}
+        />
         <div className={cn(COLUMN, 'pb-2 empty:hidden')}>
           <RestartBanner />
         </div>

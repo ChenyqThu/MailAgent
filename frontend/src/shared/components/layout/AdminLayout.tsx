@@ -21,10 +21,8 @@ export function AdminLayout(): React.ReactElement {
       labelKey="nav.adminKanban"
       mainClassName="flex flex-1 min-w-0 min-h-0 overflow-hidden"
     >
-      <div className="flex-1 h-full min-h-0 min-w-0 overflow-y-auto scrollbar-thin">
-        {/* focus 变了就重新挂载：展开哪个区块只在挂载时定。 */}
-        <AdminPage key={focus} focus={focus} />
-      </div>
+      {/* focus 变了就重新挂载：展开哪个区块只在挂载时定。 */}
+      <AdminPage key={focus} focus={focus} />
     </PageFrame>
   )
 }

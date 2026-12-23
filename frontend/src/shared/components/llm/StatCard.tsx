@@ -1,52 +1,58 @@
-// /llm dashboard 的统计卡片。
-//
-// 从 LlmDashboardPage 抽出来是因为 issue #59 的「知识库入库」区（KosIngestSection）
-// 要用同一张卡 —— 留在页面文件里会形成 page ⇄ section 的循环 import。
-// 默认 tone='accent' 与抽出前逐字节一致；'warn' 是 dead 行专用的警示态。
+// 运维两页的一个数字：数字在上，名称和补充说明在下，不画框不铺底。
 
+import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+
+import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { cn } from '@shared/lib/cn'
 
-import { useStatLabelClass } from './statLabel'
+import { TechTip } from '../admin/OpsSection'
 
-export type StatCardTone = 'accent' | 'warn'
+export type StatTone = 'default' | 'warn' | 'fail'
+
+const VALUE_TONE: Record<StatTone, string> = {
+  default: 'text-ink-fg',
+  warn: 'text-warn',
+  fail: 'text-fail'
+}
 
 export function StatCard({
   label,
   value,
+  format,
   hint,
-  accent,
-  tone = 'accent'
+  techName,
+  tone = 'default'
 }: {
   label: string
-  value: React.ReactNode
-  hint?: React.ReactNode
-  accent?: boolean
-  tone?: StatCardTone
+  value: ReactNode
+  /** 数字怎么写，默认按当前语言加千分位。 */
+  format?: (value: number) => string
+  hint?: ReactNode
+  /** 后端字段名，悬停或键盘聚焦名称时显示。 */
+  techName?: string
+  tone?: StatTone
 }): React.ReactElement {
-  const labelClass = useStatLabelClass()
+  const { i18n } = useTranslation()
   return (
-    <div
-      className={cn(
-        // round 8c — 容器统一 accent 染色卡 (用户定稿「都要已处理那样的」),
-        // accent prop 只剩数字字色/字重差异。
-        'rounded-md border p-3',
-        tone === 'warn' ? 'border-warn/30 bg-warn/10' : 'border-coral/30 bg-coral/5'
-      )}
-    >
-      <div className={cn(labelClass, 'text-ink-fg-2 mb-1')}>{label}</div>
+    <div className="min-w-0">
+      {/* 滚动数字、文字和图标的行高各不相同，固定高度才能让一排的名称对齐。 */}
       <div
-        className={cn(
-          'text-lead tabular-nums',
-          tone === 'warn'
-            ? 'text-warn font-semibold'
-            : accent
-              ? 'text-coral font-semibold'
-              : 'text-ink-fg'
-        )}
+        className={cn('flex h-7 items-center text-xl font-semibold tabular-nums', VALUE_TONE[tone])}
       >
-        {value}
+        {typeof value === 'number' ? (
+          <NumberTicker
+            value={value}
+            format={format ?? ((n) => n.toLocaleString(i18n.language || undefined))}
+          />
+        ) : (
+          value
+        )}
       </div>
-      {hint && <div className="text-meta text-ink-fg-3 mt-1">{hint}</div>}
+      <div className="mt-0.5 text-aux text-ink-fg-2">
+        {techName ? <TechTip tip={techName}>{label}</TechTip> : label}
+      </div>
+      {hint != null ? <div className="break-words text-aux text-ink-fg-2">{hint}</div> : null}
     </div>
   )
 }

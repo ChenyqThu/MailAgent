@@ -17,10 +17,8 @@ export function LlmDashboardLayout(): React.ReactElement {
 
   return (
     <PageFrame labelKey="llm.title" mainClassName="flex flex-1 min-w-0 min-h-0 overflow-hidden">
-      <div className="flex-1 h-full min-h-0 min-w-0 overflow-y-auto scrollbar-thin">
-        {/* focus 变了就重新挂载：滚到哪个区块只在挂载时定。 */}
-        <LlmDashboardPage key={focus} focus={focus} />
-      </div>
+      {/* focus 变了就重新挂载：滚到哪个区块只在挂载时定。 */}
+      <LlmDashboardPage key={focus} focus={focus} />
     </PageFrame>
   )
 }
