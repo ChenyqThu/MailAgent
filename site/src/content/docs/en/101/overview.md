@@ -1,6 +1,6 @@
 ---
 title: What Is MailAgent
-description: A local-first personal AI workspace that starts from email—mail, matters, calendar, contacts, and a library live in one place, and a team of named, bounded agents handles the routine work while you weigh in on exceptions and decisions.
+description: A local-first personal AI workspace that starts from email—mail, Teams, tasks, matters, calendar, contacts, and a library live in one place, and a team of named, bounded agents handles the routine work while you weigh in on exceptions and decisions.
 ---
 
 ## In one sentence
@@ -19,15 +19,17 @@ MailAgent is a single desktop App with sync and AI built in—no separate Python
 
 | Domain | In one line | Learn more |
 |---|---|---|
-| **Today** | Everything that needs your attention today, in one page: pending approvals, today's meetings, mail waiting on a reply, matters coming due, and what agents produced overnight. | [Today](/en/101/today/) |
-| **Mail** | Processed on arrival: category, priority, summary, and a suggested action are written into the email itself; body and attachments are fully indexed for search. | [Daily Workflow: Inbox](/en/101/daily-inbox/) |
-| **Calendar** | Mailbox events, matter deadlines, and agent schedules aggregate onto one view, with drag-to-reschedule. | [Calendar](/en/101/calendar/) |
+| **Today** | Everything that needs your attention today, in one page: decisions waiting on you, messages to reply to, what the assistant is doing and has already done, and the meetings and deadlines coming up. | [Today](/en/101/today/) |
+| **Tasks** | One list for the things to do from your mail, Teams, calendar, and matters. Do each one yourself or hand it to the assistant. | [Tasks](/en/101/tasks/) |
+| **Mail** | Processed on arrival: category, priority, summary, and a suggested action are written into the email itself; body and attachments are fully indexed for search. | [Mail](/en/101/daily-inbox/) · [Writing, replying, and forwarding](/en/101/compose-reply/) · [Search](/en/101/search/) |
+| **Teams** | One-on-one chats, group chats, channels, and meeting chats sync to your machine, where you can search, reply, and have the assistant draft. Off by default; sign in to turn it on. | [Teams](/en/101/teams/) |
+| **Calendar** (macOS) | Mailbox events, matter deadlines, and agent schedules aggregate onto one view, with drag-to-reschedule. | [Calendar and meeting invites](/en/101/calendar/) |
 | **Matters** | Turn something you need to move forward into an object: background and goal, action items, stakeholders, linked resources, and a progress timeline. A follow-up agent only proposes updates—you accept them one by one. | [Matters](/en/101/matters/) |
 | **Contacts** | Profiles are built automatically from mail and meetings and merged by email address; AI-generated profiles cite their evidence. | [Contacts](/en/101/contacts/) |
 | **Library** (macOS) | Mount local folders and gather email and chat attachments into one file tree. Files stay where they are; what an agent can write is enforced by the server. | [Library](/en/101/library/) |
-| **AI Chat** | Summon the main agent from anywhere, `@`-mention an email, matter, file, or another agent; choose from many model providers. | [AI Chat panel](/en/101/ai-chat/) |
+| **AI Chat** | Summon the main agent from anywhere, `@`-mention an email, matter, file, or another agent; choose from many model providers. | [AI Chat](/en/101/ai-chat/) · [Models and providers](/en/101/models/) |
+| **A more proactive assistant** | The assistant spots things to do in new messages on its own. Set Autonomy to Careful and it asks first; set it to Proactive and it goes ahead when it is confident. Anything to be sent waits for you. | [A more proactive assistant](/en/101/autonomy/) |
 | **Team & custom agents** | The main agent has a name and an avatar; custom agents wake on schedules, new mail, calendar changes, or before meetings, and every run leaves a complete record. | [Team & custom agents](/en/101/team-agents/) |
-| **Group chat** (Labs) | Several agents take turns in the same group, with sub-threads for side discussions. | [Group chat](/en/101/group-chat/) |
 | **Reports** | Daily, weekly, and monthly reports with statistics computed by code; every number and citation links back to the source. | [Reports](/en/101/reports/) |
 | **Notification center** | A persistent panel for pending approvals, agent results, and system alerts, with a badge on the bell icon. | [Notification center](/en/101/notifications/) |
 | **Connectors** (MCP) | Bring external services such as Notion, Jira, or GitHub into the conversation, or hand inbox capabilities to your own agent. | [Connectors](/en/101/connectors/) |
@@ -53,14 +55,14 @@ MailAgent is a single desktop App with sync and AI built in—no separate Python
 | Model access | Bring your own API key for a model provider (pick from several built-in official templates), or point at a self-hosted OpenAI/Anthropic-compatible relay. |
 | Notion (optional) | Not required—sync, search, AI classification, matters, contacts, and the library all run locally. A Notion workspace is only needed if you want an additional mirror there, and one-click authorization sets it up. |
 
-:::caution[Two mailbox-access paths]
-DavMail currently accesses Exchange Online via Exchange Web Services (EWS). Microsoft plans to **block EWS by default starting 2026-10-01** and **retire it completely on 2027-04-01**. See [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/) for migration status. The Windows native-Outlook path and the macOS Mail.app path are unaffected by these dates.
+:::caution[Running your own DavMail?]
+The built-in DavMail under **Settings → Accounts & Sync** uses the Microsoft Graph API, so the EWS shutdown does not affect it. Classic Outlook on Windows and Mail.app on macOS are not affected either. A DavMail you installed yourself that still uses EWS is: Microsoft blocks EWS by default from **2026-10-01** and retires it completely on 2027-04-01. Switch to the built-in DavMail; see [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/).
 :::
 
 ## Next up
 
 - Not installed yet? Start from **[Install the Desktop App](/en/101/install-app/)**.
-- Want to see daily use first? Skip to **[Daily Workflow: Inbox](/en/101/daily-inbox/)**.
+- Want to see daily use first? Skip to **[Today](/en/101/today/)** and **[Mail](/en/101/daily-inbox/)**.
 - Running into problems? See the **[Troubleshooting FAQ](/en/101/troubleshooting/)**.
 
 ---

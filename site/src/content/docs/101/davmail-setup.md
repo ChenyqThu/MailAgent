@@ -1,223 +1,203 @@
 ---
 title: 用 DavMail 接入企业邮箱（推荐）
-description: DavMail 是什么、为什么把它作为推荐的邮箱源、怎么装与认证（含伪装 Outlook 桌面 client_id 的 OAuth 流程与卡顿 workaround）、怎么确认服务在跑、怎么用 PM2 做成守护进程。
+description: 公司邮箱是 Exchange / Microsoft 365 时，在 App 里一键装好 DavMail 并登录公司账号；登录过期怎么恢复；以及自己另外运行 DavMail 的人怎么接进来。
 ---
 
-如果你的邮箱是**企业 Exchange / Microsoft 365**，我们推荐用 **DavMail** 作为 MailAgent 的邮箱源，而不是默认的 AppleScript。它更快、更稳，且让「富文本回复全部、线程折叠、多文件夹、日历直读」这些能力真正可用。
+如果你的邮箱是**企业 Exchange / Microsoft 365**，我们推荐用 **DavMail** 作为 MailAgent 的邮件源。DavMail 已经内置在 App 里：点一次按钮装好，再登录一次公司账号就能用，不需要敲命令，也不用改配置文件。macOS 和 Windows 的步骤一样。
 
-本页从零讲清 DavMail：是什么、为什么、怎么装、怎么认证、怎么确认、怎么守护。
+邮箱已经在 Mail.app（macOS）或经典版 Outlook（Windows）里登录好、用着也够用的话，不需要这一页，直接看[应用内首次配置](/101/onboarding/)。
 
-:::note[企业 Exchange 用户的额外一步]
-装好[桌面 App](/101/install-app/) 后，如果你的邮箱是企业 Exchange / Microsoft 365，需要单独把 DavMail 跑起来作为邮件源。本页讲怎么装、认证、守护。App 内嵌的后端会自动识别并连上本机运行的 DavMail；普通 Mail.app（macOS）或经典版 Outlook（Windows）邮箱用户不需要这一页，直接去[应用内首次配置](/101/onboarding/)即可。DavMail 在 macOS 与 Windows 上的配置方式一致。
+## 在 App 里装好并登录
+
+第一次打开 App 时，在配置向导里就能做完。已经在用 MailAgent、想换成 DavMail 的，到 **设置 → 账户与同步 →「邮件账户与连接」**，把邮件源选成「DavMail」，在「内置 DavMail」卡片里做同样的事。
+
+### 第 1 步：选 DavMail
+
+在「选择邮件源」这一步选「DavMail」，读完说明，勾上「我已了解这两种接入方式的前提与合规要求」。
+
+到了「连接 Notion 与邮箱」这一步，「部署方式」保持「内置一键部署」，再填上你的公司邮箱地址。
+
+### 第 2 步：选接入方式，点一键部署
+
+「Microsoft 365 接入方式」有两种：
+
+| 接入方式 | 适合谁 | 要注意什么 |
+|---|---|---|
+| **官方 Microsoft 365 接入** | 公司邮箱长期使用 | 用的是微软正式开放的接口，公司可能要求 IT 管理员先批准 |
+| **Outlook 桌面模拟（免 IT 审批）** | 个人先试一试 | 不需要管理员批准，但可能不符合公司的 IT 规定 |
+
+选好后点「一键部署并启动 DavMail」。DavMail 需要 Java 11 或更高版本，电脑上没有的话，打开「自动下载 Java」，部署时会顺带下载一份，只给 DavMail 用。
+
+状态变成「运行中」，就可以登录了。端口、加密密钥这些都由 App 自动设好，不用管。
+
+### 第 3 步：登录公司账号
+
+1. 点「在浏览器中打开登录页」，用公司账号登录，该做的二次验证照常做。
+2. 登录完，浏览器会停在一个空白页，或者提示「无法打开」。这是正常的，不用等它加载。
+3. 复制浏览器地址栏里的**完整地址**，粘贴到 App 的「回调地址」里，点「完成认证」。
+4. 看到「授权并验证成功」，就可以点「开始同步」了。
+
+:::tip[地址栏里看不到 `code=`]
+先按 `F12` 打开浏览器的开发者工具，切到 Network（网络）面板，再重新登录一次。登录完找到最后一个红色的失败请求，复制它的完整 Request URL，粘贴到「回调地址」里。
 :::
 
-## DavMail 是什么
+登录链接大约 10 分钟内有效。过了时间就点「重新获取链接」，再登录一次。
 
-DavMail 是一个开源的**邮件协议网关**（Java 程序）。它把微软 Exchange 的私有协议（EWS / Graph）翻译成标准的 **IMAP / SMTP / CalDAV / LDAP**，在你本机起一组本地端口：
+### 第 4 步：选要同步的文件夹
 
-```
-Mail.app / Outlook 私有路径          DavMail 路径
-─────────────────────────           ───────────────────────────────
-后端 → AppleScript → Mail.app        后端 → 本地 IMAP/SMTP → DavMail → Exchange
-（驱动 GUI，单封约 1 秒）             （标准协议，单封约 236 毫秒）
-```
+收件箱和发件箱默认同步。你在 Outlook 里建过的其他文件夹，可以在这一步勾上，也可以先跳过，之后到 **设置 → 账户与同步** 里改。
 
-对 MailAgent 来说，启用 DavMail 后整条邮箱接入链路**不再依赖 Mail.app 这个 GUI**——后端直接用标准 IMAP 收信、SMTP 发信、CalDAV 读日历。DavMail 在后台常驻，负责跟 Exchange 服务端维持 OAuth 会话。
+## 平时在哪里管理
 
-## 为什么推荐它
+都在 **设置 → 账户与同步** 的「内置 DavMail」卡片里：看它是不是「运行中」，启动、重启、停止，或者换一个账号登录。App 开着的时候，DavMail 会跟着运行；它意外退出时，App 会自动把它拉起来。
 
-| 维度 | DavMail（推荐） | AppleScript（兜底） |
+「每个文件夹最多读取（封）」默认是 500，意思是每个文件夹只读最近的 500 封。数字调大能读到更早的邮件，但每次同步会变慢。已经存到本机的邮件不受影响。
+
+## 登录过期了怎么办
+
+公司账号的登录有有效期，多久由公司的策略决定。App 默认按 30 天估算，快到期时会提醒你。
+
+过期之后收不到新邮件，已经同步的邮件不受影响。恢复的办法是重新登录一次：在 **设置 → 账户与同步** 里展开「重新配置 / 更换授权账号」，按上面第 3 步再走一遍，邮件同步会自动继续。
+
+如果管理员把你的设备移出了公司，之前的登录会立刻作废，同样要重新登录。
+
+## DavMail 是什么，为什么推荐它
+
+DavMail 是一个开源的小程序，在你的电脑上运行。它把微软邮箱的接口翻译成通用的收信、发信和日历协议，MailAgent 通过它收发邮件、读取日程，不再依赖 Mail.app 这个窗口。
+
+| 维度 | DavMail | AppleScript（Mail.app） |
 |---|---|---|
-| **取信速度** | 单封约 236 毫秒（IMAP `UID FETCH`） | 单封约 1 秒（驱动 Mail.app） |
-| **GUI 依赖** | 无——不需要 Mail.app 常开/前台 | 需要 Mail.app 登录好邮箱并保持运行 |
-| **富文本回复全部** | 真正可用：`multipart/alternative` + `In-Reply-To`，Outlook 端正确折进原对话 | GUI 注入受限，富文本/线程折叠不稳 |
-| **多文件夹同步** | 支持（勾选自定义 Exchange 文件夹并入主链路） | 不支持 |
-| **CalDAV 日历直读** | 支持（直接读 Outlook 服务端日历） | 不支持 |
-| **系统权限** | 几乎不需要 macOS 自动化/辅助功能权限 | 需要完全磁盘访问 + 自动化 + 辅助功能等一整套 |
-| **跨平台** | 标准协议，为将来迁 Linux 部署铺路 | 绑死 macOS + Mail.app |
+| **取信速度** | 单封约 236 毫秒 | 单封约 1 秒 |
+| **依赖的 App** | 不需要打开 Mail.app | Mail.app 要登录好邮箱并保持运行 |
+| **带格式的回复全部** | 正常可用，对方在 Outlook 里能看到它折进原对话 | 格式和对话折叠都不稳定 |
+| **同步其他文件夹** | 支持 | 不支持 |
+| **日历** | 能读公司邮箱里的完整日历（仅 macOS 版） | 只有邮件里收到的会议邀请 |
+| **系统权限** | 几乎不需要 | 需要完全磁盘访问和自动化 |
 
-一句话：**Exchange 用户用 DavMail 体验明显更好**。AppleScript 仍然是零额外组件、随时可用的兜底——任何时候把 `MAILAGENT_BACKEND` 改回 `applescript` 就能回切。
+想换回去随时可以：在同一个设置页把邮件源改成「Mail.app」（Windows 上是「Outlook（本机）」），再重启后台服务。
 
-## 前置条件
+## 自己另外运行 DavMail（给已有部署和从源码运行的人）
 
-- 一个 **Java 运行时**（JRE/JDK 8+）。验证：`java -version` 能打印版本号即可。没有的话 `brew install openjdk`（macOS 无需 sudo），或用 DavMail 自带的 `davmail azul` 拉一个内嵌 JRE。
-- **DavMail 6.7.0**（jar 包）。本仓库已带在 `davmail-poc/jar/davmail.jar`，也可从 [davmail.sourceforge.net](https://davmail.sourceforge.net/) 下载。
-- 一个**企业 Exchange / Microsoft 365 邮箱**，且租户允许 OAuth 登录（见下方第 2 步的 broker check 说明）。
+:::caution[用 App 内置 DavMail 的人不需要这一节]
+下面只适合两种情况：你已经有一个自己维护的 DavMail，或者你[从源码运行后端](/101/install-backend/)，没有桌面 App 的界面。
+:::
 
-## 第 1 步：写好 `davmail.properties`
+### 准备 DavMail
 
-DavMail 用一个 `.properties` 文件描述监听端口、OAuth 模式和凭据路径。在 `davmail-poc/config/davmail.properties` 写入：
+从 [davmail.sourceforge.net](https://davmail.sourceforge.net/) 下载 DavMail。请用 6.8 以上的版本，更早的版本只能走已经被微软阻断的 EWS。电脑上还要有 Java 11 或更高版本。
+
+找一个目录放配置，下面用 `/绝对路径/davmail` 代表它。在里面新建 `config/davmail.properties`：
 
 ```properties
-# ===== O365 OAuth2 模式 =====
-# O365Manual：启动后控制台打印 OAuth URL，浏览器走 MFA 后把 redirect URL 粘回 stdin
-davmail.mode=O365Manual
-davmail.url=https://outlook.office365.com/EWS/Exchange.asmx
+# 走 Microsoft Graph
+davmail.mode=O365Graph
+davmail.authentication=O365Manual
+davmail.graph.deltaSync=false
+davmail.oauth.tokenFilePath=/绝对路径/davmail/token/token.dat
 
-# OAuth token 持久化路径（用绝对路径）
-davmail.oauth.tokenFilePath=/绝对路径/MailAgent/davmail-poc/token/token.dat
-
-# ===== 伪装 Outlook for Windows well-known client_id =====
-# 用 Outlook 桌面端的公开 client_id 登录，绕开"第三方应用需 IT 审批"这道坎
+# Outlook 桌面端的公开 client_id，只适合个人试用
+davmail.enableOidc=false
 davmail.oauth.clientId=d3590ed6-52b3-4102-aeff-aad2292ab01c
 davmail.oauth.redirectUri=urn:ietf:wg:oauth:2.0:oob
 
-# ===== 监听端口（IMAP + SMTP + CalDAV）=====
+# 只监听本机
+davmail.bindAddress=127.0.0.1
+davmail.allowRemote=false
 davmail.imapPort=1143
 davmail.smtpPort=1025
 davmail.caldavPort=1080
 davmail.ldapPort=0
 davmail.popPort=0
-
-# ===== Server 模式（无 tray icon，适合后台常驻）=====
-davmail.server=true
-davmail.disableUpdateCheck=true
-
-# 本地明文通信（host 内不出物理机），关掉 TLS
 davmail.smtpStartTls=false
 davmail.imapStartTls=false
+
+davmail.server=true
+davmail.disableUpdateCheck=true
+davmail.logFilePath=/绝对路径/davmail/logs/davmail.log
 ```
 
-:::caution[Java Properties 不支持行内注释]
-`#` 必须**单独起一行**。写成 `davmail.imapPort=1143  # IMAP` 会把 `  # IMAP` 当成端口值的一部分，端口直接解析失败。
-:::
+公司已经批准了自己的应用时，把 `davmail.enableOidc` 改成 `true`，再把 `clientId`、`redirectUri` 换成公司应用的值，并加上 `davmail.oauth.tenantId`。
 
-`client_id` 那两行是关键，下一步详解为什么这么填。
+注释必须单独占一行。写成 `davmail.imapPort=1143  # IMAP`，后面的文字会被当成端口的一部分，端口解析失败。
 
-## 第 2 步：首次 OAuth 认证（含伪装 Outlook client_id）
+### 让 DavMail 常驻
 
-### 为什么要伪装 client_id
-
-DavMail 自带的默认 client_id 是它自注册的第三方应用，多数企业租户会把它当独立第三方应用、要求 IT 审批才放行。而 **Outlook for Windows 的公开 client_id（`d3590ed6-52b3-4102-aeff-aad2292ab01c`）** 是微软官方桌面客户端，通常已在租户里被信任——用它登录就能直接拿到 EWS token，绕开审批这道坎。
-
-### 认证流程
-
-先**前台**跑一次 DavMail，看控制台输出：
-
-```bash
-cd ~/Documents/MailAgent/davmail-poc/jar
-java -jar davmail.jar ../config/davmail.properties
-```
-
-1. 控制台打印一条 **OAuth URL**（里面能看到 `client_id=d3590ed6-...` 和你的 `login_hint`）。
-2. 复制 URL → 浏览器打开 → 输入**公司账号 + MFA**。
-3. 微软可能弹一个 **broker check**："正在尝试登录到 Microsoft Office 吗？仅在从信任的应用商店或网站下载应用时才继续。"——点**继续**即可。
-   > 这是因为 client_id 对应 Outlook for Windows，但当前进程不是真 Outlook（没有微软设备签名），触发了应用真实性二次确认。能点「继续」过去，恰恰说明你的租户**没有对这个 client_id 做设备绑定的严校验**。
-4. 点继续后会跳到一个**一直 loading 的空白页**（`urn:ietf:wg:oauth:2.0:oob` 这种回调方式现代浏览器已不原生支持，所以页面卡住——这是正常现象）。
-5. **从卡住的页面里抠出授权码**：打开浏览器**开发者工具 → Network（网络）标签** → 找最后一个**失败/pending 的请求** → 从它的 Request URL 里复制 `code=...` 这一段参数。
-6. 把完整的 `code=...` **粘回 DavMail 控制台的 stdin**，回车。
-7. DavMail 用这个 code 换到 access token，跟 Exchange 建立会话，并把凭据落盘到 `token/token.dat`（约 2 KB）。**refresh token 默认 90 天有效**，之后重启免重新授权。
-
-看到控制台不再要求授权、`token.dat` 生成，认证就成了。可以 `Ctrl-C` 停掉这次前台运行，第 5 步再用 PM2 把它做成守护进程。
-
-:::note
-DavMail 当前用 Outlook 桌面端 well-known client_id 伪装登录属评估用途，企业生产前建议走公司 IT 审批或直接申请 Graph API 应用；另微软已宣布 O365 的 EWS 协议将**自 2026-10-01 起默认阻断、2027-04-01 完全退役**，届时需切换到 Graph 路线。macOS 的 AppleScript 路径与 Windows 的本机 Outlook 路径都不受这两个日期影响，始终可作兜底。
-:::
-
-## 第 3 步：让 MailAgent 用 DavMail
-
-**桌面 App 用户**：在 App 的**设置面板**里填写 DavMail 配置（用户邮箱、端口、Cipher Key），无需手动编辑 `.env`。
-
-**从源码运行后端的开发者**：回到 `~/Documents/MailAgent/.env`，把后端切到 davmail 并补几项（参数含义与 App 设置面板一一对应）：
-
-```bash
-MAILAGENT_BACKEND=davmail
-DAVMAIL_USER=your@company.com          # 通常同 USER_EMAIL
-DAVMAIL_CIPHER_KEY=任意一串固定字符串    # token 加密 key，见下方警告
-DAVMAIL_IMAP_PORT=1143                  # 与 davmail.properties 一致
-DAVMAIL_SMTP_PORT=1025
-DAVMAIL_ROOT=/绝对路径/MailAgent/davmail-poc   # 打包桌面 App 时必填绝对路径
-```
-
-:::caution[`DAVMAIL_CIPHER_KEY` 所有 client 与所有重启之间必须完全一致]
-DavMail 用**连接时 client 提供的 AUTH 密码**作为加密 `token.dat` 的 key。MailAgent 的多个组件（mail-sync、CLI、前端）都会连同一个 DavMail，**它们必须用同一个 cipher key**，否则解不开凭据，报 `BadPaddingException` 然后强制重新走 OAuth。这个 key 可以是任意字符串，但一旦定下，所有组件、所有重启都不能变。
-:::
-
-从源码运行时，改完重启 mail-sync 让新后端生效：
-
-```bash
-pm2 restart mail-sync
-```
-
-## 第 4 步：确认 DavMail 在跑
-
-```bash
-# 1) 端口通不通（IMAP / SMTP）
-nc -zv localhost 1143      # IMAP，期望 succeeded
-nc -zv localhost 1025      # SMTP，期望 succeeded
-
-# 2) DavMail 日志无认证错误
-tail -n 30 ~/Documents/MailAgent/davmail-poc/logs/davmail.log
-
-# 3) token 已落盘且较新
-ls -la ~/Documents/MailAgent/davmail-poc/token/token.dat
-
-# 4) 用 IMAP 实测能登录（把 KEY 换成你的 DAVMAIL_CIPHER_KEY）
-python3 - <<'PY'
-import imaplib
-m = imaplib.IMAP4("localhost", 1143)
-m.login("your@company.com", "KEY")   # 密码填 DAVMAIL_CIPHER_KEY
-print(m.list()[0])                    # OK 即认证链路通
-m.logout()
-PY
-```
-
-再确认 MailAgent 后端整体健康：
-
-```bash
-mailagent admin health -o json | jq .data.healthy   # 期望 true
-tail -f logs/sync.log                                # 不应有 ERROR 行
-```
-
-## 第 5 步：把 DavMail 做成守护进程（PM2）
-
-DavMail 需要一直在后台跑，MailAgent 才能随时收发。用 PM2 让它常驻、开机自启、崩溃自拉起。**直接守护 `java` 进程**（不要靠终端前台）：
+用 PM2 守护 `java` 进程，崩溃了会自动拉起：
 
 ```bash
 pm2 start "$(which java)" --name davmail-poc -- \
-  -Xmx512M -Dsun.net.inetaddr.ttl=60 \
-  -jar ~/Documents/MailAgent/davmail-poc/jar/davmail.jar \
-  ~/Documents/MailAgent/davmail-poc/config/davmail.properties
+  -Xmx512M -jar /绝对路径/davmail/davmail.jar \
+  /绝对路径/davmail/config/davmail.properties
 
-pm2 save        # 固化进程列表
+pm2 save        # 保存进程列表
 pm2 startup     # 按提示执行一次，开机自启
 ```
 
-常用维护命令：
+改过 `davmail.properties` 之后，用 `pm2 restart davmail-poc` 重启它。
+
+### 让 MailAgent 连上它
+
+**桌面 App**：首次配置时，「部署方式」选「连接已有外部 DavMail」；已经在用的，到 设置 → 账户与同步 点「切换为外部自建 DavMail」。然后核对地址、端口和加密密钥。DavMail 不在默认位置时，还要在[数据目录](/101/updates/#数据在哪里)的 `.env` 里加一行 `DAVMAIL_ROOT=/绝对路径/davmail`，App 才找得到它的配置文件。
+
+**从源码运行**：在仓库根目录的 `.env` 里写：
 
 ```bash
-pm2 status                      # 看 davmail-poc 是否 online
-pm2 logs davmail-poc            # 跟踪 DavMail 输出
-pm2 restart davmail-poc         # 重启（改了 properties 后）
+MAILAGENT_BACKEND=davmail
+USER_EMAIL=your@company.com
+DAVMAIL_POC_CIPHER_KEY=任意一串固定字符串
+DAVMAIL_IMAP_PORT=1143                # 三个端口与 davmail.properties 一致
+DAVMAIL_SMTP_PORT=1025
+DAVMAIL_CALDAV_PORT=1080
+DAVMAIL_ROOT=/绝对路径/davmail
 ```
 
-:::tip[启动顺序]
-DavMail 要先于 mail-sync 起来。两个都交给 PM2 并 `pm2 save` 后，开机时 PM2 会一起拉起，顺序无需手动管。
-:::
+然后 `pm2 restart mail-sync`。
 
-### token 失效时怎么办
+加密密钥可以随便起，但定下来就不要再改。DavMail 用它加密保存登录信息，密钥对不上就解不开，日志里会报 `BadPaddingException`，只能重新登录。
 
-`token.dat` 里的 refresh token 默认 90 天有效，DavMail 会自动续期，正常不用管。但如果你的设备被管理员**移出租户**，refresh token 会被**永久作废**（日志报 `AADSTS700003`）——这时自动续期救不回来，需要**重新走一遍第 2 步的交互认证**：删掉旧 `token.dat`，前台跑一次 DavMail 重新授权，再 `pm2 restart davmail-poc`。
+### 登录与重新登录
 
-> 备选守护方式：DavMail 6.7 自带的 `davmail` 启动脚本（`davmail <properties 路径> -notray`）或社区 Docker 镜像也能跑，但 PM2 守护 native `java` 进程是本项目验证过的稳定方式。
+桌面 App 用户在 设置 → 账户与同步 的「Exchange 账户登录」一行点「重新认证」，之后和上面第 3 步一样。
+
+没有桌面 App 时用命令行。第二条命令会写入登录信息，需要先设好 `MAILAGENT_CLI_API_KEY`，见[鉴权契约](/agent/auth/)：
+
+```bash
+mailagent -o json davmail auth-start                     # 打印登录链接，在浏览器里打开
+echo "<回调地址>" | mailagent -o json davmail auth-complete   # 贴回登录后的完整地址
+```
+
+日志里出现 `AADSTS700003`，说明设备被移出了公司，自动续期救不回来，重新登录一次即可。
+
+### 确认 DavMail 在跑
+
+```bash
+nc -zv 127.0.0.1 1143                                # 收信端口，期望 succeeded
+nc -zv 127.0.0.1 1025                                # 发信端口，期望 succeeded
+tail -n 30 /绝对路径/davmail/logs/davmail.log          # 不应有认证错误
+mailagent admin health -o json | jq .data.healthy    # 期望 true
+```
 
 ## EWS 关停与 Graph 迁移说明
 
-微软已宣布 Exchange Online 的 EWS 协议**自 2026-10-01 起默认阻断、2027-04-01 完全退役**。macOS 的 AppleScript 路径与 Windows 的本机 Outlook 路径不依赖 EWS，可随时作兜底；使用 DavMail 的用户需切往 Graph 路径（DavMail 6.8+ `O365Graph`）。
+EWS 是微软邮箱的旧接口。按微软公布的时间表，Exchange Online 从 2026-10-01 起默认阻断 EWS，2027-04-01 完全关停。
 
-- **DavMail 6.8+ 配置变更**：6.8 起协议键（`davmail.mode`）与认证键（`davmail.authentication`）拆分。旧格式 `davmail.mode=O365Manual` 在升级后靠 legacy fallback 维持 EWS 行为，但一旦切换为 `O365Graph`，**必须显式补全 `davmail.authentication`**，否则会落回无认证器分支：
-  ```properties
-  davmail.mode=O365Graph
-  davmail.authentication=O365Manual
-  davmail.enableOidc=false
-  ```
-  设 `davmail.enableOidc=false` 会沿用 v1 `/oauth2/authorize` + `resource=https://graph.microsoft.com`，保留 Outlook 桌面 `client_id` 与 `urn:ietf:wg:oauth:2.0:oob` 流程，无需租户管理员额外做 IT 应用审批。
-- **切换前上游核验红线**：确认所用 DavMail 构建的 `O365Token.java::refreshToken()` 在 `enableOidc=false` 分支按 `Settings.isGraphEnabled()` 传入 `getGraphUrl()`（未修复版本硬编码 `Settings.getOutlookUrl()`，导致约 1 小时首次刷新后换回 EWS token 并触发 `setJsonToken` 清空 `token.dat`）。验证新版本时**必须使用独立端口与独立 `tokenFilePath` 影子实例**，避免破坏生产 `token.dat`。
-- **迁移成本与数据连续性**：EWS 与 Graph 的存储令牌互不兼容，**正向迁移与回切均需重新完成一次交互式 OAuth**（`mailagent davmail auth-start` / `auth-complete` 或前台授权）。但本地 SQLite 邮件**无需全量重新同步**：Graph 侧 `imapUid` 仍映射 MAPI `0x0e23` 且 `UIDVALIDITY` 固定为 `1`，既有 `email_metadata.imap_uid` 保持有效。
+- **用 App 内置的 DavMail**：不受影响，它走的是新接口 Microsoft Graph。
+- **用 Mail.app 或本机 Outlook**：不受影响，这两种邮件源不经过 DavMail。
+- **自己另外运行 DavMail**：看一眼 `davmail.properties`。`davmail.mode` 是 `O365Manual` 或其他非 `O365Graph` 的值，说明还在走 EWS，要换。
+
+换的步骤：
+
+1. 把 DavMail 升级到 6.8 以上。
+2. 按上面的配置改好 `davmail.mode`、`davmail.authentication` 和 `davmail.enableOidc`。`davmail.authentication` 一定要写，漏掉它登录会失败。
+3. 重启 DavMail，再重新登录一次。新旧接口的登录信息不通用，换回去也要重新登录。
+
+本机已有的邮件不用重新同步。
+
+`davmail.enableOidc=false` 时要多留意一点：有的 DavMail 版本续期时会换回旧接口的登录信息，表现是登录约一小时后失效、`token.dat` 被清空。遇到这种情况，换成 App 内置的 DavMail 最省事。想先试新版本，请给它单独的端口和单独的 `tokenFilePath`，不要动正在用的那份。
 
 ## 接下来
 
-DavMail 跑通后，下一步是 **[应用内首次配置](/101/onboarding/)** —— 在 App 里填好密钥、选好 AI 后端，就可以开始日常使用了。
+邮箱连好之后，回到 **[应用内首次配置](/101/onboarding/)** 接着往下走：接入模型服务，按需打开其他功能。
 
 ---
 

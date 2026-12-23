@@ -1,6 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content'
-import { localizePath, type Locale } from '../../lib/i18n'
+import { localizePath, t, type Locale } from '../../lib/i18n'
 import { GITHUB, RELEASES } from './links'
 
 interface Props {
@@ -19,8 +19,8 @@ const other: Locale = locale === 'en' ? 'zh-CN' : 'en'
   <a class="wide" href="#ask">{nav.bound}</a>
   <a class="wide" href={localizePath(locale, '/101/overview/')}>{nav.guide}</a>
   <a class="wide" href={GITHUB}>GitHub</a>
-  <a href={localizePath(other, '/')} hreflang={other} lang={other}>{nav.language}</a>
-  <a class="pill wide" href={RELEASES}>{nav.download}</a>
+  <a href={localizePath(other, '/')} hreflang={other} lang={other}>{t(locale).language}</a>
+  <a class="pill wide" href={RELEASES}>{t(locale).download}</a>
 </nav>
 
 <style>

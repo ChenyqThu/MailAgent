@@ -164,6 +164,11 @@ const { hero, deck } = Astro.props
       --cx: 75%;
     }
   }
+  @media (min-width: 1600px) {
+    .hero {
+      --cx: 76%;
+    }
+  }
   @media (max-width: 1000px) {
     .hero {
       --cx: 76%;
@@ -201,7 +206,7 @@ const { hero, deck } = Astro.props
       margin: 16px 0 18px;
     }
     .stage {
-      margin: 152px 10px 0;
+      margin: 158px 10px 0;
     }
     .stage :global(.perch) {
       translate: -50% 34%;

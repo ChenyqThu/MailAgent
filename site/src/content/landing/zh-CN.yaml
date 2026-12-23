@@ -7,8 +7,6 @@ seo:
 nav:
   bound: 会不会乱来
   guide: 使用指南
-  download: 下载
-  language: English
 
 # 跟着滚动走的助手。names 是点它换装时报的名字，照抄产品「现成的形象」
 agent:

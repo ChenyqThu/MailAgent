@@ -27,7 +27,7 @@ After that, launch it from Launchpad, Spotlight (`⌘ Space`, type "MailAgent"),
 
 ### Step 4: Walk through first-time setup
 
-The first launch opens a setup wizard: checking system permissions, choosing a mailbox backend, connecting Notion (optional), the first sync, and turning on optional features. See **[In-App First-Time Setup](/en/101/onboarding/)** for the full walkthrough.
+The first launch opens a setup wizard: choosing a mail source, checking system permissions, connecting Notion (optional), the first sync, and turning on optional features. See **[In-App First-Time Setup](/en/101/onboarding/)** for the full walkthrough.
 
 ## Windows (x64)
 
@@ -39,18 +39,18 @@ Go to [GitHub Releases](https://github.com/ChenyqThu/MailAgent/releases) and dow
 
 Double-click the `.exe`, choose an install location, and finish the install. The Windows installer is not currently code-signed, so you may see a **Windows protected your PC** (SmartScreen) prompt on install or first run—click **More info**, then **Run anyway**.
 
-### Step 3: Have Outlook ready (if using the native Outlook backend)
+### Step 3: Have Outlook ready (if using local Outlook)
 
-The recommended mailbox backend on Windows is the local **classic Outlook** (not the new "New Outlook," which has no automation interface). Before installing, make sure:
+The recommended mail source on Windows is the local **classic Outlook** (not the new "New Outlook," which has no automation interface). Before installing, make sure:
 
 - Classic Outlook is installed and signed in;
 - Outlook stays running while syncing;
 - On first run, Outlook will show a "a program is trying to access" prompt—choose **Allow access** and pick the longest duration.
 
-For a corporate Exchange / Microsoft 365 mailbox, you can also use DavMail instead—see [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/).
+For a corporate Exchange / Microsoft 365 mailbox, you can also use the built-in DavMail instead—see [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/).
 
 :::caution[No calendar on Windows yet]
-The native Outlook backend does not sync the calendar. If you need calendar sync, use the DavMail backend instead.
+The Windows version has no calendar yet, whichever mail source you use. If you need the calendar, use the macOS version.
 :::
 
 ### Step 4: Walk through first-time setup

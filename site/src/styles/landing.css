@@ -1,16 +1,11 @@
-/* 首页的底座：字体、颜色、标题、按钮，以及每一屏共用的骨架。
+/* 首页的底座：颜色、标题，以及每一屏共用的骨架。字体、按钮和助手的身体在 base.css。
    各时段的底色 --dawn … --night 由 looks.ts 按助手的颜色给出。窗口里的颜色照抄产品浅色主题
    （frontend/src/electron/renderer/styles/tokens.css 的 [data-theme='light'] 和陶土橙强调色）。 */
-@import '@fontsource-variable/host-grotesk/wght.css';
-@import '@fontsource-variable/noto-sans-sc/wght.css';
+@import './base.css';
 
 :root {
   color-scheme: light;
-  --ink: #22130c;
   --gutter: max(20px, 5vw, (100vw - 1240px) / 2);
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --font: 'Host Grotesk Variable', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei',
-    sans-serif;
 
   --ui-shell: rgb(239 239 241);
   --ui-board: #fff;
@@ -187,7 +182,7 @@ img {
   white-space: nowrap;
 }
 
-/* ── 助手的停靠位和身体 ── 素材画布 316，身体 195，画布四周多出来的部分放光环和绒毛 */
+/* ── 助手的停靠位 ── */
 .perch {
   position: absolute;
   display: block;
@@ -196,20 +191,6 @@ img {
 .follow .perch {
   visibility: hidden;
 }
-.fit {
-  position: absolute;
-  inset: 0;
-  transition: transform 0.45s var(--ease-out);
-}
-.fit > svg {
-  position: absolute;
-  left: -31.03%;
-  top: -31.03%;
-  width: 162.05%;
-  height: 162.05%;
-  overflow: visible;
-}
-
 /* ── 产品面板 ── */
 .card {
   border-radius: 18px;
@@ -218,35 +199,6 @@ img {
   font-size: 14px;
   line-height: 1.55;
   box-shadow: 0 -8px 26px -8px rgb(60 20 0 / 0.26);
-}
-.pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 48px;
-  padding: 0 24px;
-  border-radius: 99px;
-  background: var(--ink);
-  color: #fff;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: transform 0.25s var(--ease-out);
-}
-.pill:hover {
-  transform: translateY(-2px);
-}
-.pill:active {
-  transform: scale(0.97);
-}
-.icon {
-  width: 1.15em;
-  height: 1.15em;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 .skip-link {
   position: absolute;

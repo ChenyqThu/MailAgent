@@ -1,7 +1,7 @@
 /** 换装：点助手换下一个现成的形象，或者在最后一屏自己挑。底色从助手身上漫开。 */
 import { agent } from './agent'
 import { startFollowing } from './follow'
-import { COLORS, DEFAULT_LOOK, LOOK_KEY, PRESETS, SHAPES, type Look } from './looks'
+import { LOOK_KEY, nextPreset, savedLook, saveLook, type Look } from './looks'
 import { calm, wait } from './motion'
 
 const root = document.documentElement
@@ -9,15 +9,7 @@ const tip = document.querySelector<HTMLElement>('[data-tip]')!
 const names: Record<string, string> = JSON.parse(tip.dataset.names!)
 const invite = tip.textContent!
 
-function saved(): Look {
-  try {
-    const look = JSON.parse(localStorage.getItem(LOOK_KEY)!)
-    if (look && look.shape in SHAPES && look.color in COLORS) return { ...look, style: look.style === 'flat' ? 'flat' : 'plush' }
-  } catch {}
-  return DEFAULT_LOOK
-}
-
-let look = saved()
+let look = savedLook()
 const watchers: ((look: Look) => void)[] = []
 
 /** 现在穿的，以及每次换装之后 */
@@ -67,9 +59,7 @@ export function dress(change: Partial<Look>) {
   if (look.color !== before.color) pour(look.color)
   agent.wear(look)
   watchers.forEach((run) => run(look))
-  try {
-    localStorage.setItem(LOOK_KEY, JSON.stringify(look))
-  } catch {}
+  saveLook(look)
 }
 
 let tipTimer = 0
@@ -84,10 +74,9 @@ function say(text: string, ms: number) {
 }
 
 agent.button.addEventListener('click', () => {
-  const at = PRESETS.findIndex((p) => p.shape === look.shape && p.color === look.color)
-  const next = PRESETS[(at + 1) % PRESETS.length]
-  dress({ shape: next.shape, color: next.color })
-  say(names[next.id], 1600)
+  const { id, ...next } = nextPreset(look)
+  dress(next)
+  say(names[id], 1600)
 })
 
 agent.wear(look)

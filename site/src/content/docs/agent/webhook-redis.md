@@ -9,10 +9,8 @@ webhook-server 是部署在远程 VPS 上的一个 FastAPI 服务（端口 `8100
 外部系统 `POST /api/command` → webhook-server `LPUSH mailagent:{db_id}:events` → 本机 `BLPOP` 消费 → 执行（建草稿 / 改 flag / 查邮件）→ 结果写回 Redis（TTL 1h）。
 :::
 
-:::danger[EWS 2026-10-01 关停 —— 迁移警告]
-webhook-server 触发的所有 Mail.app 写操作（建草稿 / 改 flag / 归档），在生产 davmail 模式下最终落到 **DavMail 6.7 经 EWS 桥接 Exchange**。Microsoft 已公布 **Exchange Web Services for Office 365 于 2026-10-01 关停**，DavMail 6.7 main 仍依赖 EWS、Graph 路线图（[Issue #404](https://github.com/mguessan/davmail/issues/404)）未 merge。
-
-迁移步骤与 `O365Graph` 配置见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript fallback 路径始终可用，作为 last-resort 兜底。
+:::caution[自己运行的 DavMail 要确认不再走 EWS]
+webhook-server 触发的写操作（建草稿、改旗标、归档）在 davmail 模式下由 DavMail 写到 Exchange。桌面 App 内置的 DavMail 走 Microsoft Graph，不受影响。自己另外运行、还在用 EWS 的 DavMail 会失败：EWS 自 2026-10-01 起默认阻断，2027-04-01 完全退役。换法见 [EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。
 :::
 
 ## 服务信息

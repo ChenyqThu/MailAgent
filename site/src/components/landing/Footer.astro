@@ -1,6 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content'
-import { localizePath, type Locale } from '../../lib/i18n'
+import { localizePath, t, type Locale } from '../../lib/i18n'
 import { GITHUB } from './links'
 
 interface Props {
@@ -9,14 +9,14 @@ interface Props {
   footer: CollectionEntry<'landing'>['data']['footer']
 }
 const { locale, nav, footer } = Astro.props
-const en = locale === 'en'
+const text = t(locale)
 ---
 
 <footer data-ground="dawn">
   <a href={localizePath(locale, '/101/overview/')}>{nav.guide}</a>
   <a href={GITHUB}>GitHub</a>
-  <a href={localizePath(locale, '/privacy/')}>{en ? 'Privacy' : '隐私'}</a>
-  <a href={localizePath(locale, '/terms/')}>{en ? 'Terms' : '条款'}</a>
+  <a href={localizePath(locale, '/privacy/')}>{text.privacy}</a>
+  <a href={localizePath(locale, '/terms/')}>{text.terms}</a>
   <span>{footer.license}</span>
   <p>{footer.sample}</p>
 </footer>

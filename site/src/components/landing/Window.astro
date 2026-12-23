@@ -277,6 +277,7 @@ const heading = deck.headBoth
   .card:global([data-dragging]) {
     transition: none;
     cursor: grabbing;
+    -webkit-user-select: none;
     user-select: none;
   }
   .card::after {

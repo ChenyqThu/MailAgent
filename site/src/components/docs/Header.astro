@@ -1,0 +1,55 @@
+---
+import Search from '@astrojs/starlight/components/Search.astro'
+import { getLocale, t } from '../../lib/i18n'
+import { RELEASES } from '../landing/links'
+import LanguageSelect from './LanguageSelect.astro'
+import SiteTitle from './SiteTitle.astro'
+import SocialIcons from './SocialIcons.astro'
+import ThemeSelect from './ThemeSelect.astro'
+
+const text = t(getLocale(Astro.url))
+---
+
+<div class="bar">
+  <SiteTitle />
+  <Search />
+  <div class="links">
+    <SocialIcons />
+    <LanguageSelect />
+    <ThemeSelect />
+    <a class="pill" href={RELEASES}>{text.download}</a>
+  </div>
+</div>
+
+<style>
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    height: 100%;
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .bar > :global(.brand) {
+    margin-right: auto;
+  }
+  .links {
+    display: none;
+    align-items: center;
+    gap: 28px;
+    margin-left: auto;
+  }
+  .pill {
+    min-height: 40px;
+    padding: 0 18px;
+  }
+  @media (min-width: 50rem) {
+    .bar > :global(.brand) {
+      width: var(--rail);
+      margin-right: 0;
+    }
+    .links {
+      display: flex;
+    }
+  }
+</style>

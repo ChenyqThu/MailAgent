@@ -30,7 +30,7 @@ pip install -e ".[cli,dev]"
 cp .env.example .env
 ```
 
-The last line, `pip install -e ".[cli,dev]"`, installs the `mailagent` command into the virtual environment. The `-e` (editable install) flag makes code changes you pull via `git pull` take effect immediately, with no reinstall needed.
+The `pip install -e ".[cli,dev]"` line installs the `mailagent` command into the virtual environment. The `-e` (editable install) flag makes code changes you pull via `git pull` take effect immediately, with no reinstall needed.
 
 Verify the install:
 
@@ -159,7 +159,7 @@ MAILAGENT_BACKEND=applescript   # code default; corporate Exchange users should 
 | **davmail** (recommended) | Bridges corporate Exchange via DavMail (IMAP / SMTP / CalDAV) | Corporate Exchange / Microsoft 365 users who want it faster and more stable, with rich-text replies + multi-folder + direct calendar reads | ~236 ms per email |
 | **applescript** | Drives the built-in macOS Mail.app directly | A zero-extra-component, ready-to-go fallback | ~1 second per email |
 
-**Corporate Exchange / Microsoft 365 users should use DavMail**—faster and more stable, and it genuinely unlocks rich-text Reply All, multi-folder sync, and direct CalDAV calendar reads. The full steps for installation, authentication (including impersonating the Outlook client_id), confirming it runs, and daemonizing it are on the dedicated page **[Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/)**.
+**Corporate Exchange / Microsoft 365 users should use DavMail**—faster and more stable, and it genuinely unlocks rich-text Reply All, multi-folder sync, and direct CalDAV calendar reads. When you run from source, you install DavMail yourself. For how to prepare it, sign in, keep it running and confirm it runs, see "Running DavMail yourself" in **[Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/)**.
 
 Just want the fastest start, with your mailbox already signed in within Mail.app? Keep the `applescript` default—no extra components needed, and it's always available as a fallback.
 

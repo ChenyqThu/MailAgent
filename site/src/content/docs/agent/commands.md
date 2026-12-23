@@ -268,7 +268,7 @@ mailagent -o json debug mail-structure | jq '.data'
 ```
 
 :::caution[EWS 关停]
-`debug applescript-fetch` 与 DavMail / EWS 链路：生产主路径走 DavMail 桥 EWS，**EWS 2026-10-01 起默认阻断、2027-04-01 完全退役**。迁移步骤见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript fallback 不受影响。
+`debug applescript-fetch` 走 AppleScript，不受影响。自己另外运行、还在用 EWS 的 DavMail 会取信失败：EWS 自 2026-10-01 起默认阻断，2027-04-01 完全退役。换法见 [EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。
 :::
 
 ## `project-progress` — 项目周报同步外挂

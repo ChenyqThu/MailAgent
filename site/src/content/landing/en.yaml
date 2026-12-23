@@ -7,8 +7,6 @@ seo:
 nav:
   bound: Will it go rogue?
   guide: Guide
-  download: Download
-  language: 中文
 
 # The assistant that follows the scroll. names are the product's ready-made looks
 agent:

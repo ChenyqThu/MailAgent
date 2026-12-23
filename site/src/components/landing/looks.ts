@@ -62,7 +62,27 @@ export const PRESETS = [
   { id: 'orangePebble', shape: 'pebble', color: 'orange' },
 ] as const satisfies readonly { id: string; shape: Shape; color: Color }[]
 
+export function nextPreset(look: Look) {
+  const at = PRESETS.findIndex((p) => p.shape === look.shape && p.color === look.color)
+  return PRESETS[(at + 1) % PRESETS.length]
+}
+
 export const LOOK_KEY = 'mailagent-look'
+
+/** 访客上次给它换的样子，首页和使用指南共用 */
+export function savedLook(): Look {
+  try {
+    const look = JSON.parse(localStorage.getItem(LOOK_KEY)!)
+    if (look && look.shape in SHAPES && look.color in COLORS) return { ...look, style: look.style === 'flat' ? 'flat' : 'plush' }
+  } catch {}
+  return DEFAULT_LOOK
+}
+
+export function saveLook(look: Look) {
+  try {
+    localStorage.setItem(LOOK_KEY, JSON.stringify(look))
+  } catch {}
+}
 
 export function paletteCss(): string {
   return Object.entries(COLORS)

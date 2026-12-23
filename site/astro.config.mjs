@@ -1,88 +1,58 @@
 // @ts-check
 import { defineConfig } from 'astro/config'
 import starlight from '@astrojs/starlight'
-import react from '@astrojs/react'
 import sitemap from '@astrojs/sitemap'
 
 // https://astro.build/config
 export default defineConfig({
-  // Production domain. The site is deployed to Cloudflare Pages (project
-  // `mailagent-site`, production branch `main`); mailagent.chenge.ink is a
-  // proxied CNAME → mailagent-site.pages.dev (custom domain on the Pages
-  // project, NOT behind CF Access). Drives sitemap/canonical/hreflang/OG
-  // absolute URLs — keep this value. Publish with:
-  //   npx wrangler pages deploy site/dist --project-name=mailagent-site
+  // 正式域名，站点地图、canonical 和分享图的绝对地址都靠它
   site: 'https://mailagent.chenge.ink',
-  // SSG: per-locale static HTML, served by any static host (Cloudflare Pages).
   output: 'static',
   devToolbar: { enabled: false },
+  redirects: {
+    // 应用菜单里的「使用指南」打开 /101/
+    '/101': '/101/overview/',
+    '/docs': '/101/overview/',
+    '/en/101': '/en/101/overview/',
+    '/en/docs': '/en/101/overview/',
+    // 已经下线的功能
+    '/101/group-chat': '/101/ai-chat/',
+    '/en/101/group-chat': '/en/101/ai-chat/',
+    '/101/ping-island': '/101/notifications/',
+    '/en/101/ping-island': '/en/101/notifications/',
+  },
   // bloub 的贴图按 import.meta.url 找，预打包会把路径弄错
   vite: { optimizeDeps: { exclude: ['@meowsora/bloub', '@meowsora/bloub-core', '@meowsora/bloub-plush'] } },
   integrations: [
-    react(),
     sitemap(),
     starlight({
       title: 'MailAgent',
       favicon: '/favicon.svg',
-      // Component overrides: only SiteTitle (landing brand → locale-correct link
-      // back to the marketing home, / for zh, /en/ for en). The sidebar uses
-      // Starlight's DEFAULT render over the single unified `sidebar` tree below.
-      // The old starlight-sidebar-topics dropdown + its DocsSidebar override were
-      // retired when the 用户指南/Agent 指南 受众二分 was merged into ONE
-      // journey-based tree (开始使用 → 日常邮件 → AI 能力 → 自动化与集成 → 运维排障).
+      // 框架自带的页面结构不动，只换掉和首页有关的几块；其余外观在 docs.css
       components: {
-        SiteTitle: './src/components/docs/DocsSiteTitle.astro',
+        Header: './src/components/docs/Header.astro',
+        LanguageSelect: './src/components/docs/LanguageSelect.astro',
+        PageFrame: './src/components/docs/PageFrame.astro',
+        PageTitle: './src/components/docs/PageTitle.astro',
+        SiteTitle: './src/components/docs/SiteTitle.astro',
+        SocialIcons: './src/components/docs/SocialIcons.astro',
+        ThemeProvider: './src/components/docs/ThemeProvider.astro',
+        ThemeSelect: './src/components/docs/ThemeSelect.astro',
       },
-      // Make /docs/* follow the landing's theme, dark-first, with the SAME
-      // light/dark state shared BIDIRECTIONALLY between landing and docs.
-      //
-      // Two stores exist: the landing owns `data-theme` via the nanostore
-      // $theme (localStorage 'ma_theme', default 'dark'); Starlight has its own
-      // 'starlight-theme' key. Treating them as ONE source of truth needs sync
-      // BOTH ways — a one-way landing→docs seed alone drifts, because the
-      // in-docs Starlight theme select writes only 'starlight-theme', so on the
-      // next navigation the seed clobbers that choice back to the stale
-      // 'ma_theme' (symptom: picker shows one theme while the page renders the
-      // other).
-      //
-      // This inline head script (runs before paint, before Starlight's own
-      // ThemeProvider, so its closure + picker reconcile to our value):
-      //   1. SEED: read ma_theme (unset/anything but 'light' → 'dark'), apply to
-      //      <html data-theme>, mirror into 'starlight-theme' so Starlight agrees.
-      //   2. WRITE-BACK: a MutationObserver mirrors any later data-theme change
-      //      (i.e. the in-docs theme select) back into 'ma_theme', so the choice
-      //      persists across navigation and propagates to the landing. The guard
-      //      skips redundant writes; documentElement already exists in <head>.
-      head: [
-        {
-          tag: 'script',
-          content: `(function(){try{var K='ma_theme',S='starlight-theme';var t=localStorage.getItem(K);var theme=(t==='light')?'light':'dark';var r=document.documentElement;r.dataset.theme=theme;localStorage.setItem(S,theme);new MutationObserver(function(){var c=r.dataset.theme==='light'?'light':'dark';if(localStorage.getItem(K)!==c)localStorage.setItem(K,c);}).observe(r,{attributes:true,attributeFilter:['data-theme']});}catch(e){document.documentElement.dataset.theme='dark';}})();`,
-        },
-      ],
-      // zh-CN is the default locale (root, no /zh/ prefix); en lives under /en/.
+      expressiveCode: {
+        themes: ['starlight-light', 'starlight-dark'],
+        useStarlightUiThemeColors: true,
+        // data-color 由脚本写上；没有脚本时页面停在日间，代码块也要跟着是浅色
+        themeCssSelector: ({ type }) => (type === 'dark' ? "[data-theme='dark'][data-color]" : "[data-theme='light']"),
+        styleOverrides: { borderRadius: '14px', borderWidth: '0px', codeFontSize: '0.875rem', codePaddingBlock: '1rem', codePaddingInline: '1.25rem' },
+      },
       defaultLocale: 'root',
       locales: {
         root: { label: '简体中文', lang: 'zh-CN' },
         en: { label: 'English', lang: 'en-US' },
       },
-      // Token SSoT + ported component layer + minimal theme overrides.
-      // Order matters: tokens first, then component layer, then docs overrides.
-      customCss: [
-        './src/styles/tokens.css',
-        './src/styles/global.css',
-        './src/styles/docs.css',
-      ],
-      social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/ChenyqThu/MailAgent' },
-      ],
-      // ── Single unified docs tree (one journey, no 用户 vs agent split) ──
-      // Group labels are per-locale keyed by the BCP-47 `lang` Astro resolves
-      // (zh-CN root / en-US), matching the `locales` lang values above; en pages
-      // missing a translation fall back to zh via Starlight's built-in fallback.
-      // `slug` items pull their title from each page's frontmatter. Order follows
-      // the product (v3): 开始使用 → 每天的工作 → 工作对象 → AI 与 Agent →
-      // 连接与远程; the CLI / automation reference is its own group for
-      // developers, so the everyday path stays clean.
+      customCss: ['./src/styles/docs.css'],
+      // 分组名按 locales 里的 lang 翻译；页面名取各页的 title，没有英文的页面回落到中文
       sidebar: [
         {
           label: '开始使用',
@@ -99,8 +69,10 @@ export default defineConfig({
           translations: { 'en-US': 'Everyday Work' },
           items: [
             { slug: '101/today' },
+            { slug: '101/tasks' },
             { slug: '101/daily-inbox' },
             { slug: '101/compose-reply' },
+            { slug: '101/teams' },
             { slug: '101/search' },
             { slug: '101/calendar' },
             { slug: '101/notifications' },
@@ -121,10 +93,10 @@ export default defineConfig({
           items: [
             { slug: '101/ai-chat' },
             { slug: '101/models' },
+            { slug: '101/autonomy' },
             { slug: '101/approvals' },
             { slug: '101/team-agents' },
             { slug: '101/skills' },
-            { slug: '101/group-chat' },
             { slug: '101/reports' },
           ],
         },
@@ -135,7 +107,6 @@ export default defineConfig({
             { slug: '101/connectors' },
             { slug: '101/feishu' },
             { slug: '101/remote-web' },
-            { slug: '101/ping-island' },
           ],
         },
         {

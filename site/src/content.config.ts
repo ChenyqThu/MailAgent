@@ -3,8 +3,8 @@ import { defineCollection } from 'astro:content'
 // deprecated the `z` re-export from 'astro:content', and its `z.infer<>`
 // namespace usage failed typecheck (ts2503). astro/zod is the supported path.
 import { z } from 'astro/zod'
-import { docsLoader } from '@astrojs/starlight/loaders'
-import { docsSchema } from '@astrojs/starlight/schema'
+import { docsLoader, i18nLoader } from '@astrojs/starlight/loaders'
+import { docsSchema, i18nSchema } from '@astrojs/starlight/schema'
 import { glob } from 'astro/loaders'
 import { COLORS, PRESETS, SHAPES, type Color, type Shape } from './components/landing/looks'
 
@@ -14,6 +14,7 @@ import { COLORS, PRESETS, SHAPES, type Color, type Shape } from './components/la
  *  - `docs`    : Starlight's docs collection (101 + agent guides). Uses the
  *                official docsLoader + docsSchema. Files live in
  *                src/content/docs/** (zh root) and src/content/docs/en/**.
+ *  - `i18n`    : words Starlight itself doesn't translate (search results).
  *  - `landing` : homepage copy, one YAML per locale under
  *                src/content/landing/*.yaml.
  */
@@ -27,8 +28,6 @@ const landingSchema = z.object({
   nav: z.object({
     bound: z.string(),
     guide: z.string(),
-    download: z.string(),
-    language: z.string(),
   }),
   agent: z.object({ label: z.string(), tip: z.string(), names: z.record(z.enum(PRESETS.map((p) => p.id)), z.string()) }),
   hero: z.object({
@@ -183,6 +182,7 @@ const landingSchema = z.object({
 
 export const collections = {
   docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
+  i18n: defineCollection({ loader: i18nLoader(), schema: i18nSchema() }),
   landing: defineCollection({
     // generateId preserves the filename stem VERBATIM (incl. case), so
     // getEntry('landing','zh-CN') matches zh-CN.yaml. The default glob id

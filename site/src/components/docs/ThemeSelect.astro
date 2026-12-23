@@ -1,0 +1,56 @@
+---
+/** 日夜开关。页面顶上和手机菜单里各有一个。 */
+import { getLocale, t } from '../../lib/i18n'
+import Icon from '../landing/Icon.astro'
+
+const text = t(getLocale(Astro.url))
+---
+
+<button type="button" class="night" data-night aria-label={text.night} aria-pressed="false">
+  <Icon name="moon" />
+  <Icon name="today" />
+</button>
+
+<script>
+  import { isNight, pour, setNight } from './night'
+
+  const buttons = [...document.querySelectorAll('[data-night]')]
+  const sync = () => buttons.forEach((b) => b.setAttribute('aria-pressed', String(isNight())))
+  buttons.forEach((b) =>
+    b.addEventListener('click', () =>
+      pour(b, () => {
+        setNight(!isNight())
+        sync()
+      })
+    )
+  )
+  sync()
+</script>
+
+<style>
+  .night {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin: 0 -10px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    font-size: 18px;
+    cursor: pointer;
+  }
+  .night:hover {
+    background: var(--hover);
+  }
+  .night :global(.icon) {
+    grid-area: 1 / 1;
+    display: block;
+  }
+  :global([data-theme='light']) .night :global(.icon:last-child),
+  :global([data-theme='dark']) .night :global(.icon:first-child) {
+    display: none;
+  }
+</style>
