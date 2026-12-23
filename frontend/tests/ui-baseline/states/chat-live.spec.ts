@@ -73,11 +73,13 @@ test('queued', async ({ app }) => {
     ]
   })
   await sendWith(app, unfinished(say('正在整理清单')))
-  // 排队的几条什么时候插进来，决定列表停在哪儿：拍之前都滚到底。
+  // 排队的几条什么时候插进来，决定列表停在哪儿：拍之前都滚到底。点过「滚动到底部」焦点就离开
+  // 输入框，没点过还在，所以统一移开。
   const toBottom = async (): Promise<void> => {
     await app.settle()
     const button = app.page.getByRole('button', { name: '滚动到底部' })
     if (await button.isVisible()) await app.click(button)
+    await app.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   }
   await toBottom()
   await app.capture('queued')
