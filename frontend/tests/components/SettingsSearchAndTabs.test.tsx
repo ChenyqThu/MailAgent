@@ -171,7 +171,6 @@ describe('搜索设置', () => {
     ['数据位置', 'realtime-data-location'],
     ['OCR', 'integrations-attachment-ocr'],
     ['命令行', 'integrations-cli-key'],
-    ['运行统计', 'integrations-stats'],
     ['应用图标', 'general-appearance'],
     ['app icon', 'general-appearance'],
     ['深色', 'general-appearance'],
@@ -195,8 +194,7 @@ describe('搜索设置', () => {
       'notifications-meeting',
       'realtime-data-location',
       'integrations-attachment-ocr',
-      'integrations-cli-key',
-      'integrations-stats'
+      'integrations-cli-key'
     ]) {
       expect(searchSettingsItems('', true).find((e) => e.id === id)?.anchorId).toBeTruthy()
     }

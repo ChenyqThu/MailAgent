@@ -392,33 +392,6 @@ export function IntegrationsTab(): React.ReactElement {
       </Section>
 
       <Section
-        id={SETTINGS_ANCHORS.statsReport}
-        className={AI_TAB_ANCHOR_SCROLL_MT}
-        title={t('settings.integrations.stats.title')}
-        helper={t('settings.integrations.stats.helper')}
-      >
-        <EnvField
-          envKey="STATS_REPORT_URL"
-          control="text"
-          format="url"
-          label={t('settings.integrations.stats.url.label')}
-          helper={t('settings.integrations.stats.url.helper')}
-        />
-        <EnvField
-          envKey="STATS_REPORT_TOKEN"
-          control="password"
-          label={t('settings.integrations.stats.token.label')}
-          helper={t('settings.integrations.stats.token.helper')}
-        />
-        <EnvField
-          envKey="DASHBOARD_PASSWORD"
-          control="password"
-          label={t('settings.integrations.dashboard.password.label')}
-          helper={t('settings.integrations.dashboard.password.helper')}
-        />
-      </Section>
-
-      <Section
         id={SETTINGS_ANCHORS.cliKey}
         className={AI_TAB_ANCHOR_SCROLL_MT}
         title={t('settings.integrations.cli.title')}

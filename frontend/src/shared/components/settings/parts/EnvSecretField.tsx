@@ -5,8 +5,8 @@
 //   LLM_TRANSLATE_API_KEY — 同上，翻译专用
 //   MAILAGENT_CLI_API_KEY — CLI write-command auth header (cli_runner)
 //
-// Other secrets (NOTION_TOKEN / FEISHU_APP_SECRET / ALERT_*_SECRET /
-// STATS_REPORT_TOKEN / DASHBOARD_PASSWORD) are consumed ONLY by Python and
+// Other secrets (NOTION_TOKEN / FEISHU_APP_SECRET / ALERT_*_SECRET)
+// are consumed ONLY by Python and
 // belong to the regular <EnvField control="password" /> path — single-write
 // to .env.
 //

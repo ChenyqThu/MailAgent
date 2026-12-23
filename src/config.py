@@ -345,19 +345,6 @@ class Config(BaseSettings):
     init_batch_size: int = Field(default=100, description="初始化时每批获取邮件数量")
     applescript_timeout: int = Field(default=200, description="AppleScript超时时间(秒)")
 
-    # 看板统计上报配置
-    stats_report_url: str = Field(default="", description="看板统计上报 URL（如 https://mailagent.chenge.ink/api/stats/report）")
-    stats_report_interval: int = Field(default=60, description="统计上报间隔(秒)")
-    stats_report_token: str = Field(default="", description="上报认证 token（默认复用 WEBHOOK_SECRET）")
-
-    # Sprint 15 Stage 3: webhook-server 看板登录密码
-    # 之前只在 .env.example 文档化, 不在 Settings 里 — 前端 admin config show 拿不到。
-    # 留空 = 禁用 /dashboard 入口 (API 不受影响)
-    dashboard_password: str = Field(
-        default="",
-        description="webhook-server 看板登录密码; 留空则禁用 /dashboard 入口"
-    )
-
     # 飞书告警机器人配置
     alert_feishu_webhook_url: str = Field(default="", description="飞书告警机器人 webhook URL")
     alert_feishu_webhook_secret: str = Field(default="", description="飞书告警 webhook 签名密钥")

@@ -232,54 +232,6 @@ class EmailNotionSyncApp:
 
             logger.info(f"Redis event consumer configured: queue={queue_key}")
 
-        # 看板统计上报
-        self.stats_reporter = None
-        if config.stats_report_url:
-            from src.stats_reporter import StatsReporter
-            self.stats_reporter = StatsReporter(
-                report_url=config.stats_report_url,
-                database_id=config.email_database_id,
-                token=config.stats_report_token,
-                interval=config.stats_report_interval,
-            )
-            def _flat_watcher_stats():
-                stats = self.watcher.get_stats()
-                # Flatten sync_store into top level for dashboard
-                ss = stats.pop("sync_store", {})
-                stats.update(ss)
-                # Flatten radar into top level
-                radar = stats.pop("radar", {})
-                stats.update({f"radar_{k}": v for k, v in radar.items()})
-                return stats
-            self.stats_reporter.add_collector("watcher", _flat_watcher_stats)
-            self.stats_reporter.add_collector("reverse", lambda: self.reverse_sync.get_stats())
-            if self.redis_consumer:
-                self.stats_reporter.add_collector("redis_consumer", lambda: self.redis_consumer.get_stats())
-            if self._event_handlers:
-                self.stats_reporter.add_collector("handlers", lambda: self._event_handlers.get_stats())
-
-            # 捕获 ERROR 级别日志作为告警
-            def _alert_sink(message):
-                record = message.record
-                if record["level"].no >= 40:  # ERROR+
-                    self.stats_reporter.add_alert(
-                        level=record["level"].name.lower(),
-                        source=record["name"],
-                        message=str(record["message"]),
-                    )
-            logger.add(_alert_sink, level="ERROR", format="{message}")
-            logger.info(f"Stats reporter configured: url={config.stats_report_url} interval={config.stats_report_interval}s")
-
-            if self.alerter:
-                self.stats_reporter.add_collector("alerts", lambda: self.alerter.get_stats())
-
-            # E4 WP2: 重启频次维度 — 24h 内 service 启动次数 (跨重启,
-            # sync_state['service.start_history'] 持久化, _record_start_history 写入)
-            self.stats_reporter.add_collector(
-                "restarts",
-                lambda: {"count_24h": self._count_recent_starts(24 * 3600)},
-            )
-
         # roadmap §4.5.1 + §4.5.2 + §4.5.3 — DavMail backend 健康 watchdog
         # 仅 davmail mode 启动。failure / token expiry / EWS throttling 三类
         # 信号统一在这个 60s 循环里检测，状态落 sync_state['davmail.*']
@@ -323,10 +275,6 @@ class EmailNotionSyncApp:
                 # 铃铛是唯一出口)
                 notify_center=self._notify_center,
             )
-            if self.stats_reporter:
-                self.stats_reporter.add_collector(
-                    "davmail", self.davmail_watchdog.get_snapshot
-                )
             logger.info(
                 f"[davmail-watchdog] configured (imap={config.davmail_imap_host}:"
                 f"{config.davmail_imap_port} smtp=:{config.davmail_smtp_port})"
@@ -420,7 +368,7 @@ class EmailNotionSyncApp:
         """E4 WP2: 本次启动时间戳追加进 sync_state['service.start_history'].
 
         JSON 数组 (unix 秒), 追加前裁剪 48h 之外的旧条目。_check_and_alert 的
-        重启频次检查 + stats_reporter 'restarts' collector 都从这里反查。
+        重启频次检查从这里反查。
         """
         import json
         import time as _time
@@ -558,13 +506,6 @@ class EmailNotionSyncApp:
                 redis_task = self._spawn_supervised(
                     lambda: self.redis_consumer.start(shutdown_event=self._shutdown_event),
                     "redis_consumer",
-                )
-
-            # 启动看板统计上报（如果配置）
-            stats_task = None
-            if self.stats_reporter:
-                stats_task = self._spawn_supervised(
-                    self._stats_reporter_loop, "stats_reporter"
                 )
 
             # 启动告警检查循环（如果配置）
@@ -973,8 +914,6 @@ class EmailNotionSyncApp:
                 tasks.append(uid_backfill_task)
             if redis_task:
                 tasks.append(redis_task)
-            if stats_task:
-                tasks.append(stats_task)
             if alert_task:
                 tasks.append(alert_task)
             if report_worker_task:
@@ -1042,9 +981,6 @@ class EmailNotionSyncApp:
             if self.redis_consumer:
                 rc_stats = self.redis_consumer.get_stats()
                 logger.info(f"Redis consumer: received={rc_stats.get('received', 0)}, processed={rc_stats.get('processed', 0)}")
-            if self.stats_reporter:
-                await self.stats_reporter.report_once()
-                await self.stats_reporter.close()
             if self.alerter:
                 await self.alerter.close()
             logger.info("Shutdown complete")
@@ -1450,23 +1386,6 @@ class EmailNotionSyncApp:
             logger.warning(f"[notify-center] alert publish failed ({key}): {e}")
             return
         nc_episodes.commit(nc_key, action, value)
-
-    async def _stats_reporter_loop(self):
-        """看板统计上报循环"""
-        interval = self.stats_reporter.interval
-        logger.info(f"Stats reporter loop started (interval={interval}s)")
-
-        while not self._shutdown_event.is_set():
-            try:
-                await self.stats_reporter.report_once()
-            except Exception as e:
-                logger.debug(f"Stats report error: {e}")
-
-            try:
-                await asyncio.wait_for(self._shutdown_event.wait(), timeout=interval)
-                break
-            except asyncio.TimeoutError:
-                pass
 
 
 async def run_service():

@@ -20,7 +20,7 @@ The features below are off by default, or require you to supply your own credent
 | Notion mirror sync | Your own Notion workspace | Your Notion account |
 | AI classification / AI Chat | The LLM gateway you configure (an Anthropic-compatible API, or a Notion Custom Agent) | Your own API key |
 | Feishu notifications | A Feishu app you set up yourself | Your own Feishu credentials |
-| Runtime stats reporting | Only active if you explicitly set `STATS_REPORT_URL`; reports aggregated runtime status (e.g. sync counts, health heartbeats), never email bodies or attachments | Your choice, unconfigured by default |
+| Runtime stats reporting (v5.1.0 and earlier) | Only active if you explicitly set `STATS_REPORT_URL`; reports aggregated runtime status (e.g. sync counts, health heartbeats), never email bodies or attachments | Your choice, unconfigured by default |
 
 ## Notion OAuth authorization
 
