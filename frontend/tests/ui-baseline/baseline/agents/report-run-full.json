@@ -1,0 +1,57 @@
+{
+  "〈邮件主题行〉内": [
+    "button「溯源」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "团队": [
+    "button「新建 Agent」",
+    "button「内置 9」",
+    "button「通用 Agent 默认助手」",
+    "button「事项跟进 按事项规则」",
+    "button「邮件日报 已启用」",
+    "button「邮件周报 已启用」",
+    "button「邮件搜索 已启用」",
+    "button「AI 邮件预处理 已停用」",
+    "button「项目周报同步 已停用」",
+    "button「联系人画像 已启用」",
+    "button「通讯录治理 已启用」",
+    "button「自定义 4」",
+    "button「Invoice sorter 已停用」",
+    "button「〈成员〉 工作中」",
+    "button「Release helper 待你批准 1」",
+    "button「〈成员行〉」",
+    "button「导入或用模板创建」",
+    "button「新对话」",
+    "button「收起记录列」",
+    "button「2026-03-17 1 分钟前」",
+    "button「〈报告行〉」",
+    "button「一次执行 自动 1 天前」",
+    "button「2026-03-16 2 天前」",
+    "button「2026-03-13 5 天前」",
+    "button「过去共 7 封邮件，重点 2 封 6 天前」",
+    "button「去报告」",
+    "button「已完成 2 步 · email_list」",
+    "button「查看日程」",
+    "button「复制详情」",
+    "button「复制」",
+    "button「重新生成」",
+    "button「报告全文」",
+    "button「打开事项 MAT-0001」",
+    "button「打开事项 MAT-0002」",
+    "button「需要你亲自关注 2 封 · 2 重点」",
+    "link「清单确认」",
+    "link「预算第二版」",
+    "button「〈邮件主题行〉」",
+    "button「交给通用 Agent」",
+    "button「溯源」",
+    "button「已处理 2 封」",
+    "button「知悉即可 1 封」",
+    "button「滚动到底部」"
+  ],
+  "团队 / 视图档": [
+    "tab「对话」",
+    "tab「设置」"
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "团队": [
+    "button「新建 Agent」",
+    "button「内置 9」",
+    "button「通用 Agent 默认助手」",
+    "button「事项跟进 按事项规则」",
+    "button「邮件日报 已启用」",
+    "button「邮件周报 已启用」",
+    "button「邮件搜索 已启用」",
+    "button「AI 邮件预处理 已停用」",
+    "button「项目周报同步 已停用」",
+    "button「联系人画像 已启用」",
+    "button「通讯录治理 已启用」",
+    "button「自定义 4」",
+    "button「Invoice sorter 已停用」",
+    "button「〈成员〉 工作中」",
+    "button「Release helper 待你批准 1」",
+    "button「〈成员行〉」",
+    "button「导入或用模板创建」",
+    "button「更换」",
+    "button「查看默认提示词」",
+    "textbox「提示词追加段」",
+    "textbox「组织架构框架」",
+    "combobox「主力」",
+    "combobox「失败时回退」",
+    "combobox「每日运行时刻」 选项 00 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23",
+    "switch「自动采纳建议」",
+    "switch「参考知识大脑」 [已选]"
+  ],
+  "团队 / banner": [
+    "switch「启用此 Agent」 [已选]",
+    "button「保存」 快捷键 Meta+S"
+  ],
+  "团队 / 视图档": [
+    "tab「对话」",
+    "tab「设置」"
+  ]
+}
