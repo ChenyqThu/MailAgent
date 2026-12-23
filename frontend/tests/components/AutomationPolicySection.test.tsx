@@ -2,7 +2,7 @@
 //
 // 自动化策略的规则等于免审批：删除先停用再真正删，删除、撤销或开关失败都不能让它悄悄重新生效。
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const { chat } = vi.hoisted(() => ({
@@ -322,7 +322,9 @@ describe('新建规则', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
     expect(chat.createPolicyRule).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '我已了解，创建规则' }))
+    const confirm = screen.getByRole('alertdialog', { name: '高危：免审批自动执行' })
+    expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: '取消' }))
+    fireEvent.click(within(confirm).getByRole('button', { name: '我已了解，创建规则' }))
     expect(chat.createPolicyRule).toHaveBeenCalledWith({
       capability: 'web',
       matcher: { v: 1, origin: 'docs.example.com' },

@@ -27,6 +27,7 @@ import { Row } from '@shared/components/settings/parts/Row'
 import { Section } from '@shared/components/settings/parts/Section'
 import { SettingSelect } from '@shared/components/settings/parts/SettingSelect'
 import { Button } from '@shared/components/ui/button'
+import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import {
   Dialog,
   DialogContent,
@@ -47,11 +48,10 @@ import {
 } from '@shared/components/ui/select'
 import { CheckGroup, CheckItem, TextButton } from '../settings/controls'
 import { deriveHeadlessMode } from './shared'
-import { DangerBlock } from './DangerBlock'
 
 // ── 自动化策略（S5 W5b，ADR-004 D5/D6）──────────────────────────────────────
 // per-agent 免卡白名单的**唯一**创建通道（模型零建规则工具、岛卡无「总是允许(此 agent)」）。
-// 高危形态 = 红样式警示块 + 影响面声明 + 两步确认（先例 = 身份文档编辑器，无 PIN）。
+// 高危：点「创建」后再弹一次确认框，写清影响面（无 PIN）。
 // context_mode 由后端从 agent trigger.kind 派生（表单结构性不可选）；这里只做读侧 dormant
 // 对比提示（规则 contextMode ≠ 当前已保存 trigger 的派生值 → 「休眠」，不迁移不删）。
 
@@ -512,10 +512,7 @@ export function AutomationPolicySection({
           <div className="scrollbar-thin -mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
             <SegmentedControl
               value={capability}
-              onChange={(next) => {
-                setCapability(next)
-                setConfirming(false)
-              }}
+              onChange={(next) => setCapability(next)}
               ariaLabel={t('agents.custom.policy.kindLabel')}
               options={(['domain_write', 'exec', 'web'] as const).map((value) => ({
                 value,
@@ -668,39 +665,32 @@ export function AutomationPolicySection({
                 {formErr}
               </p>
             )}
-            {/* 影响面确认（红样式，两步）：先例 = 身份文档编辑器高危形态，无 PIN。 */}
-            {confirming && (
-              <DangerBlock>
-                <div className="mb-1 font-semibold">{t('agents.custom.policy.warnTitle')}</div>
-                {t('agents.custom.policy.warnBody', {
-                  agent: agentTitle,
-                  action: actionSummary,
-                  mode: modeLabel
-                })}
-              </DangerBlock>
-            )}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={closeForm}>
                 {t('agents.custom.policy.cancel')}
               </Button>
-              {confirming ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  pending={creating}
-                  onClick={onConfirmCreate}
-                >
-                  {t('agents.custom.policy.confirmCreate')}
-                </Button>
-              ) : (
-                <Button type="button" onClick={onCreateClick}>
-                  {t('agents.custom.policy.create')}
-                </Button>
-              )}
+              <Button type="button" onClick={onCreateClick}>
+                {t('agents.custom.policy.create')}
+              </Button>
             </DialogFooter>
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* 建规则等于免审批，说清影响面再确认一次。 */}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('agents.custom.policy.warnTitle')}
+        description={t('agents.custom.policy.warnBody', {
+          agent: agentTitle,
+          action: actionSummary,
+          mode: modeLabel
+        })}
+        confirmLabel={t('agents.custom.policy.confirmCreate')}
+        busy={creating}
+        onConfirm={onConfirmCreate}
+      />
     </>
   )
 }

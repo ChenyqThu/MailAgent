@@ -344,7 +344,7 @@ const cases: Case[] = [
     valid: [
       { code: 'const x = <span className={cls}>{t(`shortcutHelp.scope.${s}`)}</span>' },
       { code: 'const x = <span className="text-aux">{t(`shortcutHelp.scope.${s}`)}</span>' },
-      { code: "const x = <span className=\"text-micro\">{t('notifications.kicker')}</span>" }
+      { code: "const x = <span className=\"text-micro\">{t('mailbox.inbox')}</span>" }
     ],
     invalid: [
       {
@@ -352,7 +352,7 @@ const cases: Case[] = [
         errors: [{ messageId: 'cjkDynamic' }]
       },
       {
-        code: "const x = <span className=\"text-meta\">{a ? t('notifications.kicker') : t('x.y')}</span>",
+        code: "const x = <span className=\"text-meta\">{a ? t('mailbox.inbox') : t('x.y')}</span>",
         errors: [{ messageId: 'cjkDynamic' }]
       }
     ]
