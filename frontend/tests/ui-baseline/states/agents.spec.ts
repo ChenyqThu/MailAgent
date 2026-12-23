@@ -1,16 +1,19 @@
 import {
   FAILED_EMAIL,
+  MANY_TRIGGERS,
+  RICH_POLICY,
   openMember,
   openRecord,
   openTab,
   selectMember,
+  withCapabilities,
   withTeam
 } from '../lib/agents'
 import { LONG_CONVERSATION, cardNamed, withConversation, withPausedSession } from '../lib/chat'
 import { fail, patch } from '../lib/patch'
 import { withReports } from '../lib/reports'
 import { NOW_S, reply } from '../lib/settings-fixtures'
-import { test } from '../lib/test'
+import { test, type App } from '../lib/test'
 
 const MATTER = 'matter_followup'
 
@@ -368,4 +371,141 @@ test('settings-manual', async ({ app }) => {
   await openMember(app, 'release_helper')
   await openTab(app, '设置')
   await app.capture('settings-manual')
+})
+
+const HELPER = 'release_helper'
+
+/** 打开 Release helper 的设置，各项开关、外部服务、规则都有。`helper` 改它这一行。 */
+async function openHelperSettings(app: App, helper: () => Record<string, unknown>): Promise<void> {
+  await withTeam(app.page, { helper })
+  await withCapabilities(app.page)
+  await openMember(app, HELPER)
+  await openTab(app, '设置')
+}
+
+test('settings-full', async ({ app }) => {
+  await openHelperSettings(app, () => ({ trigger: MANY_TRIGGERS, tool_policy: RICH_POLICY }))
+  await app.capture('settings-full', { narrow: true, tall: true })
+})
+
+test('trigger', async ({ app }) => {
+  const { page } = app
+  await openHelperSettings(app, () => ({ trigger: MANY_TRIGGERS }))
+  const rows = page.locator('[data-trigger-row]')
+  for (const [name, index] of [
+    ['trigger-email', 1],
+    ['trigger-calendar', 2],
+    ['trigger-legacy-cron', 3]
+  ] as const) {
+    await app.click(rows.nth(index).getByRole('button', { name: '编辑' }))
+    await app.capture(name, { tall: true })
+  }
+  await app.click(page.getByRole('button', { name: /^不定时/ }))
+  await app.capture('trigger-off', { tall: true })
+})
+
+test('capability', async ({ app }) => {
+  const { page } = app
+  await openHelperSettings(app, () => ({ tool_policy: { ...RICH_POLICY, grant_exec: false } }))
+  await app.click(page.getByRole('button', { name: /^更多能力/ }))
+  await app.click(page.getByRole('button', { name: '命令与本机文件: 开启' }))
+  await app.click(page.getByRole('button', { name: /^工具白名单：已选/ }))
+  await app.capture('capability-confirm', { tall: true })
+})
+
+test('capability-unavailable', async ({ app }) => {
+  const { page } = app
+  await withTeam(page)
+  await patch(page, '/api/chat/config', (data) => {
+    data.webToolsEnabled = false
+    data.execPolicyEnabled = false
+    data.connectorToolsEnabled = false
+  })
+  await fail(page, '/api/agent-runs/tool-options')
+  await openMember(app, HELPER)
+  await openTab(app, '设置')
+  await app.capture('capability-unavailable', { tall: true })
+})
+
+test('rule', async ({ app }) => {
+  const { page } = app
+  await openHelperSettings(app, () => ({ tool_policy: RICH_POLICY }))
+  await app.click(page.getByRole('button', { name: '新建规则' }))
+  await app.capture('rule-tool', { tall: true })
+  await app.click(page.getByRole('button', { name: '自动运行技能脚本', exact: true }))
+  await app.click(page.getByRole('combobox').filter({ hasText: '技能' }))
+  await app.click(page.getByRole('option', { name: 'release-notes' }))
+  await app.click(page.getByRole('button', { name: '添加参数' }))
+  await app.capture('rule-exec', { tall: true })
+  await app.click(page.getByRole('button', { name: '创建', exact: true }))
+  await app.capture('rule-invalid', { tall: true })
+  await app.click(page.getByRole('button', { name: '访问联网域名免审批', exact: true }))
+  await page.getByPlaceholder(/^域名或完整 URL/).fill('docs.example.com')
+  await app.click(page.getByRole('button', { name: '创建', exact: true }))
+  await app.capture('rule-confirm', { tall: true })
+})
+
+test('avatar', async ({ app }) => {
+  const { page } = app
+  await openHelperSettings(app, () => ({}))
+  await app.click(page.getByRole('button', { name: '更换' }))
+  await app.capture('avatar')
+  await app.click(page.getByTestId('avatar-customize'))
+  await app.capture('avatar-customize')
+  await app.click(page.getByTestId('avatar-tab-upload'))
+  await page
+    .getByTestId('avatar-upload-input')
+    .setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('sample') })
+  await app.settle()
+  await app.capture('avatar-upload-failed')
+})
+
+test('settings-errors', async ({ app }) => {
+  const { page } = app
+  await openHelperSettings(app, () => ({ trigger: MANY_TRIGGERS }))
+  const title = page.getByPlaceholder('如 DMS 审批助手')
+  const save = page.getByRole('button', { name: '保存', exact: true })
+  await title.fill('')
+  await app.click(save)
+  await app.capture('settings-invalid')
+  await title.fill('Release helper, revised')
+  await app.click(page.locator('[data-trigger-row]').nth(1).getByRole('button', { name: '编辑' }))
+  await page.getByRole('textbox', { name: '主题' }).fill('(')
+  await app.click(save)
+  await app.capture('settings-invalid-trigger')
+  await page.getByRole('textbox', { name: '主题' }).fill('^Weekly')
+  await page.route('**/api/report-agents/**', (route) =>
+    route.request().method() === 'GET'
+      ? route.fallback()
+      : route.fulfill({
+          status: 500,
+          json: {
+            status: 'error',
+            schema_version: 1,
+            data: null,
+            error: { code: 'E_INTERNAL', message: 'sample failure' },
+            meta: {}
+          }
+        })
+  )
+  await app.click(save)
+  await app.capture('settings-save-failed')
+})
+
+test('settings-draft', async ({ app }) => {
+  const { page } = app
+  let description = 'Collects open release items.'
+  await openHelperSettings(app, () => ({ description }))
+  await page.getByPlaceholder('如 DMS 审批助手').fill('Release helper, revised')
+  await selectMember(app, 'daily_email_digest')
+  await selectMember(app, HELPER)
+  await openTab(app, '设置')
+  await app.capture('draft-restored')
+  await selectMember(app, 'daily_email_digest')
+  // 别处改了这位成员：启停另一位会让列表重新读取，读到的是新的说明。
+  description = 'Collects open release items and drafts a note.'
+  await app.click(page.getByRole('switch', { name: '启用此 Agent' }))
+  await selectMember(app, HELPER)
+  await openTab(app, '设置')
+  await app.capture('draft-conflict')
 })
