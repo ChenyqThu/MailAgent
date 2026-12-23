@@ -1391,7 +1391,7 @@
       },
       "modelDefaults": {
         "title": "Default model",
-        "intro": "Every matter's follow-up runs on the model set here, unless that matter overrides it under Follow-up rules → Advanced, or is bound to an agent that names its own model. Each change is saved on the spot — you don't need the Save button below.",
+        "intro": "Every matter's follow-up runs on the model set here, unless that matter overrides it under Follow-up rules → Advanced, or is bound to an agent that names its own model. Each change is saved on the spot — no need to press Save.",
         "modelFollow": "No default (use the system-wide model)",
         "effortFollow": "No default",
         "fallbackFollow": "No default (use the system-wide backup chain)",
