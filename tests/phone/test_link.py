@@ -4,6 +4,7 @@ import asyncio
 import json
 
 import httpx
+import iroh
 import pytest
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import StreamingResponse
@@ -11,7 +12,7 @@ from fastapi.responses import StreamingResponse
 import src.phone.link as link_mod
 from src.api.auth import PHONE_SCOPE_KEY, verify_cf_access
 from src.phone.dispatch import allowed
-from src.phone.link import PhoneError, PhoneLink
+from src.phone.link import PhoneError, PhoneLink, endpoint_options
 from src.phone.store import Phone
 from tests.phone.conftest import FakePhone
 
@@ -418,6 +419,15 @@ def test_unsupported_computer_says_so(store, monkeypatch):
         await scenario(PhoneLink(make_app(), store))
 
     asyncio.run(main())
+
+
+def test_only_the_chosen_relay_is_used():
+    def relays(chosen):
+        options = endpoint_options(iroh.SecretKey.generate().to_bytes(), chosen)
+        return [url.rstrip("/") for url in options.relay_mode.relay_map().urls()]
+
+    assert relays("") == [link_mod.DEFAULT_RELAY]
+    assert relays("https://relay.example.test") == ["https://relay.example.test"]
 
 
 def test_relay_must_be_https():

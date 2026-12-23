@@ -153,7 +153,10 @@ actor Link {
         hangUp()
         let start = ContinuousClock.now
         let address = EndpointAddr(id: try .fromString(s: pairing.mac), relayUrl: pairing.relay, addresses: [])
-        let fresh = try await Endpoint.bind(options: EndpointOptions(preset: presetN0(), secretKey: pairing.key))
+        // 只用二维码里的那台中继，不去连 iroh 的公共中继
+        let relay = try pairing.relay.map { try RelayMode.customFromUrls(urls: [$0]) }
+        let options = EndpointOptions(preset: relay == nil ? presetN0() : presetMinimal(), secretKey: pairing.key, relayMode: relay)
+        let fresh = try await Endpoint.bind(options: options)
         do {
             let found = try await within(8) { try await fresh.connect(addr: address, alpn: Self.alpn) }
             try Task.checkCancellation()

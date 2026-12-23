@@ -36,6 +36,7 @@ except (ImportError, OSError):  # Intel Mac 没有这个库
     iroh = None  # type: ignore[assignment]
 
 ALPN = b"mailagent/1"
+DEFAULT_RELAY = "https://relay.chenge.ink"  # 配置在 ios/relay/
 UNPAIRED = b"unpaired"  # App 看到这个断开原因就删掉本机缓存
 HEAD_LIMIT = 64 * 1024
 BODY_LIMIT = 32 * 1024 * 1024
@@ -112,12 +113,10 @@ def load_identity(may_create: bool) -> bytes:
 
 
 def endpoint_options(key: bytes, relay: str) -> "iroh.EndpointOptions":
-    """``relay`` 为空时用 iroh 的公共中继，自己架设的则只用那一台。"""
-    if not relay:
-        return iroh.EndpointOptions(preset=iroh.preset_n0(), secret_key=key, alpns=[ALPN])
+    """只用一台中继，``relay`` 为空时用默认的。"""
     return iroh.EndpointOptions(
         preset=iroh.preset_minimal(),
-        relay_mode=iroh.RelayMode.custom_from_urls([relay]),
+        relay_mode=iroh.RelayMode.custom_from_urls([relay or DEFAULT_RELAY]),
         secret_key=key,
         alpns=[ALPN],
     )
