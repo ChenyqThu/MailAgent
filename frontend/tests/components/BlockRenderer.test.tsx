@@ -124,3 +124,23 @@ test('没有邮件的分段：里面的其他内容直接显示，不出收起�
   expect(screen.getByText('周五前要定')).toBeTruthy()
   expect(screen.queryByRole('button')).toBeNull()
 })
+
+test('「需要你亲自关注」一打开就展开，能收起；其他分段照旧收起', () => {
+  const section = (id: string, title: string): ReportSectionBlock => ({ type: 'section', id, title })
+  render(
+    <BlockRenderer
+      blocks={[
+        section('attention', '需要你亲自关注'),
+        makeEmail(1, '合同续签'),
+        section('fyi', 'FYI'),
+        makeEmail(2, '系统通知')
+      ]}
+      ctx={makeCtx()}
+    />
+  )
+  expect(document.getElementById('email-1')).not.toBeNull()
+  expect(document.getElementById('email-2')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: /^需要你亲自关注/ }))
+  expect(document.getElementById('email-1')).toBeNull()
+})

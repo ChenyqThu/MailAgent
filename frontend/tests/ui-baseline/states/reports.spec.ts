@@ -18,10 +18,14 @@ test('daily', async ({ app }) => {
   await app.menu('more', page.getByRole('main').getByRole('button', { name: '更多', exact: true }))
 })
 
+test('row-menu', async ({ app }) => {
+  await openReport(app, REPORT_IDS.daily)
+  await app.menu('row-menu', app.page.locator(`[data-list-row="${REPORT_IDS.weekly}"]`), 'right')
+})
+
 test('sections', async ({ app }) => {
   const main = app.page.getByRole('main')
   await openReport(app, REPORT_IDS.daily)
-  await app.click(main.getByRole('button', { name: /^需要你亲自关注/ }))
   await app.click(main.getByRole('button', { name: /^已处理/ }))
   await app.capture('sections-open', { tall: true })
 })
@@ -29,7 +33,6 @@ test('sections', async ({ app }) => {
 test('source', async ({ app }) => {
   const main = app.page.getByRole('main')
   await openReport(app, REPORT_IDS.daily)
-  await app.click(main.getByRole('button', { name: /^需要你亲自关注/ }))
   await app.pop('source', main.getByRole('button', { name: /Budget review for the demo lab/ }))
   await app.page.setViewportSize({ width: 940, height: 900 })
   await app.capture('source@940')
@@ -50,7 +53,8 @@ for (const [name, id] of Object.entries({
   'no-content': REPORT_IDS.empty,
   generating: REPORT_IDS.generating,
   unknown: REPORT_IDS.unknown,
-  blank: REPORT_IDS.blank
+  blank: REPORT_IDS.blank,
+  degraded: REPORT_IDS.degraded
 })) {
   test(name, async ({ app }) => {
     await openReport(app, id)

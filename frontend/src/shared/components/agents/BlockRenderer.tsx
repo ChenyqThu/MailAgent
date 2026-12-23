@@ -167,9 +167,8 @@ function renderRows(
 }
 
 // ─── section group — 折叠容器 ────────────────────────────────────────────────
-// 默认折叠：报告默认呈"摘要视图"（header + 汇总一句话 + 邮件数/重点数），长邮件
-// 列表按需展开，不被海量 FYI/已处理刷屏。summary 折叠态保留（它是浓缩结论，不是
-// 长列表）；email 列表只在展开时渲染。
+// 除了「需要你亲自关注」，其余分段默认折叠：只留标题、汇总一句话和邮件数，不被海量
+// FYI / 已处理刷屏。summary 折叠时也显示（它是浓缩结论，不是长列表）；email 列表只在展开时渲染。
 function SectionGroup({
   sec,
   items,
@@ -249,6 +248,12 @@ type RenderSegment =
   | { kind: 'rows'; key: number; items: ReportBlock[] }
   | { kind: 'leaf'; key: number; block: ReportBlock }
 
+/** 「需要你亲自关注」这一段。判据和 src/reports/assembler.py 的 _is_attention_section 一致。 */
+function isAttentionSection(sec: ReportSectionBlock): boolean {
+  const id = (sec.id ?? '').trim().toLowerCase()
+  return id === 'attention' || id === 'alert' || sec.icon?.trim().toLowerCase() === 'alert'
+}
+
 interface BlockLayout {
   segments: RenderSegment[]
   // email_item internal_id → 所属 section 段的 key（仅 section 内 email_item；顶层 email_item 不入表）。
@@ -305,15 +310,24 @@ export function BlockRenderer({
   blocks: ReportBlock[]
   ctx: RenderCtx
 }): React.ReactElement {
-  // 受控折叠态：key = section 段起始索引（planBlocks 里的 i）。空集 = 全折叠（保持现状默认）。
-  const [expanded, setExpanded] = useState<Set<number>>(() => new Set())
+  // 受控折叠态，只记和默认不同的段；key = section 段起始索引（planBlocks 里的 i）。
+  const [toggled, setToggled] = useState<ReadonlySet<number>>(() => new Set())
   const [pendingScrollId, setPendingScrollId] = useState<number | null>(null)
 
   const safeBlocks = useMemo(() => validateReportBlocks(blocks), [blocks])
   const { segments, emailToSection } = useMemo(() => planBlocks(safeBlocks), [safeBlocks])
+  const expanded = useMemo(() => {
+    const open = new Set<number>()
+    for (const seg of segments) {
+      if (seg.kind === 'section' && isAttentionSection(seg.sec) !== toggled.has(seg.key)) {
+        open.add(seg.key)
+      }
+    }
+    return open
+  }, [segments, toggled])
 
   const handleToggle = useCallback((key: number) => {
-    setExpanded((s) => {
+    setToggled((s) => {
       const n = new Set(s)
       if (n.has(key)) n.delete(key)
       else n.add(key)
@@ -326,17 +340,10 @@ export function BlockRenderer({
   const handleJump = useCallback(
     (id: number) => {
       const secKey = emailToSection.get(id)
-      if (secKey != null) {
-        setExpanded((s) => {
-          if (s.has(secKey)) return s
-          const n = new Set(s)
-          n.add(secKey)
-          return n
-        })
-      }
+      if (secKey != null && !expanded.has(secKey)) handleToggle(secKey)
       setPendingScrollId(id)
     },
-    [emailToSection]
+    [emailToSection, expanded, handleToggle]
   )
 
   // DOM commit 后再滚动：依赖 expanded 让"展开 section 引发的重渲染"提交后才执行，

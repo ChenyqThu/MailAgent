@@ -357,6 +357,18 @@
       "failedHint": "可能是 AI 服务暂时不可用，或者生成途中后台服务退出了。可以重试；一直失败的话，检查模型设置。",
       "technicalDetails": "技术详情",
       "degraded": "AI 摘要没有写出来，这一份只有基础统计。",
+      "degradedReason": {
+        "timeout": "AI 服务等太久没有回应。",
+        "quota": "AI 服务的额度或调用次数用完了，可以到「设置」换一个模型。",
+        "tooLong": "这段时间的内容太多，超出了模型一次能读的长度，可以到「设置」换一个能读更长内容的模型。",
+        "auth": "AI 服务拒绝了访问，可能是密钥失效。请到「设置」检查模型和密钥。",
+        "model": "AI 服务当时不可用。如果经常这样，可以到「设置」换一个模型。",
+        "other": "AI 服务当时没能写完。如果经常这样，可以到「设置」检查模型。"
+      },
+      "degradedRetry": "{reason}这一期还能重新生成。",
+      "openSettings": "报告设置",
+      "openAgentSettings": "Agent 设置",
+      "menuAria": "「{title}」的操作",
       "regenerate": "重新生成",
       "regenerateHint": "用最新数据重做这一期，会覆盖当前内容",
       "regenerating": "正在重新生成…",

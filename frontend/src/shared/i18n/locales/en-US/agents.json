@@ -357,6 +357,18 @@
       "failedHint": "The AI service may be unavailable, or the background service exited partway through. Try again; if it keeps failing, check your model settings.",
       "technicalDetails": "Technical details",
       "degraded": "The AI summary couldn't be written, so this report only has basic stats.",
+      "degradedReason": {
+        "timeout": "The AI service took too long to respond.",
+        "quota": "The AI service ran out of credit or hit its rate limit. You can switch models in Settings.",
+        "tooLong": "There was too much content for the model to read at once. Switch to a model with a longer context in Settings.",
+        "auth": "The AI service refused access. The key may have expired. Check the model and key in Settings.",
+        "model": "The AI service was unavailable at the time. If this keeps happening, switch models in Settings.",
+        "other": "The AI service couldn't finish writing. If this keeps happening, check the model in Settings."
+      },
+      "degradedRetry": "{reason} You can still regenerate this issue.",
+      "openSettings": "Report settings",
+      "openAgentSettings": "Agent settings",
+      "menuAria": "Actions for “{title}”",
       "regenerate": "Regenerate",
       "regenerateHint": "Rebuild this issue from the latest data. Replaces the current content.",
       "regenerating": "Regenerating…",
