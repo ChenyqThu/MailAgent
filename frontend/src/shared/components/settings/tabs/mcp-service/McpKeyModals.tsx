@@ -284,14 +284,15 @@ export function ClientConfigDialog({
           </div>
 
           <div>
-            <div className="mb-1 text-aux text-ink-fg">
+            <div id="mcp-client-mode" className="mb-1 text-aux text-ink-fg">
               {t('settings.mcp.clientConfig.modeLabel')}
             </div>
-            <div className="seg w-fit">
+            <div role="group" aria-labelledby="mcp-client-mode" className="seg w-fit">
               {(['streamable_http', 'sse', 'stdio'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
+                  aria-pressed={mode === m}
                   onClick={() => {
                     setMode(m)
                     setPreview(null)

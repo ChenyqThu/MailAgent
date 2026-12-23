@@ -16,7 +16,6 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
-import { useEnvStore } from '@shared/state/env'
 
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { LibrarySection } from '../LibrarySection'
@@ -67,7 +66,7 @@ export function RealtimeLivePage(): React.ReactElement {
 
   return (
     <>
-      <Section title={t('settings.realtime.sse.title')} helper={t('settings.realtime.sse.helper')}>
+      <Section title={t('settings.realtime.sse.title')}>
         <Row label={t('settings.realtime.label')} helper={t('settings.realtime.hint')}>
           <div className="flex items-center gap-2 flex-wrap">
             <StatusText
@@ -138,45 +137,8 @@ export function RealtimeLivePage(): React.ReactElement {
         />
       </Section>
 
-      <div id={SETTINGS_ANCHORS.keepAlive} className={AI_TAB_ANCHOR_SCROLL_MT}>
-        <KeepAliveSection />
-      </div>
-
       <AdvancedSubsection />
     </>
-  )
-}
-
-/** 防休眠保活 (Lane 2 #5) — 「要不要让 Mac 不睡」。
- *  ⚠️ 只对 Mail.app (AppleScript) 邮件源有意义: davmail 模式下后端启动时自动禁用
- *  keep-alive (service.py:94-98, IMAP/SMTP 不需要前台会话) —— helper 必须说清,
- *  否则对 davmail 用户它就是一个「开了什么都不发生」的假开关 (SYNC_MODE 同型)。
- *  KEEP_ALIVE_ENABLED 默认 false; DIM 默认 true (defaultOn), 仅保活开着才可调。 */
-function KeepAliveSection(): React.ReactElement {
-  const { t } = useTranslation()
-  // ENABLED 的 .env 意图值 (默认 false → 未设即关), DIM 行随之禁用。
-  const keepAliveOn = useEnvStore((s) => {
-    if (s.state.status !== 'ready') return false
-    const raw = s.state.snapshot.values['KEEP_ALIVE_ENABLED'] ?? ''
-    return raw === 'true' || raw === '1'
-  })
-  return (
-    <Section title={t('settings.keepAlive.title')} helper={t('settings.keepAlive.helper')}>
-      <EnvField
-        envKey="KEEP_ALIVE_ENABLED"
-        control="toggle"
-        label={t('settings.keepAlive.enabled.label')}
-        helper={t('settings.keepAlive.enabled.helper')}
-      />
-      <EnvField
-        envKey="KEEP_ALIVE_DIM"
-        control="toggle"
-        defaultOn
-        disabled={!keepAliveOn}
-        label={t('settings.keepAlive.dim.label')}
-        helper={t('settings.keepAlive.dim.helper')}
-      />
-    </Section>
   )
 }
 
@@ -208,6 +170,8 @@ function AdvancedSubsection(): React.ReactElement {
           control="number"
           label={t('settings.advanced.outbox.poll.label')}
           helper={t('settings.advanced.outbox.poll.helper')}
+          unit={t('settings.units.seconds')}
+          placeholder="5"
           min={1}
           max={60}
         />
@@ -216,6 +180,7 @@ function AdvancedSubsection(): React.ReactElement {
           control="number"
           label={t('settings.advanced.outbox.attempts.label')}
           helper={t('settings.advanced.outbox.attempts.helper')}
+          placeholder="5"
           min={1}
           max={20}
         />
@@ -223,21 +188,9 @@ function AdvancedSubsection(): React.ReactElement {
           envKey="MAILAGENT_OUTBOX_CONCURRENCY"
           control="number"
           label={t('settings.advanced.outbox.concurrency.label')}
-          helper={t('settings.advanced.outbox.concurrency.helper')}
+          placeholder="3"
           min={1}
           max={10}
-        />
-        <EnvField
-          envKey="SSE_LOCAL_HOST"
-          control="readonly"
-          label={t('settings.advanced.sse.host.label')}
-          helper={t('settings.advanced.sse.host.helper')}
-        />
-        <EnvField
-          envKey="SSE_LOCAL_PORT"
-          control="readonly"
-          label={t('settings.advanced.sse.port.label')}
-          helper={t('settings.advanced.sse.port.helper')}
         />
         <div id={SETTINGS_ANCHORS.dataLocation} className={AI_TAB_ANCHOR_SCROLL_MT}>
           <DbLocationRow />

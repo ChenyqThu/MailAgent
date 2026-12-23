@@ -9,7 +9,7 @@
 // carries the envelope" discipline as web.ts / calendar.ts.
 //
 // One tool, skill-gated (NOT CORE_UNGATED): notion_agent_chat is mapped to the `notion_agent` skill
-// in skill_gating.GATEWAY_SKILL_TOOLS, so the Settings → Custom AI → Skills toggle (advertisedSkills)
+// in skill_gating.GATEWAY_SKILL_TOOLS, so the 设置 → 模型与 AI → 技能 toggle (advertisedSkills)
 // is the user's on/off switch — disable the skill and the tool is not registered. The master flag
 // MAILAGENT_NOTION_AGENT_TOOL (default on) is only the emergency kill-switch (env false → the factory
 // never runs → buildGatewayTools byte-identical).

@@ -31,7 +31,7 @@
     "switch「使用内置默认密钥」",
     "textbox「加密密钥」",
     "button「显示」 [不可用]",
-    "button「外部 DavMail 连接（地址和端口） 你自己运行的 DavMail 的地址和端口。默认地址 127.0.0.1，收信端口 1143，发信端口 1025，日历端口 1080。」"
+    "button「外部 DavMail 连接（地址和端口） 只有改过 DavMail 的地址或端口时，才需要填。」"
   ],
   "设置 / Microsoft 365 接入方式": [
     "tab「官方 Microsoft 365 接入」",

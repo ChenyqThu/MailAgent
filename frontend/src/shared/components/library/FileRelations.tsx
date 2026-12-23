@@ -20,12 +20,18 @@ import { useMemo, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { BriefcaseBusiness, FileText, Mail, MessagesSquare } from 'lucide-react'
 
 import type { LibraryFile, LibraryFileDetail } from '@shared/api/types/library'
 import { useMattersApi, useMattersEnabled } from '@shared/components/matters/hooks'
 import { mergeMatterResourceLinkHits } from '@shared/components/matters/matterResource'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
+import {
+  BriefcaseBusinessIcon,
+  FileText,
+  MailIcon,
+  MessagesSquareIcon
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { qk } from '@shared/lib/queryKeys'
 import { viewForMailbox } from '@shared/lib/mailboxSemantics'
@@ -43,8 +49,7 @@ import {
 } from './fileMeta'
 import { useLibraryFileQuery } from './hooks'
 
-/** 一枚关联胶囊。形状沿用原先 `DerivedFromChip` 的那一枚（rounded-full + ink-2 底），
- *  所有关联共用同一种视觉，别按类型各长一个样。 */
+/** 一条关联：图标加文字，点了跳过去。所有关联长一个样。 */
 function RelationChip({
   icon,
   children,
@@ -59,15 +64,17 @@ function RelationChip({
   onClick(): void
 }): ReactElement {
   const chip = (
-    <button
+    <Button
       type="button"
+      variant="ghost"
+      size="sm"
       onClick={onClick}
       data-testid={testId}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-ink-border bg-ink-2 px-2.5 py-1 text-meta text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+      className="h-6 min-w-0 max-w-full shrink gap-1.5 px-1.5 font-normal text-ink-fg-1"
     >
-      <span className="grid shrink-0 place-items-center text-ink-fg-3">{icon}</span>
+      {icon}
       <span className="min-w-0 truncate">{children}</span>
-    </button>
+    </Button>
   )
   return title === undefined ? (
     chip
@@ -92,7 +99,7 @@ function DerivedFromChip({
   const name = source.data ? displayName(source.data) : '…'
   return (
     <RelationChip
-      icon={<FileText size={11} strokeWidth={2} aria-hidden />}
+      icon={<FileText className="size-3.5" aria-hidden />}
       testId="library-relation-derived"
       onClick={() => onSelect({ id: sourceId })}
     >
@@ -122,7 +129,7 @@ function MailSourceChip({ file }: { file: LibraryFileDetail }): ReactElement | n
   const label = subject || t('library.preview.sourceJumpMail')
   return (
     <RelationChip
-      icon={<Mail size={11} strokeWidth={2} aria-hidden />}
+      icon={<MailIcon size={14} />}
       title={t('library.preview.sourceJumpMail')}
       testId="library-relation-mail"
       onClick={() => {
@@ -177,14 +184,17 @@ export function FileRelations({ file, onSelectFile }: FileRelationsProps): React
   if (!hasAny) return null
 
   return (
-    <div data-testid="library-relations" className="flex flex-wrap items-center gap-1.5 px-4 pt-3">
+    <div
+      data-testid="library-relations"
+      className="-ml-1.5 mt-1 flex min-w-0 flex-wrap items-center gap-x-1"
+    >
       {derivedFrom !== null ? (
         <DerivedFromChip sourceId={derivedFrom} onSelect={onSelectFile} />
       ) : null}
       <MailSourceChip file={file} />
       {chatSessionId !== null ? (
         <RelationChip
-          icon={<MessagesSquare size={11} strokeWidth={2} aria-hidden />}
+          icon={<MessagesSquareIcon size={14} />}
           testId="library-relation-chat"
           onClick={() => {
             requestOpenAgentSession(chatSessionId)
@@ -195,12 +205,12 @@ export function FileRelations({ file, onSelectFile }: FileRelationsProps): React
         </RelationChip>
       ) : null}
       {matters.length > 0 ? (
-        <span className="text-aux text-ink-fg-3">{t('library.preview.relatedMatters')}</span>
+        <span className="pl-1.5 text-aux text-ink-fg-2">{t('library.preview.relatedMatters')}</span>
       ) : null}
       {matters.map((matter) => (
         <RelationChip
           key={matter.publicId}
-          icon={<BriefcaseBusiness size={11} strokeWidth={2} aria-hidden />}
+          icon={<BriefcaseBusinessIcon size={14} />}
           testId="library-relation-matter"
           onClick={() => {
             openMatter(matter.publicId)

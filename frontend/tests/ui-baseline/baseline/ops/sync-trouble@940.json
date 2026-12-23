@@ -1,21 +1,25 @@
 {
   "主导航": [
+    "button「后台服务：正常，点击查看」",
+    "button「数据库版本：v87，点击查看」",
+    "button「DavMail 邮件通道：需要处理，点击处理」",
+    "button「Teams 通道：需要重新登录，点击处理」",
+    "button「没写进 Notion：3，点击处理」",
+    "button「等待回写：12 条 · 最久超过 30 分钟，点击处理」",
+    "button「待批准：0，点击查看」",
+    "button「严重告警：1，点击处理」",
     "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
-  "主导航 / navigation": [
-    "button「AI 用量」",
-    "button「同步状态」"
+  "主导航 / 运维": [
+    "button「同步状态」",
+    "button「AI 用量」"
   ],
   "同步状态": [
-    "button「DavMail 邮件通道：严重，点击处理」",
-    "button「Teams 通道：需重登录，点击处理」",
-    "button「没写进 Notion：3，点击处理」",
-    "button「待派发：12 条 · 最久超过 30 分钟，点击处理」",
-    "button「严重告警：1，点击处理」",
+    "button「刷新」",
+    "button「展开明细」",
     "button「重新认证」",
     "button「复制详情」",
     "button「立即同步」",
-    "button「重新登录授权」",
-    "button「展开明细」"
+    "button「重新登录授权」"
   ]
 }

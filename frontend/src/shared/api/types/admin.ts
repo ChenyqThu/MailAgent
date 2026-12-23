@@ -202,7 +202,7 @@ export interface AdminApi {
    *  read, ~1ms). Returns enabled=false when watchdog hasn't ticked. */
   davmailHealth(): Promise<DavMailHealthData>
   /** Current active system alerts derived from davmail health + (future)
-   *  other sources. Polled by the admin board's SystemHealthRow every 30s
+   *  other sources. Polled by the operations sidebar's health list every 30s
    *  (the TitleBar badge that used to poll it every 5s was folded into the
    *  notification bell, M3-C5). */
   systemAlerts(): Promise<SystemAlertsData>

@@ -156,7 +156,7 @@ describe('放行标记和倒计时', () => {
   test.each([
     ['standing_rule', 60],
     ['task_grant', 300]
-  ])('%s 放行：待发提示写放行窗口的 %i 秒，不是 10 秒', (releasedBy, seconds) => {
+  ])('%s 放行：待发提示写发出前等待的 %i 秒，不是 10 秒', (releasedBy, seconds) => {
     // 秒数按剩余时间取整：把时钟定住，结果不受机器忙闲影响。
     vi.useFakeTimers({ toFake: ['Date'] })
     try {

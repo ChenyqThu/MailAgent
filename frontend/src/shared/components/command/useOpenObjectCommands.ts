@@ -84,7 +84,13 @@ export function useOpenObjectCommands(): PaletteCommand[] {
         (name) => t('palette.commands.openReport', { name }),
         reports.map((report) => ({
           id: report.id,
-          name: [reportNameOf(report, agentNames, t), report.headline?.trim()]
+          // 自定义报告在页面上只叫它的标题，这里再带上写它的 Agent，按名字也能搜到。
+          name: [
+            report.cadence === 'custom'
+              ? (agentNames[report.agent_id] ?? report.agent_id)
+              : reportNameOf(report, agentNames, t),
+            report.headline?.trim()
+          ]
             .filter(Boolean)
             .join(' · '),
           open: () => navigateToReport(navigate, report.id)

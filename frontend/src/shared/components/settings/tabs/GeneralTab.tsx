@@ -390,8 +390,7 @@ export function GeneralAppearancePage(): React.ReactElement {
           </div>
           <Note>
             {t('settings.general.accent.note', {
-              defaultValue:
-                '同步至灵动岛通知边框、收件列表选中条、AI 起草按钮、批量栏徽章。每次切换都会广播到 ping-island 桥接。'
+              defaultValue: '用于选中状态、主要按钮和需要处理的数字。'
             })}
           </Note>
         </div>

@@ -23,18 +23,14 @@
     "button「实验室」"
   ],
   "设置": [
-    "combobox「起始模式」",
-    "textbox「回溯天数」",
+    "textbox「新邮件检测间隔」",
     "textbox「起始日期」 [不可用]",
     "textbox「结束日期」 [不可用]",
     "button「取消」",
     "button「开始同步」 [不可用]",
-    "textbox「新邮件检测间隔」",
-    "textbox「Notion 回写间隔」",
-    "switch「启用 CalDAV 日历同步」",
-    "textbox「检查间隔（秒）」",
+    "switch「同步 Exchange 日历」",
+    "textbox「检查间隔」",
     "textbox「过去多少天」",
-    "textbox「未来多少天」",
-    "textbox「会前提醒提前量（分钟）」"
+    "textbox「未来多少天」"
   ]
 }

@@ -35,6 +35,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { Surface } from '@shared/components/ui/Surface'
+import { aiErrorReason } from '@shared/lib/aiErrorReason'
 import { asWriteError } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
 import { actionTypeLabel, categoryLabel } from '@shared/lib/ai_labels'
@@ -388,25 +389,6 @@ function analysisStatusOf(fields: AIFields, rerunPending: boolean): AnalysisStat
     default:
       return fields.ai_review_status ?? 'none'
   }
-}
-
-type AiErrorReason = 'timeout' | 'quota' | 'tooLong' | 'auth' | 'model' | 'notion' | 'other'
-
-// 分析失败时后端只存了一句原始报错（多是英文异常）。按关键词归成几类说人话，原文只进「复制详情」。
-const AI_ERROR_PATTERNS: ReadonlyArray<readonly [AiErrorReason, RegExp]> = [
-  ['notion', /notion_page_id|not synced to notion/i],
-  ['auth', /\b401\b|\b403\b|unauthori[sz]ed|api[ _-]?key|authentication|permission denied/i],
-  ['quota', /\b429\b|rate.?limit|quota|insufficient|credit|billing|balance/i],
-  ['tooLong', /context.?length|too long|maximum.*tokens|token limit|max_tokens|\b413\b/i],
-  ['timeout', /time(d)?.?out|deadline/i],
-  [
-    'model',
-    /model.*(not found|does not exist|unavailable)|overloaded|\b5\d\d\b|upstream|unavailable/i
-  ]
-]
-
-function aiErrorReason(raw: string): AiErrorReason {
-  return AI_ERROR_PATTERNS.find(([, re]) => re.test(raw))?.[0] ?? 'other'
 }
 
 export function AIFieldsBlock({

@@ -35,6 +35,7 @@ vi.mock('@shared/components/settings/SettingsPageContent', async () => {
 import i18n from '@shared/i18n'
 import { scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
 import { SettingsShell } from '@shared/components/settings/SettingsShell'
+import { usePageDraft, useSettingsDraft } from '@shared/components/settings/parts/pageDraft'
 import { AI_TAB_ANCHOR_IDS } from '@shared/lib/settingsTabs'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
@@ -65,7 +66,7 @@ describe('重启横幅', () => {
     render(<SettingsShell />)
     expect(screen.queryByRole('button', { name: '立即重启' })).toBeNull()
     act(() => useRestartStore.getState().markRestartRequired(['LOG_LEVEL', 'SYNC_DATE_MODE']))
-    expect(within(header()).getByText('日志级别、同步范围')).toBeTruthy()
+    expect(within(header()).getByText('日志级别、写入 Notion 的范围')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '稍后提醒' }))
     expect(screen.queryByText('LOG_LEVEL, SYNC_DATE_MODE')).toBeNull()
@@ -73,7 +74,7 @@ describe('重启横幅', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '立即重启' }))
 
     fireEvent.click(screen.getByRole('button', { name: '2 项更改等待重启后生效' }))
-    expect(screen.getByText('日志级别、同步范围')).toBeTruthy()
+    expect(screen.getByText('日志级别、写入 Notion 的范围')).toBeTruthy()
   })
 
   test('顶部固定区的高度写进变量，供锚点避让', () => {
@@ -137,6 +138,36 @@ describe('打开哪一页', () => {
     render(<SettingsShell />)
     act(() => scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.execPolicy))
     expect(navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('没保存的内容', () => {
+  function Drafts(): React.ReactElement {
+    const [kept, setKept] = usePageDraft('test-kept', '')
+    const [scoped, setScoped] = useSettingsDraft('test-scoped', '')
+    return (
+      <>
+        <input aria-label="kept" value={kept} onChange={(e) => setKept(e.target.value)} />
+        <input aria-label="scoped" value={scoped} onChange={(e) => setScoped(e.target.value)} />
+      </>
+    )
+  }
+  const values = (): string[] =>
+    ['kept', 'scoped'].map((label) => (screen.getByLabelText(label) as HTMLInputElement).value)
+
+  test('换子页时都留着，离开设置后清掉只留到离开设置的那一类', () => {
+    const shell = render(<SettingsShell />)
+    const drafts = render(<Drafts />)
+    for (const label of ['kept', 'scoped']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: label } })
+    }
+    at({ tab: 'ai', section: 'rules' })
+    shell.rerender(<SettingsShell />)
+    expect(shownPage()).toBe('ai/rules')
+    expect(values()).toEqual(['kept', 'scoped'])
+    shell.unmount()
+    drafts.rerender(<Drafts />)
+    expect(values()).toEqual(['kept', ''])
   })
 })
 

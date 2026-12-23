@@ -1,13 +1,9 @@
-// 文件夹视图（design §2.3；mockup B1–B3、C13 废纸篓）：网格 / 列表双视图 + 服务端排序 + 服务端过滤
-// + 投影区说明条 + 空态 + 拖入复制入库 + 行菜单。
+// 文件夹视图：操作条（已选文件的操作、列表 / 网格、文件夹菜单）、标题区（说明、过滤、新建、导入）、
+// 文件列表；拖入文件复制入库。
 //
 // 🔴 过滤与排序都发给服务端：分页 200 之后，客户端只能排 / 筛当前这一页（第 2 页起就是错的）。
-// 投影区的 `q` 在服务端同时匹配文件名与来源列（主题 / 发件人，F4）；投影文件夹忽略 sort
-// （固定按邮件日期倒序）。
-//
-// 排序**控件**不在这条工具条上（dogfood 0903 第 3 件搬去了左树头部）：它改的是 `library-tree`
-// store 里那份全局 sortKey/sortDir，这里只读。工具条留下的两件都是「这一个文件夹」的：过滤词
-// 与网格 / 列表。
+// 投影区的 `q` 在服务端同时匹配文件名与来源列（主题 / 发件人）；投影文件夹忽略 sort（固定按邮件
+// 日期倒序）。列名和左树头部的排序菜单改的是同一份：`library-tree` store 里的 sortKey/sortDir。
 
 import {
   useEffect,
@@ -19,35 +15,38 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactElement
+  type ReactElement,
+  type ReactNode
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ChevronRight,
+  ArrowDown,
+  ArrowUp,
   Eye,
-  FilePlus2,
   Folder,
-  FolderInput,
-  FolderOpen,
-  FolderPlus,
-  Import,
+  FolderInputIcon,
+  FolderOpenIcon,
+  LayoutGridIcon,
+  List,
   MoreHorizontal,
-  RotateCcw,
-  Search,
+  SearchIcon,
   SquareCheck,
   TextCursorInput,
   Trash2,
   X
-} from 'lucide-react'
+} from '@shared/components/icons'
 
 import type { LibraryFile, LibraryFolderEntry } from '@shared/api/types/library'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { Button } from '@shared/components/ui/button'
+import { Checkbox } from '@shared/components/ui/checkbox'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
+import { PageHeader } from '@shared/components/ui/PageHeader'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
-import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
 import { formatFileSize } from '@shared/format'
@@ -60,7 +59,7 @@ import {
 import { isEditableTarget } from '@shared/hooks/useShortcut'
 import { cn } from '@shared/lib/cn'
 import { commitDeferredFor, useDeferredHidden } from '@shared/lib/deferredCommit'
-import { useLibraryTree } from '@shared/state/library-tree'
+import { useLibraryTree, type LibrarySortKey } from '@shared/state/library-tree'
 
 import { TOP_LEVEL_SLUGS } from '@shared/libraryConstants'
 
@@ -73,19 +72,19 @@ import {
   displayPath,
   pathLabels,
   rootLabelKey,
-  fileTimeLabel,
+  fileTime,
   isProjection,
+  isSortLocked,
   LIBRARY_MOVE_HIDE_SCOPE,
   LIBRARY_TRASH_HIDE_SCOPE,
   libraryErrorText,
-  libraryIconTone,
   openActionLabel,
   refKey,
   refOf,
   trashDaysLeft
 } from './fileMeta'
 import { useLibraryFolderPages, useWithoutPendingTrash } from './hooks'
-import { ActorName, DraftPill, FileStatusPill, Pill, SourcePill, TextStatusPill } from './parts'
+import { ActorName, FileIcon, FileStatus } from './parts'
 import { revealLibraryTarget } from './libraryIpc'
 import { batchTrashable, type LibraryFileActions } from './useLibraryFileActions'
 import {
@@ -100,11 +99,6 @@ const NO_SELECTION: ReadonlySet<number> = new Set()
 
 function hasFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files')
-}
-
-function KindLabel({ file }: { file: Pick<LibraryFile, 'kind'> }): ReactElement {
-  const { t } = useTranslation()
-  return <>{t(`library.common.kind.${file.kind}`)}</>
 }
 
 /** 打开按钮的身份：从预览返回时，按它把焦点放回原来那一个。 */
@@ -137,63 +131,155 @@ function rovingAttrs({ navKey, tabKey, onItemKeyDown }: RovingProps): {
   }
 }
 
-/* ── 网格磁贴（照 AttachmentList 的配方重排：2 列 / 9×9 色调方块 / 名 + 大小两行） ─────── */
-
-/** 多选时选中的那几项：底色和边框跟焦点环区分开，读屏另有一句「已选中」。 */
-function SelectedMark({ selected }: { selected: boolean }): ReactElement | null {
-  const { t } = useTranslation()
-  return selected ? <span className="sr-only">{t('library.selection.selected')}</span> : null
+/** 点在一项里的按钮和勾选框上归它们自己管，点其他地方等同点这一项。 */
+function onItemClick(
+  open: (event: MouseEvent<HTMLElement>) => void
+): (event: MouseEvent<HTMLElement>) => void {
+  return (event) => {
+    if ((event.target as Element).closest('button, input') === null) open(event)
+  }
 }
 
-function Tile({
-  file,
+/** ⇧ 点击是连选，不让浏览器选中一片文字。 */
+function keepTextUnselected(event: MouseEvent<HTMLElement>): void {
+  if (event.shiftKey) event.preventDefault()
+}
+
+const ITEM_FOCUS =
+  'has-[[data-nav-item]:focus-visible]:ring-2 has-[[data-nav-item]:focus-visible]:ring-inset has-[[data-nav-item]:focus-visible]:ring-coral/70'
+const ITEM_SELECTED = '[background-image:var(--sel-wash)]'
+
+/** 多选勾选框：指针移入、键盘走到这一项，或已经选了别的文件时出现。 */
+function SelectBox({
+  name,
   selected,
-  onOpen,
-  onOpenInNewTab,
-  onMenu,
-  onContextMenu,
-  ...roving
+  visible,
+  tabbable,
+  onToggle,
+  onExtend,
+  className
 }: {
-  file: LibraryFile
+  name: string
   selected: boolean
+  visible: boolean
+  tabbable: boolean
+  onToggle(): void
+  onExtend(): void
+  className?: string
+}): ReactElement {
+  const { t } = useTranslation()
+  const extending = useRef(false)
+  return (
+    <span
+      className={cn(
+        'inline-flex transition-opacity duration-fast',
+        !visible &&
+          'opacity-0 group-hover/item:opacity-100 group-has-[:focus-visible]/item:opacity-100',
+        className
+      )}
+    >
+      <Checkbox
+        checked={selected}
+        tabIndex={tabbable ? 0 : -1}
+        aria-label={t(
+          selected ? 'library.selection.paletteDeselect' : 'library.selection.paletteSelect',
+          { name }
+        )}
+        // 勾选变化的回调里读不到 ⇧，先在点击时记下。
+        onClick={(event) => {
+          extending.current = event.shiftKey
+        }}
+        onCheckedChange={() => (extending.current ? onExtend() : onToggle())}
+      />
+    </span>
+  )
+}
+
+function ItemMenuButton({
+  onMenu,
+  className
+}: {
+  onMenu(el: HTMLButtonElement): void
+  className?: string
+}): ReactElement {
+  const { t } = useTranslation()
+  return (
+    <HoverTip asChild text={t('library.folder.moreAria')}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        tabIndex={-1}
+        aria-label={t('library.folder.moreAria')}
+        onClick={(e) => onMenu(e.currentTarget)}
+        className={cn('w-7 shrink-0 px-0 text-ink-fg-3 group-hover/item:text-ink-fg-1', className)}
+      >
+        <MoreHorizontal className="size-4" />
+      </Button>
+    </HoverTip>
+  )
+}
+
+/** 多选时选中的那几项，读屏另有一句「已选中」。 */
+function SelectedMark({ id, selected }: { id?: string; selected: boolean }): ReactElement | null {
+  const { t } = useTranslation()
+  return selected ? (
+    <span id={id} className="sr-only">
+      {t('library.selection.selected')}
+    </span>
+  ) : null
+}
+
+interface FileItemProps extends RovingProps {
+  file: LibraryFile
+  /** 这个文件夹能不能多选。 */
+  selectable: boolean
+  selected: boolean
+  /** 已经选了至少一个：所有勾选框都露出来。 */
+  selecting: boolean
   /** 点击时带着修饰键：⌘ 点击、⇧ 点击是多选，不打开。 */
   onOpen(event: MouseEvent<HTMLElement>): void
   onOpenInNewTab(): void
+  onToggle(): void
+  onExtend(): void
   onMenu(el: HTMLButtonElement): void
   onContextMenu(event: MouseEvent<HTMLElement>): void
-} & RovingProps): ReactElement {
+}
+
+/* ── 网格：大图标、文件名、一行说明 ─────────────────────────────── */
+
+const TILE_CLASS =
+  'group/item relative flex min-w-0 cursor-default flex-col rounded-[var(--r-card)] p-3 transition-colors duration-fast hover:bg-ink-fg/[0.04]'
+const TILE_NAME_CLASS =
+  'mt-2 line-clamp-2 break-words text-aux font-medium text-ink-fg [overflow-wrap:anywhere]'
+
+function Tile({
+  file,
+  selectable,
+  selected,
+  selecting,
+  onOpen,
+  onOpenInNewTab,
+  onToggle,
+  onExtend,
+  onMenu,
+  onContextMenu,
+  ...roving
+}: FileItemProps): ReactElement {
   const { t } = useTranslation()
   const selectedMarkId = useId()
-  const tone = libraryIconTone(file)
-  const I = tone.Icon
+  const time = fileTime(file, t)
   return (
     <div
+      onClick={onItemClick(onOpen)}
+      onMouseDown={keepTextUnselected}
       onContextMenu={onContextMenu}
       onAuxClick={(e) => {
         if (e.button === 1) onOpenInNewTab()
       }}
       data-selected={selected || undefined}
-      className={cn(
-        'group/tile relative flex items-start gap-3 rounded-md border border-ink-border bg-ink-2 px-3 py-2.5',
-        selected && 'border-coral/60 bg-coral/[0.08]',
-        file.status !== 'present' && 'opacity-65'
-      )}
+      className={cn(TILE_CLASS, ITEM_FOCUS, selected && ITEM_SELECTED)}
     >
-      {/* 图标只是点击面，键盘停靠留给文件名那一个按钮：每个文件只占一个 Tab。 */}
-      {/* eslint-disable-next-line mailagent/icon-button-needs-tip -- 对读屏隐藏的点击面，名字在旁边的文件名按钮上 */}
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-hidden
-        onClick={onOpen}
-        className={cn(
-          'grid size-9 shrink-0 place-items-center rounded-md border',
-          tone.bg,
-          tone.border
-        )}
-      >
-        <I size={16} strokeWidth={2} className={tone.text} />
-      </button>
       <button
         type="button"
         onClick={onOpen}
@@ -201,138 +287,146 @@ function Tile({
         aria-label={t('library.folder.openAria', { name: file.filename })}
         aria-describedby={selected ? selectedMarkId : undefined}
         {...rovingAttrs(roving)}
-        className="min-w-0 flex-1 self-center text-left"
+        className={cn(
+          'min-w-0 cursor-default text-left focus-visible:outline-none',
+          file.status !== 'present' && 'opacity-60'
+        )}
       >
-        <div className="truncate text-aux font-medium text-ink-fg">{displayName(file)}</div>
-        <div className="font-mono text-meta tabular-nums text-ink-fg-2">
-          {file.size_bytes != null ? formatFileSize(file.size_bytes) : '—'}
-          <span className="mx-1 text-ink-fg-3">·</span>
-          <KindLabel file={file} />
-        </div>
-        <div className="mt-1 flex flex-wrap items-center gap-1">
-          <SourcePill file={file} />
-          <TextStatusPill file={file} />
-          <FileStatusPill file={file} />
-          <DraftPill fileId={file.id} />
-        </div>
-      </button>
-      <HoverTip asChild text={t('library.folder.moreAria')}>
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={t('library.folder.moreAria')}
-          onClick={(e) => onMenu(e.currentTarget)}
-          className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded text-ink-fg-3 opacity-60 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg group-focus-within/tile:opacity-100 group-hover/tile:opacity-100"
-        >
-          <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
-        </button>
-      </HoverTip>
-      {selected ? (
-        <span id={selectedMarkId} className="sr-only">
-          {t('library.selection.selected')}
+        <FileIcon file={file} large />
+        <span className={TILE_NAME_CLASS}>{displayName(file)}</span>
+        <span className="block truncate text-aux tabular-nums text-ink-fg-2" title={time.full}>
+          {file.size_bytes != null ? `${formatFileSize(file.size_bytes)} · ` : ''}
+          {time.label}
         </span>
+        <FileStatus file={file} />
+      </button>
+      {selectable && file.id !== null ? (
+        <SelectBox
+          name={displayName(file)}
+          selected={selected}
+          visible={selecting}
+          tabbable={roving.navKey === roving.tabKey}
+          onToggle={onToggle}
+          onExtend={onExtend}
+          className="absolute right-10 top-3.5"
+        />
       ) : null}
+      <ItemMenuButton onMenu={onMenu} className="absolute right-1.5 top-2" />
+      <SelectedMark id={selectedMarkId} selected={selected} />
     </div>
   )
 }
 
-/* ── 列表行 ────────────────────────────────────────────────────── */
+/* ── 列表 ──────────────────────────────────────────────────────── */
 
-function columns(projection: boolean): string {
-  return projection
-    ? '20px minmax(0,2.2fr) 78px 124px 74px minmax(0,1.6fr) 88px 28px'
-    : '20px minmax(0,2.6fr) 78px 124px 74px minmax(0,1.2fr) 88px 28px'
+const ROW_CLASS =
+  'group/item flex h-10 cursor-default items-center gap-4 border-b border-[var(--hairline)] text-aux transition-colors duration-fast hover:bg-ink-fg/[0.04]'
+const CHECK_CELL = '-mr-1 flex w-4 shrink-0'
+const MENU_CELL = 'flex w-7 shrink-0'
+
+/** 名称之外的几列。放不下时先收创建者，再收来源、类型，最后收大小；修改时间一直在。 */
+function cells(
+  projection: boolean
+): Record<'size' | 'time' | 'kind' | 'source' | 'creator', string> {
+  return {
+    size: 'w-[76px] shrink-0 truncate tabular-nums [@container_(max-width:560px)]:hidden',
+    time: 'w-[124px] shrink-0 truncate tabular-nums',
+    kind: 'w-[104px] shrink-0 truncate [@container_(max-width:720px)]:hidden',
+    // 邮件附件这一列是邮件主题，长得多，也比类型有用。
+    source: projection
+      ? 'min-w-0 flex-[0.7] truncate [@container_(max-width:600px)]:hidden'
+      : 'w-[72px] shrink-0 truncate [@container_(max-width:820px)]:hidden',
+    creator: 'w-[88px] shrink-0 truncate [@container_(max-width:920px)]:hidden'
+  }
 }
 
 function Row({
   file,
   projection,
+  selectable,
   selected,
+  selecting,
   onOpen,
   onOpenInNewTab,
+  onToggle,
+  onExtend,
   onMenu,
   onContextMenu,
   ...roving
-}: {
-  file: LibraryFile
-  projection: boolean
-  selected: boolean
-  onOpen(event: MouseEvent<HTMLElement>): void
-  onOpenInNewTab(): void
-  onMenu(el: HTMLButtonElement): void
-  onContextMenu(event: MouseEvent<HTMLElement>): void
-} & RovingProps): ReactElement {
+}: FileItemProps & { projection: boolean }): ReactElement {
   const { t } = useTranslation()
-  const tone = libraryIconTone(file)
-  const I = tone.Icon
+  const cell = cells(projection)
+  const time = fileTime(file, t)
+  const name = displayName(file)
   const sourceText = projection
     ? (file.source_label ?? '')
     : t(`library.common.sourceLabel.${file.source}`)
   return (
     <div
+      onClick={onItemClick(onOpen)}
+      onMouseDown={keepTextUnselected}
       onContextMenu={onContextMenu}
       onAuxClick={(e) => {
         if (e.button === 1) onOpenInNewTab()
       }}
       data-selected={selected || undefined}
-      className={cn(
-        'group/row grid items-center gap-3 border-b border-ink-border-soft px-3 py-1.5 text-aux',
-        selected ? 'bg-coral/[0.08] hover:bg-coral/[0.12]' : 'hover:bg-ink-3/60',
-        file.status !== 'present' && 'opacity-60'
-      )}
-      style={{ gridTemplateColumns: columns(projection) }}
+      className={cn(ROW_CLASS, 'text-ink-fg-2', ITEM_FOCUS, selected && ITEM_SELECTED)}
     >
-      <span className={cn('grid size-5 place-items-center rounded', tone.bg)}>
-        <I size={12} strokeWidth={2} className={tone.text} />
-      </span>
-      <button
-        type="button"
-        onClick={onOpen}
-        data-file-key={fileKeyOf(file)}
-        {...rovingAttrs(roving)}
-        className="min-w-0 text-left"
-      >
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-ink-fg">{displayName(file)}</span>
-          <DraftPill fileId={file.id} />
+      {selectable ? (
+        <span className={CHECK_CELL}>
+          {file.id === null ? null : (
+            <SelectBox
+              name={name}
+              selected={selected}
+              visible={selecting}
+              tabbable={roving.navKey === roving.tabKey}
+              onToggle={onToggle}
+              onExtend={onExtend}
+            />
+          )}
         </span>
-        <SelectedMark selected={selected} />
-        {displayName(file) !== file.filename ? (
-          <span className="block truncate font-mono text-micro text-ink-fg-3">{file.filename}</span>
-        ) : null}
-      </button>
-      <span className="font-mono text-meta tabular-nums text-ink-fg-2">
-        {file.size_bytes != null ? formatFileSize(file.size_bytes) : '—'}
-      </span>
-      <span className="font-mono text-meta tabular-nums text-ink-fg-2">{fileTimeLabel(file)}</span>
-      <span className="text-meta text-ink-fg-2">
-        <KindLabel file={file} />
-      </span>
-      <span className="min-w-0 truncate text-meta text-ink-fg-2" title={sourceText}>
-        {sourceText}
-      </span>
-      <span className="truncate text-meta text-ink-fg-2">
-        {file.created_by === null ? '—' : <ActorName who={file.created_by} />}
-      </span>
-      <HoverTip asChild text={t('library.folder.moreAria')}>
+      ) : null}
+      <span
+        title={name === file.filename ? undefined : file.filename}
+        className={cn(
+          'flex min-w-0 flex-1 items-center gap-2.5',
+          file.status !== 'present' && 'opacity-60'
+        )}
+      >
+        <FileIcon file={file} />
         <button
           type="button"
-          tabIndex={-1}
-          aria-label={t('library.folder.moreAria')}
-          onClick={(e) => onMenu(e.currentTarget)}
-          className="grid size-6 place-items-center rounded text-ink-fg-2 opacity-60 transition-opacity duration-fast hover:bg-ink-4 hover:text-ink-fg focus-visible:opacity-100 group-hover/row:opacity-100"
+          onClick={onOpen}
+          data-file-key={fileKeyOf(file)}
+          {...rovingAttrs(roving)}
+          className="min-w-0 cursor-default truncate text-left text-ink-fg focus-visible:outline-none"
         >
-          <MoreHorizontal size={13} strokeWidth={2} aria-hidden />
+          {name}
+          <SelectedMark selected={selected} />
         </button>
-      </HoverTip>
+        <FileStatus file={file} className="w-auto shrink-0" />
+      </span>
+      <span className={cell.size}>
+        {file.size_bytes != null ? formatFileSize(file.size_bytes) : '—'}
+      </span>
+      <span className={cell.time} title={time.full}>
+        {time.label}
+      </span>
+      <span className={cell.kind}>{t(`library.common.kind.${file.kind}`)}</span>
+      <span className={cell.source} title={sourceText}>
+        {sourceText}
+      </span>
+      <span className={cell.creator}>
+        {file.created_by === null ? '—' : <ActorName who={file.created_by} />}
+      </span>
+      <span className={MENU_CELL}>
+        <ItemMenuButton onMenu={onMenu} />
+      </span>
     </div>
   )
 }
 
-/* ── 子文件夹（网格磁贴 / 列表行）──────────────────────────────────
-   dogfood 0903：文件夹视图原本只画文件，于是「一个文件夹下全是子文件夹」被渲染成空态
-   （`mail-attachments` 根、按月分组那一层就是这个形态）。左树能进，但内容区看着像空的。
-   这里把服务端一直在返的 `folders` 画出来，排在文件之前 —— 与文件管理器同序。 */
+/* ── 子文件夹，排在文件之前 ─────────────────────────────────────── */
 
 function folderCountLabel(
   entry: LibraryFolderEntry,
@@ -341,108 +435,142 @@ function folderCountLabel(
   return entry.file_count > 0 ? t('library.folder.folderItems', { count: entry.file_count }) : ''
 }
 
+interface FolderItemProps extends RovingProps {
+  entry: LibraryFolderEntry
+  label: string
+  onOpen(): void
+  onContextMenu(event: MouseEvent<HTMLElement>): void
+}
+
 function FolderTile({
   entry,
   label,
   onOpen,
   onContextMenu,
   ...roving
-}: {
-  entry: LibraryFolderEntry
-  label: string
-  onOpen(): void
-  onContextMenu(event: MouseEvent<HTMLElement>): void
-} & RovingProps): ReactElement {
+}: FolderItemProps): ReactElement {
   const { t } = useTranslation()
-  const count = folderCountLabel(entry, t)
   return (
-    <button
-      type="button"
-      onClick={onOpen}
+    <div
+      onClick={onItemClick(onOpen)}
       onContextMenu={onContextMenu}
-      {...rovingAttrs(roving)}
-      data-testid="library-folder-tile"
-      aria-label={t('library.folder.openFolderAria', { name: label })}
-      className="group/folder flex items-center gap-3 rounded-md border border-ink-border bg-ink-2 px-3 py-2.5 text-left transition-colors duration-fast hover:bg-ink-3"
+      className={cn(TILE_CLASS, ITEM_FOCUS)}
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-md border border-ink-border bg-ink-3">
-        <Folder size={16} strokeWidth={2} className="text-ink-fg-1" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-aux font-medium text-ink-fg">{label}</span>
-        <span className="block font-mono text-meta tabular-nums text-ink-fg-2">
-          {count || t('library.folder.kindFolder')}
+      <button
+        type="button"
+        onClick={onOpen}
+        {...rovingAttrs(roving)}
+        data-testid="library-folder-tile"
+        aria-label={t('library.folder.openFolderAria', { name: label })}
+        className="min-w-0 cursor-default text-left focus-visible:outline-none"
+      >
+        <Folder size={32} strokeWidth={1.4} aria-hidden className="text-ink-fg-1" />
+        <span className={TILE_NAME_CLASS}>{label}</span>
+        <span className="block truncate text-aux tabular-nums text-ink-fg-2">
+          {folderCountLabel(entry, t) || t('library.folder.kindFolder')}
         </span>
-      </span>
-      <ChevronRight size={14} strokeWidth={2} aria-hidden className="shrink-0 text-ink-fg-3" />
-    </button>
+      </button>
+    </div>
   )
 }
 
 function FolderRow({
   entry,
   label,
-  projection,
+  selectable,
   onOpen,
   onContextMenu,
   ...roving
-}: {
-  entry: LibraryFolderEntry
-  label: string
-  projection: boolean
-  onOpen(): void
-  onContextMenu(event: MouseEvent<HTMLElement>): void
-} & RovingProps): ReactElement {
+}: FolderItemProps & { selectable: boolean }): ReactElement {
   const { t } = useTranslation()
+  const cell = cells(false)
   return (
     <div
+      onClick={onItemClick(onOpen)}
       onContextMenu={onContextMenu}
       data-testid="library-folder-row"
-      className="group/row grid items-center gap-3 border-b border-ink-border-soft px-3 py-1.5 text-aux hover:bg-ink-3/60"
-      style={{ gridTemplateColumns: columns(projection) }}
+      className={cn(ROW_CLASS, 'text-ink-fg-2', ITEM_FOCUS)}
     >
-      <span className="grid size-5 place-items-center rounded bg-ink-3">
-        <Folder size={12} strokeWidth={2} className="text-ink-fg-1" />
+      {selectable ? <span className={CHECK_CELL} /> : null}
+      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+        <Folder size={16} strokeWidth={1.8} aria-hidden className="shrink-0 text-ink-fg-1" />
+        <button
+          type="button"
+          onClick={onOpen}
+          {...rovingAttrs(roving)}
+          aria-label={t('library.folder.openFolderAria', { name: label })}
+          className="min-w-0 cursor-default truncate text-left text-ink-fg focus-visible:outline-none"
+        >
+          {label}
+        </button>
       </span>
-      <button
-        type="button"
-        onClick={onOpen}
-        {...rovingAttrs(roving)}
-        aria-label={t('library.folder.openFolderAria', { name: label })}
-        className="min-w-0 text-left"
-      >
-        <span className="block truncate text-ink-fg">{label}</span>
-      </button>
-      <span className="font-mono text-meta tabular-nums text-ink-fg-3">—</span>
-      <span className="font-mono text-meta tabular-nums text-ink-fg-3">—</span>
-      <span className="text-aux text-ink-fg-2">{t('library.folder.kindFolder')}</span>
-      <span className="truncate text-meta text-ink-fg-2">{folderCountLabel(entry, t)}</span>
-      <span />
-      <span />
+      <span className={cell.size}>{folderCountLabel(entry, t)}</span>
+      <span className={cell.time} />
+      <span className={cell.kind} />
+      <span className={cell.source} />
+      <span className={cell.creator} />
+      <span className={MENU_CELL} />
     </div>
   )
 }
 
-function ListHeader({ projection }: { projection: boolean }): ReactElement {
+/** 能排序的列名。再点一次同一列换方向。 */
+function SortHeader({ sort, children }: { sort: LibrarySortKey; children: string }): ReactElement {
   const { t } = useTranslation()
+  const dir = useLibraryTree((s) => (s.sortKey === sort ? s.sortDir : null))
+  const setSort = useLibraryTree((s) => s.setSort)
+  const Arrow = dir === 'asc' ? ArrowUp : ArrowDown
   return (
-    <div
-      className="grid items-center gap-3 border-b border-ink-border px-3 py-1.5 font-mono text-micro uppercase tracking-widest text-ink-fg-3"
-      style={{ gridTemplateColumns: columns(projection) }}
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      aria-label={t('library.folder.sortByColumn', {
+        name: children,
+        state: dir
+          ? t(dir === 'asc' ? 'library.folder.sortAsc' : 'library.folder.sortDesc')
+          : 'none'
+      })}
+      onClick={() => setSort(sort)}
+      className={cn(
+        '-ml-1.5 h-7 max-w-full gap-1 px-1.5 text-aux font-normal',
+        dir === null ? 'text-ink-fg-2' : 'text-ink-fg'
+      )}
     >
-      <span />
-      <span>{t('library.folder.colName')}</span>
-      <span>{t('library.folder.colSize')}</span>
-      <span>{t('library.folder.colMtime')}</span>
-      <span>{t('library.folder.colKind')}</span>
-      <span>{t('library.folder.colSource')}</span>
-      <span>{t('library.folder.colCreator')}</span>
-      <span />
+      <span className="truncate">{children}</span>
+      {dir === null ? null : <Arrow className="size-3" aria-hidden />}
+    </Button>
+  )
+}
+
+function ListHeader({
+  projection,
+  sortLocked,
+  selectable
+}: {
+  projection: boolean
+  sortLocked: boolean
+  selectable: boolean
+}): ReactElement {
+  const { t } = useTranslation()
+  const cell = cells(projection)
+  const label = (sort: LibrarySortKey, text: string): ReactNode =>
+    sortLocked ? text : <SortHeader sort={sort}>{text}</SortHeader>
+  return (
+    <div className="flex h-9 items-center gap-4 border-b border-[var(--hairline)] text-aux text-ink-fg-2">
+      {selectable ? <span className={CHECK_CELL} /> : null}
+      <span className="min-w-0 flex-1">{label('name', t('library.folder.colName'))}</span>
+      <span className={cell.size}>{label('size', t('library.folder.colSize'))}</span>
+      <span className={cell.time}>{label('date', t('library.folder.colMtime'))}</span>
+      <span className={cell.kind}>{label('type', t('library.folder.colKind'))}</span>
+      <span className={cell.source}>{t('library.folder.colSource')}</span>
+      <span className={cell.creator}>{t('library.folder.colCreator')}</span>
+      <span className={MENU_CELL} />
     </div>
   )
 }
 
-/* ── 废纸篓行（C13）：原位置 + 剩余天数 + 恢复 / 立即永久删除 ──────────── */
+/* ── 废纸篓行：原位置、剩余天数、恢复、立即永久删除 ─────────────────── */
 
 function TrashRow({
   file,
@@ -462,42 +590,46 @@ function TrashRow({
   return (
     <div
       data-testid="library-trash-row"
-      className="flex items-center gap-3 border-b border-ink-border-soft px-4 py-2"
+      onClick={onItemClick(onOpen)}
+      className={cn(
+        'flex cursor-default items-center gap-2.5 border-b border-[var(--hairline)] py-2 transition-colors duration-fast hover:bg-ink-fg/[0.04]',
+        ITEM_FOCUS
+      )}
     >
+      <FileIcon file={file} />
       <div className="min-w-0 flex-1">
-        {/* 永久删除之前先能看一眼内容：文件名打开预览（只读，预览里也能恢复）。 */}
+        {/* 永久删除之前先能看一眼内容：点开是只读预览，预览里也能恢复。 */}
         <button
           type="button"
           onClick={onOpen}
           data-file-key={fileKeyOf(file)}
           {...rovingAttrs(roving)}
-          className="block max-w-full truncate text-left text-aux text-ink-fg hover:underline"
+          className="block max-w-full cursor-default truncate text-left text-aux text-ink-fg focus-visible:outline-none"
         >
           {file.filename}
         </button>
-        {/* 🔴 「原位置」= `parent_path`（软删时服务端**有意保留**它供 restore），不是 `path`
-            —— 后者已经被搬成 `.trash/{id}/{filename}`，显示出来等于没说文件原来在哪。
-            行是 truncate 的，长路径靠 title 兜住。 */}
+        {/* 「原位置」是 `parent_path`（软删时服务端有意保留它供恢复）；`path` 已经搬成了
+            `.trash/{id}/{filename}`。 */}
         <div
           title={origin}
           data-trash-origin={file.parent_path}
-          className="truncate text-aux text-ink-fg-3"
+          className="truncate text-aux text-ink-fg-2"
         >
           {t('library.trash.originalLocation', { path: origin })}
         </div>
       </div>
-      <Pill tone={days <= 5 ? 'warn' : 'ink'}>{t('library.trash.fileTrashedHint', { days })}</Pill>
+      <StatusText tone={days <= 5 ? 'warn' : 'neutral'} className="shrink-0 tabular-nums">
+        {t('library.trash.fileTrashedHint', { days })}
+      </StatusText>
       <Button
         size="sm"
-        variant="secondary"
+        variant="ghost"
         data-testid="library-trash-restore"
         disabled={restoring}
         onClick={() => actions.restore(file)}
       >
-        <RotateCcw size={13} aria-hidden />
         {t(restoring ? 'library.trash.restoring' : 'library.trash.restoreAction')}
       </Button>
-      {/* F11：立即永久删除。二次确认在 `useLibraryFileActions` 的对话框里 —— 这里只开框。 */}
       <Button
         size="sm"
         variant="ghost"
@@ -506,42 +638,38 @@ function TrashRow({
         className="text-fail hover:bg-fail/10 hover:text-fail"
         onClick={() => actions.purge(file)}
       >
-        <Trash2 size={13} aria-hidden />
         {t('library.trash.deleteForeverAction')}
       </Button>
     </div>
   )
 }
 
+const TILE_GRID = '-mx-3 grid grid-cols-[repeat(auto-fill,minmax(152px,1fr))] gap-x-2 gap-y-3'
+
 /** 按当前视图画骨架：加载完成时，内容出现在骨架原来的位置上。 */
 function FolderSkeleton({ grid }: { grid: boolean }): ReactElement {
-  if (!grid) {
-    return (
-      <div data-testid="library-folder-loading">
-        {Array.from({ length: 8 }, (_, i) => (
-          <SkeletonRow key={`library-row-skeleton-${i}`} />
-        ))}
-      </div>
-    )
-  }
   return (
     <div
       data-testid="library-folder-loading"
-      className="grid animate-pulse grid-cols-2 gap-2 p-3 motion-reduce:animate-none"
+      className={cn('animate-pulse motion-reduce:animate-none', grid && TILE_GRID)}
     >
-      {Array.from({ length: 8 }, (_, i) => (
-        <div
-          key={`library-tile-skeleton-${i}`}
-          className="flex items-start gap-3 rounded-md border border-ink-border bg-ink-2 px-3 py-2.5"
-        >
-          <div className="size-9 shrink-0 rounded-md bg-ink-3" />
-          <div className="min-w-0 flex-1 space-y-2 py-0.5">
-            <div className="h-3 w-2/3 rounded bg-ink-3" />
-            <div className="h-3 w-1/3 rounded bg-ink-3" />
-            <div className="h-3 w-1/4 rounded bg-ink-3" />
+      {Array.from({ length: 8 }, (_, i) =>
+        grid ? (
+          <div key={`library-tile-skeleton-${i}`} className="space-y-2 p-3">
+            <div className="size-8 rounded-[var(--r-ctl)] bg-ink-3" />
+            <div className="h-3 w-2/3 rounded-[var(--r-small)] bg-ink-3" />
+            <div className="h-3 w-1/2 rounded-[var(--r-small)] bg-ink-3" />
           </div>
-        </div>
-      ))}
+        ) : (
+          <div
+            key={`library-row-skeleton-${i}`}
+            className="flex h-10 items-center gap-2.5 border-b border-[var(--hairline)]"
+          >
+            <div className="size-4 rounded-[var(--r-small)] bg-ink-3" />
+            <div className="h-3 w-2/5 rounded-[var(--r-small)] bg-ink-3" />
+          </div>
+        )
+      )}
     </div>
   )
 }
@@ -562,7 +690,8 @@ export interface FolderViewProps {
   onDropFiles(files: File[]): void
   /** 不传 `folder` 时建在当前文件夹。 */
   onNewMarkdown(folder?: string): void
-  onNewFolder(): void
+  /** 打开这个文件夹的操作菜单（和左树上右键同一份），参数是触发按钮。 */
+  onFolderMenu(trigger: HTMLElement): void
   /** 子文件夹的菜单和键位（改名、移到废纸篓、在里面新建）。不传就只有「打开」和「在访达中显示」。 */
   folderActions?: LibraryFolderActions
   /** 选文件导入到这个文件夹。 */
@@ -581,7 +710,7 @@ export function FolderView({
   onOpenFolder,
   onDropFiles,
   onNewMarkdown,
-  onNewFolder,
+  onFolderMenu,
   folderActions,
   onImport,
   onSearchLibrary
@@ -769,7 +898,7 @@ export function FolderView({
         id: 'move-selected',
         label: t('library.selection.paletteMove', { n: selectedFiles.length }),
         keywords: ['move', '移动'],
-        icon: FolderInput,
+        icon: FolderInputIcon,
         enabled: selecting,
         run: moveSelection
       },
@@ -831,7 +960,7 @@ export function FolderView({
             id: 'reveal',
             label: t('library.actions.reveal'),
             keywords: ['finder', 'reveal', '访达'],
-            icon: FolderOpen,
+            icon: FolderOpenIcon,
             enabled: focusedFile.status === 'present' && !trash,
             requires: 'nativeFiles',
             run: () => actions.reveal(focusedFile)
@@ -840,7 +969,7 @@ export function FolderView({
             id: 'move',
             label: t('library.actions.moveTo'),
             keywords: ['move', '移动'],
-            icon: FolderInput,
+            icon: FolderInputIcon,
             enabled: rowWritable,
             run: () => actions.move(focusedFile)
           },
@@ -1058,20 +1187,22 @@ export function FolderView({
     folderMenu.openAt(event, entry)
   }
 
-  // 方向键在条目间移动（列表 ↑↓，网格两列 ←→↑↓）；Enter 是按钮本身的点击。
+  // 方向键在条目间移动（列表 ↑↓，网格 ←→↑↓）；Enter 是按钮本身的点击。
   const moveFocus = (event: KeyboardEvent<HTMLButtonElement>): boolean => {
-    // 网格固定两列（`grid-cols-2`）。
-    const steps: Record<string, number> =
-      view === 'grid'
-        ? { ArrowDown: 2, ArrowUp: -2, ArrowRight: 1, ArrowLeft: -1 }
-        : { ArrowDown: 1, ArrowUp: -1 }
-    const step = steps[event.key]
-    if (step === undefined || event.altKey || event.metaKey || event.ctrlKey) return false
     const items = Array.from(
       event.currentTarget
         .closest('[data-nav-list]')
         ?.querySelectorAll<HTMLElement>('[data-nav-item]') ?? []
     )
+    // 网格一行几个随宽度变：和第一个顶边齐平的有几个，就是几列。
+    const top = items[0]?.getBoundingClientRect().top
+    const perRow = items.filter((item) => item.getBoundingClientRect().top === top).length
+    const steps: Record<string, number> =
+      view === 'grid' && !trash
+        ? { ArrowDown: perRow, ArrowUp: -perRow, ArrowRight: 1, ArrowLeft: -1 }
+        : { ArrowDown: 1, ArrowUp: -1 }
+    const step = steps[event.key]
+    if (step === undefined || event.altKey || event.metaKey || event.ctrlKey) return false
     const next = items[items.indexOf(event.currentTarget) + step]
     event.preventDefault()
     next?.focus()
@@ -1168,39 +1299,67 @@ export function FolderView({
       ? t(rootLabelKey(entry.path))
       : entry.name
 
-  const folderName = pathLabels(path, t).at(-1) ?? path
+  const labels = pathLabels(path, t)
+  const folderName = labels.at(-1) ?? path
+  const root = path.split('/')[0]
+  const permission = root.startsWith('@')
+    ? t(readonly ? 'library.tree.mountRo' : 'library.tree.mountRw')
+    : t(`library.tree.rootHint.${root}`)
+  const description = trash
+    ? t('library.trash.notice')
+    : projection
+      ? t('library.tree.projectionNotice')
+      : labels.length > 1
+        ? `${t('library.folder.inFolder', { folder: labels.slice(0, -1).join(' / ') })} · ${permission}`
+        : permission
   const empty = !pages.isPending && files.length === 0 && folders.length === 0
+  const fileItemProps = (file: LibraryFile): FileItemProps => ({
+    file,
+    selectable,
+    selected: isSelected(file),
+    selecting,
+    onOpen: (event) => activateFile(file, event),
+    onOpenInNewTab: () => onOpenInNewTab(file),
+    onToggle: () => toggleSelected(file),
+    onExtend: () => extendSelection(file),
+    onMenu: (el) => openMenu(file, el),
+    onContextMenu: (event) => openMenuAtCursor(file, event),
+    ...roving(navKeyOf(file)),
+    onItemKeyDown: (event) => fileKeyDown(file, event)
+  })
+  const folderItemProps = (entry: LibraryFolderEntry): FolderItemProps => ({
+    entry,
+    label: folderLabel(entry),
+    onOpen: () => onOpenFolder(entry.path),
+    onContextMenu: (event) => openFolderMenu(entry, event),
+    ...roving(`d:${entry.path}`),
+    onItemKeyDown: (event) => folderKeyDown(entry, event)
+  })
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-ink-border-soft px-4 py-2">
+      <div className="flex h-11 shrink-0 items-center gap-0.5 px-3 [container-type:inline-size]">
         <span className="sr-only" aria-live="polite">
           {selecting ? t('library.selection.count', { n: selectedFiles.length }) : ''}
         </span>
-        {/* 文件夹级过滤：窄框贴工具条，与全库搜索（页头宽框 + 结果分组）形态刻意不同。 */}
-        <label className="flex h-7 w-[220px] items-center gap-1.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2">
-          <Search size={12} strokeWidth={2} aria-hidden className="shrink-0 text-ink-fg-3" />
-          <input
-            ref={filterInput}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t('library.folder.filterPlaceholder')}
-            aria-label={t('library.folder.filterPlaceholder')}
-            className="min-w-0 flex-1 bg-transparent text-meta text-ink-fg outline-none placeholder:text-ink-fg-3"
-          />
-        </label>
         {selecting ? (
           <div
             role="toolbar"
             aria-label={t('library.selection.toolbarAria')}
             data-testid="library-selection-bar"
-            className="flex flex-wrap items-center gap-2"
+            className="flex min-w-0 items-center gap-0.5"
           >
-            <span className="text-aux font-medium text-ink-fg">
+            <span className="shrink-0 pl-5 pr-2 text-aux font-medium tabular-nums text-ink-fg">
               {t('library.selection.count', { n: selectedFiles.length })}
             </span>
-            <Button size="sm" variant="secondary" onClick={moveSelection}>
-              <FolderInput size={13} aria-hidden />
+            {selectedFiles.length < selectableFiles.length ? (
+              <HoverTip asChild text={t('library.selection.selectAll')} shortcut="librarySelectAll">
+                <Button size="sm" variant="ghost" onClick={selectAll}>
+                  {t('library.selection.selectAll')}
+                </Button>
+              </HoverTip>
+            ) : null}
+            <Button size="sm" variant="ghost" onClick={moveSelection}>
               {t('library.actions.moveTo')}
             </Button>
             <HoverTip
@@ -1213,12 +1372,11 @@ export function FolderView({
             >
               <Button
                 size="sm"
-                variant="secondary"
+                variant="ghost"
                 aria-disabled={trashableSelected.length === 0 || undefined}
                 className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 onClick={trashSelection}
               >
-                <Trash2 size={13} aria-hidden />
                 {t('library.actions.moveToTrash')}
               </Button>
             </HoverTip>
@@ -1226,6 +1384,8 @@ export function FolderView({
               <Button
                 size="sm"
                 variant="ghost"
+                aria-label={t('library.selection.clear')}
+                className="w-7 shrink-0 px-0"
                 onClick={() => {
                   clearSelection()
                   // 这个按钮随即消失：焦点交回列表里那个 Tab 停靠点，不掉到 body 上。
@@ -1234,211 +1394,223 @@ export function FolderView({
                     ?.focus()
                 }}
               >
-                <X size={13} aria-hidden />
-                {t('library.selection.clear')}
+                <X className="size-4" />
               </Button>
             </HoverTip>
           </div>
         ) : null}
-        <div className="ml-auto flex items-center gap-2">
-          {readonly || trash || selecting ? null : (
-            <>
-              <HoverTip asChild text={t('library.tree.menu.newMarkdown')} shortcut="libraryNew">
-                <Button size="sm" variant="secondary" onClick={() => onNewMarkdown()}>
-                  <FilePlus2 size={13} aria-hidden />
-                  {t('library.tree.menu.newMarkdown')}
-                </Button>
-              </HoverTip>
-              <Button size="sm" variant="secondary" onClick={onImport}>
-                <Import size={13} aria-hidden />
-                {t('library.tree.menu.importFile')}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={onNewFolder}>
-                <FolderPlus size={13} aria-hidden />
-                {t('library.tree.menu.newFolder')}
-              </Button>
-            </>
-          )}
+        {trash ? null : (
           <SegmentedControl
+            className="ml-auto shrink-0"
             value={view}
             onChange={setView}
             ariaLabel={t('library.folder.viewAria')}
             options={[
-              { value: 'grid', label: t('library.folder.viewGrid') },
-              { value: 'list', label: t('library.folder.viewList') }
+              {
+                value: 'list',
+                ariaLabel: t('library.folder.viewList'),
+                label: <List size={14} strokeWidth={2} aria-hidden />
+              },
+              {
+                value: 'grid',
+                ariaLabel: t('library.folder.viewGrid'),
+                label: <LayoutGridIcon size={14} />
+              }
             ]}
           />
-        </div>
+        )}
+        {trash || projection ? null : (
+          <HoverTip asChild side="bottom" text={t('library.tree.folderActions')}>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-haspopup="menu"
+              aria-label={t('library.tree.folderActions')}
+              data-testid="library-folder-menu"
+              className="ml-1 w-8 shrink-0 px-0"
+              onClick={(event) => onFolderMenu(event.currentTarget)}
+            >
+              <MoreHorizontal className="size-4" />
+            </Button>
+          </HoverTip>
+        )}
       </div>
 
       <div
-        className="relative min-h-0 flex-1 overflow-y-auto scrollbar-thin"
+        className="relative min-h-0 flex-1"
         onDragEnter={onDragEnter}
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
         onDrop={onDrop}
         data-dragging={dragging ? 'true' : undefined}
       >
-        {projection ? (
-          <div className="sticky top-0 z-10 border-b border-ink-border-soft bg-ink-1/95 px-4 py-1.5 text-aux text-ink-fg-2">
-            {t('library.tree.projectionNotice')}
-          </div>
-        ) : null}
-        {trash ? (
-          <div className="border-b border-ink-border-soft px-4 py-1.5 text-aux text-ink-fg-2">
-            {t('library.trash.notice')}
-          </div>
-        ) : null}
-
-        {pages.isRefetchError ? (
-          <StaleDataNotice
-            updatedAt={pages.dataUpdatedAt}
-            onRetry={() => void pages.refetch()}
-            className="mx-3 mt-3"
+        <div className="h-full overflow-y-auto scrollbar-thin [container-type:inline-size]">
+          <PageHeader
+            width="wide"
+            title={folderName}
+            description={description}
+            className="pt-2 [@container_(max-width:760px)]:flex-col [@container_(max-width:760px)]:gap-3"
+            actions={
+              <>
+                <label className="relative block w-48">
+                  <span className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-ink-fg-3">
+                    <SearchIcon size={14} active={false} />
+                  </span>
+                  <Input
+                    ref={filterInput}
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    placeholder={t('library.folder.filterPlaceholder')}
+                    aria-label={t('library.folder.filterPlaceholder')}
+                    className="pl-8"
+                  />
+                </label>
+                {readonly || trash ? null : (
+                  <>
+                    <HoverTip
+                      asChild
+                      text={t('library.tree.menu.newMarkdown')}
+                      shortcut="libraryNew"
+                    >
+                      <Button variant="secondary" onClick={() => onNewMarkdown()}>
+                        {t('library.tree.menu.newMarkdown')}
+                      </Button>
+                    </HoverTip>
+                    <Button variant="secondary" onClick={onImport}>
+                      {t('library.tree.menu.importFile')}
+                    </Button>
+                  </>
+                )}
+              </>
+            }
           />
-        ) : null}
 
-        {pages.isPending || (empty && pages.isPlaceholderData) ? (
-          // 换了过滤词、新结果还没到：上一个词的「没有」不等于这个词也没有。
-          <FolderSkeleton grid={view === 'grid' && !trash} />
-        ) : pages.data === undefined ? (
-          <QueryErrorState
-            title={t('library.folder.loadFailed')}
-            hint={libraryErrorText(pages.error, t)}
-            onRetry={() => void pages.refetch()}
-            error={pages.error}
-            className="py-16"
-          />
-        ) : empty && activeFilter !== '' ? (
-          <EmptyState
-            className="py-16"
-            title={t('library.empty.filteredTitle', { q: activeFilter })}
-            action={
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <div className="mx-auto w-full max-w-[var(--page-w-wide)] px-8 pb-10">
+            {pages.isRefetchError ? (
+              <StaleDataNotice
+                updatedAt={pages.dataUpdatedAt}
+                onRetry={() => void pages.refetch()}
+                className="mb-3"
+              />
+            ) : null}
+
+            {pages.isPending || (empty && pages.isPlaceholderData) ? (
+              // 换了过滤词、新结果还没到：上一个词的「没有」不等于这个词也没有。
+              <FolderSkeleton grid={view === 'grid' && !trash} />
+            ) : pages.data === undefined ? (
+              <QueryErrorState
+                title={t('library.folder.loadFailed')}
+                hint={libraryErrorText(pages.error, t)}
+                onRetry={() => void pages.refetch()}
+                error={pages.error}
+                className="py-16"
+              />
+            ) : empty && activeFilter !== '' ? (
+              <EmptyState
+                className="py-16"
+                title={t('library.empty.filteredTitle', { q: activeFilter })}
+                action={
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setFilter('')
+                        filterInput.current?.focus()
+                      }}
+                    >
+                      {t('library.empty.clearFilter')}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => onSearchLibrary(activeFilter)}>
+                      {t('library.empty.searchAll', { q: activeFilter })}
+                    </Button>
+                  </div>
+                }
+              />
+            ) : empty ? (
+              // 废纸篓不能拖入、也不能新建，说自己的那一句。
+              <div data-testid={trash ? 'library-trash-empty' : undefined}>
+                <EmptyState
+                  className="py-16"
+                  title={t(trash ? 'library.trash.emptyTitle' : 'library.empty.folderTitle')}
+                  hint={t(
+                    trash
+                      ? 'library.trash.emptyHint'
+                      : readonly
+                        ? 'library.empty.readonlyHint'
+                        : 'library.empty.folderHint'
+                  )}
+                />
+              </div>
+            ) : trash ? (
+              <div
+                data-nav-list
+                onFocus={rememberFocus}
+                className="border-t border-[var(--hairline)]"
+              >
+                {files.map((file) => (
+                  <TrashRow
+                    key={file.id ?? file.path}
+                    file={file}
+                    actions={actions}
+                    onOpen={() => onOpenFile(file)}
+                    roving={{ ...roving(navKeyOf(file)), onItemKeyDown: moveFocus }}
+                  />
+                ))}
+              </div>
+            ) : view === 'grid' ? (
+              <div data-nav-list className={TILE_GRID} onFocus={rememberFocus}>
+                {folders.map((entry) => (
+                  <FolderTile key={`d:${entry.path}`} {...folderItemProps(entry)} />
+                ))}
+                {files.map((file) => (
+                  <Tile key={file.id ?? `a:${file.attachment_id}`} {...fileItemProps(file)} />
+                ))}
+              </div>
+            ) : (
+              <div data-nav-list onFocus={rememberFocus}>
+                <ListHeader
+                  projection={projection}
+                  sortLocked={isSortLocked(path)}
+                  selectable={selectable}
+                />
+                {folders.map((entry) => (
+                  <FolderRow
+                    key={`d:${entry.path}`}
+                    selectable={selectable}
+                    {...folderItemProps(entry)}
+                  />
+                ))}
+                {files.map((file) => (
+                  <Row
+                    key={file.id ?? `a:${file.attachment_id}`}
+                    projection={projection}
+                    {...fileItemProps(file)}
+                  />
+                ))}
+              </div>
+            )}
+
+            {pages.hasNextPage ? (
+              <div className="flex flex-col items-center gap-1.5 px-4 py-3">
+                {pages.isFetchNextPageError ? (
+                  <span role="alert" className="text-aux text-fail">
+                    {t('library.folder.loadMoreFailed')}
+                  </span>
+                ) : null}
                 <Button
                   size="sm"
                   variant="secondary"
-                  onClick={() => {
-                    setFilter('')
-                    filterInput.current?.focus()
-                  }}
+                  disabled={pages.isFetchingNextPage}
+                  onClick={() => void pages.fetchNextPage()}
                 >
-                  {t('library.empty.clearFilter')}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => onSearchLibrary(activeFilter)}>
-                  {t('library.empty.searchAll', { q: activeFilter })}
+                  {t('library.folder.loadMore', { shown: files.length, total })}
                 </Button>
               </div>
-            }
-          />
-        ) : empty ? (
-          // 废纸篓的空态是它自己的一句：普通文件夹那句「把文件拖进来，或新建 markdown」
-          // 在这里是错的（废纸篓不能拖入、也不能新建）。
-          <div
-            data-testid={trash ? 'library-trash-empty' : undefined}
-            className="grid place-items-center gap-1 px-6 py-16 text-center"
-          >
-            <div className="text-aux text-ink-fg-1">
-              {t(trash ? 'library.trash.emptyTitle' : 'library.empty.folderTitle')}
-            </div>
-            <div className="text-meta text-ink-fg-3">
-              {t(
-                trash
-                  ? 'library.trash.emptyHint'
-                  : readonly
-                    ? 'library.empty.readonlyHint'
-                    : 'library.empty.folderHint'
-              )}
-            </div>
-          </div>
-        ) : trash ? (
-          <div data-nav-list onFocus={rememberFocus}>
-            {files.map((file) => (
-              <TrashRow
-                key={file.id ?? file.path}
-                file={file}
-                actions={actions}
-                onOpen={() => onOpenFile(file)}
-                roving={{ ...roving(navKeyOf(file)), onItemKeyDown: moveFocus }}
-              />
-            ))}
-          </div>
-        ) : view === 'grid' ? (
-          <div data-nav-list className="grid grid-cols-2 gap-2 p-3" onFocus={rememberFocus}>
-            {folders.map((entry) => (
-              <FolderTile
-                key={`d:${entry.path}`}
-                entry={entry}
-                label={folderLabel(entry)}
-                onOpen={() => onOpenFolder(entry.path)}
-                onContextMenu={(event) => openFolderMenu(entry, event)}
-                {...roving(`d:${entry.path}`)}
-                onItemKeyDown={(event) => folderKeyDown(entry, event)}
-              />
-            ))}
-            {files.map((file) => (
-              <Tile
-                key={file.id ?? `a:${file.attachment_id}`}
-                file={file}
-                selected={isSelected(file)}
-                onOpen={(event) => activateFile(file, event)}
-                onOpenInNewTab={() => onOpenInNewTab(file)}
-                onMenu={(el) => openMenu(file, el)}
-                onContextMenu={(event) => openMenuAtCursor(file, event)}
-                {...roving(navKeyOf(file))}
-                onItemKeyDown={(event) => fileKeyDown(file, event)}
-              />
-            ))}
-          </div>
-        ) : (
-          <div data-nav-list onFocus={rememberFocus}>
-            <ListHeader projection={projection} />
-            {folders.map((entry) => (
-              <FolderRow
-                key={`d:${entry.path}`}
-                entry={entry}
-                label={folderLabel(entry)}
-                projection={projection}
-                onOpen={() => onOpenFolder(entry.path)}
-                onContextMenu={(event) => openFolderMenu(entry, event)}
-                {...roving(`d:${entry.path}`)}
-                onItemKeyDown={(event) => folderKeyDown(entry, event)}
-              />
-            ))}
-            {files.map((file) => (
-              <Row
-                key={file.id ?? `a:${file.attachment_id}`}
-                file={file}
-                projection={projection}
-                selected={isSelected(file)}
-                onOpen={(event) => activateFile(file, event)}
-                onOpenInNewTab={() => onOpenInNewTab(file)}
-                onMenu={(el) => openMenu(file, el)}
-                onContextMenu={(event) => openMenuAtCursor(file, event)}
-                {...roving(navKeyOf(file))}
-                onItemKeyDown={(event) => fileKeyDown(file, event)}
-              />
-            ))}
-          </div>
-        )}
-
-        {pages.hasNextPage ? (
-          <div className="flex flex-col items-center gap-1.5 px-4 py-3">
-            {pages.isFetchNextPageError ? (
-              <span role="alert" className="text-aux text-fail">
-                {t('library.folder.loadMoreFailed')}
-              </span>
             ) : null}
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={pages.isFetchingNextPage}
-              onClick={() => void pages.fetchNextPage()}
-            >
-              {t('library.folder.loadMore', { shown: files.length, total })}
-            </Button>
           </div>
-        ) : null}
+        </div>
 
         {dragging ? (
           <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-[var(--r-card)] border-2 border-dashed border-coral/70 bg-coral/[0.08]">
@@ -1447,39 +1619,40 @@ export function FolderView({
             </span>
           </div>
         ) : null}
-
-        <span {...cursorMenu.anchorProps} />
-        <span {...folderMenu.anchorProps} />
-        {folderMenu.payload !== null ? (
-          <Popmenu
-            open
-            onClose={folderMenu.close}
-            ariaLabel={t('library.folder.fileMenuAria', { name: folderLabel(folderMenu.payload) })}
-            title={folderLabel(folderMenu.payload)}
-            portal
-            align="start"
-            width={252}
-            triggerRef={folderMenu.anchorRef}
-            items={folderMenuItems}
-          />
-        ) : null}
-        {shownMenuFile ? (
-          <Popmenu
-            open
-            onClose={() => {
-              setMenuFile(null)
-              cursorMenu.close()
-            }}
-            ariaLabel={t('library.folder.fileMenuAria', { name: shownMenuFile.filename })}
-            title={shownMenuFile.filename}
-            portal
-            align={menuFile ? 'end' : 'start'}
-            width={252}
-            triggerRef={menuFile ? menuTrigger : cursorMenu.anchorRef}
-            items={fileMenuItems}
-          />
-        ) : null}
       </div>
+
+      {/* 这两个锚点是 fixed 定位，不能放进上面的滚动区：容器查询会让它们按滚动区定位。 */}
+      <span {...cursorMenu.anchorProps} />
+      <span {...folderMenu.anchorProps} />
+      {folderMenu.payload !== null ? (
+        <Popmenu
+          open
+          onClose={folderMenu.close}
+          ariaLabel={t('library.folder.fileMenuAria', { name: folderLabel(folderMenu.payload) })}
+          title={folderLabel(folderMenu.payload)}
+          portal
+          align="start"
+          width={252}
+          triggerRef={folderMenu.anchorRef}
+          items={folderMenuItems}
+        />
+      ) : null}
+      {shownMenuFile ? (
+        <Popmenu
+          open
+          onClose={() => {
+            setMenuFile(null)
+            cursorMenu.close()
+          }}
+          ariaLabel={t('library.folder.fileMenuAria', { name: shownMenuFile.filename })}
+          title={shownMenuFile.filename}
+          portal
+          align={menuFile ? 'end' : 'start'}
+          width={252}
+          triggerRef={menuFile ? menuTrigger : cursorMenu.anchorRef}
+          items={fileMenuItems}
+        />
+      ) : null}
     </div>
   )
 }

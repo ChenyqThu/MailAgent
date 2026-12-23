@@ -75,7 +75,7 @@ function renderView(path = 'my-docs', readonly = false) {
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}
-        onNewFolder={vi.fn()}
+        onFolderMenu={vi.fn()}
         onImport={vi.fn()}
         onSearchLibrary={onSearchLibrary}
       />
@@ -203,5 +203,43 @@ describe('文件菜单', () => {
     expect(labels()).toEqual(byCursor)
     fireEvent.click(screen.getAllByRole('menuitem')[0])
     expect(onOpenFile).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+  })
+})
+
+describe('列名排序', () => {
+  const header = (name: string): HTMLElement =>
+    screen.getByRole('button', { name: new RegExp(`^按${name}排序`) })
+
+  test('点列名按它排，再点一次换方向；按服务端排，不在本页里排', async () => {
+    api.folder.mockResolvedValue(page([file(1, 'a.md')]))
+    act(() => useLibraryTree.getState().setView('list'))
+    renderView()
+    await screen.findByText('a.md')
+
+    fireEvent.click(header('名称'))
+    await waitFor(() =>
+      expect(api.folder).toHaveBeenLastCalledWith(
+        'my-docs',
+        expect.objectContaining({ sort: 'name', dir: 'asc' })
+      )
+    )
+    expect(header('名称').getAttribute('aria-label')).toBe('按名称排序，现在是升序')
+
+    fireEvent.click(header('名称'))
+    await waitFor(() =>
+      expect(api.folder).toHaveBeenLastCalledWith(
+        'my-docs',
+        expect.objectContaining({ sort: 'name', dir: 'desc' })
+      )
+    )
+    expect(header('大小').getAttribute('aria-label')).toBe('按大小排序')
+  })
+
+  test.each(['mail-attachments', 'mail-attachments/2026-03'])('%s 的顺序固定，列名不能点', async (path) => {
+    api.folder.mockResolvedValue(page([file(1, 'a.md')]))
+    act(() => useLibraryTree.getState().setView('list'))
+    renderView(path)
+    await screen.findByText('修改时间')
+    expect(screen.queryByRole('button', { name: /排序/ })).toBeNull()
   })
 })

@@ -79,6 +79,8 @@ export const TITLED_TOOL_NAMES: ReadonlySet<string> = new Set([
   // (registerToolUIs → SuggestFollowupsHiddenPart), but the streaming status line ("正在调用
   // {tool}") can still surface the name for a beat, so it keeps a human title.
   'suggest_followups',
+  // where a setting is (main manual chat only)
+  'settings_search',
   // kos
   'kos_query',
   'kos_search',

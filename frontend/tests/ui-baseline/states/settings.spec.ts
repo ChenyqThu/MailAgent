@@ -88,8 +88,6 @@ test('accounts-mailapp', async ({ app }) => {
   await fx.env(app.page, { MAILAGENT_BACKEND: 'applescript', MAIL_ACCOUNT_NAME: 'Work' })
   await openPage(app, 'accounts/mail')
   await app.capture('accounts-mailapp', { tall: true })
-  await openPage(app, 'accounts/folders')
-  await app.capture('accounts-mailapp-folders', { tall: true })
   await openPage(app, 'accounts/sync')
   await app.capture('accounts-mailapp-sync', { tall: true })
 })
@@ -193,13 +191,17 @@ test('ai-rules', async ({ app }) => {
   await fx.standingRules(page)
   await openPage(app, 'ai/rules')
   await app.capture('ai-agent-rules', { tall: true })
-  await page.getByText('放行窗口', { exact: true }).scrollIntoViewIfNeeded()
+  await page.getByText('发出前等待', { exact: true }).scrollIntoViewIfNeeded()
   await app.capture('ai-rule-hits')
   await app.menu('ai-rule-revoke', button(app, '撤销规则 7'))
   await app.click(button(app, '新建规则'))
   await app.capture('ai-rule-new')
   await openPage(app, 'ai/privacy')
   await app.capture('ai-privacy-rules', { tall: true })
+  // 写请求被拦下，读到的还是旧值，所以先换成关掉之后的样子。
+  await fx.privacyRules(page, { phone: false })
+  await app.click(page.getByRole('switch', { name: '手机号码' }))
+  await app.capture('ai-privacy-undo')
 })
 
 test('ai-abilities', async ({ app }) => {
@@ -338,7 +340,11 @@ test('matters-failed', async ({ app }) => {
 })
 
 test('integrations-expanded', async ({ app }) => {
-  await fx.env(app.page, { MAILAGENT_KOS_CONSUMER_ENABLED: 'true' })
+  await fx.env(app.page, {
+    MAILAGENT_KOS_CONSUMER_ENABLED: 'true',
+    KOS_REQUIRE_LABELED: 'true',
+    LLM_AGENT_ENABLED: 'false'
+  })
   await openPage(app, 'integrations/kos')
   await expand(app, /^高级/)
   await app.capture('integrations-expanded', { tall: true })
@@ -370,7 +376,7 @@ test('realtime-expanded', async ({ app }) => {
   await expand(app, /展开高级设置/)
   await app.capture('realtime-expanded', { tall: true })
   await openPage(app, 'realtime/remote')
-  await app.menu('realtime-api-off', page.getByRole('switch', { name: '启用本机 API 服务' }))
+  await app.menu('realtime-api-off', page.getByRole('switch', { name: '运行本机 API 服务' }))
 })
 
 test('realtime-api-failed', async ({ app }) => {

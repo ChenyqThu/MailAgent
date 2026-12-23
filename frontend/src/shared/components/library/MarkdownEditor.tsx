@@ -11,13 +11,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { TriangleAlert } from 'lucide-react'
 
 import { isLibraryVersionConflict } from '@shared/api/library'
 import type { LibraryFileDetail } from '@shared/api/types/library'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
 import { formatFileSize } from '@shared/format'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { cn } from '@shared/lib/cn'
@@ -29,20 +29,18 @@ import { toastLibraryFailure } from './failure'
 import { libraryErrorReason, stripFrontmatter, type FrontmatterMeta } from './fileMeta'
 import { isLibraryContentKey, LIBRARY_CONTENT_ATTR } from './libraryKeys'
 import { libQk, useInvalidateLibrary, useLibraryApi, useRefetchDetail } from './hooks'
-import { Notice, Pill } from './parts'
+import { Notice } from './parts'
 
 export type MarkdownMode = 'read' | 'edit'
 
 export function FrontmatterLine({ meta }: { meta: FrontmatterMeta | null }): ReactElement | null {
   if (!meta || (!meta.title && !meta.summary && meta.tags.length === 0)) return null
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-ink-border-soft pb-2 text-meta text-ink-fg-2">
+    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--hairline)] pb-3 text-aux text-ink-fg-2">
       {meta.title ? <span className="font-medium text-ink-fg">{meta.title}</span> : null}
       {meta.summary ? <span className="min-w-0 truncate">{meta.summary}</span> : null}
       {meta.tags.map((tag) => (
-        <Pill key={tag} tone="ink">
-          {tag}
-        </Pill>
+        <span key={tag}>#{tag}</span>
       ))}
     </div>
   )
@@ -220,17 +218,19 @@ export function MarkdownEditor({
   if (mode === 'read') {
     const { body, meta } = stripFrontmatter(content)
     return (
-      <div className="px-5 py-4">
+      <div>
         {draft !== undefined ? (
-          <Notice tone="warn" className="mb-3">
-            <span className="flex flex-wrap items-center justify-between gap-2">
-              {t('library.preview.unsavedNotice')}
-              {readonly ? null : (
-                <Button size="sm" variant="secondary" onClick={() => onModeChange('edit')}>
+          <Notice
+            className="mb-3"
+            actions={
+              readonly ? null : (
+                <Button size="sm" variant="ghost" onClick={() => onModeChange('edit')}>
                   {t('library.preview.resumeEdit')}
                 </Button>
-              )}
-            </span>
+              )
+            }
+          >
+            {t('library.preview.unsavedNotice')}
           </Notice>
         ) : null}
         {file.is_utf8 === false ? (
@@ -244,7 +244,7 @@ export function MarkdownEditor({
             {t('library.preview.tooLargeToEdit', { size: formatFileSize(file.size_bytes ?? 0) })}
           </Notice>
         ) : body.trim() === '' ? (
-          <div className="text-aux text-ink-fg-3">{t('library.preview.noContent')}</div>
+          <div className="text-aux text-ink-fg-2">{t('library.preview.noContent')}</div>
         ) : (
           <TranslatedBody text={body} />
         )}
@@ -254,91 +254,97 @@ export function MarkdownEditor({
 
   const current = conflicted ? stripFrontmatter(content) : null
   return (
-    <div ref={editAreaRef} className="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4">
+    <div ref={editAreaRef} className="flex min-h-0 flex-1 flex-col gap-3">
       {current !== null ? (
-        <div
-          role="alert"
-          className="rounded-[var(--r-card)] border border-warn/35 bg-warn/[0.07] px-3 py-2"
+        <Notice
+          tone="warn"
+          actions={
+            <>
+              <Button
+                size="sm"
+                disabled={saving !== null}
+                onClick={() => void write(file.content_hash)}
+              >
+                {t('library.preview.conflictKeepMine')}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={saving !== null} onClick={discard}>
+                {t('library.preview.conflictDiscard')}
+              </Button>
+            </>
+          }
         >
-          <div className="flex items-center gap-1.5 text-aux font-medium text-warn">
-            <TriangleAlert size={14} strokeWidth={2} aria-hidden />
-            {t('library.preview.conflictTitle')}
-          </div>
-          <p className="mt-1 text-aux leading-relaxed text-ink-fg-1">
-            {t('library.preview.conflictBody')}
-          </p>
-          <div className="mt-2 flex items-center gap-1.5">
-            <Button
-              size="sm"
-              disabled={saving !== null}
-              onClick={() => void write(file.content_hash)}
-            >
-              {t('library.preview.conflictKeepMine')}
-            </Button>
-            <Button size="sm" variant="secondary" disabled={saving !== null} onClick={discard}>
-              {t('library.preview.conflictDiscard')}
-            </Button>
-          </div>
-        </div>
+          <span className="font-medium text-ink-fg">{t('library.preview.conflictTitle')}</span>
+          <span className="mt-0.5 block">{t('library.preview.conflictBody')}</span>
+        </Notice>
       ) : null}
       {/* 有没有冲突，编辑框都在同一个位置上：冲突可能在打字途中出现，换位置会重建输入框、丢焦点。 */}
-      <div className={cn('grid min-h-0 flex-1 gap-3', current !== null && 'grid-cols-2')}>
-        <div className="flex min-h-0 flex-col">
-          {current !== null ? (
-            <div className="mb-1 text-aux text-ink-fg-3">{t('library.preview.mineUnsaved')}</div>
-          ) : null}
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <textarea
-              ref={boxRef}
-              autoFocus
-              value={text}
-              onChange={(e) => edit({ text: e.target.value })}
-              spellCheck={false}
-              aria-label={t('library.actions.edit')}
-              className="min-h-[260px] flex-1 resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 font-mono text-aux leading-6 text-ink-fg outline-none transition-colors duration-fast focus-visible:border-coral/60 focus-visible:ring-2 focus-visible:ring-coral/70"
-            />
-            <div className="flex items-center gap-2">
-              <input
-                value={note}
-                onChange={(e) => edit({ note: e.target.value })}
-                placeholder={t('library.history.changeNotePlaceholder')}
-                aria-label={t('library.history.changeNoteLabel')}
-                className="h-8 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2.5 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus-visible:border-coral/60"
-              />
-              {justSaved ? (
-                <span role="status" className="shrink-0 text-aux text-ink-fg-3">
-                  {t('library.preview.savedInline')}
-                </span>
-              ) : null}
-              <Button size="sm" variant="ghost" disabled={saving !== null} onClick={discard}>
-                {t('library.preview.discardEdit')}
-              </Button>
-              <HoverTip asChild text={t('common.save')} shortcut="librarySave">
-                <Button
-                  size="sm"
-                  disabled={!canSave && saving !== 'save'}
-                  pending={saving === 'save'}
-                  pendingLabel={t('library.preview.saving')}
-                  onClick={() => void write(file.content_hash)}
-                >
-                  {t('common.save')}
-                </Button>
-              </HoverTip>
-            </div>
-          </div>
-        </div>
-        {current !== null ? (
+      <div className="flex min-h-0 flex-1 flex-col [container-type:inline-size]">
+        <div
+          className={cn(
+            'grid min-h-0 flex-1 gap-3',
+            current !== null &&
+              'grid-cols-2 [@container_(max-width:640px)]:grid-cols-1 [@container_(max-width:640px)]:grid-rows-[minmax(240px,1fr)_minmax(200px,1fr)]'
+          )}
+        >
           <div className="flex min-h-0 flex-col">
-            <div className="mb-1 text-aux text-ink-fg-3">{t('library.preview.currentVersion')}</div>
-            <div
-              data-testid="library-conflict-current"
-              className="min-h-0 flex-1 overflow-y-auto rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-3 py-2 scrollbar-thin"
-            >
-              <FrontmatterLine meta={current.meta} />
-              <TranslatedBody text={current.body} />
+            {current !== null ? (
+              <div className="mb-1 text-aux text-ink-fg-2">{t('library.preview.mineUnsaved')}</div>
+            ) : null}
+            <div className="flex min-h-0 flex-1 flex-col gap-2">
+              <textarea
+                ref={boxRef}
+                autoFocus
+                value={text}
+                onChange={(e) => edit({ text: e.target.value })}
+                spellCheck={false}
+                aria-label={t('library.actions.edit')}
+                className="min-h-[160px] flex-1 resize-none rounded-[var(--r-ctl)] bg-ink-fg/[0.04] px-3 py-2 font-mono text-aux leading-6 text-ink-fg outline-none focus-visible:ring-1 focus-visible:ring-ink-fg/20"
+              />
+              <div className="flex items-center gap-2">
+                <Input
+                  value={note}
+                  onChange={(e) => edit({ note: e.target.value })}
+                  placeholder={t('library.history.changeNotePlaceholder')}
+                  aria-label={t('library.history.changeNoteLabel')}
+                  className="min-w-0 flex-1"
+                />
+                {justSaved ? (
+                  <span role="status" className="shrink-0 text-aux text-ink-fg-2">
+                    {t('library.preview.savedInline')}
+                  </span>
+                ) : null}
+                <Button variant="ghost" disabled={saving !== null} onClick={discard}>
+                  {t('library.preview.discardEdit')}
+                </Button>
+                <HoverTip asChild text={t('common.save')} shortcut="librarySave">
+                  <Button
+                    variant={current === null ? 'default' : 'secondary'}
+                    disabled={!canSave && saving !== 'save'}
+                    pending={saving === 'save'}
+                    pendingLabel={t('library.preview.saving')}
+                    onClick={() => void write(file.content_hash)}
+                  >
+                    {t('common.save')}
+                  </Button>
+                </HoverTip>
+              </div>
             </div>
           </div>
-        ) : null}
+          {current !== null ? (
+            <div className="flex min-h-0 flex-col">
+              <div className="mb-1 text-aux text-ink-fg-2">
+                {t('library.preview.currentVersion')}
+              </div>
+              <div
+                data-testid="library-conflict-current"
+                className="min-h-0 flex-1 overflow-y-auto rounded-[var(--r-ctl)] bg-ink-fg/[0.04] px-3 py-2 scrollbar-thin"
+              >
+                <FrontmatterLine meta={current.meta} />
+                <TranslatedBody text={current.body} />
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   )

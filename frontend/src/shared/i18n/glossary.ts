@@ -245,7 +245,6 @@ export const ALLOW_CJK_IN_EN: readonly string[] = [
   'settings.general.language.zh',
   'search.subtitle',
   'settings.accounts.mail.inboxName.helper',
-  'settings.accounts.mail.sentName.helper',
   'settings.sync.mailboxes.helper',
   'settings.sync.mailboxes.placeholder'
 ]

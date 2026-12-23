@@ -18,6 +18,7 @@ import { Ban, Check, HandIcon, LockIcon, TriangleAlert } from '@shared/component
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { formatList } from '@shared/lib/formatList'
 import { toastFailure } from '@shared/lib/toastFailure'
+import { useSettingsDraft } from '@shared/components/settings/parts/pageDraft'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { StatusText } from '@shared/components/ui/StatusText'
@@ -122,9 +123,10 @@ function SendWhitelistEditor({
 }): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
-  const [draft, setDraft] = React.useState(entries.join(', '))
+  // null = 没改过，显示已保存的名单。
+  const [edited, setEdited] = useSettingsDraft<string | null>('send-whitelist', null)
+  const draft = edited ?? entries.join(', ')
   const [saving, setSaving] = React.useState(false)
-  const [dirty, setDirty] = React.useState(false)
 
   async function save(): Promise<void> {
     setSaving(true)
@@ -134,11 +136,9 @@ function SendWhitelistEditor({
         .map((s) => s.trim())
         .filter((s) => s.length > 0)
       const normalized = await api.chat.setSendWhitelist(recipients)
+      // 服务端回的是规范化后的名单，写进缓存后直接显示它。
       onSaved(normalized)
-      // 服务端回**规范化**列表 —— 草稿直接对齐它（旧实现靠「entries 变了且不 dirty 就同步」
-      // 的 effect；本页里 entries 的唯一外部来源就是这次保存，直接写省掉 set-state-in-effect）。
-      setDraft(normalized.join(', '))
-      setDirty(false)
+      setEdited(null)
       toastSuccess(t('settings.ai.toolPrefs.sendWhitelist.saved', { count: normalized.length }))
     } catch (err) {
       toastFailure({ title: t('settings.ai.toolPrefs.sendWhitelist.saveFailed'), error: err, t })
@@ -161,17 +161,14 @@ function SendWhitelistEditor({
           rows={2}
           spellCheck={false}
           placeholder={t('settings.ai.toolPrefs.sendWhitelist.placeholder')}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            setDirty(true)
-          }}
+          onChange={(e) => setEdited(e.target.value)}
           className="min-h-[3.25rem] flex-1 resize-y rounded-[var(--r-ctl)] border border-ink-border input-surface px-3 py-1.5 font-mono text-aux text-ink-fg placeholder:text-ink-fg-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         />
         <Button
           size="sm"
           variant="secondary"
           pending={saving}
-          disabled={!dirty}
+          disabled={edited === null}
           onClick={() => void save()}
         >
           {t('settings.ai.toolPrefs.sendWhitelist.save')}

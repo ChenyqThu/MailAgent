@@ -1,5 +1,4 @@
-// 从资料库挑文件（design §9.5 的 LibraryPickerDialog；形态逐属性抄 mockup G 场景里的
-// `LibraryPicker` —— 外壳 grid-rows / 两 tab / PickRow / 底部条都在那份原型里定死了）。
+// 从资料库挑文件：左边文件夹、右边文件，或者直接搜。
 //
 // 与同目录 `FolderPickerDialog` 是两件事：那个选**目标文件夹**（写入去处，只读区必须禁选），
 // 这个选**若干个文件**（拿去读，只读区照样能选）。所以这里的禁选判据只剩「读不到」一种：
@@ -15,7 +14,6 @@
 
 import { useMemo, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Paperclip } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { libraryAddressableHits } from '@shared/components/command/paletteLibrary'
@@ -36,15 +34,7 @@ import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useDebouncedValue } from '@shared/hooks/useDebouncedValue'
 import { cn } from '@shared/lib/cn'
 
-import {
-  displayName,
-  displayPath,
-  libraryErrorText,
-  libraryIconTone,
-  refKey,
-  refOf,
-  rootLabelKey
-} from './fileMeta'
+import { displayName, displayPath, libraryErrorText, refKey, refOf, rootLabelKey } from './fileMeta'
 import {
   SEARCH_PAGE_LIMIT,
   useLibraryApi,
@@ -54,7 +44,7 @@ import {
 } from './hooks'
 import { LibrarySearchBar } from './LibrarySearchPanel'
 import { LibrarySearchWarnings } from './LibrarySearchWarnings'
-import { Notice } from './parts'
+import { FileIcon, Notice } from './parts'
 import {
   BUILT_IN_ROOT_SLUGS,
   buildLibraryTree,
@@ -96,12 +86,13 @@ function PickRow({
   onToggle(): void
 }): ReactElement {
   const { t } = useTranslation()
-  const tone = libraryIconTone(file)
-  const Icon = tone.Icon
   return (
     <label
       data-testid="library-picker-row"
-      className="flex cursor-pointer items-start gap-2.5 rounded-[var(--r-card)] border border-ink-border bg-ink-2/60 px-3 py-2"
+      className={cn(
+        'flex cursor-default items-start gap-2.5 border-b border-[var(--hairline)] px-2 py-2 transition-colors duration-fast last:border-b-0 hover:bg-ink-fg/[0.04]',
+        checked && '[background-image:var(--sel-wash)]'
+      )}
     >
       <Checkbox
         checked={checked}
@@ -109,15 +100,13 @@ function PickRow({
         aria-label={displayName(file)}
         className="mt-0.5"
       />
-      <span className={cn('mt-0.5 grid size-5 shrink-0 place-items-center rounded', tone.bg)}>
-        <Icon size={11} strokeWidth={2} className={tone.text} />
+      <span className="mt-0.5 shrink-0">
+        <FileIcon file={file} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-aux text-ink-fg">{displayName(file)}</span>
         {/* 带上所在的根：搜索结果跨根，同名文件只靠它才分得开。 */}
-        <span className="mt-0.5 block truncate text-micro text-ink-fg-3">
-          {displayPath(file.path, t)}
-        </span>
+        <span className="block truncate text-aux text-ink-fg-2">{displayPath(file.path, t)}</span>
       </span>
     </label>
   )
@@ -159,7 +148,7 @@ function FolderFiles({
     )
   }
   return (
-    <div className="space-y-1">
+    <div>
       {files.map((file) => (
         <PickRow
           key={fileKey(file) ?? file.path}
@@ -169,14 +158,16 @@ function FolderFiles({
         />
       ))}
       {pages.hasNextPage ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="sm"
           onClick={() => void pages.fetchNextPage()}
           disabled={pages.isFetchingNextPage}
-          className="w-full rounded-[var(--r-ctl)] px-3 py-2 text-aux text-ink-fg-2 hover:bg-ink-3 disabled:opacity-50"
+          className="mt-1 w-full text-ink-fg-2"
         >
           {t('library.folder.loadMore')}
-        </button>
+        </Button>
       ) : null}
     </div>
   )
@@ -214,10 +205,7 @@ function SearchFiles({
   return (
     <div
       aria-busy={search.isPlaceholderData}
-      className={cn(
-        'space-y-1 transition-opacity duration-fast',
-        search.isPlaceholderData && 'opacity-60'
-      )}
+      className={cn('transition-opacity duration-fast', search.isPlaceholderData && 'opacity-60')}
     >
       <LibrarySearchWarnings warnings={search.data.warnings} className="px-1 py-1" />
       {hits.map((hit) => (
@@ -324,7 +312,7 @@ export function LibraryFilePickerDialog({ open, onOpenChange, onConfirm }: Props
         <div className="min-h-0 overflow-y-auto pr-1 scrollbar-thin">
           {tab === 'tree' ? (
             <div className="grid grid-cols-[240px_minmax(0,1fr)] gap-3">
-              <div className="rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-1">
+              <div className="border-r border-[var(--hairline)] pr-3">
                 {tree.isPending ? (
                   <Skeleton rows={4} className="p-2" width="2/3" />
                 ) : tree.isError && tree.data === undefined ? (
@@ -378,7 +366,6 @@ export function LibraryFilePickerDialog({ open, onOpenChange, onConfirm }: Props
               close()
             }}
           >
-            <Paperclip size={13} aria-hidden />
             {t('library.picker.confirmAttach')}
           </Button>
         </DialogFooter>

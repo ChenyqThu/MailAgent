@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 //
-// 设置 → AI →「规则与放行」（阶段 4 契约 12.5）：规则的那句话只由固定文案拼出（收件人原文显示）、
-// 档位选项来自预览回答、撤销要二次确认、新建的错误码各有本地化说明、放行记录的结果和撤回原因、
-// 排队中才有「撤回」、放行窗口的乐观更新和回滚、三个事件失效重读。
+// 设置 → AI →「对外动作的规则」（阶段 4 契约 12.5）：规则的那句话只由固定文案拼出（收件人原文显示）、
+// 档位选项来自预览回答、撤销要二次确认、新建的错误码各有本地化说明、命中记录的结果和撤回原因、
+// 排队中才有「撤回」、发出前等待的乐观更新和回滚、三个事件失效重读。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -459,7 +459,7 @@ describe('新建', () => {
   })
 })
 
-describe('放行记录', () => {
+describe('规则命中记录', () => {
   test('四种结果和六种撤回原因都有本地化文案', async () => {
     const reasons = [
       ['user', '本人撤回'],
@@ -567,16 +567,15 @@ describe('放行记录', () => {
   })
 })
 
-describe('放行窗口', () => {
-  test('输入框旁边写明单位「秒」，可访问名称带单位', async () => {
+describe('发出前等待', () => {
+  test('输入框旁边写明单位「秒」，读屏也能读到单位', async () => {
     mount()
     const unit = await screen.findByTestId('standing-rule-window-unit')
     expect(unit.textContent).toBe('秒')
-    expect(screen.getByLabelText('放行窗口（秒）')).toBeTruthy()
-    expect(screen.getByTestId('standing-rule-window').textContent).not.toContain('等这么久')
+    expect(screen.getByRole('spinbutton', { name: '发出前等待', description: '秒' })).toBeTruthy()
   })
 
-  const input = () => screen.getByLabelText('放行窗口（秒）') as HTMLInputElement
+  const input = () => screen.getByLabelText('发出前等待') as HTMLInputElement
 
   function commit(value: string) {
     fireEvent.change(input(), { target: { value } })
@@ -599,7 +598,7 @@ describe('放行窗口', () => {
     await waitFor(() => expect(input().value).toBe('60'))
     commit(bad)
     expect((await screen.findByTestId('standing-rule-window-problem')).textContent).toBe(
-      '放行窗口要在 30 到 300 秒之间，按 10 秒一档。'
+      '等待时间要在 30 到 300 秒之间，按 10 秒一档。'
     )
     expect(updateProactiveSettings).not.toHaveBeenCalled()
     expect(input().value).toBe('60')
@@ -631,7 +630,7 @@ describe('放行窗口', () => {
     await waitFor(() => expect(input().value).toBe('60'))
     commit('120')
     expect((await screen.findByTestId('standing-rule-window-problem')).textContent).toBe(
-      '放行窗口没能保存：取值不合要求，已恢复成原来的值'
+      '等待时间没能保存：取值不合要求，已恢复成原来的值'
     )
     expect(input().value).toBe('60')
     expect(screen.queryByText(/backend raw english text/)).toBeNull()
@@ -646,14 +645,16 @@ describe('放行窗口', () => {
     await waitFor(() => expect(input().value).toBe('60'))
     commit('120')
     await waitFor(() => expect(toastFailure).toHaveBeenCalled())
-    expect(toastFailure.mock.calls[0][0].title).toBe('没能保存放行窗口')
+    expect(toastFailure.mock.calls[0][0].title).toBe('没能保存等待时间')
     expect(input().value).toBe('60')
   })
 
-  test('说明写的是条件，不说已经有放行', async () => {
+  test('什么时候不起作用写在标题旁的提示里，键盘聚焦也能看到', async () => {
     mount()
-    const block = await screen.findByTestId('standing-rule-window')
-    expect(block.textContent).toContain('没有「不问直接做」「通常不问」的规则时，这个值不起作用')
+    fireEvent.focus(await screen.findByRole('button', { name: '「发出前等待」的更多说明' }))
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
+      '没有「不问直接做」「通常不问」的规则，也没有有效的任务内授权时，这个值不起作用。'
+    )
   })
 })
 

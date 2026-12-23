@@ -1,15 +1,11 @@
 // @vitest-environment happy-dom
-// 同步窗口：只显示当前起始模式用得到的那一项。
+// 写进 Notion 的范围：只显示当前起始模式用得到的那一项。
 
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 
-vi.mock('@shared/components/settings/parts/HistorySyncSection', () => ({
-  HistorySyncSection: () => null
-}))
-
 import i18n from '@shared/i18n'
-import { SyncTab } from '@shared/components/settings/tabs/SyncTab'
+import { NotionWriteSection } from '@shared/components/settings/parts/NotionWriteSection'
 import { useEnvStore } from '@shared/state/env'
 
 await i18n.changeLanguage('zh-CN')
@@ -34,7 +30,7 @@ test.each([
       }
     }
   })
-  render(<SyncTab />)
+  render(<NotionWriteSection />)
   expect(screen.getByLabelText(shown).closest('[inert]')).toBeNull()
   expect(screen.getByLabelText(hidden).closest('[inert]')).not.toBeNull()
   if (mode === '') expect(screen.getByText('相对天数')).toBeTruthy()

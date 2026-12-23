@@ -26,7 +26,7 @@
   ],
   "设置": [
     "switch「（无名称）」",
-    "button「打开「工具与 MCP」」",
+    "button「打开「内置工具」」",
     "combobox「动作类别」",
     "radio「先问我」 [已选]",
     "radio「通常不问」",
@@ -39,6 +39,7 @@
     "button「已撤销（最近 30 天）」",
     "button「加载更多」",
     "button「撤销对话 session-demo 的授权」",
-    "textbox「放行窗口（秒）」"
+    "button「「发出前等待」的更多说明」",
+    "textbox「发出前等待」"
   ]
 }

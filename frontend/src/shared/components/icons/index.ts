@@ -72,6 +72,26 @@ export {
   Pencil,
   Video
 } from 'lucide-react'
+// 资料库按文件类型分的图标、每一行的「更多」、列名旁的排序方向和树上的锁；另外几枚登记到 ⌘K。
+export {
+  ArrowDown,
+  ArrowUp,
+  Bot,
+  CloudDownload,
+  File,
+  FileArchive,
+  FileCode,
+  FileSpreadsheet,
+  Folder,
+  FolderSymlink,
+  Image,
+  Lock,
+  MoreHorizontal,
+  Music,
+  Presentation,
+  SquareCheck,
+  TextCursorInput
+} from 'lucide-react'
 // 写邮件、写 Teams 消息的格式工具栏和表格菜单：动态图标里只有其中几枚，一排里有的动有的不动更乱，整组用静态的。
 export {
   ALargeSmall,

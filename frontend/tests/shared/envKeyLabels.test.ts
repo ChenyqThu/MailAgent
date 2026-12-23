@@ -9,7 +9,7 @@ import { NOTION_OAUTH_ENV_KEYS } from '@shared/lib/notionOauthContract'
 
 const SHARED = resolve(__dirname, '../../src/shared')
 
-/** 改完不进重启横幅的键：热读生效、要重新打开 App，或者只读展示。 */
+/** 改完不进重启横幅的键：热读生效，或者要重新打开 App。 */
 const NOT_IN_BANNER = new Set([
   'IMAGE_GEN_MODEL',
   'MAILAGENT_AG_UI_MIRROR',
@@ -19,8 +19,6 @@ const NOT_IN_BANNER = new Set([
   'MAILAGENT_MCP_PUBLIC_URL',
   'MAILAGENT_MEM0_RETRIEVAL',
   'MAILAGENT_SKILL_CATALOG_PROMPT',
-  'SSE_LOCAL_HOST',
-  'SSE_LOCAL_PORT',
   'TAVILY_API_KEY'
 ])
 

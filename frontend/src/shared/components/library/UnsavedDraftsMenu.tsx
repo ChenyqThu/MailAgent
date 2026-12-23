@@ -5,9 +5,11 @@
 import { useMemo, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueries } from '@tanstack/react-query'
-import { PencilLine } from 'lucide-react'
 
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
+import { FilePenLineIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { offerUndo } from '@shared/lib/deferredCommit'
 import { errorKindOf } from '@shared/lib/describeError'
@@ -84,7 +86,7 @@ export function UnsavedDraftsMenu({
       id: `draft-${file.id}`,
       label: file.gone ? `${nameOf(file)} · ${t('library.tree.draftDiscard')}` : nameOf(file),
       keywords: ['draft', 'unsaved', '草稿', '未保存'],
-      icon: PencilLine,
+      icon: FilePenLineIcon,
       run: () => (file.gone ? discard(file.id) : onOpenFile(file.id))
     })),
     { title: t('library.tree.draftsMenu'), level: 'page', enabled: files.length > 0 }
@@ -110,28 +112,36 @@ export function UnsavedDraftsMenu({
         }
   )
   return (
-    <div className="relative mt-2">
-      <button
-        ref={trigger}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        data-testid="library-drafts-entry"
-        onClick={() => setOpen((v) => !v)}
-        className="flex h-[26px] w-full items-center gap-1.5 rounded-[var(--r-ctl)] px-2 text-left text-meta text-warn transition-colors duration-fast hover:bg-warn/[0.08]"
-      >
-        <PencilLine size={12} strokeWidth={2} aria-hidden />
-        <span className="flex-1 truncate">{t('library.tree.drafts', { n: files.length })}</span>
-      </button>
+    <>
+      <HoverTip asChild side="bottom" text={t('library.tree.drafts', { n: files.length })}>
+        <Button
+          ref={trigger}
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={t('library.tree.drafts', { n: files.length })}
+          data-testid="library-drafts-entry"
+          onClick={() => setOpen((v) => !v)}
+          className="shrink-0 gap-1 px-1.5 text-ink-fg-2"
+        >
+          <FilePenLineIcon size={15} />
+          <span aria-hidden className="tabular-nums">
+            {files.length}
+          </span>
+        </Button>
+      </HoverTip>
       <Popmenu
         open={open}
         onClose={() => setOpen(false)}
         ariaLabel={t('library.tree.draftsMenu')}
         items={items}
         triggerRef={trigger}
-        align="start"
+        align="end"
         width={260}
+        portal
       />
-    </div>
+    </>
   )
 }

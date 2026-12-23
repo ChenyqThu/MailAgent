@@ -3,18 +3,13 @@
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReportBlock, ReportTrendBlock } from '@shared/api/types'
-import { type RenderCtx } from '../lib'
-import { ReportIcon } from '../primitives'
+import { ChevronDown, ChevronUpIcon } from '@shared/components/icons'
+import { Surface } from '@shared/components/ui/Surface'
 import { TechnicalDetails } from '../TechnicalDetails'
+import { BLOCK_TITLE } from './reportRow'
 
 // ─── trend — 纯 CSS 柱 ──────────────────────────────────────────────────────
-export function TrendBlock({
-  block,
-  ctx
-}: {
-  block: ReportTrendBlock
-  ctx: RenderCtx
-}): React.ReactElement {
+export function TrendBlock({ block }: { block: ReportTrendBlock }): React.ReactElement {
   const max = Math.max(...block.points.map((p) => p.value), 1)
   const delta = block.compare?.delta
   const variant = block.variant ?? 'bar'
@@ -28,36 +23,14 @@ export function TrendBlock({
   }))
   const polyline = points.map((point) => `${point.x},${point.y}`).join(' ')
   return (
-    <div
-      style={{
-        padding: ctx.dense ? '14px 16px' : '16px 18px',
-        borderRadius: 10,
-        background: 'rgb(var(--ink-2))',
-        border: '1px solid rgb(var(--ink-border))'
-      }}
-    >
-      <div className="flex items-center" style={{ gap: 8, marginBottom: 16 }}>
-        <ReportIcon name="barchart" size={14} style={{ color: 'rgb(var(--ink-fg-2))' }} />
-        <span style={{ fontSize: 13, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-          {block.metric}
-        </span>
-        <span style={{ flex: 1 }} />
+    <div>
+      <div className="mb-3 flex items-baseline gap-2">
+        <h3 className={BLOCK_TITLE}>{block.metric}</h3>
+        <span className="flex-1" />
         {block.compare && delta !== undefined && (
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              fontSize: 12,
-              fontWeight: 600,
-              color: delta >= 0 ? 'rgb(var(--c-ok))' : 'rgb(var(--c-warn))'
-            }}
-          >
-            <ReportIcon name={delta >= 0 ? 'chevronup' : 'chevrondown'} size={13} />
-            {Math.abs(delta)}%{' '}
-            <span style={{ fontWeight: 400, color: 'rgb(var(--ink-fg-3))' }}>
-              {block.compare.label}
-            </span>
+          <span className="inline-flex items-center gap-1 text-aux tabular-nums text-ink-fg-2">
+            {delta >= 0 ? <ChevronUpIcon size={13} /> : <ChevronDown size={13} aria-hidden />}
+            {Math.abs(delta)}% {block.compare.label}
           </span>
         )}
       </div>
@@ -73,14 +46,14 @@ export function TrendBlock({
             {variant === 'area' && (
               <polygon
                 points={`0,${chartHeight} ${polyline} ${chartWidth},${chartHeight}`}
-                fill="rgb(var(--c-accent) / 0.12)"
+                fill="rgb(var(--ink-fg) / 0.07)"
               />
             )}
             <polyline
               points={polyline}
               fill="none"
-              stroke="rgb(var(--c-accent))"
-              strokeWidth="3"
+              stroke="rgb(var(--ink-fg-2))"
+              strokeWidth="2"
               vectorEffect="non-scaling-stroke"
             />
             {points.map((point, index) => (
@@ -89,8 +62,8 @@ export function TrendBlock({
                 cx={point.x}
                 cy={point.y}
                 r="4"
-                fill="rgb(var(--ink-2))"
-                stroke="rgb(var(--c-accent))"
+                fill="rgb(var(--ink-1))"
+                stroke="rgb(var(--ink-fg-2))"
                 strokeWidth="2"
                 vectorEffect="non-scaling-stroke"
               />
@@ -98,10 +71,7 @@ export function TrendBlock({
           </svg>
           <div className="flex" style={{ justifyContent: 'space-between', gap: 6, marginTop: 7 }}>
             {points.map((point, index) => (
-              <span
-                key={index}
-                style={{ fontSize: 11, color: 'rgb(var(--ink-fg-3))', textAlign: 'center' }}
-              >
+              <span key={index} className="text-center text-aux text-ink-fg-2">
                 {point.label}
               </span>
             ))}
@@ -124,29 +94,20 @@ export function TrendBlock({
                   justifyContent: 'flex-end'
                 }}
               >
-                <span
-                  style={{
-                    fontFamily: 'ui-monospace, monospace',
-                    fontSize: 11,
-                    color: 'rgb(var(--ink-fg-2))',
-                    fontVariantNumeric: 'tabular-nums'
-                  }}
-                >
-                  {p.value}
-                </span>
-                <div
-                  style={{
-                    width: '100%',
-                    maxWidth: 38,
-                    height: `${h}%`,
-                    borderRadius: '5px 5px 0 0',
-                    // DESIGN 红线禁 gradient surface → 实色 coral（accent 是像素不是背景泛色）。
-                    background: 'rgb(var(--c-accent))'
-                  }}
-                />
-                <span style={{ fontSize: 11, color: 'rgb(var(--ink-fg-3))', whiteSpace: 'nowrap' }}>
-                  {p.label}
-                </span>
+                <span className="text-meta tabular-nums text-ink-fg-2">{p.value}</span>
+                {/* 百分比高度要按扣掉两行文字后的空间算，否则高一些的柱子都被压成一样高。 */}
+                <div className="flex min-h-0 w-full flex-1 items-end justify-center">
+                  <div
+                    style={{
+                      width: '100%',
+                      maxWidth: 38,
+                      height: `${h}%`,
+                      borderRadius: '5px 5px 0 0',
+                      background: 'rgb(var(--ink-fg) / 0.3)'
+                    }}
+                  />
+                </div>
+                <span className="whitespace-nowrap text-aux text-ink-fg-2">{p.label}</span>
               </div>
             )
           })}
@@ -157,27 +118,18 @@ export function TrendBlock({
 }
 
 export function DividerBlock(): React.ReactElement {
-  return <div style={{ height: 1, background: 'rgb(var(--ink-border))', margin: '2px 0' }} />
+  return <div className="h-px bg-[var(--hairline)]" />
 }
 
 export function UnknownBlock({ block }: { block: ReportBlock }): React.ReactElement {
   const { t } = useTranslation()
   const b = block as { type: string; text?: string; title?: string }
   return (
-    <div
-      style={{
-        padding: '10px 14px',
-        borderRadius: 8,
-        background: 'rgb(var(--ink-fg) / 0.03)',
-        border: '1px dashed rgb(var(--ink-border))'
-      }}
-    >
-      <div style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', marginBottom: 4 }}>
-        {t('agents.block.unknown')}
-      </div>
-      {b.text && <div style={{ fontSize: 13, color: 'rgb(var(--ink-fg-1))' }}>{b.text}</div>}
-      {b.title && <div style={{ fontSize: 13, color: 'rgb(var(--ink-fg-1))' }}>{b.title}</div>}
+    <Surface>
+      <div className="text-aux text-ink-fg-2">{t('agents.block.unknown')}</div>
+      {b.text && <div className="break-words text-aux text-ink-fg-1">{b.text}</div>}
+      {b.title && <div className="break-words text-aux text-ink-fg-1">{b.title}</div>}
       <TechnicalDetails raw={`type: ${b.type}`} className="mt-1" />
-    </div>
+    </Surface>
   )
 }

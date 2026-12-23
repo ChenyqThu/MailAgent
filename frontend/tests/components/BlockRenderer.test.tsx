@@ -111,3 +111,36 @@ describe('BlockRenderer — 折叠 section 摘要跳转链接', () => {
     })
   })
 })
+
+test('没有邮件的分段：里面的其他内容直接显示，不出收起按钮', () => {
+  const sec: ReportSectionBlock = { type: 'section', id: 'risk', title: '风险' }
+  const callout: ReportBlock = {
+    type: 'callout',
+    tone: 'warn',
+    title: '付款周期',
+    body: '周五前要定'
+  }
+  render(<BlockRenderer blocks={[sec, callout]} ctx={makeCtx()} />)
+  expect(screen.getByText('周五前要定')).toBeTruthy()
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
+test('「需要你亲自关注」一打开就展开，能收起；其他分段照旧收起', () => {
+  const section = (id: string, title: string): ReportSectionBlock => ({ type: 'section', id, title })
+  render(
+    <BlockRenderer
+      blocks={[
+        section('attention', '需要你亲自关注'),
+        makeEmail(1, '合同续签'),
+        section('fyi', 'FYI'),
+        makeEmail(2, '系统通知')
+      ]}
+      ctx={makeCtx()}
+    />
+  )
+  expect(document.getElementById('email-1')).not.toBeNull()
+  expect(document.getElementById('email-2')).toBeNull()
+
+  fireEvent.click(screen.getByRole('button', { name: /^需要你亲自关注/ }))
+  expect(document.getElementById('email-1')).toBeNull()
+})

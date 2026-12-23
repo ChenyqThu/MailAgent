@@ -438,7 +438,7 @@ const ENTRIES = [
     icon: () => createElement(ChartPieIcon),
     gate: 'always',
     match: { exact: ['/llm'], prefix: ['/admin/llm'] },
-    panel: { order: 0 },
+    panel: { order: 1 },
     palette: { order: 50, metaI18nKey: 'palette.jump.llmMeta', searchOnly: true },
     deeplinkKind: 'llm'
   },
@@ -450,7 +450,7 @@ const ENTRIES = [
     icon: () => createElement(ChartLineIcon),
     gate: 'always',
     match: { exact: ['/admin/kanban', '/admin'] },
-    panel: { order: 1 },
+    panel: { order: 0 },
     rail: { order: 11 },
     palette: { order: 20, metaI18nKey: 'palette.jump.adminMeta' },
     notificationRoute: true,

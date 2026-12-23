@@ -308,7 +308,7 @@ describe('放行档的句子', () => {
     expect(box.textContent).not.toContain('任何一个')
   })
 
-  test('读不到放行窗口秒数时用不带数字的说法', async () => {
+  test('读不到发出前等待秒数时用不带数字的说法', async () => {
     api.getProactiveSettings.mockRejectedValue(new Error('down'))
     renderSheet()
     await openSheet()
@@ -425,7 +425,7 @@ describe('建立', () => {
     fireEvent.click(screen.getByRole('button', { name: '建立' }))
     const done = await screen.findByTestId('rule-from-card-created')
     expect(done.textContent).toContain('已建立规则')
-    expect(done.textContent).toContain('设置的「规则与放行」')
+    expect(done.textContent).toContain('设置的「对外动作的规则」')
     expect(screen.queryByTestId('rule-from-card-entry')).toBeNull()
     expect(screen.queryByTestId('rule-from-card-sheet')).toBeNull()
   })

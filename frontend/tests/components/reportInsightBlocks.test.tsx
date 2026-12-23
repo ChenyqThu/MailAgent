@@ -17,7 +17,6 @@ import {
   KosContextBlock
 } from '../../src/shared/components/agents/blocks/InsightBlocks'
 import { UnknownBlock } from '../../src/shared/components/agents/blocks/TrendAndMiscBlocks'
-import { FIXED_RENDER } from '../../src/shared/components/agents/lib'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -62,7 +61,6 @@ describe('KOS 上下文块', () => {
           snippet: '上次见面聊过报价',
           source: 'KOS'
         }}
-        ctx={{ ...FIXED_RENDER, onOpenEmail: () => {}, onJump: () => {} }}
       />
     )
     expect(screen.getByText('上次见面聊过报价')).toBeTruthy()

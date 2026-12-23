@@ -27,8 +27,8 @@ import type { ToolSet } from 'ai'
  *  skill 读族正常门控）；无 skill 归属的 core（kos/memory/write/send）仍永不门控（见下两个集合）；
  *  calendar skill 在 gateway 无工具，无需列。
  *
- *  🔴 notion_agent（task 07-21）不同于 CORE_UNGATED 的 web/calendar：它是**skill-gated** —— Settings →
- *  Custom AI → Skills 的 notion_agent 开关（advertisedSkills）就是用户的开/关。skill default_enabled=False，
+ *  🔴 notion_agent（task 07-21）不同于 CORE_UNGATED 的 web/calendar：它是**skill-gated** ——
+ *  设置 → 模型与 AI → 技能 的 notion_agent 开关（advertisedSkills）就是用户的开/关。skill default_enabled=False，
  *  故默认不 advertised → 关掉即不注册（其余工具家族的 master flag 只是应急 kill-switch，此处同理由
  *  MAILAGENT_NOTION_AGENT_TOOL 兜底）。 */
 export const GATEWAY_SKILL_TOOLS: Record<string, readonly string[]> = {
@@ -85,6 +85,8 @@ export const CORE_UNGATED_GATEWAY_TOOLS: ReadonlySet<string> = new Set([
   // W6 — suggest_followups 是交互 UI 供给（助手消息尾部追问 chips 的回合内产出），无 skill 归属，
   // 永不 skill-gated；它的唯一门 = manual_chat 场地门（tools/index.ts 注册时判 contextMode）。
   'suggest_followups',
+  // 设置位置查询：无 skill 归属，唯一的门同样是 tools/index.ts 的场地门。
+  'settings_search',
   // P0 — local plan artifact. It has no skill owner and is visible in every context mode.
   'plan_update',
   // M4b/M4c self-mount meta 工具（behind MAILAGENT_SKILL_SELF_MOUNT）—— 无 skill 归属，永不 skill-gated。

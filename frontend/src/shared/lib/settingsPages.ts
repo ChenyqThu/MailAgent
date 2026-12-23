@@ -45,6 +45,7 @@ export const SETTINGS_ANCHOR_PAGE: Readonly<Record<AnchorId, SettingsPageId>> = 
   [SETTINGS_ANCHORS.tabWorkspace]: 'general/tabs',
   [SETTINGS_ANCHORS.updates]: 'general/about',
   [SETTINGS_ANCHORS.autoDownload]: 'general/about',
+  [SETTINGS_ANCHORS.keepAlive]: 'accounts/mail',
   [SETTINGS_ANCHORS.signature]: 'accounts/signature',
   [SETTINGS_ANCHORS.sync]: 'accounts/sync',
   [SETTINGS_ANCHORS.folderSync]: 'accounts/folders',
@@ -56,7 +57,6 @@ export const SETTINGS_ANCHOR_PAGE: Readonly<Record<AnchorId, SettingsPageId>> = 
   [SETTINGS_ANCHORS.meetingNotify]: 'notifications/scenarios',
   [SETTINGS_ANCHORS.attachmentOcr]: 'integrations/attachments',
   [SETTINGS_ANCHORS.cliKey]: 'integrations/attachments',
-  [SETTINGS_ANCHORS.keepAlive]: 'realtime/live',
   [SETTINGS_ANCHORS.logLevel]: 'realtime/live',
   [SETTINGS_ANCHORS.dataLocation]: 'realtime/live',
   [SETTINGS_ANCHORS.remote]: 'realtime/remote',
@@ -105,6 +105,20 @@ export function splitSettingsPageId(id: SettingsPageId): {
     tab: id.slice(0, slash) as SettingsTab,
     section: id.slice(slash + 1) as SettingsSection
   }
+}
+
+/** i18n key 约定统一为 `settings.tabs.<tab>`（抽成函数防三处消费方手拼漂移）。 */
+export function settingsTabLabelKey(tab: SettingsTab): string {
+  return `settings.tabs.${tab}`
+}
+
+/** 子页名称和一句说明，左列、页头、搜索和历史菜单共用。 */
+export function settingsPageTitleKey(page: SettingsPageId): string {
+  return `settings.pages.${page.replace('/', '.')}.title`
+}
+
+export function settingsPageIntroKey(page: SettingsPageId): string {
+  return `settings.pages.${page.replace('/', '.')}.intro`
 }
 
 /** 全部子页，按左列的顺序。 */

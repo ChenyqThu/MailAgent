@@ -58,6 +58,7 @@ import { Section } from '../parts/Section'
 import { Row } from '../parts/Row'
 import { EnvField } from '../parts/EnvField'
 import { settleEnvWrite } from '../parts/envWrite'
+import { useSettingsDraft } from '../parts/pageDraft'
 import { useOptimisticEnvToggle } from '../parts/useOptimisticEnvToggle'
 import { resolveApiBaseUrl } from './shared'
 
@@ -269,6 +270,14 @@ function PairCodeBox({ code, expiresAt }: { code: string; expiresAt: number }): 
 
 // ── Section ─────────────────────────────────────────────────────────────────
 
+interface IssuedPairCode {
+  code: string
+  expiresAt: number
+  /** 换绑码要换掉的账号；首次绑定时为空。 */
+  replaces: string
+  replacesBoundAt: string
+}
+
 export function ImFeishuSection(): React.ReactElement {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -278,18 +287,11 @@ export function ImFeishuSection(): React.ReactElement {
   const envState = useEnvStore((s) => s.state)
 
   const [pairing, setPairing] = React.useState(false)
-  const [issued, setIssued] = React.useState<{
-    code: string
-    expiresAt: number
-    /** 换绑码要换掉的账号；首次绑定时为空。 */
-    replaces: string
-    replacesBoundAt: string
-  } | null>(null)
-  const [appIdDraft, setAppIdDraft] = React.useState('')
-  // 已把哪个「已落库 app_id」同步进上面的草稿（见下方渲染期同步块）。
-  const [appIdSyncedFrom, setAppIdSyncedFrom] = React.useState('')
-  // 🔴 secret 明文只活到提交为止（提交成功即清空），且永远不从服务端读回来。
-  const [secretDraft, setSecretDraft] = React.useState('')
+  const [issued, setIssued] = useSettingsDraft<IssuedPairCode | null>('im-feishu-pair-code', null)
+  // null = 没改过，显示已保存的 App ID。
+  const [appIdDraft, setAppIdDraft] = useSettingsDraft<string | null>('im-feishu-app-id', null)
+  // 🔴 secret 明文只活到提交成功或离开设置为止，且永远不从服务端读回来。
+  const [secretDraft, setSecretDraft] = useSettingsDraft('im-feishu-app-secret', '')
   const [savingCredential, setSavingCredential] = React.useState(false)
 
   const status = useQuery<ImStatus>({
@@ -324,12 +326,13 @@ export function ImFeishuSection(): React.ReactElement {
   })
 
   async function handleSaveCredential(): Promise<void> {
-    const appId = appIdDraft.trim()
+    const appId = appIdValue.trim()
     const appSecret = secretDraft.trim()
     if (!appId || !appSecret) return
     setSavingCredential(true)
     try {
       const data = await postCredential(appId, appSecret)
+      setAppIdDraft(appId)
       setSecretDraft('')
       await qc.invalidateQueries({ queryKey: QK_IM_STATUS })
       // 凭证 gate（`feishu_im_ready`）在 spawn **之前**，worker 没起时它不会重跑；已在跑
@@ -388,14 +391,8 @@ export function ImFeishuSection(): React.ReactElement {
 
   // App ID 不是 secret（状态面本来就展示它）→ 已存值预填进输入框。不只是省事：手打一遍
   // 还会踩到「打错一个字符 = 被当成换了另一个应用 → 连坐解绑」。
-  // 用 React 官方的「渲染期调整 state」写法而不是 effect（effect 版多一次提交，且被
-  // react-hooks/set-state-in-effect 判为反模式）。判据是**已落库的 app_id 变没变**，所以
-  // 等绑定码时的状态轮询不会把用户正在输入的内容冲掉；真变了（比如刚保存成功）才同步。
   const storedAppId = s?.bot_app_id ?? ''
-  if (storedAppId !== appIdSyncedFrom) {
-    setAppIdSyncedFrom(storedAppId)
-    setAppIdDraft(storedAppId)
-  }
+  const appIdValue = appIdDraft ?? storedAppId
 
   // 绑定一变，手上这个码就不作数了（多半是已经兑换掉）。
   // 同一个账号重新绑定时 open_id 不变，只有 bound_at 会变。
@@ -407,13 +404,13 @@ export function ImFeishuSection(): React.ReactElement {
   const isBound = Boolean(s?.bound_open_id)
   React.useEffect(() => {
     if (!codeUsed) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 兑换发生在飞书那头，只能从轮询结果得知
+    // 兑换发生在飞书那头，只能从轮询结果得知。
     setIssued(null)
     // 变成空 = 换了应用被解绑，不是绑定成功。
     if (isBound) toastSuccess(t('settings.imFeishu.bind.bound'))
-  }, [codeUsed, isBound, t])
+  }, [codeUsed, isBound, setIssued, t])
 
-  const nextAppId = appIdDraft.trim()
+  const nextAppId = appIdValue.trim()
   const changesApp =
     Boolean(s?.bound_open_id) && storedAppId !== '' && nextAppId !== '' && nextAppId !== storedAppId
 
@@ -599,7 +596,7 @@ export function ImFeishuSection(): React.ReactElement {
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Input
-            value={appIdDraft}
+            value={appIdValue}
             disabled={isWeb || savingCredential || !s?.enabled}
             placeholder={t('settings.imFeishu.credential.appIdPlaceholder')}
             onChange={(e) => setAppIdDraft(e.target.value)}
@@ -619,7 +616,7 @@ export function ImFeishuSection(): React.ReactElement {
             size="sm"
             variant="secondary"
             pending={savingCredential}
-            disabled={isWeb || !s?.enabled || !appIdDraft.trim() || !secretDraft.trim()}
+            disabled={isWeb || !s?.enabled || !appIdValue.trim() || !secretDraft.trim()}
             onClick={() => void handleSaveCredential()}
           >
             {t('settings.imFeishu.credential.save')}

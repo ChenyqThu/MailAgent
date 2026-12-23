@@ -3,7 +3,7 @@
 //   · mail / chats 转 'page' 域（列表列由页面自己出），本组件不再渲染邮件
 //     MAILBOXES / 文件夹树 / compose CTA / 账户 popover / agents tab 行；
 //   · calendar 域 = 分组日历树（CalendarSourcePanel），settings 域 = 搜索框加大类和子页
-//     （SettingsNav）；ops 仍是 registry 投影行
+//     （SettingsNav）；ops 域 = registry 投影行加系统健康（OpsNav）
 //     （P3 起 reports 也转 'page'：报告清单列就是它的二级栏；P4a 起 agents（团队）
 //     也转 'page'：TeamWorkspace 自管清单列，过渡的 TeamNavPanel 已退役）。
 //
@@ -42,6 +42,7 @@ import { FEEDBACK_BOARD_URL } from '@shared/feedback/contract'
 import { useFeedbackStore } from '@shared/state/feedback'
 import { useMailApi } from '@shared/hooks/useMailApi'
 
+import { OpsNav } from '../admin/OpsNav'
 import { SettingsNav } from '../settings/SettingsNav'
 
 interface NavRowProps {
@@ -193,6 +194,8 @@ export function DomainPanel({
           <CalendarSourcePanel />
         ) : domain === 'settings' ? (
           <SettingsNav peek={peek} />
+        ) : domain === 'ops' ? (
+          <OpsNav rows={rows} onEntryClick={onEntryClick} />
         ) : (
           <nav className="flex-1 overflow-y-auto scrollbar-thin px-1.5 pb-2 pt-1.5 space-y-px">
             {rows.map(renderEntry)}

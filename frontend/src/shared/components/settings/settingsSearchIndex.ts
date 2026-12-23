@@ -7,12 +7,14 @@ import type { TFunction } from 'i18next'
 import {
   ALL_SETTINGS_PAGES,
   SETTINGS_ANCHOR_PAGE,
+  settingsPageIntroKey,
+  settingsPageTitleKey,
+  settingsTabLabelKey,
   splitSettingsPageId,
   type SettingsPageId
 } from '@shared/lib/settingsPages'
 import { AI_TAB_ANCHOR_IDS, SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
-import { settingsPageIntroKey, settingsPageTitleKey, settingsTabLabelKey } from './settingsTabMeta'
 import type { VisibleSettingsPages } from './useSettingsPages'
 
 type AnchorId = keyof typeof SETTINGS_ANCHOR_PAGE
@@ -127,7 +129,7 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'MAILAGENT_BACKEND',
         'DAVMAIL_MANAGED',
         'MAIL_INBOX_NAME',
-        'MAIL_SENT_NAME',
+        'SYNC_MAILBOXES',
         '登录',
         'exchange',
         'outlook',
@@ -151,7 +153,8 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         '草稿箱',
         '发件箱',
         '归档',
-        '排序'
+        '排序',
+        '单文件夹上限'
       ]
     },
     'accounts/sync': {
@@ -161,23 +164,19 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'calendar',
         'radar',
         'poll',
-        'SYNC_DATE_MODE',
-        'SYNC_START_DATE',
-        'SYNC_LOOKBACK_DAYS',
         'RADAR_POLL_INTERVAL',
-        'REVERSE_SYNC_INTERVAL',
-        'CALENDAR_SYNC_MODE',
         '同步',
         '日历',
         '轮询',
-        '回溯天数',
         '邮件与日历同步频率',
         'CALENDAR_CALDAV_SYNC_ENABLED',
-        'CALENDAR_REMINDER_LEAD_MINUTES',
         'caldav',
         '慢',
         '漏邮件',
-        '间隔'
+        '间隔',
+        'CalDAV 日历同步',
+        '轮询间隔',
+        '同步间隔'
       ]
     },
     'accounts/teams': {
@@ -208,6 +207,12 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'CALENDAR_DATABASE_ID',
         'database',
         'Notion 数据库同步',
+        'SYNC_DATE_MODE',
+        'SYNC_START_DATE',
+        'SYNC_LOOKBACK_DAYS',
+        'REVERSE_SYNC_INTERVAL',
+        '回溯天数',
+        '回写',
         '授权',
         '数据库',
         'token'
@@ -295,12 +300,17 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'approval',
         'standing rules',
         '老是问我',
+        '别老问我',
         '免审批',
         '授权',
         '允许',
         '命令',
         '白名单',
-        '撤回'
+        '撤回',
+        '规则与放行',
+        '放行规则',
+        '放行记录',
+        '放行窗口'
       ]
     },
     'ai/skills': {
@@ -309,7 +319,15 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
     },
     'ai/memory': { keywords: ['memory', 'identity', '偏好', '人设', '忘记', 'soul', 'user'] },
     'ai/capabilities': {
-      keywords: ['capabilities', 'web search', 'tavily', 'TAVILY_API_KEY', '联网', '搜索']
+      keywords: [
+        'capabilities',
+        'web search',
+        'tavily',
+        'TAVILY_API_KEY',
+        '联网',
+        '搜索',
+        '日历工具'
+      ]
     },
     'ai/feishu': {
       id: 'ai-im-feishu',
@@ -371,7 +389,9 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'MAILAGENT_MCP_PUBLIC_URL',
         'claude',
         'cursor',
-        '对外'
+        '对外',
+        'Streamable HTTP',
+        'SSE'
       ]
     },
     'matters/autonomy': {
@@ -439,7 +459,9 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         '打扰'
       ]
     },
-    'notifications/scenarios': { keywords: ['notifications', '通知', '太多通知'] },
+    'notifications/scenarios': {
+      keywords: ['notifications', '通知', '太多通知', '分场景通知渠道']
+    },
     'notifications/feishu': {
       id: 'notifications-feishu-alerts',
       keywords: [
@@ -455,7 +477,9 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         '告警',
         'FEISHU_APP_SECRET',
         'FEISHU_CHAT_ID',
-        'ALERT_FEISHU_WEBHOOK_SECRET'
+        'ALERT_FEISHU_WEBHOOK_SECRET',
+        '启用飞书通知',
+        '启用告警'
       ]
     },
     'integrations/kos': {
@@ -479,7 +503,12 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'MAILAGENT_KOS_TIME_DECAY_ENABLED',
         'gbrain',
         '入库',
-        '找专家'
+        '找专家',
+        '启用 KOS 工具',
+        '推送邮件入库',
+        '仅推送已标注的邮件',
+        '入库重要度门槛',
+        '连接检查'
       ]
     },
     'integrations/attachments': { keywords: ['ocr', '图片', '扫描件', 'cli', '命令行'] },
@@ -500,14 +529,12 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         '实时',
         '存储',
         'BODY_DUAL_WRITE_ENABLED',
-        'SSE_LOCAL_HOST',
-        'SSE_LOCAL_PORT',
         'MAILAGENT_OUTBOX_POLL_INTERVAL_SEC',
         'MAILAGENT_OUTBOX_MAX_ATTEMPTS',
         'MAILAGENT_OUTBOX_CONCURRENCY',
         '刷新',
-        '休眠',
-        '日志'
+        '日志',
+        '启用实时更新'
       ]
     },
     'realtime/remote': {
@@ -532,7 +559,8 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'MAILAGENT_API_ALLOWED_EMAIL',
         '手机',
         '外网',
-        '浏览器'
+        '浏览器',
+        '启用本机 API 服务'
       ]
     },
     'labs/labs': {
@@ -547,7 +575,8 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         '实验',
         '开关',
         '实验室特性开关',
-        'beta'
+        'beta',
+        '实验功能'
       ]
     }
   }
@@ -599,7 +628,8 @@ const ITEM_ENTRIES: ReadonlyArray<
       '缓存命中率',
       '账单',
       '探测日志',
-      'AI 用量与缓存命中率监控'
+      'AI 用量与缓存命中率监控',
+      'AI 用量与缓存监控'
     ]
   },
   {
@@ -615,7 +645,9 @@ const ITEM_ENTRIES: ReadonlyArray<
       'fallback model',
       '默认模型',
       '备用模型',
-      'AI 网关与默认模型'
+      'AI 网关与默认模型',
+      '网关 base URL',
+      '启用模型列表'
     ]
   },
   {
@@ -652,7 +684,8 @@ const ITEM_ENTRIES: ReadonlyArray<
       '缓存',
       '标题',
       '压缩',
-      '提示词缓存、自动标题与上下文压缩'
+      '提示词缓存、自动标题与上下文压缩',
+      '启用提示词缓存'
     ]
   },
   {
@@ -858,7 +891,11 @@ export function searchSettingsItems(
   visible: VisibleSettingsPages,
   t: TFunction
 ): SettingsSearchEntry[] {
-  const pool = SETTINGS_SEARCH_ITEMS.filter((entry) => visible.has(entry.page))
+  const pool = SETTINGS_SEARCH_ITEMS.filter(
+    (entry) =>
+      visible.has(entry.page) &&
+      (entry.anchorId !== SETTINGS_ANCHORS.keepAlive || visible.has(entry.anchorId))
+  )
   const needle = query.trim().toLowerCase()
   if (!needle) return pool
   return pool

@@ -50,6 +50,7 @@ import {
   type ImStatus
 } from '@shared/components/settings/custom-ai/ImFeishuSection'
 import { useRestartStore } from '@shared/state/restart'
+import { __resetPageDrafts, clearSettingsDrafts } from '@shared/components/settings/parts/pageDraft'
 import { __resetToastStore, useToastStore, type Toast } from '@shared/state/toast'
 
 const lastToast = (): Toast => useToastStore.getState().items.at(-1)!
@@ -161,6 +162,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetPageDrafts()
   __resetToastStore()
   fetchMock.mockReset()
   applyEnvPatch.mockReset()
@@ -579,6 +581,27 @@ describe('应用凭证', () => {
     expect(lastToast().title).toBe('settings.imFeishu.credential.failed')
     expect(lastToast().detail).toBe('settings.imFeishu.credential.invalidValue')
     expect(JSON.stringify(lastToast())).not.toContain(SECRET_SENTINEL)
+  })
+
+  test('切到别的子页再回来，没保存的凭证还在；离开设置就清掉', async () => {
+    wireFetch({ status: status({ credential_present: true, bot_app_id: 'cli_stored' }) })
+    const first = renderUi()
+    await screen.findByText('settings.imFeishu.credential.present')
+    fireEvent.change(credentialForm().appId, { target: { value: 'cli_typed' } })
+    fireEvent.change(credentialForm().secret, { target: { value: SECRET_SENTINEL } })
+    first.unmount()
+
+    const second = renderUi()
+    await screen.findByText('settings.imFeishu.credential.present')
+    expect(credentialForm().appId.value).toBe('cli_typed')
+    expect(credentialForm().secret.value).toBe(SECRET_SENTINEL)
+    second.unmount()
+
+    clearSettingsDrafts()
+    renderUi()
+    await screen.findByText('settings.imFeishu.credential.present')
+    expect(credentialForm().appId.value).toBe('cli_stored')
+    expect(credentialForm().secret.value).toBe('')
   })
 
   test('已配置 → 预填 app_id、只报更新时间，不回显 secret', async () => {

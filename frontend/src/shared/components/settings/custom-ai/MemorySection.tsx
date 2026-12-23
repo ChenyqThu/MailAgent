@@ -24,8 +24,7 @@ export function MemorySection(): React.ReactElement {
     <Section
       title={t('settings.aiMemory.title', { defaultValue: 'AI 记忆' })}
       helper={t('settings.aiMemory.desc', {
-        defaultValue:
-          'AI 会把对话中你的持久偏好与事实（如「回复邮件永远用中文」）整理进一份本机记忆文件，让之后的对话不用重复交代。记忆只存在这台电脑上。'
+        defaultValue: 'AI 从对话里记下你的长期偏好，以后不用重复交代。只保存在这台电脑上。'
       })}
     >
       <EnvField
@@ -34,8 +33,7 @@ export function MemorySection(): React.ReactElement {
         defaultOn
         label={t('settings.aiMemory.capture.label', { defaultValue: '自动记住对话中的偏好' })}
         helper={t('settings.aiMemory.capture.helper', {
-          defaultValue:
-            '每轮对话结束后在后台提取值得长期记住的信息并合并进记忆。关闭后 AI 不再从对话中学到任何新东西（已有记忆保留，可在下方身份文档中查看或编辑）。默认开启。'
+          defaultValue: '关闭后，AI 不再从对话中记住新内容，已有的记忆保留。'
         })}
       />
       <EnvField
@@ -45,8 +43,7 @@ export function MemorySection(): React.ReactElement {
         hotReload
         label={t('settings.aiMemory.retrieval.label', { defaultValue: '对话中使用已有记忆' })}
         helper={t('settings.aiMemory.retrieval.helper', {
-          defaultValue:
-            '每轮对话把记忆内容提供给 AI 作背景。关闭后 AI 立即「失忆」——不再参考任何已记住的偏好（记忆文件本身不删除）。保存即生效。默认开启。'
+          defaultValue: '关闭后，AI 回答时不再参考已有的记忆，记忆本身不删除。'
         })}
       />
     </Section>

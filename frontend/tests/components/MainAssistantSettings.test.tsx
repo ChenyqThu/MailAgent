@@ -153,11 +153,11 @@ describe('保存 — 头像', () => {
 })
 
 describe('指令 — 身份文档单一可写面', () => {
-  test('只读卡说清与 设置 → 模型与 AI → 身份与记忆文档 同源；编辑器本体内联在下面', () => {
+  test('只读卡说清与 设置 → 模型与 AI → 记忆与身份 同源；编辑器本体内联在下面', () => {
     renderSettings()
     expect(screen.getByText('注入的身份文档')).toBeTruthy()
     expect(
-      screen.getByText('与「设置 → 模型与 AI → 身份与记忆文档」是同一份，改哪边都一样。')
+      screen.getByText('与「设置 → 模型与 AI → 记忆与身份」是同一份，改哪边都一样。')
     ).toBeTruthy()
     expect(screen.getByTestId('standing-docs-section')).toBeTruthy()
   })

@@ -4,7 +4,6 @@
 
 import { useEffect, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RotateCcw } from 'lucide-react'
 
 import type { LibraryFile } from '@shared/api/types/library'
 import { canPreviewImage, isImageAttachment } from '@shared/components/email/attachmentPreview'
@@ -15,8 +14,7 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 
 import type { LibraryFileRef } from './fileMeta'
 import { inlineUrlOf, useLibraryApi, useLibraryTextQuery } from './hooks'
-import { OpenWithButton } from './ParsedTextView'
-import { Notice, Pill } from './parts'
+import { Notice } from './parts'
 
 type Tab = 'image' | 'text'
 
@@ -70,16 +68,17 @@ function useBlobUrl(url: string | null): {
 interface Props {
   file: LibraryFile
   fileRef: LibraryFileRef
-  onOpenExternal(): void
 }
 
-export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactElement {
+export function ImagePreview({ file, fileRef }: Props): ReactElement {
   const { t } = useTranslation()
   const api = useLibraryApi()
   const image = { content_type: file.mime, filename: file.filename, size_bytes: file.size_bytes }
   const present = file.status === 'present'
   const previewable = present && canPreviewImage(image)
-  const { src, failed, retry, onDecodeError } = useBlobUrl(previewable ? inlineUrlOf(api, fileRef) : null)
+  const { src, failed, retry, onDecodeError } = useBlobUrl(
+    previewable ? inlineUrlOf(api, fileRef) : null
+  )
   // OCR 文本来自索引，磁盘上的原件没了也还在（只有 `previewable` 才需要 present）。
   const { text } = useLibraryTextQuery(fileRef, file.text_status === 'extracted')
   const ocr = text.data?.markdown?.trim() ? text.data.markdown : null
@@ -87,7 +86,7 @@ export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactEle
   const [lightbox, setLightbox] = useState(false)
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 py-3">
+    <div className="flex flex-1 flex-col gap-3">
       {ocr ? (
         <div className="flex items-center gap-2">
           <SegmentedControl<Tab>
@@ -99,51 +98,47 @@ export function ImagePreview({ file, fileRef, onOpenExternal }: Props): ReactEle
               { value: 'text', label: t('library.preview.tabText') }
             ]}
           />
-          <Pill tone="info">{t('library.preview.ocrBadge')}</Pill>
+          {tab === 'text' ? (
+            <span className="text-aux text-ink-fg-2">{t('library.preview.ocrBadge')}</span>
+          ) : null}
         </div>
       ) : null}
       {tab === 'text' && ocr ? (
-        <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap rounded-[var(--r-card)] border border-ink-border bg-ink-2 px-3 py-2 font-mono text-aux leading-6 text-ink-fg-1 scrollbar-thin">
-          {ocr}
-        </pre>
+        <pre className="whitespace-pre-wrap font-sans text-body leading-6 text-ink-fg-1">{ocr}</pre>
       ) : !previewable || failed ? (
-        <div className="flex flex-col gap-2">
-          <Notice tone={!present ? 'warn' : failed ? 'fail' : 'info'}>
-            {t(
-              !present
-                ? 'library.preview.imageMissing'
-                : failed
-                  ? 'library.preview.imageLoadFailed'
-                  : isImageAttachment(image)
-                    ? 'library.preview.imageTooLarge'
-                    : 'library.preview.noInline'
-            )}
-          </Notice>
-          {present ? (
-            <div className="flex items-center gap-2">
-              {failed ? (
-                <Button size="sm" variant="secondary" onClick={retry}>
-                  <RotateCcw size={13} aria-hidden />
-                  {t('common.reload')}
-                </Button>
-              ) : null}
-              <OpenWithButton file={file} onOpen={onOpenExternal} />
-            </div>
-          ) : null}
-        </div>
+        <Notice
+          tone={!present ? 'warn' : failed ? 'fail' : 'info'}
+          actions={
+            present && failed ? (
+              <Button size="sm" variant="ghost" onClick={retry}>
+                {t('common.reload')}
+              </Button>
+            ) : null
+          }
+        >
+          {t(
+            !present
+              ? 'library.preview.imageMissing'
+              : failed
+                ? 'library.preview.imageLoadFailed'
+                : isImageAttachment(image)
+                  ? 'library.preview.imageTooLarge'
+                  : 'library.preview.noInline'
+          )}
+        </Notice>
       ) : src === null ? (
         <Skeleton rows={4} className="p-2" width="1/2" />
       ) : (
         <button
           type="button"
           onClick={() => setLightbox(true)}
-          className="grid min-h-0 flex-1 place-items-center overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-ink-2 p-3"
+          className="mx-auto block max-w-full cursor-zoom-in rounded-[var(--r-ctl)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         >
           <img
             src={src}
             alt={file.filename}
             onError={onDecodeError}
-            className="max-h-[420px] max-w-full rounded"
+            className="max-h-[70vh] max-w-full rounded-[var(--r-ctl)]"
           />
         </button>
       )}

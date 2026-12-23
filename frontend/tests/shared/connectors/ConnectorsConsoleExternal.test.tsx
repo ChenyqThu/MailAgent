@@ -1155,6 +1155,14 @@ describe('ConnectorsConsole — 已配置目录条目不给第二个入口（补
     // 留下的那一行是**已连行**（右侧是轨道标识），不是目录的「连接」卡。
     expect(notionRows[0].textContent).toContain('settings.connectors.viaDirect')
     expect(notionRows[0].textContent).not.toContain('settings.connectors.connect')
+    // 已添加的和可以添加的分成两组。
+    const rowsIn = (group: string): Array<string | null> =>
+      within(within(nav).getByRole('group', { name: `connectorsConsole.${group}` }))
+        .getAllByRole('option')
+        .map((row) => row.textContent)
+    expect(rowsIn('groupAdded')).toEqual([notionRows[0].textContent])
+    expect(rowsIn('groupAvailable')).toHaveLength(1)
+    expect(rowsIn('groupAvailable')[0]).toContain('Gmail')
   })
 
   test('custom SSE 连接器：左栏显示 SSE 标记，右栏显示 badgeSse，编辑弹窗保留 sse 传输', async () => {

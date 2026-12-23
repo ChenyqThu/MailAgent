@@ -49,7 +49,7 @@ export async function clearLlmApiKey(): Promise<boolean> {
  * Anthropic-compatible Messages API base URL.
  *
  * Reads `LLM_API_BASE` first (the canonical key the Python LLM agent reads
- * and the one the Settings UI writes through AiTab → "网关 base URL"), then
+ * and the one the Settings UI writes through AiTab →「网关地址」), then
  * `LLM_BASE_URL` for legacy callers, then defaults to CRS's actual /api
  * path. Curl-verified: the endpoint is `https://crs.chenge.ink/api/v1/messages`;
  * the un-/api path 404s.

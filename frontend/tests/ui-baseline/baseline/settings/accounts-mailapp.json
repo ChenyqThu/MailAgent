@@ -9,7 +9,6 @@
     "button「通用与外观」",
     "button「账户与同步」",
     "button「邮件账户与连接」",
-    "button「文件夹」",
     "button「同步」",
     "button「Microsoft Teams」",
     "button「Notion 集成」",
@@ -26,7 +25,9 @@
     "textbox「用户邮箱」",
     "textbox「Mail.app 账户名」",
     "textbox「收件箱名」",
-    "textbox「发件箱名」"
+    "textbox「监听邮箱」",
+    "switch「阻止 Mac 自动休眠」",
+    "switch「保活时调暗屏幕」 [不可用] [已选]"
   ],
   "设置 / 邮件源": [
     "tab「Mail.app」",

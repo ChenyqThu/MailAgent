@@ -297,7 +297,7 @@ describe('指令 — 组织架构框架', () => {
     renderSettings()
     expect(frameBox().value).toBe('# 部门框架\nEBG / ENBU / 产品部')
     // 空库时才看得到 placeholder，但属性恒在 —— 直接读属性，不依赖渲染态。
-    expect(frameBox().getAttribute('placeholder')).toContain('EBG / ENBU / 产品部')
+    expect(frameBox().getAttribute('placeholder')).toContain('产品中心 / 硬件产品线 / 产品部')
     expect(frameBox().getAttribute('placeholder')).toContain('# 公司')
   })
 

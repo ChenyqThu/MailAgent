@@ -19,14 +19,13 @@ vi.mock('@shared/hooks/useLlmUsage', async () => {
     fetchLlmUsage: fetchUsageMock,
     clearLlmProbeLogs: clearLogsMock,
     useLlmUsage: (range: '24h' | '7d' | '30d', enabled = true) => {
-      const data = fetchUsageMock(range) as
-        | ReturnType<typeof makeFixture>
-        | null
+      const data = fetchUsageMock(range) as ReturnType<typeof makeFixture> | null
       return {
         data: enabled ? (data ?? undefined) : undefined,
         isLoading: usageState.isLoading,
         isFetching: false,
         error: usageState.error,
+        dataUpdatedAt: 0,
         refetch: async (): Promise<unknown> => fetchUsageMock(range)
       }
     }
@@ -165,11 +164,11 @@ function makeFixture(range: LlmUsageRange): LlmUsageData {
   }
 }
 
-function renderDashboard(): void {
+function renderDashboard(range: LlmUsageRange = '7d'): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
-      <UsageDashboardSection />
+      <UsageDashboardSection range={range} />
     </QueryClientProvider>
   )
 }
@@ -183,7 +182,7 @@ afterEach(() => {
 })
 
 describe('UsageDashboardSection', () => {
-  test('renders 4 KPI cards, surface & model breakdowns, range toggle, error filter, and clear action', async () => {
+  test('四个合计、按功能和按模型的拆分、只看异常、清空', async () => {
     fetchUsageMock.mockImplementation((r: LlmUsageRange) => makeFixture(r))
     clearLogsMock.mockResolvedValue({ cleared: 2 })
 
@@ -198,10 +197,6 @@ describe('UsageDashboardSection', () => {
     expect(screen.getByText('对话问答')).toBeTruthy()
     expect(screen.getByText('邮件 AI 分类')).toBeTruthy()
     expect(screen.getAllByText('claude-sonnet-4-6').length).toBeGreaterThanOrEqual(1)
-
-    // Switch range 7d -> 24h
-    fireEvent.click(screen.getByRole('button', { name: '24 小时' }))
-    expect(fetchUsageMock).toHaveBeenCalledWith('24h')
 
     // Filter probelog to Errors only
     expect(screen.getByText('42ms')).toBeTruthy()
@@ -225,18 +220,19 @@ describe('UsageDashboardSection', () => {
     await waitFor(() => expect(clearLogsMock).toHaveBeenCalledTimes(1))
   })
 
-  test('renders full-width dashboard variant cleanly for Operations /admin/llm', () => {
+  test('时间范围由页面给，超出上限时标题旁说明最多看多久', () => {
     fetchUsageMock.mockImplementation((r: LlmUsageRange) => makeFixture(r))
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={qc}>
-        <UsageDashboardSection variant="dashboard" />
+        <UsageDashboardSection range="30d" note="最多看 30 天" />
       </QueryClientProvider>
     )
-
-    expect(screen.getByRole('heading', { name: 'AI 用量与缓存监控' })).toBeTruthy()
-    expect(screen.getByText('54.7%')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '24 小时' })).toBeTruthy()
+    expect(fetchUsageMock).toHaveBeenCalledWith('30d')
+    expect(screen.getByRole('heading', { name: '用量与花费' })).toBeTruthy()
+    expect(screen.getByText('最多看 30 天')).toBeTruthy()
+    // 这一节自己没有时间范围，三节一起由操作条切换。
+    expect(screen.queryByRole('button', { name: '24 小时' })).toBeNull()
   })
 
   test('调用次数写成「N 次」，不用「×」', () => {

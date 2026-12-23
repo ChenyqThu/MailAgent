@@ -2,6 +2,8 @@
   "connectorsConsole": {
     "sectionBuiltin": "Built-in tools",
     "sectionExternal": "Connectors",
+    "groupAdded": "Added",
+    "groupAvailable": "Available to add",
     "externalOff": {
       "body": "Connectors are turned off, so the AI can't use outside services such as Notion or GitHub.",
       "toggle": "Turn on connectors",
@@ -355,6 +357,18 @@
       "failedHint": "The AI service may be unavailable, or the background service exited partway through. Try again; if it keeps failing, check your model settings.",
       "technicalDetails": "Technical details",
       "degraded": "The AI summary couldn't be written, so this report only has basic stats.",
+      "degradedReason": {
+        "timeout": "The AI service took too long to respond.",
+        "quota": "The AI service ran out of credit or hit its rate limit. You can switch models in Settings.",
+        "tooLong": "There was too much content for the model to read at once. Switch to a model with a longer context in Settings.",
+        "auth": "The AI service refused access. The key may have expired. Check the model and key in Settings.",
+        "model": "The AI service was unavailable at the time. If this keeps happening, switch models in Settings.",
+        "other": "The AI service couldn't finish writing. If this keeps happening, check the model in Settings."
+      },
+      "degradedRetry": "{reason} You can still regenerate this issue.",
+      "openSettings": "Report settings",
+      "openAgentSettings": "Agent settings",
+      "menuAria": "Actions for “{title}”",
       "regenerate": "Regenerate",
       "regenerateHint": "Rebuild this issue from the latest data. Replaces the current content.",
       "regenerating": "Regenerating…",
@@ -374,18 +388,17 @@
       "emptyHint": "No new email arrived in the period this report covers, so there was nothing to write.",
       "emptySummary": "Nothing to summarize for this period",
       "emptySummaryHint": "Weekly and monthly reports are built from daily reports, and none were generated in this period.",
-      "generatedAt": "Generated",
+      "generatedAt": "Generated {time}",
       "backToList": "Back to list",
       "loadingMore": "Loading more…",
-      "weekday": {
-        "sun": "Sun",
-        "mon": "Mon",
-        "tue": "Tue",
-        "wed": "Wed",
-        "thu": "Thu",
-        "fri": "Fri",
-        "sat": "Sat"
+      "name": {
+        "daily": "Daily · {day}",
+        "weekly": "Weekly · {day}",
+        "monthly": "Monthly · {month}",
+        "monthlyWithYear": "Monthly · {month} {year}"
       },
+      "today": "Today {time}",
+      "yesterday": "Yesterday",
       "count": {
         "total": "{count, plural, one {# email} other {# emails}}",
         "urgent": "{count, plural, one {# urgent} other {# urgent}}",
@@ -493,7 +506,6 @@
       "close": "Close",
       "noSubject": "(no subject)",
       "aiFields": "AI Fields",
-      "summary": "Summary",
       "openNotion": "Open in Notion",
       "openInbox": "Open in inbox"
     },
@@ -583,7 +595,7 @@
       "promptAppendNote": "The default prompt already pins the rules that every suggestion cites mail evidence and that identity fields may only be proposed, never written directly; an addendum cannot override that. Empty = default only.",
       "orgFrame": "Org frame",
       "orgFrameHint": "Company and department hierarchy; separate levels with ` / `, put anything outside the frame after a pipe",
-      "orgFramePlaceholder": "# Companies\nTP-Link System | tp-link.com.hk | HQ\nTP-Link | tp-link.com, omadanetworks.com\n\n# Department frame\nEBG / ENBU / Product\nCommercial R&D / Systems",
+      "orgFramePlaceholder": "# Companies\nExample Group | group.example.com | HQ\nExample Tech | example.com, example.org\n\n# Department frame\nProduct / Hardware / Planning\nR&D / Systems",
       "orgFrameNote": "Empty = no constraint: the governance agent still proposes, it just stops judging what is off-frame. Once set, suggestions landing outside it carry an “Off-frame” mark so you can extend the frame before adopting.",
       "tools": "Injected tools · {count}",
       "queueNote": "Suggestions from this agent queue up under Contacts → the “Agent” pill in the list header, and its run history lives there too.",
@@ -1086,7 +1098,7 @@
         "toolLabel": "Tool",
         "toolNone": "None of the tools it can use are write tools. Check some under “Allowed tools” above and save first.",
         "skillLabel": "Skill",
-        "skillNone": "No skills installed yet. Install one in Settings → Models & AI → Install skills first.",
+        "skillNone": "No skills installed yet. Install one in Settings → Models & AI → Skills first.",
         "entryLabel": "Entry script",
         "interpreterPlaceholder": "Absolute interpreter path, e.g. /usr/bin/python3",
         "argsLabel": "Extra arguments",
@@ -1223,7 +1235,7 @@
     },
     "docs": {
       "injected": "Injected identity documents",
-      "sameSource": "The same documents as Settings → Models & AI → Identity & memory documents — editing either place edits the same data."
+      "sameSource": "The same documents as Settings → Models & AI → Memory & identity — editing either place edits the same data."
     },
     "create": {
       "hint": "Write its identity and instructions first, then save; scheduling can come later. Chat becomes available after saving."

@@ -71,7 +71,7 @@ describe('导出到资料库', () => {
   test('选完文件夹 → 写入选中路径，正文是序列化后的 markdown，source=user', async () => {
     hoisted.createTextFile.mockResolvedValue({ id: 77, filename: '今日邮件 2026-09-03.md' })
     render(<ReportExportButton doc={DOC} fallbackTitle="兜底" />)
-    fireEvent.click(screen.getByText('导出到资料库'))
+    fireEvent.click(screen.getByRole('button', { name: '导出到资料库' }))
     fireEvent.click(screen.getByTestId('pick'))
     await flush()
 
@@ -87,7 +87,7 @@ describe('导出到资料库', () => {
   test('成功回执带「打开」深链', async () => {
     hoisted.createTextFile.mockResolvedValue({ id: 77, filename: '今日邮件 2026-09-03.md' })
     render(<ReportExportButton doc={DOC} fallbackTitle="兜底" />)
-    fireEvent.click(screen.getByText('导出到资料库'))
+    fireEvent.click(screen.getByRole('button', { name: '导出到资料库' }))
     fireEvent.click(screen.getByTestId('pick'))
     await flush()
 
@@ -102,7 +102,7 @@ describe('导出到资料库', () => {
       .mockRejectedValueOnce(conflict())
       .mockResolvedValueOnce({ id: 78, filename: '今日邮件 2026-09-03 (2).md' })
     render(<ReportExportButton doc={DOC} fallbackTitle="兜底" />)
-    fireEvent.click(screen.getByText('导出到资料库'))
+    fireEvent.click(screen.getByRole('button', { name: '导出到资料库' }))
     fireEvent.click(screen.getByTestId('pick'))
     await flush()
 
@@ -119,7 +119,7 @@ describe('导出到资料库', () => {
     })
     hoisted.createTextFile.mockRejectedValue(denied)
     render(<ReportExportButton doc={DOC} fallbackTitle="兜底" />)
-    fireEvent.click(screen.getByText('导出到资料库'))
+    fireEvent.click(screen.getByRole('button', { name: '导出到资料库' }))
     fireEvent.click(screen.getByTestId('pick'))
     await flush()
 

@@ -174,13 +174,14 @@ export function RemoteAccessTab(): React.ReactElement {
 
   return (
     <>
-      <Section title={t('settings.remote.gate.title')} helper={t('settings.remote.gate.helper')}>
+      <Section helper={t('settings.remote.gate.helper')}>
         <EnvField
           envKey="MAILAGENT_REMOTE_ACCESS_ENABLED"
           control="toggle"
           defaultOn
           label={t('settings.remote.enabled.label')}
           helper={t('settings.remote.enabled.helper')}
+          tip={t('settings.remote.enabled.tip')}
           onBeforeToggle={(checked, proceed) => {
             if (checked) proceed()
             else setConfirmOff(() => proceed)

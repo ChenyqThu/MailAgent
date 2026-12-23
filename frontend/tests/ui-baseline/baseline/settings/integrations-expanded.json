@@ -19,21 +19,22 @@
     "button「实验室」"
   ],
   "设置": [
-    "link「garrytan/gbrain」",
-    "switch「启用 KOS 工具」 [已选]",
+    "link「查看部署方法」",
+    "switch「让 AI 查询知识大脑」 [已选]",
     "textbox「KOS 服务地址」",
     "textbox「OAuth Client ID」",
     "textbox「OAuth Client Secret」",
     "button「显示」 [不可用]",
-    "button「检查」",
+    "button「测试」",
     "button「高级」"
   ],
   "设置 / 高级": [
-    "switch「推送邮件入库」",
-    "combobox「入库重要度门槛」",
-    "switch「仅推送已标注的邮件」",
-    "textbox「入库 Client ID」",
-    "textbox「入库 Client Secret」",
+    "switch「把邮件存进知识大脑」",
+    "combobox「只存这一档及以上的邮件」",
+    "switch「跳过没有分类过的邮件」 [已选]",
+    "button「去团队打开」",
+    "textbox「存邮件用的 Client ID」",
+    "textbox「存邮件用的 Client Secret」",
     "button「显示」 [不可用]",
     "switch「预读发件人背景」",
     "switch「近期内容优先」 [已选]"

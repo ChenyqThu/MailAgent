@@ -115,6 +115,21 @@ function CommitInput({
   )
 }
 
+function UsdInput({
+  id,
+  ...props
+}: React.ComponentProps<typeof CommitInput> & { id: string }): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <span className="flex items-center gap-2">
+      <CommitInput id={id} aria-describedby={`${id}-unit`} {...props} />
+      <span id={`${id}-unit`} className="text-aux text-ink-fg-2">
+        {t('settings.units.usd')}
+      </span>
+    </span>
+  )
+}
+
 function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const client = useQueryClient()
@@ -238,7 +253,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
         helper={t('settings.proactive.budget.helper')}
         htmlFor="proactive-budget"
       >
-        <CommitInput
+        <UsdInput
           id="proactive-budget"
           type="number"
           min={0.5}
@@ -260,7 +275,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
         helper={t('settings.proactive.taskBudget.helper')}
         htmlFor="proactive-task-budget"
       >
-        <CommitInput
+        <UsdInput
           id="proactive-task-budget"
           type="number"
           min={0.5}
@@ -294,7 +309,7 @@ function SettingsRows({ settings }: { settings: ProactiveSettingsDto }): React.R
         }
         htmlFor="proactive-task-daily"
       >
-        <CommitInput
+        <UsdInput
           id="proactive-task-daily"
           type="number"
           min={1}

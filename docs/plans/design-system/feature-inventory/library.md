@@ -157,7 +157,7 @@
 - 1420 原型同文 复制到「{folder}」
 - 1431 原型同文 「{name}」的操作
 
-## components/library/HistoryDrawer.tsx
+## components/library/HistoryPanel.tsx
 
 - 68 待人工对 这一版的正文没能加载出来
 - 83 原型同文 （空文件）

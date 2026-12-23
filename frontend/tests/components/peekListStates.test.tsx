@@ -162,7 +162,7 @@ describe('速览列表读失败', () => {
 describe('速览里不放空操作', () => {
   test('报告速览：行上没有删除按钮', async () => {
     renderInRouter(<ReportsPeekList onNavigate={noop} />)
-    await waitFor(() => expect(screen.getByText('昨天 8 封需要回')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText(/日报$/).length).toBeGreaterThan(0))
     expect(screen.queryByLabelText(/删除|delete/i)).toBeNull()
   })
 

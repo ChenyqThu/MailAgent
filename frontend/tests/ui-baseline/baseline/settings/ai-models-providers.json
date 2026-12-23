@@ -31,7 +31,7 @@
     "combobox「翻译模型」",
     "button「使用独立翻译网关覆盖（高级）」",
     "combobox「图像模型」",
-    "switch「启用提示词缓存」 [已选]",
+    "switch「缓存提示词」 [已选]",
     "combobox「缓存保留时间」",
     "switch「（无名称）」",
     "switch「（无名称）」 [已选]",

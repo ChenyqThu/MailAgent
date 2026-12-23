@@ -24,7 +24,10 @@
   ],
   "设置": [
     "button「连接 Notion」",
-    "button「手动填写 Token 与数据库 ID 用你自己在 Notion 创建的集成，或需要指定其他数据库时用。」"
+    "button「手动填写 Token 与数据库 ID 用你自己在 Notion 创建的集成，或需要指定其他数据库时用。」",
+    "combobox「起始模式」",
+    "textbox「回溯天数」",
+    "textbox「Notion 回写间隔」"
   ],
   "设置 / 手动填写 Token 与数据库 ID": [
     "textbox「Notion Token」",

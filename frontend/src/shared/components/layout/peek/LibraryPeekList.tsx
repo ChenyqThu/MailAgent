@@ -71,13 +71,13 @@ export default function LibraryPeekList({ onNavigate }: PeekListProps): React.Re
                 ? t(rootLabelKey(row.path))
                 : row.name
             const Icon = row.kind === 'trash' ? Trash2 : row.kind === 'group' ? FolderTree : Folder
-            const indent = { paddingLeft: `${8 + row.depth * 12}px` }
+            const indent = { paddingLeft: `${8 + row.depth * 14}px` }
             const body = (
               <>
-                <Icon size={ICON_SIZE} strokeWidth={1.75} className="shrink-0 text-ink-fg-3" />
+                <Icon size={ICON_SIZE} strokeWidth={1.75} className="shrink-0 text-ink-fg-2" />
                 <span className="flex-1 truncate">{label}</span>
                 {row.fileCount > 0 && (
-                  <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
+                  <span className="shrink-0 text-aux tabular-nums text-ink-fg-2">
                     {row.fileCount}
                   </span>
                 )}

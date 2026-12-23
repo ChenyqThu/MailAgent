@@ -773,16 +773,17 @@
   },
   "llm": {
     "title": "AI Usage",
-    "subtitle": "How much AI you've used, how much hit the cache, whether the self-check passed, and how mail preprocessing is going.",
-    "emailPipelineTitle": "Email AI Preprocessing Pipeline",
-    "emailPipelineSubtitle": "Completion rates, latency, and per-model breakdown for background email classification.",
+    "subtitle": "How much AI has processed, how many tokens it used, whether anything failed, and how much mail the knowledge brain took in.",
+    "usageTitle": "Usage and cost",
+    "emailPipelineTitle": "AI email preprocessing",
+    "emailPipelineSubtitle": "When new mail arrives, AI sorts it and pulls out the key points. See how much was handled, whether anything failed, and how long it took.",
     "loading": "Loading…",
     "error": "Couldn't load model usage",
     "success": "Succeeded",
     "total": "Total",
     "cacheTarget": "Target ≥ 70%",
     "rangeDays": "{n, plural, one {# day} other {# days}}",
-    "errorHint": "The background service isn't responding. Make sure it's running, then select Reload.",
+    "usageRangeCap": "30 days at most",
     "byModelTokensHint": "Input {input} · Output {output} · Cache hits {cached}",
     "status": {
       "success": "Succeeded",
@@ -819,7 +820,7 @@
   },
   "kos": {
     "ingest": {
-      "title": "Knowledge base ingest",
+      "title": "Knowledge brain ingest",
       "pushed": "Pushed",
       "failed": "Failed",
       "pendingRetry": "{n} awaiting retry (all-time)",
@@ -840,11 +841,11 @@
       "healthDown": "unreachable",
       "healthUnknown": "not probed",
       "cumulative": "{n} all-time",
-      "gateMissing": "Ingest is on, but the settings below are missing — emails aren't being pushed to the knowledge base, so there's nothing to show here:",
-      "gateMissingHow": "Fill in the ingest Client ID and Client Secret under Settings → Knowledge & Integrations → Knowledge Brain (KOS) → Advanced, then restart MailAgent.",
+      "gateMissing": "Ingest is on, but the settings below are still missing, so mail won't be stored in the knowledge brain.",
+      "gateMissingHow": "Fill in the ingest Client ID and Client Secret under Settings → Knowledge & Integrations → Knowledge brain (KOS) → Advanced, then restart MailAgent.",
       "gateMissingAction": "Open settings",
-      "loadError": "Couldn't read the knowledge-base ingest stats",
-      "statusLoadError": "Couldn't read the knowledge-base ingest status"
+      "loadError": "Couldn't read the knowledge brain ingest stats",
+      "statusLoadError": "Couldn't read the knowledge brain ingest status"
     }
   },
   "davmailReauth": {

@@ -185,7 +185,9 @@ describe('资料库：打开再返回', () => {
     fireEvent.click(rows[1])
     await screen.findByRole('button', { name: i18n.t('library.actions.edit') })
     const back = await screen.findByTestId('library-preview-back')
-    expect(back.textContent).toBe(i18n.t('library.search.backToResults', { q: '正文' }))
+    expect(back.getAttribute('aria-label')).toBe(
+      i18n.t('library.search.backToResults', { q: '正文' })
+    )
     expect(searchBox().value).toBe('正文')
 
     fireEvent.click(back)
@@ -228,7 +230,9 @@ describe('资料库：打开再返回', () => {
     fireEvent.change(searchBox(), { target: { value: '正文' } })
     fireEvent.click((await screen.findAllByTestId('library-search-row'))[0])
     const back = await screen.findByTestId('library-preview-back')
-    expect(back.textContent).toBe(i18n.t('library.search.backToResults', { q: '正文' }))
+    expect(back.getAttribute('aria-label')).toBe(
+      i18n.t('library.search.backToResults', { q: '正文' })
+    )
   })
 })
 
@@ -525,13 +529,19 @@ describe('资料库：文件的键位', () => {
     expect(screen.queryByRole('textbox', { name: i18n.t('library.actions.edit') })).toBeNull()
   })
 
-  test('H 打开历史', async () => {
+  test('H 打开历史版本，再按一次收起；开着时 Esc 先收起它，文件还在', async () => {
     api.history.mockResolvedValue([])
     renderPage()
     await openFile(1)
     content().focus()
     press('h')
-    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(await screen.findByTestId('library-history-panel')).toBeTruthy()
+    press('h')
+    expect(screen.queryByTestId('library-history-panel')).toBeNull()
+    press('h')
+    press('Escape')
+    expect(screen.queryByTestId('library-history-panel')).toBeNull()
+    expect(screen.getByTestId('library-preview-back')).toBeTruthy()
   })
 })
 
@@ -652,11 +662,22 @@ describe('资料库：文件夹', () => {
     file_count: 0
   }
 
-  test('工具条「新建文件夹」：建在当前文件夹，建好就进去', async () => {
+  test('内容区的「这个文件夹的操作」打开和左树右键同一份菜单', async () => {
+    renderPage()
+    await waitFor(() => expect(opener(1)).toBeTruthy())
+    fireEvent.click(screen.getByTestId('library-folder-menu'))
+    const names = screen.getAllByRole('menuitem').map((item) => item.textContent)
+    expect(names.some((name) => name?.includes(i18n.t('library.tree.menu.newFolder')))).toBe(true)
+    fireEvent.click(screen.getByRole('menuitem', { name: i18n.t('library.tree.menu.newFolder') }))
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+  })
+
+  test('左栏「新建」里的「新建文件夹」：建在当前文件夹，建好就进去', async () => {
     api.createFolder.mockResolvedValue({ ...SUB, path: 'my-docs/合同', name: '合同' })
     renderPage()
     await waitFor(() => expect(opener(1)).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newFolder') }))
+    fireEvent.click(screen.getByTestId('library-tree-create'))
+    fireEvent.click(screen.getByRole('menuitem', { name: i18n.t('library.tree.menu.newFolder') }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(dialog.querySelector('input') as HTMLInputElement, {
       target: { value: '合同' }
@@ -676,7 +697,8 @@ describe('资料库：文件夹', () => {
     )
     renderPage()
     await waitFor(() => expect(opener(1)).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('library.tree.menu.newFolder') }))
+    fireEvent.click(screen.getByTestId('library-tree-create'))
+    fireEvent.click(screen.getByRole('menuitem', { name: i18n.t('library.tree.menu.newFolder') }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.submit(dialog.querySelector('form') as HTMLFormElement)
     expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('library.folderName.taken'))
@@ -756,7 +778,7 @@ describe('资料库：没保存的修改', () => {
     expect(screen.getAllByText(i18n.t('library.preview.unsavedPill')).length).toBeGreaterThan(0)
 
     const entry = await screen.findByTestId('library-drafts-entry')
-    expect(entry.textContent).toContain(i18n.t('library.tree.drafts', { n: 1 }))
+    expect(entry.getAttribute('aria-label')).toBe(i18n.t('library.tree.drafts', { n: 1 }))
     fireEvent.click(entry)
     fireEvent.click(await screen.findByRole('menuitem', { name: /b\.md/ }))
     await waitFor(() => expect(selectActiveId(useTabWorkspace.getState())).toBe('file:2'))

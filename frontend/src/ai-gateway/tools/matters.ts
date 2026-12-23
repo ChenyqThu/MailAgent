@@ -240,7 +240,7 @@ export function createMatterReadTools(
         'List the Matter tags that already exist, with how many Matters use each one. Read this ' +
         'before putting tags on a Matter: reuse an existing name instead of coining a synonym ' +
         '(「客户交付」 vs 「交付」) — nothing merges them afterwards. Renaming, recoloring and ' +
-        'deleting tags stays with the owner in 设置 → 事项 → 标签.',
+        'deleting tags stays with the owner in 设置 → 事项 → 标签与跟进.',
       inputSchema: matterTagsListSchema,
       run: (_input, signal) => domain.listMatterTags(signal)
     },

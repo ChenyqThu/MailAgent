@@ -245,8 +245,12 @@ export async function providers(page: Page): Promise<void> {
   })
 }
 
-export async function privacyRules(page: Page): Promise<void> {
+export async function privacyRules(
+  page: Page,
+  builtIn: Record<string, boolean> = {}
+): Promise<void> {
   await patch(page, '/api/llm/providers/privacy-config', (data) => {
+    Object.assign(data.config.builtIn, builtIn)
     data.config.customRules = [
       { id: 'r1', name: 'Employee id', pattern: 'EMP-\\d{6}', tag: 'EMPLOYEE_ID', enabled: true },
       { id: 'r2', name: 'Ticket id', pattern: 'TCK-\\d{4}', tag: 'TICKET_ID', enabled: false }
@@ -376,7 +380,7 @@ export async function agentAbilities(page: Page): Promise<void> {
       sourceUri: 'https://example.com/release-notes.zip',
       installDir: '/Users/example/skills/release-notes',
       trustState: 'untrusted',
-      lastError: null
+      lastError: 'tampered:scripts/run.py'
     })
   })
   await reply(page, '/api/agent/skills/release-notes/config', {
