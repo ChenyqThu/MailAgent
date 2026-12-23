@@ -1,0 +1,501 @@
+---
+/** 首屏里的产品窗口：今日页的「需要我」和三张决策卡。交互在 deck.ts。 */
+import type { CollectionEntry } from 'astro:content'
+import Icon from './Icon.astro'
+import type { IconName } from './icons'
+
+interface Props {
+  deck: CollectionEntry<'landing'>['data']['deck']
+}
+const { deck } = Astro.props
+const rail: IconName[] = ['today', 'tasks', 'mail', 'teams', 'matters', 'calendar']
+const { cards, rail: railLabels, ...strings } = deck
+const ready = cards.filter((c) => c.kind === 'send').length
+const heading = deck.headBoth
+  .replace('{ready}', String(ready))
+  .replace('{asks}', String(cards.length - ready))
+---
+
+<div class="ui" data-deck data-strings={JSON.stringify(strings)}>
+  <div class="titlebar" aria-hidden="true">
+    <i></i><i></i><i></i>
+    <Icon name="sidebar" /><Icon name="back" />
+    <span><Icon name="search" /><Icon name="bell" /></span>
+  </div>
+  <div class="rail" aria-hidden="true">
+    {
+      rail.map((name, i) => (
+        <div class:list={{ on: i === 0 }}>
+          <Icon name={name} />
+          {railLabels[i]}
+        </div>
+      ))
+    }
+  </div>
+  <div class="board">
+    <div class="column">
+      <h2 data-heading>{heading}</h2>
+      <div class="bar">
+        <h3>{deck.section}</h3>
+        <p class="outbound" data-outbound role="status" hidden>
+          <Icon name="clock" /><span data-outbound-text></span>
+          <button type="button" data-outbound-undo>{deck.undo}</button>
+          <i data-outbound-bar></i>
+        </p>
+      </div>
+      <ol class="deck">
+        {
+          cards.map((card, i) => (
+            <li class="card" data-card data-kind={card.kind} style={`--p:${i}`} inert={i > 0}>
+              <p class="meta">
+                <b>
+                  <Icon name={card.kind} />
+                  {card.chip}
+                </b>
+                <span>{card.meta}</span>
+              </p>
+              <h3>{card.title}</h3>
+              <p class="body">{card.body}</p>
+              {card.text && (
+                <div class="draft">
+                  <p class="to">
+                    <Icon name="mail" />
+                    <span>{card.to}</span>
+                    <em data-edited hidden>
+                      {deck.edited}
+                    </em>
+                    <em>{deck.draft}</em>
+                  </p>
+                  <p class="subject">{card.subject}</p>
+                  <div class="text" data-draft>
+                    {card.text}
+                  </div>
+                </div>
+              )}
+              {card.sources && (
+                <div class="sources">
+                  <h4>{deck.sources}</h4>
+                  <ul>
+                    {card.sources.map((source) => (
+                      <li>
+                        <Icon name={source.icon} />
+                        {source.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div class="actions">
+                {card.options.map((option, n) => (
+                  <button type="button" class:list={{ go: n === 0 }} data-choose={n}>
+                    {n === 0 && <small>{deck.recommended}</small>}
+                    {option}
+                  </button>
+                ))}
+                <span>
+                  {card.text && (
+                    <button type="button" class="quiet" data-edit>
+                      {deck.edit}
+                    </button>
+                  )}
+                  <button type="button" class="quiet" data-aside>
+                    {deck.aside}
+                  </button>
+                </span>
+              </div>
+            </li>
+          ))
+        }
+        <li class="card empty" data-empty inert>
+          <h3>{deck.emptyTitle}</h3>
+          <p>{deck.emptyHint}</p>
+          <button type="button" data-again>{deck.again}</button>
+        </li>
+      </ol>
+      <p class="hint" role="status">
+        <span data-hint>{deck.hint.replace('{label}', cards[0].options[0])}</span>
+        <button type="button" data-undo hidden>{deck.undo}</button>
+      </p>
+    </div>
+  </div>
+</div>
+
+<style>
+  .ui {
+    display: grid;
+    grid-template: 44px 1fr / 64px minmax(0, 1fr);
+    height: 100%;
+    color: var(--ui-fg);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .titlebar {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 18px;
+    font-size: 16px;
+    color: var(--ui-fg-2);
+  }
+  .titlebar i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: rgb(208 209 214);
+  }
+  .titlebar i + i {
+    margin-left: -8px;
+  }
+  .titlebar span {
+    display: flex;
+    gap: 18px;
+    margin-left: auto;
+  }
+  .rail {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 4px 6px;
+    font-size: 10px;
+    line-height: 1.3;
+    text-align: center;
+    color: var(--ui-fg-2);
+  }
+  .rail div {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    padding: 8px 0 6px;
+    border-radius: 10px;
+  }
+  .rail :global(.icon) {
+    width: 20px;
+    height: 20px;
+  }
+  .rail .on {
+    background: rgb(225 225 228);
+    color: var(--ui-accent-hover);
+  }
+  .board {
+    margin-right: 8px;
+    padding: 22px 24px 48px;
+    border-radius: 12px 12px 0 0;
+    background: var(--ui-board);
+  }
+  .column {
+    width: min(640px, 100%);
+    margin-inline: auto;
+  }
+  h2 {
+    font-size: 20px;
+    font-weight: 700 !important;
+    letter-spacing: -0.01em;
+    line-height: 1.4;
+  }
+  h3 {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+    margin-block: 6px;
+  }
+  .outbound {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px 5px 10px;
+    border-radius: 8px;
+    background: var(--ui-fill);
+    font-size: 13px;
+    overflow: hidden;
+  }
+  .outbound :global(.icon) {
+    color: var(--ui-accent);
+  }
+  .outbound[hidden],
+  .hint button[hidden] {
+    display: none;
+  }
+  .outbound i {
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: var(--ui-accent);
+    transform-origin: left;
+    scale: 0 1;
+  }
+  .outbound button,
+  .hint button {
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-weight: 600;
+    color: var(--ui-accent);
+  }
+  .outbound button:hover,
+  .hint button:hover {
+    background: rgb(190 78 24 / 0.1);
+  }
+
+  .deck {
+    display: grid;
+  }
+  .card {
+    grid-area: 1 / 1;
+    position: relative;
+    z-index: calc(9 - var(--p));
+    display: flex;
+    flex-direction: column;
+    padding: 16px 18px 14px;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow:
+      0 0 0 1px rgb(208 209 214 / 0.75),
+      0 16px 34px -18px rgb(30 32 40 / 0.4);
+    transform-origin: 50% 100%;
+    transform: translateY(calc(var(--p) * 10px)) scale(calc(1 - var(--p) * 0.04));
+    transition:
+      transform 0.42s var(--ease-out),
+      opacity 0.24s,
+      visibility 0s;
+    touch-action: pan-y;
+  }
+  /* 后面的牌只露出一条边，字不该透出来 */
+  .card > * {
+    transition: opacity 0.2s;
+  }
+  .card[inert] > * {
+    opacity: 0;
+  }
+  .card:global([data-dragging]) {
+    transition: none;
+    cursor: grabbing;
+    user-select: none;
+  }
+  .card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: calc(max(var(--pull, 0), -1 * var(--pull, 0)));
+    box-shadow: inset 0 0 0 2px var(--tint, var(--ui-accent));
+  }
+  .card:global([data-out]) {
+    opacity: 0;
+    visibility: hidden;
+    transition-delay: 0s, 0s, 0.42s;
+  }
+  .card:global([data-out='right']) {
+    transform: translateX(70%) rotate(6deg);
+  }
+  .card:global([data-out='left']) {
+    transform: translateX(-70%) rotate(-6deg);
+  }
+  .card:global([data-out='up']) {
+    transform: translateY(-46px) scale(0.86);
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--ui-fg-2);
+  }
+  .meta b {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--ui-fill);
+    font-weight: 500;
+    color: var(--ui-fg-1);
+  }
+  .meta span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .card h3 {
+    margin-top: 10px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .body {
+    margin-top: 2px;
+    color: var(--ui-fg-1);
+  }
+  .draft {
+    margin-top: 10px;
+    padding: 9px 12px 11px;
+    border: 1px solid var(--ui-line);
+    border-radius: 10px;
+    background: rgb(26 29 34 / 0.025);
+  }
+  .to {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--ui-fg-3);
+  }
+  .to span {
+    margin-right: auto;
+  }
+  .to em {
+    font-style: normal;
+  }
+  .subject {
+    margin-top: 2px;
+    font-weight: 600;
+  }
+  .text {
+    white-space: pre-line;
+    color: var(--ui-fg-1);
+    border-radius: 4px;
+  }
+  .text:focus {
+    outline: 2px solid rgb(190 78 24 / 0.45);
+    outline-offset: 4px;
+    cursor: text;
+  }
+  .sources {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--ui-fg-2);
+  }
+  .sources h4 {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ui-fg-3);
+  }
+  .sources li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-block: 3px;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 14px;
+  }
+  .actions > span {
+    display: flex;
+    margin-left: auto;
+  }
+  .actions button,
+  .empty button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    padding: 0 13px;
+    border-radius: 9px;
+    font-weight: 500;
+    box-shadow: inset 0 0 0 1px var(--ui-line);
+    transition:
+      background 0.15s,
+      transform 0.15s;
+  }
+  .actions button:hover,
+  .empty button:hover {
+    background: var(--ui-fill);
+  }
+  .actions button:active {
+    transform: scale(0.97);
+  }
+  .actions .go {
+    background: var(--ui-accent);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .actions .go:hover {
+    background: var(--ui-accent-hover);
+  }
+  .go small {
+    margin-left: -5px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgb(255 255 255 / 0.2);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .actions .quiet {
+    padding: 0 10px;
+    box-shadow: none;
+    color: var(--ui-fg-2);
+  }
+  .empty {
+    --p: 3;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    color: var(--ui-fg-2);
+    opacity: 0;
+  }
+  .empty:not([inert]) {
+    opacity: 1;
+    box-shadow: none;
+    transform: none;
+  }
+  .empty h3 {
+    margin: 0;
+    color: var(--ui-fg);
+  }
+  .empty button {
+    margin-top: 10px;
+    color: var(--ui-fg);
+  }
+  .hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 28px;
+    margin-top: 30px;
+    font-size: 13px;
+    color: var(--ui-fg-3);
+  }
+
+  @media (max-width: 640px) {
+    .ui {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .rail {
+      display: none;
+    }
+    .board {
+      margin: 0 6px;
+      padding: 18px 14px 36px;
+    }
+    .card {
+      padding: 14px 14px 12px;
+    }
+    .actions button {
+      min-height: 40px;
+    }
+    .meta {
+      flex-wrap: wrap;
+      gap: 2px 8px;
+    }
+    .meta span {
+      white-space: normal;
+    }
+  }
+</style>

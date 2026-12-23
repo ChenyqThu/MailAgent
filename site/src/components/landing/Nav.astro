@@ -1,63 +1,66 @@
 ---
-/**
- * Marketing nav — brand · in-page section links (from landing YAML) · docs link
- * · theme/accent/language switchers (ThemeAccentLang island) · download CTA.
- *
- * Faithful to the reference frontend/docs/landing/MailAgent.html nav, but copy
- * is per-locale (YAML), not .zh/.en double spans. Scroll-blur (.scrolled past
- * 24px) is wired with a tiny passive inline script — matching main.js.
- */
-import ThemeAccentLang from './controls/ThemeAccentLang.tsx'
-import Icon from './Icon.astro'
-import { getLocale, localizePath, t } from '../../lib/i18n'
+import type { CollectionEntry } from 'astro:content'
+import { localizePath, type Locale } from '../../lib/i18n'
+import { GITHUB, RELEASES } from './links'
 
-interface NavLink {
-  label: string
-  href: string
-}
 interface Props {
-  links?: NavLink[]
-  download?: string
+  locale: Locale
+  nav: CollectionEntry<'landing'>['data']['nav']
 }
-
-const { links = [], download } = Astro.props
-
-const locale = getLocale(Astro.url)
-const chrome = t(locale)
-const docsHref = localizePath(locale, '/docs/')
-const homeHref = locale === 'en' ? '/en/' : '/'
-const downloadLabel = download ?? chrome.download
+const { locale, nav } = Astro.props
+const other: Locale = locale === 'en' ? 'zh-CN' : 'en'
 ---
 
-<nav class="nav" id="nav">
-  <a class="brand" href={homeHref}>
-    <span class="logo" aria-hidden="true">
-      <Icon name="star" size={15} />
-    </span>
-    <span>MailAgent</span>
+<nav>
+  <a class="brand" href={localizePath(locale, '/')}>
+    <img src="/favicon.svg" alt="" width="34" height="34" />
+    <span translate="no">MailAgent</span>
   </a>
-
-  <div class="nav-tools">
-    <div class="nav-links">
-      {links.map((l) => <a href={l.href}>{l.label}</a>)}
-      <a href={docsHref}>{chrome.docs}</a>
-    </div>
-
-    <ThemeAccentLang client:load locale={locale} />
-
-    <a class="btn btn--primary nav-cta" href="#download">
-      <Icon name="download" size={17} />
-      <span class="btn-label">{downloadLabel}</span>
-    </a>
-  </div>
+  <a class="wide" href="#ask">{nav.bound}</a>
+  <a class="wide" href={localizePath(locale, '/101/overview/')}>{nav.guide}</a>
+  <a class="wide" href={GITHUB}>GitHub</a>
+  <a href={localizePath(other, '/')} hreflang={other} lang={other}>{nav.language}</a>
+  <a class="pill wide" href={RELEASES}>{nav.download}</a>
 </nav>
 
-<script>
-  // Scroll-blur: add .scrolled past 24px (reference main.js threshold). Passive.
-  const nav = document.getElementById('nav')
-  if (nav) {
-    const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 24)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
+<style>
+  nav {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    padding: 18px var(--gutter);
+    font-size: 16px;
+    font-weight: 500;
   }
-</script>
+  a {
+    text-decoration: none;
+  }
+  a:not(.pill):hover {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .brand:hover {
+    text-decoration: none !important;
+  }
+  .pill {
+    min-height: 40px;
+    padding: 0 18px;
+  }
+  @media (max-width: 820px) {
+    .wide {
+      display: none;
+    }
+  }
+</style>

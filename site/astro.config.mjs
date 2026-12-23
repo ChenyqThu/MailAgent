@@ -15,6 +15,7 @@ export default defineConfig({
   site: 'https://mailagent.chenge.ink',
   // SSG: per-locale static HTML, served by any static host (Cloudflare Pages).
   output: 'static',
+  devToolbar: { enabled: false },
   integrations: [
     react(),
     sitemap(),

@@ -1,0 +1,65 @@
+---
+/**
+ * 助手的脸，形状和应用图标一致。颜色由外层的 --bot-top / --bot-bottom / --bot-eye 决定，
+ * 每一屏可以换一款图标的配色。动作在 bot.ts。
+ */
+interface Props {
+  id: string
+  label?: string
+  class?: string
+}
+const { id, label, class: className } = Astro.props
+const eyes = [
+  { x: 245, y: 200 },
+  { x: 368, y: 183 },
+]
+---
+
+<svg
+  class:list={['bot', className]}
+  viewBox="0 0 520 520"
+  role={label ? 'img' : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : 'true'}
+>
+  <defs>
+    <linearGradient id={`bot-${id}`} x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="var(--bot-top)"></stop>
+      <stop offset="1" stop-color="var(--bot-bottom)"></stop>
+    </linearGradient>
+  </defs>
+  <circle cx="260" cy="260" r="258" fill={`url(#bot-${id})`}></circle>
+  <g data-eyes>
+    {
+      eyes.map(({ x, y }) => (
+        <g transform={`rotate(-12 ${x} ${y})`}>
+          <rect x={x - 28} y={y - 66} width="56" height="132" rx="28" data-y={y} />
+          <path d={`M${x - 33} ${y + 12}Q${x} ${y - 40} ${x + 33} ${y + 12}`} transform={`rotate(6 ${x} ${y})`} />
+        </g>
+      ))
+    }
+  </g>
+</svg>
+
+<style>
+  .bot {
+    overflow: visible;
+    will-change: transform;
+  }
+  rect {
+    fill: var(--bot-eye);
+  }
+  path {
+    fill: none;
+    stroke: var(--bot-eye);
+    stroke-width: 28;
+    stroke-linecap: round;
+    visibility: hidden;
+  }
+  .bot:global([data-smile]) rect {
+    visibility: hidden;
+  }
+  .bot:global([data-smile]) path {
+    visibility: visible;
+  }
+</style>

@@ -1,0 +1,25 @@
+---
+/** 首页，中英文共用；文案在 src/content/landing/<locale>.yaml。 */
+import { getEntry } from 'astro:content'
+import Landing from '../../layouts/Landing.astro'
+import type { Locale } from '../../lib/i18n'
+import Bound from './Bound.astro'
+import Footer from './Footer.astro'
+import Hero from './Hero.astro'
+import Nav from './Nav.astro'
+
+interface Props {
+  locale: Locale
+}
+const { locale } = Astro.props
+const { data } = (await getEntry('landing', locale))!
+---
+
+<Landing title={data.seo.title} description={data.seo.description}>
+  <Nav locale={locale} nav={data.nav} />
+  <main id="main">
+    <Hero hero={data.hero} deck={data.deck} />
+    <Bound bound={data.bound} />
+  </main>
+  <Footer locale={locale} nav={data.nav} footer={data.footer} />
+</Landing>

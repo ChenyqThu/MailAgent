@@ -1,0 +1,156 @@
+/* 首页的底座：字体、颜色、标题和按钮。窗口里的颜色照抄产品浅色主题
+   （frontend/src/electron/renderer/styles/tokens.css 的 [data-theme='light'] 和陶土橙强调色）。 */
+@import '@fontsource-variable/host-grotesk/wght.css';
+@import '@fontsource-variable/noto-sans-sc/wght.css';
+
+:root {
+  color-scheme: light;
+  --ink: #22130c;
+  --dawn: #f6c4a4;
+  --terracotta: #b9480f;
+  --gutter: max(20px, 5vw, (100vw - 1240px) / 2);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --font: 'Host Grotesk Variable', 'Noto Sans SC Variable', 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+
+  --ui-shell: rgb(239 239 241);
+  --ui-board: #fff;
+  --ui-fill: rgb(246 246 247);
+  --ui-line: rgb(232 232 235);
+  --ui-edge: rgb(208 209 214);
+  --ui-fg: rgb(26 29 34);
+  --ui-fg-1: rgb(48 54 66);
+  --ui-fg-2: rgb(68 74 86);
+  --ui-fg-3: rgb(82 88 100);
+  --ui-accent: #be4e18;
+  --ui-accent-hover: #a84313;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--dawn);
+  color: var(--ink);
+  font: 17px/1.75 var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+h1,
+h2 {
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+:lang(zh) :is(h1, h2) {
+  font-weight: 900;
+}
+h1 span,
+h2 span {
+  display: block;
+}
+p {
+  text-wrap: pretty;
+}
+a {
+  color: inherit;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+svg,
+img {
+  display: block;
+}
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+::selection {
+  background: var(--ui-accent);
+  color: #fff;
+}
+
+.wrap {
+  margin-inline: var(--gutter);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.25s var(--ease-out);
+}
+.pill:hover {
+  transform: translateY(-2px);
+}
+.pill:active {
+  transform: scale(0.97);
+}
+.icon {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 100;
+  padding: 8px 16px;
+  background: #fff;
+  border-radius: 8px;
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
