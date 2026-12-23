@@ -6,6 +6,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 import { useFocusTrap } from '@shared/hooks/useFocusTrap'
 
+import { caretOffset, mountLexicalEditor, placeCaret } from '../helpers/lexicalEditor'
+
 afterEach(() => {
   cleanup()
 })
@@ -198,6 +200,20 @@ describe('useFocusTrap', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'First' }))
     fireEvent.click(screen.getByRole('button', { name: 'Unmount' }))
     expect(document.activeElement).toBe(openBtn)
+  })
+
+  test('关闭后回到 AI 输入框：光标还在离开时的位置', () => {
+    const { editor, root } = mountLexicalEditor('先写一半')
+    placeCaret(editor, 3)
+    root.focus()
+    const view = render(<DialogPanel open />)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'First' }))
+    const editorFocus = vi.spyOn(editor, 'focus')
+    view.unmount()
+    expect(document.activeElement).toBe(root)
+    expect(editorFocus).toHaveBeenCalledTimes(1)
+    expect(caretOffset(editor)).toBe(3)
+    root.remove()
   })
 
   test('prefers the element marked data-autofocus over the first focusable', () => {

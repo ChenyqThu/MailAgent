@@ -1,7 +1,5 @@
 // ModelPicker 的辅助：当前模型补行、按厂商分格、列表高度、滑块刻度的位置、关闭后把焦点还给谁。
 
-import { getNearestEditorFromDOMNode } from 'lexical'
-
 import { refProviderId, stripProviderPrefix } from '@shared/hooks/useLlmProviders'
 import {
   composeComposerModelOption,
@@ -9,6 +7,7 @@ import {
   type ComposerModelGroup,
   type ComposerModelOption
 } from '@shared/hooks/useComposerModels'
+import { focusTextInput } from '@shared/lib/focusTextInput'
 
 /** 当前选中值不在启用列表里（Settings 里被取消勾选、或换了 provider）时，仍把它作为一行
  *  显示出来并标「（未启用）」—— 否则菜单里一个 checked 项都没有，用户看不出自己在用什么。
@@ -87,14 +86,12 @@ export function modelListHeight(vendors: ModelVendor[], headings: boolean): numb
   return Math.min(MAX_ROWS * ROW_H, Math.max(rail, ...lists)) + LIST_PADDING
 }
 
-/** 和 `within` 同一个 form 的输入框。Lexical 的要用它自己的 focus()：浏览器原生的会把光标放到开头。 */
+/** 和 `within` 同一个 form 的输入框。 */
 export function composerInput(within: HTMLElement | null): Pick<HTMLElement, 'focus'> | null {
   const input = within
     ?.closest('form')
     ?.querySelector<HTMLElement>('[contenteditable="true"], textarea')
-  if (!input) return null
-  const editor = getNearestEditorFromDOMNode(input)
-  return editor === null ? input : { focus: () => editor.focus() }
+  return input ? { focus: () => focusTextInput(input) } : null
 }
 
 /** 第 index 档在滑轨上的位置：滑块的圆点（16px）不出滑轨两端，刻度要跟着它的圆心。 */

@@ -36,6 +36,12 @@ function pushUndo(title: string, onUndo: () => void): number {
   })
 }
 
+/** 指针移到元素上：浏览器先发 mouseover，再发 mousemove。 */
+function pointAt(element: Element): void {
+  fireEvent.mouseOver(element)
+  fireEvent.mouseMove(element)
+}
+
 beforeEach(() => {
   __resetShortcutBus()
   __resetToastStore()
@@ -85,9 +91,29 @@ describe('ToastContainer — 暂停计时', () => {
   test('鼠标悬停时暂停，移开后恢复', () => {
     render(<ToastContainer />)
     act(() => void pushUndo('已删除', () => {}))
-    fireEvent.mouseOver(screen.getByText('已删除'))
+    pointAt(screen.getByText('已删除'))
     expect(useToastStore.getState().paused).toBe(true)
     fireEvent.mouseLeave(screen.getByRole('list'))
+    expect(useToastStore.getState().paused).toBe(false)
+  })
+
+  // 元素出现在不动的指针下面时，浏览器只发 mouseover，不发 mousemove。
+  test('提示弹在不动的指针下面：照常计时，指针动了才暂停', () => {
+    render(<ToastContainer />)
+    act(() => void pushUndo('已删除', () => {}))
+    fireEvent.mouseOver(screen.getByText('已删除'))
+    expect(useToastStore.getState().paused).toBe(false)
+    fireEvent.mouseMove(screen.getByText('已删除'))
+    expect(useToastStore.getState().paused).toBe(true)
+  })
+
+  test('关掉一条之后指针没动，新弹出的提示照常计时', () => {
+    render(<ToastContainer />)
+    act(() => void pushUndo('已删除', () => {}))
+    pointAt(screen.getByText('已删除'))
+    fireEvent.click(screen.getByRole('button', { name: '关闭提示' }))
+    act(() => void pushUndo('已归档', () => {}))
+    fireEvent.mouseOver(screen.getByText('已归档'))
     expect(useToastStore.getState().paused).toBe(false)
   })
 
@@ -108,7 +134,7 @@ describe('ToastContainer — 暂停计时', () => {
   test('悬停着把最后一条关掉后不会一直停在暂停状态', () => {
     render(<ToastContainer />)
     act(() => void pushUndo('已删除', () => {}))
-    fireEvent.mouseOver(screen.getByText('已删除'))
+    pointAt(screen.getByText('已删除'))
     fireEvent.click(screen.getByRole('button', { name: '关闭提示' }))
     expect(useToastStore.getState().items).toHaveLength(0)
     expect(useToastStore.getState().paused).toBe(false)
@@ -172,7 +198,7 @@ describe('ToastContainer — 提示退场之后，剩下的提示照常计时', 
     render(<ToastContainer />)
     const { first, second } = pushTwoDeferred()
     const close = screen.getAllByRole('button', { name: '关闭提示' })[1]
-    fireEvent.mouseOver(close)
+    pointAt(close)
     expect(useToastStore.getState().paused).toBe(true)
     fireEvent.click(close)
     expect(first).toHaveBeenCalledTimes(1)
@@ -185,7 +211,7 @@ describe('ToastContainer — 提示退场之后，剩下的提示照常计时', 
     render(<ToastContainer />)
     const { first } = pushTwoDeferred()
     const [close] = screen.getAllByRole('button', { name: '关闭提示' })
-    fireEvent.mouseOver(close)
+    pointAt(close)
     fireEvent.click(close)
     fireEvent.mouseOver(screen.getByText('第一条'))
     await waitForExit(close)

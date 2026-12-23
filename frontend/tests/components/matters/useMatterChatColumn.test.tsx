@@ -4,18 +4,22 @@
 // 和右侧面板占同一个位置，不会并存。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 
 import { toggleAskAi } from '@shared/assistant/modal/askAi'
 import { hideChatModal, useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { useTabWorkspace } from '@shared/state/tab-workspace'
+
+import { caretOffset, mountLexicalEditor } from '../../helpers/lexicalEditor'
 
 vi.mock('@shared/components/layout/TitleBar', () => ({ TitleBar: () => <div /> }))
 vi.mock('@shared/components/layout/Sidebar', () => ({ Sidebar: () => <div /> }))
 vi.mock('@shared/components/matters/MattersWorkspace', () => ({ MattersWorkspace: () => <div /> }))
 vi.mock('@shared/assistant/modal/AssistantChatDock', () => ({
   AssistantChatDock: ({ pinned }: { pinned?: string }) => (
-    <div data-testid="dock" data-pinned={pinned ?? 'none'} />
+    <div data-testid="dock" data-pinned={pinned ?? 'none'} data-chat-dock="">
+      <form />
+    </div>
   )
 }))
 
@@ -167,6 +171,18 @@ describe('事项页的对话栏', () => {
     act(() => toggleAskAi())
     expect(visible()).toBe(true)
     expect(useMatterWorkspace.getState().panel).toBeNull()
+  })
+
+  test('重新打开时焦点进输入框，光标在草稿末尾', async () => {
+    openMatterPage()
+    const { editor, root } = mountLexicalEditor(
+      '先写一半',
+      screen.getByTestId('dock').querySelector('form')!
+    )
+    act(() => toggleAskAi())
+    act(() => toggleAskAi())
+    await waitFor(() => expect(document.activeElement).toBe(root))
+    expect(caretOffset(editor)).toBe(4)
   })
 
   test('离开事项页时恢复成进来之前的开合', () => {

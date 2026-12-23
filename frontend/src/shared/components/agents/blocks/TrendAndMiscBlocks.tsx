@@ -2,7 +2,7 @@
 
 import type React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ReportBlock, ReportTrendBlock } from '@shared/api/types'
+import type { ReportBlock, ReportTrendBlock, ReportUnknownBlock } from '@shared/api/types'
 import { ChevronDown, ChevronUpIcon } from '@shared/components/icons'
 import { Surface } from '@shared/components/ui/Surface'
 import { TechnicalDetails } from '../TechnicalDetails'
@@ -123,13 +123,14 @@ export function DividerBlock(): React.ReactElement {
 
 export function UnknownBlock({ block }: { block: ReportBlock }): React.ReactElement {
   const { t } = useTranslation()
-  const b = block as { type: string; text?: string; title?: string }
+  const b = block as ReportUnknownBlock & { text?: string; title?: string }
+  const type = `type: ${b.original_type ?? b.type}`
   return (
     <Surface>
       <div className="text-aux text-ink-fg-2">{t('agents.block.unknown')}</div>
       {b.text && <div className="break-words text-aux text-ink-fg-1">{b.text}</div>}
       {b.title && <div className="break-words text-aux text-ink-fg-1">{b.title}</div>}
-      <TechnicalDetails raw={`type: ${b.type}`} className="mt-1" />
+      <TechnicalDetails raw={b.detail ? `${type}\n${b.detail}` : type} className="mt-1" />
     </Surface>
   )
 }

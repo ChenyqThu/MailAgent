@@ -21,6 +21,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAui, useAuiState } from '@assistant-ui/react'
 
+import { focusTextInput } from '@shared/lib/focusTextInput'
 import type { LibraryMentionRef } from '@shared/lib/mention-context'
 
 import { useChatComposerControls } from './composerControlsContext'
@@ -103,7 +104,7 @@ export function ChatPromptDispatcher({
         const el = document.querySelector<HTMLElement>(
           '.aui-composer-root [contenteditable="true"], .aui-composer-root textarea, form [contenteditable="true"]'
         )
-        el?.focus()
+        focusTextInput(el)
         if (el instanceof HTMLTextAreaElement) {
           const len = request.text.length
           el.setSelectionRange(len, len)

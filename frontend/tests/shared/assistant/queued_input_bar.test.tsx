@@ -45,6 +45,8 @@ import { QueuedInputBar } from '@shared/assistant/components/QueuedInputBar'
 import { flushDeferredCommits } from '@shared/lib/deferredCommit'
 import { useToastStore } from '@shared/state/toast'
 
+import { caretOffset, mountLexicalEditor } from '../../helpers/lexicalEditor'
+
 beforeAll(async () => {
   await i18n.changeLanguage('en-US')
 })
@@ -175,6 +177,15 @@ describe('QueuedInputBar', () => {
     settle(ok())
     await waitFor(() => expect(setText).toHaveBeenCalledWith('正在写的\n\nqueued text'))
     expect(setText).toHaveBeenCalledTimes(1)
+  })
+
+  test('编辑：输入框里已有草稿时，光标在末尾', async () => {
+    const view = renderBar([item()], { write: ok })
+    view.container.setAttribute('data-chat-thread', '')
+    const { editor, root } = mountLexicalEditor('先写一半', view.container)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit queued message' }))
+    await waitFor(() => expect(document.activeElement).toBe(root))
+    expect(caretOffset(editor)).toBe(4)
   })
 
   test('编辑：这条已被取走发送（409）→ 不进输入框，说明原因', async () => {

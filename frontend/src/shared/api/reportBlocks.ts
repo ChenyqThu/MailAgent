@@ -239,8 +239,7 @@ export function validateReportBlocks(value: unknown): ReportBlock[] {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       return {
         type: 'invalid',
-        title: `Invalid report block ${index + 1}`,
-        text: 'Expected an object.'
+        detail: `block ${index + 1}: expected an object`
       } satisfies ReportUnknownBlock
     }
     const block = raw as Record<string, unknown>
@@ -253,11 +252,11 @@ export function validateReportBlocks(value: unknown): ReportBlock[] {
       ...block,
       type: 'invalid',
       original_type: type,
-      title: typeof block.title === 'string' ? block.title : `Invalid ${type} block ${index + 1}`,
-      text:
-        typeof block.text === 'string'
-          ? block.text
-          : parsed.error.issues.map((issue) => issue.message).join('; ')
+      title: typeof block.title === 'string' ? block.title : undefined,
+      text: typeof block.text === 'string' ? block.text : undefined,
+      detail: parsed.error.issues
+        .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+        .join('\n')
     } as ReportUnknownBlock
   })
 }

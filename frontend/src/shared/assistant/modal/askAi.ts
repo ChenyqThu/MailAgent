@@ -5,6 +5,7 @@
 // 放进输入框，没有输入框（窄屏只剩列表）就开一个新对话。
 
 import { useMatterWorkspace } from '@shared/components/matters/matterWorkspaceStore'
+import { focusTextInput } from '@shared/lib/focusTextInput'
 import { openNewChatTab } from '@shared/state/active-chat'
 import { useActiveEmail } from '@shared/state/active-email'
 import { hideChatModal, openChatModal, useAIChatPanel } from '@shared/state/ai-chat-panel'
@@ -31,7 +32,7 @@ function focusChatInput(): boolean {
   const input = [
     ...document.querySelectorAll<HTMLElement>('form :is([contenteditable="true"], textarea)')
   ].findLast((el) => el.getClientRects().length > 0)
-  input?.focus()
+  focusTextInput(input)
   return input !== undefined
 }
 

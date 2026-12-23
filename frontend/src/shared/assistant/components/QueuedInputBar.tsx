@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { QueuedInput } from '@shared/api/types'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { deferCommit, offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { focusTextInput } from '@shared/lib/focusTextInput'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastError, useToastStore } from '@shared/state/toast'
@@ -127,7 +128,7 @@ export function QueuedInputBar({
       return
     }
     const current = aui.composer.getState().text
-    input?.focus()
+    focusTextInput(input)
     aui.composer.setText(
       current.trim() === '' ? item.content : `${current.trimEnd()}\n\n${item.content}`
     )

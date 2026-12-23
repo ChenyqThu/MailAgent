@@ -5,7 +5,7 @@
 //     自己的 chip，邮件是通用唤出（邮件 chip 由 AgentConversation 自己 seed）；没有锚就是通用唤出；
 //   ② 按锚对象绑定的会话递请求 —— 绑了回它的会话，没绑开新会话；交替各回各的，不串。
 
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { toggleAskAi } from '@shared/assistant/modal/askAi'
 import {
@@ -18,9 +18,11 @@ import {
 } from '@shared/components/matters/matterWorkspaceStore'
 import { useActiveEmail } from '@shared/state/active-email'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
-import { __resetNavShellForTest } from '@shared/state/nav-shell'
+import { __resetNavShellForTest, useNavShell } from '@shared/state/nav-shell'
 import { useTabWorkspace } from '@shared/state/tab-workspace'
 import { resetTeamsWorkspace, useTeamsWorkspace } from '@shared/state/teams'
+
+import { caretOffset, mountLexicalEditor } from '../../helpers/lexicalEditor'
 
 const panel = () => useAIChatPanel.getState()
 const pending = () => panel().pendingTabSession
@@ -141,5 +143,23 @@ describe('标签 ↔ 会话绑定', () => {
     hide()
     toggleAskAi()
     expect(pending()?.nonce).toBe(2)
+  })
+})
+
+describe('已经在对话页', () => {
+  test('把焦点放进底部输入框，光标在草稿末尾', () => {
+    useNavShell.setState({ domain: 'chats' })
+    const form = document.body.appendChild(document.createElement('form'))
+    const { editor, root } = mountLexicalEditor('先写一半', form)
+    // happy-dom 不排版，量不出「看得见」。
+    vi.spyOn(root, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
+    try {
+      toggleAskAi()
+      expect(document.activeElement).toBe(root)
+      expect(caretOffset(editor)).toBe(4)
+      expect(panel().visible).toBe(false)
+    } finally {
+      form.remove()
+    }
   })
 })

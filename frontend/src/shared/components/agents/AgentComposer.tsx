@@ -70,6 +70,7 @@ import type { SearchHit, SearchResult } from '@shared/api/types'
 import { LiveBox } from '@shared/hooks/liveBox'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { focusTextInput } from '@shared/lib/focusTextInput'
 import { useCurrentEmailId } from '@shared/state/side-email'
 import { useChatSurfaceVisible } from '@shared/assistant/chatSurfaceVisible'
 import { ComposerFrame } from '@shared/assistant/components/composer'
@@ -742,10 +743,11 @@ export function AgentComposer({
       return
     }
     // 先聚焦再写：写入时光标落到末尾，只在输入框有焦点时才看得见。
-    toolbarRef.current
-      ?.closest('form')
-      ?.querySelector<HTMLElement>('[contenteditable="true"]')
-      ?.focus()
+    focusTextInput(
+      toolbarRef.current
+        ?.closest('form')
+        ?.querySelector<HTMLElement>('[contenteditable="true"]')
+    )
     const written = composerText.trimEnd()
     aui.composer.setText(written === '' ? pending.prompt : `${written} ${pending.prompt}`)
   }, [aui, composerText, onNewChat, openPicker, slashPending])
