@@ -2296,24 +2296,6 @@
         "label": "Text recognition for images & scans (OCR)",
         "helper": "Recognizes Chinese and English text in image attachments and scanned PDFs so full-text search can find them. Uses macOS's built-in on-device recognition (Vision) — content never leaves this Mac, no network involved. When off, images and scans cannot be searched. On by default."
       },
-      "stats": {
-        "title": "Runtime stats upload",
-        "helper": "Regularly sends sync, write-back and event counts to the remote dashboard",
-        "url": {
-          "label": "Dashboard URL",
-          "helper": "The address that receives the data, usually ending in /api/stats/report"
-        },
-        "token": {
-          "label": "Upload token",
-          "helper": "Lets the dashboard confirm the data comes from you. Leave empty only if the dashboard has authentication turned off"
-        }
-      },
-      "dashboard": {
-        "password": {
-          "label": "Dashboard password",
-          "helper": "The password for opening the remote dashboard page. Leave empty to turn the page off"
-        }
-      },
       "cli": {
         "title": "Command-line access key",
         "helper": "External agents need this key to change data from the command line",
@@ -2847,12 +2829,6 @@
         "concurrency": {
           "label": "Write-back tasks at once",
           "helper": "Max write-back tasks running at once"
-        }
-      },
-      "stats": {
-        "interval": {
-          "label": "Dashboard upload interval (s)",
-          "helper": "How often runtime stats are sent to the remote dashboard, in seconds"
         }
       },
       "sse": {

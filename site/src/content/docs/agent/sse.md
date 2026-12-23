@@ -16,7 +16,7 @@ mail-sync 进程把事件 publish 到 Redis pub/sub channel `mailagent:events:v1
 | 地址 | `http://127.0.0.1:9200`（in-process，随 serve-api 起）| `https://<webhook-host>/api/events/stream` |
 | 路径 | SSE stream endpoint | `GET /api/events/stream` |
 | 鉴权 | 本地 token（`X-MailAgent-Local-Token`）| `X-Webhook-Token` 或 `Authorization: Bearer <WEBHOOK_SECRET>` |
-| 适用 | 桌面 app / 本机 agent / CLI 脚本 | 远程看板 / 跨机观察者 |
+| 适用 | 桌面 app / 本机 agent / CLI 脚本 | 跨机观察者 |
 
 两者订阅同一个 Redis channel，事件 payload 完全一致。下面以远程 `/api/events/stream` 为例（本地 9200 把 host 换成 `127.0.0.1:9200`、鉴权换成本地 token 即可）。
 

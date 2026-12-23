@@ -270,7 +270,7 @@ class DavMailWatchdog:
         # _scan_log_tail 每轮顺带抓到的 AADSTS70043 登录有效期 (秒), 没看到为 None。
         # 数字在错误行 240 字符截断之后, 只能在扫描时从整行里取。
         self._observed_auth_lifetime: Optional[int] = None
-        # 累计指标 (stats_reporter 用)
+        # 累计指标
         self._counters = {
             "probe_cycles": 0,
             "imap_probe_failures_total": 0,
@@ -309,7 +309,7 @@ class DavMailWatchdog:
     # ── public API ─────────────────────────────────────────────────────
 
     def get_snapshot(self) -> Dict[str, Any]:
-        """stats_reporter 的 collector hook。返回内存里最近一份快照。"""
+        """返回内存里最近一份快照。"""
         return dict(self._snapshot)
 
     # ── tick ──────────────────────────────────────────────────────────
