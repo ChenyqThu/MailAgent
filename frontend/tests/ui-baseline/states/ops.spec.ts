@@ -93,13 +93,13 @@ test('ai-usage-trouble', async ({ app, page }) => {
   const check = async (): Promise<void> => {
     await page.getByRole('button', { name: '检查配置' }).click()
     await page.mouse.move(0, 0)
+    await expect(toasts).toHaveCount(1)
+    await expect(toasts).toHaveCount(0, { timeout: 10_000 })
   }
   await check()
-  await expect(toasts).toHaveCount(0, { timeout: 10_000 })
   await app.capture('ai-selftest-missing')
   selftest = fx.selftest([])
   await check()
-  await expect(toasts).toHaveCount(0, { timeout: 10_000 })
   await app.capture('ai-selftest-ok')
 })
 

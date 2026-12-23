@@ -17,8 +17,6 @@
     "button「自定义 2」",
     "button「Invoice sorter 已停用」",
     "button「Release helper 已启用」",
-    "button「导入或用模板创建」",
-    "button「去对话」",
     "textbox「通用 Agent（可以起个名字，比如 Jarvis）」",
     "button「更换」",
     "button「SOUL（身份） 高危」",
@@ -30,6 +28,7 @@
     "button「MEMORY（自动记忆） 自动记忆 0/5000」"
   ],
   "团队 / banner": [
+    "button「去对话」",
     "button「保存」 快捷键 Meta+S"
   ]
 }
