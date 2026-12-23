@@ -29,7 +29,7 @@ final class RootController: UITabBarController, UINavigationControllerDelegate {
         ]
         tabBarMinimizeBehavior = .onScrollDown
         bottomAccessory = accessory
-        bar.addAction(UIAction { [weak self] _ in self?.ask() }, for: .touchUpInside)
+        bar.addAction(UIAction { [weak self] _ in self?.ask(about: self?.bar.about) }, for: .touchUpInside)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -39,8 +39,30 @@ final class RootController: UITabBarController, UINavigationControllerDelegate {
         view.backgroundColor = Theme.canvas
     }
 
+    // MARK: 回到原处
+
+    var place: Place {
+        let pages = (selectedViewController as? UINavigationController)?.viewControllers.compactMap { ($0 as? Placed)?.place } ?? []
+        let store = Assistant.shared
+        let isOpen = (presentedViewController as? UINavigationController)?.viewControllers.first is AssistantController
+        let talk = store.session.map { Place.Talk(session: $0, title: store.title, context: store.context, isOpen: isOpen, isRunning: store.isRunning) }
+        return Place(tab: selectedTab?.identifier ?? "today", pages: pages, talk: talk)
+    }
+
+    func restore(_ place: Place) {
+        loadViewIfNeeded()
+        if let tab = tabs.first(where: { $0.identifier == place.tab }) { selectedTab = tab }
+        if !place.pages.isEmpty, let nav = selectedViewController as? UINavigationController {
+            nav.setViewControllers([nav.viewControllers[0]] + place.pages.map { $0.open() }, animated: false)
+        }
+        if let talk = place.talk { Assistant.shared.restore(talk.session, talk.title, talk.context, waiting: talk.isRunning) }
+    }
+
+    // MARK: 助手
+
     /// 读邮件和聊天时底部留给工具栏和输入框，助手条让开。
-    private func showBar(for page: UIViewController, _ animated: Bool) {
+    func showBar(for page: UIViewController, _ animated: Bool) {
+        bar.about = (page as? PageController)?.about
         let wanted = page.hidesBottomBarWhenPushed ? nil : accessory
         if bottomAccessory !== wanted { setBottomAccessory(wanted, animated: animated) }
     }
@@ -49,18 +71,19 @@ final class RootController: UITabBarController, UINavigationControllerDelegate {
     // 侧滑返回到一半又松手时，以最终停下的页面为准
     func navigationController(_ nav: UINavigationController, didShow page: UIViewController, animated: Bool) { showBar(for: page, animated) }
 
-    /// 从底部的条展开成整页对话。用系统的缩放转场，展开中途可以抓住，向下拖可以收回。
-    func ask(about context: Assistant.Context? = nil, from item: UIBarButtonItem? = nil) {
+    /// 展开成整页对话。用系统的缩放转场，展开中途可以抓住，向下拖可以收回。
+    /// - Parameter row: 从列表里的哪一行展开。返回空就从底部的条展开。
+    func ask(about context: Assistant.Context? = nil, from item: UIBarButtonItem? = nil, row: (() -> UIView?)? = nil, animated: Bool = true, done: (() -> Void)? = nil) {
         guard presentedViewController == nil else { return }
-        let page = AssistantController(context)
-        let nav = UINavigationController(rootViewController: page)
+        if let context { Assistant.shared.turn(to: context) }
+        let nav = UINavigationController(rootViewController: AssistantController())
         nav.modalPresentationStyle = .fullScreen
         if let item {
             nav.preferredTransition = .zoom { _ in item }
         } else {
-            nav.preferredTransition = .zoom { [weak self] _ in self?.bar }
+            nav.preferredTransition = .zoom { [weak self] _ in row?() ?? self?.bar }
         }
-        present(nav, animated: true)
+        present(nav, animated: animated, completion: done)
     }
 }
 
@@ -68,6 +91,8 @@ final class RootController: UITabBarController, UINavigationControllerDelegate {
 final class AssistantBar: UIControl {
     private let bot = BotView(26)
     private let label = UILabel("问助手…", .text(.callout), Theme.fg3)
+    /// 停在某件事上时，点开就是问它
+    var about: Assistant.Context? { didSet { refresh() } }
 
     init() {
         super.init(frame: .zero)
@@ -84,9 +109,12 @@ final class AssistantBar: UIControl {
 
     @objc private func refresh() {
         let store = Assistant.shared
+        let isOther = about != nil && about != store.context
         bot.mood = store.isRunning ? .busy : .idle
-        label.text = store.isRunning ? store.status : "问助手…"
-        accessibilityValue = store.isRunning ? store.status : nil
+        label.text = if store.isRunning { store.status } else if store.hasNews { "助手回复好了" } else if isOther { "问这件事…" }
+            else if let title = store.title { "接着聊：\(title)" } else { "问助手…" }
+        label.textColor = store.hasNews ? Theme.accent : Theme.fg3
+        accessibilityValue = label.text
     }
 
     override var isHighlighted: Bool {
@@ -101,6 +129,13 @@ class PageController: UIViewController {
     private var shownAt: Date?
     /// 正常时大标题下面那行字
     var caption: String? { didSet { showHealth() } }
+    /// 在这一页问助手时带上的内容
+    var about: Assistant.Context? { didSet { if navigationController?.topViewController === self { (tabBarController as? RootController)?.showBar(for: self, false) } } }
+    private lazy var menu: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: UIImage(systemName: "line.3.horizontal"), primaryAction: UIAction { [weak self] _ in (self?.tabBarController?.parent as? ShellController)?.open() })
+        item.accessibilityLabel = "菜单"
+        return item
+    }()
 
     func makeLayout() -> UICollectionViewLayout { fatalError() }
     /// 取数据并刷新界面，出错就抛出来
@@ -125,6 +160,7 @@ class PageController: UIViewController {
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
+        showHealth()
         reload()
     }
 
@@ -171,8 +207,11 @@ class PageController: UIViewController {
         }
         navigationItem.largeSubtitle = note ?? caption
         navigationItem.subtitle = note
-        navigationItem.leftBarButtonItem = problem == .needsLogin
-            ? UIBarButtonItem(title: "重新登录", primaryAction: UIAction { [weak self] _ in self?.login() }) : nil
+        var items: [UIBarButtonItem] = []
+        if tabBarController is RootController, navigationController?.viewControllers.first === self { items.append(menu) }
+        if problem == .needsLogin { items.append(UIBarButtonItem(title: "重新登录", primaryAction: UIAction { [weak self] _ in self?.login() })) }
+        navigationItem.leftItemsSupplementBackButton = true
+        navigationItem.leftBarButtonItems = items
     }
 
     private func login() {
@@ -180,8 +219,9 @@ class PageController: UIViewController {
         present(LoginController.wrapped(account.host), animated: true)
     }
 
-    func push(_ page: UIViewController) {
-        page.hidesBottomBarWhenPushed = true
+    /// - Parameter full: 邮件和聊天自己有工具栏或输入框，底部的标签和助手条都收起来。
+    func push(_ page: UIViewController, full: Bool = true) {
+        page.hidesBottomBarWhenPushed = full
         navigationController?.pushViewController(page, animated: true)
     }
 }

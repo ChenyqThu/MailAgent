@@ -62,7 +62,7 @@ final class AnswerView: UIStackView {
             return NSAttributedString(string: code, attributes: [.font: UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 13, weight: .regular)), .foregroundColor: Theme.fg2, .paragraphStyle: paragraph])
         }
         for (n, raw) in block.split(separator: "\n").enumerated() {
-            var line = String(raw), font = UIFont.text(.body), style = paragraph
+            var line = String(raw), font = UIFont.text(.body), style = paragraph, color = Theme.fg
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             // 表格的分隔行不显示，单元格之间用间隔号
             if trimmed.hasPrefix("|") {
@@ -71,6 +71,12 @@ final class AnswerView: UIStackView {
             } else if let head = trimmed.firstMatch(of: /^#{1,6}\s+/) {
                 line = String(trimmed[head.range.upperBound...])
                 font = .text(.headline)
+            } else if let quote = trimmed.firstMatch(of: /^>\s?/) {
+                line = String(trimmed[quote.range.upperBound...])
+                color = Theme.fg2
+                style = paragraph.mutableCopy() as! NSMutableParagraphStyle
+                style.firstLineHeadIndent = 16
+                style.headIndent = 16
             } else if let mark = trimmed.firstMatch(of: /^([-*]|\d+\.)\s+/) {
                 let sign = mark.1.first!.isNumber ? String(mark.1) : "•"
                 let indent = CGFloat(line.prefix { $0 == " " }.count) * 5
@@ -80,12 +86,14 @@ final class AnswerView: UIStackView {
                 style.headIndent = indent + (sign == "•" ? 16 : 24)
                 style.tabStops = [NSTextTab(textAlignment: .left, location: style.headIndent)]
             }
+            // Markdown 不认「**标题：**正文」这种紧挨着汉字的写法，把两头的标点挪到星号外面
+            line = line.replacing(/\*\*(\p{P}*)([^*]+?)([\p{P}&&[^*]]*)\*\*/) { "\($0.1)**\($0.2)**\($0.3)" }
             if n > 0, result.length > 0 { result.append(NSAttributedString(string: "\n")) }
             let parsed = (try? AttributedString(markdown: line, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(line)
             let piece = NSMutableAttributedString()
             for run in parsed.runs {
                 let intent = run.inlinePresentationIntent ?? []
-                var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: Theme.fg, .paragraphStyle: style]
+                var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: color, .paragraphStyle: style]
                 attributes[.font] = intent.contains(.stronglyEmphasized) ? UIFont.text(.body, .semibold) : intent.contains(.code) ? UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedSystemFont(ofSize: 15, weight: .regular)) : font
                 if let link = run.link { attributes[.link] = link }
                 piece.append(NSAttributedString(string: String(parsed[run.range].characters), attributes: attributes))
@@ -105,17 +113,9 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
     private let hints = UIStackView(.vertical, 8, .leading, [])
     private var answers: [String: AnswerView] = [:], follow = true
 
-    init(_ context: Assistant.Context?) {
-        super.init(nibName: nil, bundle: nil)
-        if let context { store.context = context }
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.canvas
-        title = "助手"
         navigationItem.leftBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "chevron.down"), primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         navigationItem.leftBarButtonItem?.accessibilityLabel = "收起"
         let fresh = UIBarButtonItem(image: UIImage(systemName: "square.and.pencil"), primaryAction: UIAction { [weak self] _ in
@@ -123,7 +123,15 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
             self?.composer.input.becomeFirstResponder()
         })
         fresh.accessibilityLabel = "新对话"
-        navigationItem.rightBarButtonItem = fresh
+        let history = UIBarButtonItem(image: UIImage(systemName: "clock.arrow.circlepath"), primaryAction: UIAction { [weak self] _ in
+            self?.navigationController?.pushViewController(HistoryController { talk in
+                self?.follow = true
+                self?.store.open(talk)
+                self?.navigationController?.popViewController(animated: true)
+            }, animated: true)
+        })
+        history.accessibilityLabel = "历史对话"
+        navigationItem.rightBarButtonItems = [fresh, history]
 
         scroll.delegate = self
         scroll.alwaysBounceVertical = true
@@ -140,7 +148,7 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
         chip.configuration?.imagePlacement = .trailing
         chip.configuration?.imagePadding = 6
         chip.configuration?.titleLineBreakMode = .byTruncatingMiddle
-        chip.addAction(UIAction { [weak self] _ in self?.store.context = nil; self?.refresh() }, for: .touchUpInside)
+        chip.addAction(UIAction { [weak self] _ in self?.store.dropContext() }, for: .touchUpInside)
         latest.configuration?.image = .symbol("arrow.down", .subheadline)
         latest.accessibilityLabel = "回到最新"
         latest.alpha = 0
@@ -168,14 +176,24 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
         composer.onSend = { [weak self] in self?.send($0) }
         composer.onStop = { [weak self] in self?.store.stop() }
         NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: Assistant.changed, object: nil)
+        // 长回答的高度比页面布局晚一步才算出来
+        sizing = scroll.observe(\.contentSize) { [weak self] _, _ in
+            MainActor.assumeIsolated { if let self, self.follow, !self.scroll.isTracking { self.toBottom(false) } }
+        }
         refresh()
     }
 
-    private var dock: UIView!
+    private var dock: UIView!, sizing: NSKeyValueObservation?
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if store.turns.isEmpty { composer.input.becomeFirstResponder() }
+        store.isOnScreen = true
+        if store.turns.isEmpty, !store.isLoading, store.loadProblem == nil { composer.input.becomeFirstResponder() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        store.isOnScreen = false
     }
 
     override func viewDidLayoutSubviews() {
@@ -190,8 +208,11 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
 
     private func send(_ text: String) {
         follow = true
+        guard store.ask(text) else {
+            composer.text = text
+            return
+        }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        store.ask(text)
     }
 
     @objc private func refresh() {
@@ -200,8 +221,15 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
             chip.configuration?.attributedTitle = AttributedString("关于：\(name)", attributes: .init([.font: UIFont.text(.footnote, .medium)]))
             chip.accessibilityLabel = "关于\(name)，点一下去掉"
         }
-        composer.isRunning = store.isRunning
-        if store.turns.isEmpty { return welcome() }
+        composer.isRunning = store.isRunning && !store.isLoading
+        title = store.title ?? "助手"
+        contentUnavailableConfiguration = unavailable
+        if store.turns.isEmpty {
+            if contentUnavailableConfiguration == nil { return welcome() }
+            column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            answers = [:]
+            return
+        }
         hints.removeFromSuperview()
         let ids = Set(store.turns.map(\.id))
         for v in column.arrangedSubviews where v !== busy && !ids.contains(v.accessibilityIdentifier ?? "") { v.removeFromSuperview() }
@@ -224,6 +252,19 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
         busyText.text = store.status
         if store.isRunning { column.addArrangedSubview(busy); busy.isHidden = false } else { busy.isHidden = true }
         view.setNeedsLayout()
+    }
+
+    /// 旧对话还没取回来时的画面
+    private var unavailable: UIContentUnavailableConfiguration? {
+        if store.isLoading { return .loading() }
+        guard let problem = store.loadProblem else { return nil }
+        var config = UIContentUnavailableConfiguration.empty()
+        config.image = UIImage(systemName: "wifi.exclamationmark")
+        config.text = problem
+        config.button = .gray()
+        config.button.title = "再试一次"
+        config.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.store.retry() }
+        return config
     }
 
     private func mine(_ text: String) -> UIView {

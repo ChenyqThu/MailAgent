@@ -5,6 +5,9 @@ enum Theme {
     static let fill = rgb(0xBE4E18, 0xBE4E18)
     static let bot = rgb(0xE36F3D, 0xFF8B5E)
     static let canvas = rgb(0xFFFFFF, 0x101113)
+    /// 抽屉的底色，比前面那一页暗一点
+    static let back = rgb(0xF1F1F3, 0x08090A)
+    static let shade = UIColor { UIColor(white: 0, alpha: $0.userInterfaceStyle == .dark ? 0.45 : 0.1) }
     static let card = rgb(0xF4F4F5, 0x1C1E21)
     static let raise = rgb(0xFFFFFF, 0x1F2125)
     static let line = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.1) : UIColor(white: 0, alpha: 0.08) }

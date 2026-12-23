@@ -793,5 +793,621 @@
     "如果要更早，只能把预算评审往后挪。那场会 Ben 和 Emma 都要参加，不建议动。"
    ]
   }
+ },
+ "matters": [
+  {
+   "id": 1,
+   "public_id": "MAT-1",
+   "title": "供应商合同续签",
+   "status": "active",
+   "version": 1,
+   "builtin": null,
+   "goal": "月底前签完新合同，付款周期不短于 45 天。",
+   "current_summary": "赔偿上限已经谈拢，只剩付款周期：对方要 30 天，我们要 45 天。Dev 说今天还能再争取一次。",
+   "health": "at_risk",
+   "due_at": "@MD8T18:00",
+   "last_activity_at": "@MD0T06:52"
+  },
+  {
+   "id": 2,
+   "public_id": "MAT-2",
+   "title": "Q1 发布",
+   "status": "active",
+   "version": 1,
+   "builtin": null,
+   "goal": "1 月中旬发布，首发包含新版首页和新手引导。",
+   "current_summary": "功能都做完了，剩两个问题要定：新手引导什么时候上线、价格页谁跟法务确认。",
+   "health": "on_track",
+   "due_at": "@MD23T18:00",
+   "last_activity_at": "@MD0T01:20"
+  },
+  {
+   "id": 3,
+   "public_id": "MAT-3",
+   "title": "新版首页",
+   "status": "active",
+   "version": 1,
+   "builtin": null,
+   "goal": "跟着 Q1 一起上线。",
+   "current_summary": "Chloe 的第二版设计稿收到了，按钮颜色和首屏文案还要再改一轮。",
+   "health": "on_track",
+   "due_at": "@MD14T18:00",
+   "last_activity_at": "@MD0T00:36"
+  },
+  {
+   "id": 4,
+   "public_id": "MAT-4",
+   "title": "客户访谈",
+   "status": "waiting",
+   "version": 1,
+   "builtin": null,
+   "goal": "弄清楚老客户为什么不用自动归类。",
+   "current_summary": "约了三位客户，第一场在周四。提纲还没写。",
+   "health": "on_track",
+   "due_at": null,
+   "last_activity_at": "@MD-1T17:05"
+  },
+  {
+   "id": 5,
+   "public_id": "MAT-5",
+   "title": "演示间改造",
+   "status": "planned",
+   "version": 1,
+   "builtin": null,
+   "goal": "三月展会前能用。",
+   "current_summary": "Ben 给了第二版预算，比上一版少了两成。",
+   "health": "on_track",
+   "due_at": "@MD70T18:00",
+   "last_activity_at": "@MD-1T18:40"
+  },
+  {
+   "id": 6,
+   "public_id": "MAT-6",
+   "title": "同步接口限流",
+   "status": "done",
+   "version": 1,
+   "builtin": null,
+   "goal": "让合作方的同步不再中断。",
+   "current_summary": "限流放宽到每分钟 600 次，Hiro 那边确认恢复正常。",
+   "health": "on_track",
+   "due_at": null,
+   "last_activity_at": "@MD-6T15:10"
+  },
+  {
+   "id": 9,
+   "public_id": "MAT-9",
+   "title": "收集箱",
+   "status": "inbox",
+   "version": 1,
+   "builtin": "inbox",
+   "goal": null,
+   "current_summary": null,
+   "health": "on_track",
+   "due_at": null,
+   "last_activity_at": "@MD-1T12:00"
+  }
+ ],
+ "tasks": [
+  {
+   "id": 101,
+   "matter": "MAT-1",
+   "kind": "action",
+   "title": "回复 Dev，争取 45 天付款",
+   "status": "in_progress",
+   "description": "回信已经写好，在今日页等你点发送。",
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": "@MD0T18:00",
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 102,
+   "matter": "MAT-1",
+   "kind": "action",
+   "title": "核对修订版第 7 条的措辞",
+   "status": "open",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": "@MD1T18:00",
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 103,
+   "matter": "MAT-1",
+   "kind": "action",
+   "title": "整理两年的付款记录",
+   "status": "in_progress",
+   "description": "给付款周期的谈判做参考。",
+   "owner_kind": "agent",
+   "waiting_on_stakeholder_id": null,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null,
+   "latest_dispatch": {
+    "state": "running"
+   }
+  },
+  {
+   "id": 104,
+   "matter": "MAT-1",
+   "kind": "action",
+   "title": "法务过一遍终稿",
+   "status": "waiting",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": 1,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null,
+   "waiting_on_name": "法务"
+  },
+  {
+   "id": 105,
+   "matter": "MAT-1",
+   "kind": "action",
+   "title": "拿到对方的修订版",
+   "status": "done",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": "@MD-1T09:30"
+  },
+  {
+   "id": 106,
+   "matter": "MAT-2",
+   "kind": "question",
+   "title": "定新手引导的上线时间",
+   "status": "open",
+   "description": "Ada 周四下午锁排期。",
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": "@MD1T16:00",
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 107,
+   "matter": "MAT-2",
+   "kind": "action",
+   "title": "更新发布清单",
+   "status": "in_progress",
+   "description": null,
+   "owner_kind": "agent",
+   "waiting_on_stakeholder_id": null,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null,
+   "latest_dispatch": {
+    "state": "awaiting_input"
+   }
+  },
+  {
+   "id": 108,
+   "matter": "MAT-2",
+   "kind": "action",
+   "title": "写发布公告的初稿",
+   "status": "open",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": "@MD15T18:00",
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 109,
+   "matter": "MAT-2",
+   "kind": "action",
+   "title": "价格页给法务确认",
+   "status": "waiting",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": 2,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null,
+   "waiting_on_name": "Emma Novak"
+  },
+  {
+   "id": 110,
+   "matter": "MAT-2",
+   "kind": "action",
+   "title": "收齐各组的发布确认",
+   "status": "done",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": "@MD-2T17:20"
+  },
+  {
+   "id": 111,
+   "matter": "MAT-3",
+   "kind": "action",
+   "title": "看第二版设计稿，回意见",
+   "status": "open",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": "@MD2T18:00",
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 112,
+   "matter": "MAT-3",
+   "kind": "action",
+   "title": "改首屏文案",
+   "status": "open",
+   "description": null,
+   "owner_kind": "agent",
+   "waiting_on_stakeholder_id": null,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 113,
+   "matter": "MAT-4",
+   "kind": "action",
+   "title": "准备访谈提纲",
+   "status": "open",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": "@MD1T12:00",
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 114,
+   "matter": "MAT-5",
+   "kind": "action",
+   "title": "确认预算能不能再压一点",
+   "status": "open",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 115,
+   "matter": "MAT-9",
+   "kind": "action",
+   "title": "订下个月去上海的机票",
+   "status": "open",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": "@MD5T18:00",
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  },
+  {
+   "id": 116,
+   "matter": "MAT-9",
+   "kind": "action",
+   "title": "给团队推荐两本书",
+   "status": "open",
+   "description": null,
+   "owner_kind": "user",
+   "waiting_on_stakeholder_id": null,
+   "due_at": null,
+   "deleted_at": null,
+   "created_at": "@MD-3T09:00",
+   "completed_at": null
+  }
+ ],
+ "progress": [
+  {
+   "id": 1,
+   "matter": "MAT-1",
+   "kind": "progress",
+   "title": "赔偿上限谈拢了",
+   "body": "Dev 接受改成合同金额的一倍，修订版在附件里。",
+   "happened_at": "@MD0T06:52",
+   "actor_kind": "agent"
+  },
+  {
+   "id": 2,
+   "matter": "MAT-1",
+   "kind": "progress",
+   "title": "和 Dev 通了电话",
+   "body": "他能帮忙问付款周期，但最晚今天要给他答复。",
+   "happened_at": "@MD-1T15:40",
+   "actor_kind": "user"
+  },
+  {
+   "id": 3,
+   "matter": "MAT-1",
+   "kind": "progress",
+   "title": "收到第一版修改意见",
+   "body": "两处分歧：赔偿上限和付款周期。",
+   "happened_at": "@MD-3T10:00",
+   "actor_kind": "agent"
+  },
+  {
+   "id": 4,
+   "matter": "MAT-2",
+   "kind": "progress",
+   "title": "功能全部合入",
+   "body": null,
+   "happened_at": "@MD-1T19:12",
+   "actor_kind": "agent"
+  },
+  {
+   "id": 5,
+   "matter": "MAT-2",
+   "kind": "progress",
+   "title": "Ada 提出引导晚一周单独上",
+   "body": "还没定，要看公告要不要跟着改。",
+   "happened_at": "@MD0T01:20",
+   "actor_kind": "agent"
+  },
+  {
+   "id": 6,
+   "matter": "MAT-3",
+   "kind": "progress",
+   "title": "收到第二版设计稿",
+   "body": null,
+   "happened_at": "@MD0T00:36",
+   "actor_kind": "agent"
+  }
+ ],
+ "links": [
+  {
+   "matter": "MAT-1",
+   "resource": {
+    "id": 1,
+    "kind": "thread",
+    "provider": "mailagent",
+    "external_key": "thread:demo-m4",
+    "title": "Re: 供应商合同修改意见",
+    "canonical_url": null
+   }
+  },
+  {
+   "matter": "MAT-1",
+   "resource": {
+    "id": 2,
+    "kind": "file",
+    "provider": "mailagent",
+    "external_key": "library:3",
+    "title": "合同修订版.pdf",
+    "canonical_url": null
+   }
+  },
+  {
+   "matter": "MAT-2",
+   "resource": {
+    "id": 3,
+    "kind": "thread",
+    "provider": "mailagent",
+    "external_key": "thread:demo-m1",
+    "title": "Q1 发布清单，周四前请确认",
+    "canonical_url": null
+   }
+  },
+  {
+   "matter": "MAT-2",
+   "resource": {
+    "id": 4,
+    "kind": "thread",
+    "provider": "msteams",
+    "external_key": "conv:demo:t2",
+    "title": "发布小组",
+    "canonical_url": null
+   }
+  },
+  {
+   "matter": "MAT-3",
+   "resource": {
+    "id": 5,
+    "kind": "email",
+    "provider": "mailagent",
+    "external_key": "email:1040",
+    "title": "设计稿第二版反馈",
+    "canonical_url": null
+   }
+  },
+  {
+   "matter": "MAT-4",
+   "resource": {
+    "id": 6,
+    "kind": "email",
+    "provider": "mailagent",
+    "external_key": "email:1060",
+    "title": "客户访谈时间",
+    "canonical_url": null
+   }
+  },
+  {
+   "matter": "MAT-5",
+   "resource": {
+    "id": 7,
+    "kind": "email",
+    "provider": "mailagent",
+    "external_key": "email:1050",
+    "title": "演示间预算，第二版",
+    "canonical_url": null
+   }
+  }
+ ],
+ "turns": {
+  "5": [
+   {
+    "id": 500,
+    "role": "user",
+    "content": "理一下这件事的来龙去脉",
+    "ui_message_json": null
+   },
+   {
+    "id": 501,
+    "role": "assistant",
+    "content": "这份合同从 12 月 11 日开始谈，原本有两处分歧，现在只剩一处。\n\n**已经谈拢：**第 7 条的赔偿上限，改成合同金额的一倍。Dev 今天早上确认，修订版在附件里。\n\n**还没谈拢：**付款周期。对方要 30 天，你们要 45 天。Dev 说今天还能再争取一次。\n\n**时间：**现有合同月底到期。留出签字的时间，最晚周四要定下来。",
+    "ui_message_json": null
+   }
+  ],
+  "4": [
+   {
+    "id": 400,
+    "role": "user",
+    "content": "今天最要紧的是什么",
+    "ui_message_json": null
+   },
+   {
+    "id": 401,
+    "role": "assistant",
+    "content": "Q1 发布的两个问题。Ada 在等你定新手引导的上线时间，价格页还没人跟法务确认。\n\n合同那边 Dev 还没回，可以先放一放。",
+    "ui_message_json": null
+   },
+   {
+    "id": 402,
+    "role": "user",
+    "content": "那我先回 Ada，怎么说好",
+    "ui_message_json": null
+   },
+   {
+    "id": 403,
+    "role": "assistant",
+    "content": "可以这样回：\n\n> 引导晚一周单独上，公告照原计划发，里面不提引导。周四 1:1 我们再过一遍时间表。\n\n这样首发不用等引导，她也能按时锁排期。",
+    "ui_message_json": null
+   }
+  ],
+  "3": [
+   {
+    "id": 300,
+    "role": "user",
+    "content": "帮我起草一封回复",
+    "ui_message_json": null
+   },
+   {
+    "id": 301,
+    "role": "assistant",
+    "content": "Ben，\n\n第二版看过了，投影和隔音这两块没问题。家具能不能先租，等展会后再决定买不买？这样还能再省一些。\n\n周三会上定。",
+    "ui_message_json": null
+   }
+  ],
+  "2": [
+   {
+    "id": 200,
+    "role": "user",
+    "content": "客户访谈可以问哪些问题",
+    "ui_message_json": null
+   },
+   {
+    "id": 201,
+    "role": "assistant",
+    "content": "先问他们现在怎么做，再问为什么没用自动归类：\n\n1. 上周收到的邮件，你是怎么分的？\n2. 有没有试过自动归类？停下来是因为什么？\n3. 分错一封，对你来说有多麻烦？",
+    "ui_message_json": null
+   }
+  ],
+  "1": [
+   {
+    "id": 100,
+    "role": "user",
+    "content": "下周去上海，哪天的会最少",
+    "ui_message_json": null
+   },
+   {
+    "id": 101,
+    "role": "assistant",
+    "content": "周三，全天只有一场 30 分钟的周会，可以改成线上参加。",
+    "ui_message_json": null
+   }
+  ]
+ },
+ "talks": [
+  {
+   "id": 5,
+   "title": "合同谈到哪一步了",
+   "first_user_message": "理一下这件事的来龙去脉",
+   "backend_kind": "ai-sdk",
+   "updated_at": "@MD0T07:10",
+   "email_id": null,
+   "email_subject": null,
+   "anchor_id": 1,
+   "matter_public_id": "MAT-1",
+   "matter_title": "供应商合同续签"
+  },
+  {
+   "id": 4,
+   "title": "今天最要紧的事",
+   "first_user_message": "今天最要紧的是什么",
+   "backend_kind": "ai-sdk",
+   "updated_at": "@MD-1T08:15",
+   "email_id": null,
+   "email_subject": null,
+   "anchor_id": null,
+   "matter_public_id": null,
+   "matter_title": null
+  },
+  {
+   "id": 3,
+   "title": "给 Ben 的预算回复",
+   "first_user_message": "帮我起草一封回复",
+   "backend_kind": "ai-sdk",
+   "updated_at": "@MD-2T16:30",
+   "email_id": 1050,
+   "email_subject": "演示间预算，第二版",
+   "anchor_id": null,
+   "matter_public_id": null,
+   "matter_title": null
+  },
+  {
+   "id": 2,
+   "title": "访谈可以问什么",
+   "first_user_message": "客户访谈可以问哪些问题",
+   "backend_kind": "ai-sdk",
+   "updated_at": "@MD-4T11:00",
+   "email_id": null,
+   "email_subject": null,
+   "anchor_id": 4,
+   "matter_public_id": "MAT-4",
+   "matter_title": "客户访谈"
+  },
+  {
+   "id": 1,
+   "title": "下周的出差安排",
+   "first_user_message": "下周去上海，哪天的会最少",
+   "backend_kind": "ai-sdk",
+   "updated_at": "@MD-12T20:05",
+   "email_id": null,
+   "email_subject": null,
+   "anchor_id": null,
+   "matter_public_id": null,
+   "matter_title": null
+  }
+ ],
+ "assistant": {
+  "paused": false,
+  "quiet_enabled": true,
+  "quiet_start": "22:00",
+  "quiet_end": "08:00",
+  "brief_time": "08:30",
+  "autonomy": "careful"
  }
 }

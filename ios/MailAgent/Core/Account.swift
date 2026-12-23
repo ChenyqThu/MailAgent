@@ -29,7 +29,15 @@ nonisolated struct Account: Codable {
 nonisolated enum Keychain {
     private static func query(_ slot: String) -> [CFString: Any] { [kSecClass: kSecClassGenericPassword, kSecAttrService: slot] }
 
+    #if DEBUG && targetEnvironment(macCatalyst)
+    /// Mac 窗口版没有正式签名，写不进钥匙串。检查「关掉再打开」时用 `-slots 目录` 换成放在文件里。
+    private static func file(_ slot: String) -> URL? { UserDefaults.standard.string(forKey: "slots").map { URL(filePath: $0).appending(path: slot) } }
+    #endif
+
     static func read<T: Decodable>(_ slot: String) -> T? {
+        #if DEBUG && targetEnvironment(macCatalyst)
+        if let file = file(slot) { return (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+        #endif
         var item: CFTypeRef?
         guard SecItemCopyMatching(query(slot).merging([kSecReturnData: true]) { $1 } as CFDictionary, &item) == errSecSuccess,
               let data = item as? Data else { return nil }
@@ -37,11 +45,19 @@ nonisolated enum Keychain {
     }
 
     static func write(_ value: some Encodable, _ slot: String) {
+        #if DEBUG && targetEnvironment(macCatalyst)
+        if let file = file(slot) { return try! JSONEncoder().encode(value).write(to: file) }
+        #endif
         delete(slot)
         let item = query(slot).merging([kSecValueData: try! JSONEncoder().encode(value),
                                         kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]) { $1 }
         SecItemAdd(item as CFDictionary, nil)
     }
 
-    static func delete(_ slot: String) { SecItemDelete(query(slot) as CFDictionary) }
+    static func delete(_ slot: String) {
+        #if DEBUG && targetEnvironment(macCatalyst)
+        if let file = file(slot) { try? FileManager.default.removeItem(at: file); return }
+        #endif
+        SecItemDelete(query(slot) as CFDictionary)
+    }
 }
