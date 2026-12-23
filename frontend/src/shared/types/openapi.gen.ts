@@ -286,6 +286,9 @@ export interface TypedEnvelopeRegistry {
   SuccessEnvelope_NotificationUnreadCountResponse_: SuccessEnvelopeNotificationUnreadCountResponse
   SuccessEnvelope_NotionAgentConfigData_: SuccessEnvelopeNotionAgentConfigData
   SuccessEnvelope_PersistentSettingsData_: SuccessEnvelopePersistentSettingsData
+  SuccessEnvelope_PhoneInviteCreatedData_: SuccessEnvelopePhoneInviteCreatedData
+  SuccessEnvelope_PhoneRelayTestData_: SuccessEnvelopePhoneRelayTestData
+  SuccessEnvelope_PhonesData_: SuccessEnvelopePhonesData
   SuccessEnvelope_PinResult_: SuccessEnvelopePinResult
   SuccessEnvelope_PinnedIds_: SuccessEnvelopePinnedIds
   SuccessEnvelope_PolicyDecisionData_: SuccessEnvelopePolicyDecisionData
@@ -7268,6 +7271,87 @@ export interface PersistentSettingsData {
   notificationChannelPrefs: {
     [k: string]: string
   }
+  [k: string]: unknown
+}
+export interface SuccessEnvelopePhoneInviteCreatedData {
+  status?: 'success'
+  schema_version?: number
+  data: PhoneInviteCreatedData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface PhoneInviteCreatedData {
+  url: string
+  qr: PhoneQrDto
+  expires_in: number
+  [k: string]: unknown
+}
+/**
+ * ``path`` 是 SVG 路径，每个深色格子占 1×1，边长 ``size``，不含留白。
+ */
+export interface PhoneQrDto {
+  size: number
+  path: string
+  [k: string]: unknown
+}
+export interface SuccessEnvelopePhoneRelayTestData {
+  status?: 'success'
+  schema_version?: number
+  data: PhoneRelayTestData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface PhoneRelayTestData {
+  reachable: boolean
+  [k: string]: unknown
+}
+export interface SuccessEnvelopePhonesData {
+  status?: 'success'
+  schema_version?: number
+  data: PhonesData
+  error?: null
+  meta?: {
+    [k: string]: unknown
+  }
+  [k: string]: unknown
+}
+export interface PhonesData {
+  supported: boolean
+  error_code?: string | null
+  relay_connected?: boolean | null
+  phones: PhoneDto[]
+  invite?: PhoneInviteDto | null
+  settings: PhoneSettingsDto
+  [k: string]: unknown
+}
+export interface PhoneDto {
+  id: string
+  name: string
+  model: string
+  added_at: number
+  last_seen_at?: number | null
+  connection?: ('direct' | 'relay') | null
+  delay_ms?: number | null
+  [k: string]: unknown
+}
+export interface PhoneInviteDto {
+  state: 'waiting' | 'asking' | 'allowed' | 'denied' | 'expired' | 'cancelled'
+  expires_in: number
+  name: string
+  model: string
+  digits: string
+  phone_id?: string | null
+  [k: string]: unknown
+}
+export interface PhoneSettingsDto {
+  relay: string
+  keep_awake?: boolean | null
   [k: string]: unknown
 }
 export interface SuccessEnvelopePinResult {
