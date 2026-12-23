@@ -6,15 +6,16 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink } from 'lucide-react'
 
+import { ExternalLinkIcon } from '@shared/components/icons'
 import { useProductDeck } from '@shared/components/matters/decisions/useProductDeck'
 import { useRunningItemDispatches } from '@shared/components/matters/hooks'
 import { QuickAddPanel } from '@shared/components/today/assistant/QuickAddPanel'
-import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Button } from '@shared/components/ui/button'
 import { knownCount, useQueryView } from '@shared/hooks/useQueryView'
 import { DecisionDeck } from '@shared/decisions/DecisionDeck'
 
+import { TrayIconButton } from './TrayIconButton'
 import { openFromTray, type TrayFocusTarget } from './trayActions'
 
 export interface TrayFocusRequest {
@@ -83,29 +84,24 @@ export function TrayNeedsMe({
   return (
     <div data-testid="tray-needs-me" className="flex flex-col gap-2.5 px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
-        <p role="status" className="min-w-0 truncate text-aux font-medium text-ink-fg">
+        <p role="status" className="min-w-0 truncate text-body font-semibold text-ink-fg">
           {status}
         </p>
         <div className="flex shrink-0 items-center gap-1">
           {showRetry && (
-            <button
-              type="button"
-              onClick={failed ? onRetry : () => runningView.status === 'error' && runningView.retry()}
-              className="inline-flex items-center rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 py-0.5 text-aux font-medium text-ink-fg-1 transition-colors hover:bg-ink-3"
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={
+                failed ? onRetry : () => runningView.status === 'error' && runningView.retry()
+              }
             >
               {t('common.retry')}
-            </button>
+            </Button>
           )}
-          <HoverTip asChild side="bottom" text={t('tray.openApp')}>
-            <button
-              type="button"
-              onClick={onOpenMain}
-              aria-label={t('tray.openApp')}
-              className="inline-flex size-6 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-            </button>
-          </HoverTip>
+          <TrayIconButton label={t('tray.openApp')} onClick={onOpenMain}>
+            <ExternalLinkIcon size={16} />
+          </TrayIconButton>
         </div>
       </div>
       <div data-testid="tray-needs-me-slot">{statusSlot}</div>

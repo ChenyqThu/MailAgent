@@ -1,31 +1,115 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  CheckSquare,
-  Download,
-  Globe,
-  KeyRound,
-  Loader2,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  Square,
-  Trash2,
-  X
-} from 'lucide-react'
-
 import type {
   ChromeCookieDomainSummary,
   ChromeProfileSummary,
   ManagedCookieDomainSummary
 } from '@shared/api/types'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import {
+  DownloadIcon,
+  Globe,
+  Loader2,
+  RefreshCwIcon,
+  SearchIcon,
+  Trash2,
+  X
+} from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { Checkbox } from '@shared/components/ui/checkbox'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
+import { SegmentedControl } from '@shared/components/ui/segmented'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
+
+const SPIN = 'animate-spin motion-reduce:animate-none'
+const ROW =
+  'flex min-h-10 items-center gap-2.5 border-b border-[var(--hairline)] text-aux last:border-b-0'
+
+function IconButton({
+  label,
+  ariaLabel = label,
+  className,
+  children,
+  ...props
+}: {
+  label: string
+  /** 读屏名字要比悬停提示多说一点时传，例如带上是哪个网站。 */
+  ariaLabel?: string
+  className?: string
+  disabled?: boolean
+  onClick(): void
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <HoverTip asChild text={label}>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        className={cn(
+          'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2',
+          'transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </button>
+    </HoverTip>
+  )
+}
+
+function SearchField({
+  value,
+  onChange,
+  placeholder
+}: {
+  value: string
+  onChange(next: string): void
+  placeholder: string
+}): React.ReactElement {
+  return (
+    <div className="relative min-w-[140px] flex-1">
+      <SearchIcon
+        size={15}
+        active={false}
+        className="pointer-events-none absolute inset-y-0 left-2.5 my-auto text-ink-fg-2"
+      />
+      <Input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="pl-8"
+      />
+    </div>
+  )
+}
+
+function Domain({ children }: { children: string }): React.ReactElement {
+  return (
+    <span className="min-w-0 flex-1 truncate text-ink-fg" title={children}>
+      {children}
+    </span>
+  )
+}
+
+function Loading({ label }: { label: string }): React.ReactElement {
+  return (
+    <div className="flex items-center justify-center gap-2 py-8 text-aux text-ink-fg-2">
+      <Loader2 size={15} className={SPIN} aria-hidden />
+      {label}
+    </div>
+  )
+}
 
 export interface BrowserCookieManagerPanelProps {
   readonly initialTab?: 'stored' | 'import'
@@ -108,9 +192,7 @@ export function BrowserCookieManagerPanel({
         const nextDomains = res.domains ?? []
         setChromeDomains(nextDomains)
         if (touchedProfileRef.current !== profileId) {
-          setSelectedDomains(
-            new Set(nextDomains.filter((d) => !d.sensitive).map((d) => d.domain))
-          )
+          setSelectedDomains(new Set(nextDomains.filter((d) => !d.sensitive).map((d) => d.domain)))
         }
       } catch (err) {
         if (!mountedRef.current) return
@@ -278,113 +360,79 @@ export function BrowserCookieManagerPanel({
     }
   }
 
+  const showStored = (): void => {
+    if (mailApi.connector.managedCookieDomains) setStoredLoading(true)
+    setStoredError(null)
+    setActiveTab('stored')
+  }
+  const showImport = (): void => {
+    if (mailApi.connector.chromeCookieDomains) setChromeLoading(true)
+    setChromeError(null)
+    setActiveTab('import')
+  }
+
   const canImportSelected =
-    selectedDomains.size > 0 && !importing && typeof mailApi.connector.importChromeCookies === 'function'
+    selectedDomains.size > 0 &&
+    !importing &&
+    typeof mailApi.connector.importChromeCookies === 'function'
 
   return (
     <div
       data-testid="browser-cookie-manager"
       className={cn(
-        'flex min-h-0 flex-col bg-ink-1 text-ink-fg',
-        compact ? 'rounded-[var(--r-ctl)] border border-ink-border-soft' : 'h-full'
+        'flex min-h-0 flex-col text-ink-fg',
+        compact ? 'rounded-[var(--r-card)] border border-[var(--hairline)]' : 'h-full'
       )}
     >
-      {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-ink-border-soft bg-ink-2 px-3 py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <KeyRound size={15} className="shrink-0 text-coral" aria-hidden="true" />
-          <span className="truncate text-aux font-medium text-ink-fg">
-            {t('browserPane.cookieManager.title')}
-          </span>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <div className="flex items-center rounded-md border border-ink-border-soft bg-ink-1 p-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (mailApi.connector.managedCookieDomains) setStoredLoading(true)
-                setStoredError(null)
-                setActiveTab('stored')
-              }}
-              className={cn(
-                'rounded px-2 py-1 text-aux transition-colors duration-fast',
-                activeTab === 'stored'
-                  ? 'bg-ink-4 font-medium text-ink-fg'
-                  : 'text-ink-fg-2 hover:text-ink-fg'
-              )}
-            >
-              {t('browserPane.cookieManager.storedTab')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (mailApi.connector.chromeCookieDomains) setChromeLoading(true)
-                setChromeError(null)
-                setActiveTab('import')
-              }}
-              className={cn(
-                'rounded px-2 py-1 text-aux transition-colors duration-fast',
-                activeTab === 'import'
-                  ? 'bg-ink-4 font-medium text-ink-fg'
-                  : 'text-ink-fg-2 hover:text-ink-fg'
-              )}
-            >
-              {t('browserPane.cookieManager.importTab')}
-            </button>
-          </div>
-          {onClose && (
-            <HoverTip asChild text={t('browserPane.cookieManager.close')}>
-              <button
-                type="button"
-                aria-label={t('browserPane.cookieManager.close')}
-                onClick={onClose}
-                className="grid size-7 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <X size={15} strokeWidth={2} />
-              </button>
-            </HoverTip>
-          )}
-        </div>
+      <div className="flex shrink-0 items-center gap-2 px-3 py-2">
+        <h3 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">
+          {t('browserPane.cookieManager.title')}
+        </h3>
+        <SegmentedControl<'stored' | 'import'>
+          value={activeTab}
+          onChange={(next) => {
+            if (next === activeTab) return
+            if (next === 'stored') showStored()
+            else showImport()
+          }}
+          ariaLabel={t('browserPane.cookieManager.title')}
+          options={[
+            { value: 'stored', label: t('browserPane.cookieManager.storedTab') },
+            { value: 'import', label: t('browserPane.cookieManager.importTab') }
+          ]}
+        />
+        {onClose && (
+          <IconButton label={t('browserPane.cookieManager.close')} onClick={onClose}>
+            <X size={15} strokeWidth={2} />
+          </IconButton>
+        )}
       </div>
 
-      {/* Stored logins tab */}
       {activeTab === 'stored' ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 items-center gap-2 border-b border-ink-border-soft px-3 py-2">
-            <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md border border-ink-border-soft bg-ink-2 px-2.5 py-1.5">
-              <Search size={14} className="shrink-0 text-ink-fg-3" aria-hidden="true" />
-              <input
-                type="text"
-                value={storedSearch}
-                onChange={(e) => setStoredSearch(e.target.value)}
-                placeholder={t('browserPane.cookieManager.searchStoredPlaceholder')}
-                className="min-w-0 flex-1 bg-transparent text-aux text-ink-fg outline-none placeholder:text-ink-fg-3"
-              />
-            </label>
-            <HoverTip asChild text={t('browserPane.cookieManager.refresh')}>
-              <button
-                type="button"
-                aria-label={t('browserPane.cookieManager.refresh')}
-                disabled={storedLoading}
-                onClick={() => void loadStoredDomains()}
-                className="grid size-8 shrink-0 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
-              >
-                <RefreshCw size={14} className={cn(storedLoading && 'animate-spin')} />
-              </button>
-            </HoverTip>
+          <div className="flex shrink-0 items-center gap-1 px-3 pb-2">
+            <SearchField
+              value={storedSearch}
+              onChange={setStoredSearch}
+              placeholder={t('browserPane.cookieManager.searchStoredPlaceholder')}
+            />
+            <IconButton
+              label={t('browserPane.cookieManager.refresh')}
+              disabled={storedLoading}
+              onClick={() => void loadStoredDomains()}
+            >
+              <RefreshCwIcon size={15} className={cn(storedLoading && SPIN)} />
+            </IconButton>
           </div>
 
           <div
             className={cn(
-              'scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 py-2',
+              'min-h-0 flex-1 overflow-y-auto px-3 scrollbar-thin',
               compact && 'max-h-[260px]'
             )}
           >
             {storedLoading && storedDomains.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-aux text-ink-fg-2">
-                <Loader2 size={15} className="animate-spin text-coral" />
-                <span>{t('browserPane.cookieManager.refresh')}</span>
-              </div>
+              <Loading label={t('common.loading')} />
             ) : storedError !== null ? (
               <QueryErrorState
                 title={t('browserPane.cookieManager.storedLoadFailed')}
@@ -392,89 +440,69 @@ export function BrowserCookieManagerPanel({
                 retrying={storedLoading}
                 onRetry={() => void loadStoredDomains()}
               />
+            ) : storedDomains.length === 0 ? (
+              <EmptyState
+                icon={<Globe size={20} strokeWidth={1.75} />}
+                title={t('browserPane.cookieManager.emptyStored')}
+                action={
+                  <Button size="sm" onClick={showImport}>
+                    <DownloadIcon size={16} />
+                    {t('browserPane.cookieManager.goImport')}
+                  </Button>
+                }
+              />
             ) : filteredStored.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
-                <Globe size={24} strokeWidth={1.5} className="text-ink-fg-3" />
-                <p className="text-aux text-ink-fg-2">
-                  {t('browserPane.cookieManager.emptyStored')}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (mailApi.connector.chromeCookieDomains) setChromeLoading(true)
-                    setChromeError(null)
-                    setActiveTab('import')
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-coral/100 px-3 py-1.5 text-aux font-medium text-accent-fg transition-opacity hover:opacity-90"
-                >
-                  <Download size={14} />
-                  <span>{t('browserPane.cookieManager.goImport')}</span>
-                </button>
-              </div>
+              <EmptyState title={t('browserPane.cookieManager.noMatch')} />
             ) : (
-              <div className="space-y-1">
+              <ul>
                 {filteredStored.map((item) => (
-                  <div
-                    key={item.domain}
-                    className="flex items-center justify-between gap-2 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate font-mono text-meta text-ink-fg">{item.domain}</div>
-                      <div className="text-aux text-ink-fg-3">
-                        {t('browserPane.cookieManager.cookieCount', { count: item.count })}
-                      </div>
-                    </div>
+                  <li key={item.domain} className={ROW}>
+                    <Domain>{item.domain}</Domain>
+                    <span className="shrink-0 tabular-nums text-ink-fg-2">
+                      {t('browserPane.cookieManager.cookieCount', { count: item.count })}
+                    </span>
                     {typeof mailApi.connector.clearManagedCookies === 'function' && (
-                      <HoverTip asChild text={t('browserPane.cookieManager.clearDomain')}>
-                        <button
-                          type="button"
-                          aria-label={`${t('browserPane.cookieManager.clearDomain')} ${item.domain}`}
-                          disabled={clearing}
-                          onClick={() => askClear(item.domain)}
-                          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-3 transition-colors duration-fast hover:bg-ink-3 hover:text-fail disabled:opacity-50"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </HoverTip>
+                      <IconButton
+                        label={t('browserPane.cookieManager.clearDomain')}
+                        ariaLabel={`${t('browserPane.cookieManager.clearDomain')} ${item.domain}`}
+                        disabled={clearing}
+                        onClick={() => askClear(item.domain)}
+                        className="-mr-1.5"
+                      >
+                        <Trash2 size={15} strokeWidth={1.75} />
+                      </IconButton>
                     )}
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-ink-border-soft bg-ink-2/70 px-3 py-2">
-            <button
-              type="button"
-              onClick={() => {
-                if (mailApi.connector.chromeCookieDomains) setChromeLoading(true)
-                setChromeError(null)
-                setActiveTab('import')
-              }}
-              className="inline-flex items-center gap-1.5 rounded-md border border-ink-border bg-ink-1 px-2.5 py-1.5 text-aux font-medium text-ink-fg transition-colors hover:bg-ink-3"
-            >
-              <Download size={14} />
-              <span>{t('browserPane.cookieManager.goImport')}</span>
-            </button>
-
-            {storedDomains.length > 0 &&
-              typeof mailApi.connector.clearManagedCookies === 'function' && (
-                <button
-                  type="button"
-                  disabled={clearing}
-                  onClick={() => askClear(null)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-ink-border-soft bg-ink-1 px-2.5 py-1.5 text-aux text-fail transition-colors hover:bg-fail/10 disabled:opacity-50"
-                >
-                  <Trash2 size={14} />
-                  <span>{t('browserPane.cookieManager.clearAll')}</span>
-                </button>
-              )}
-          </div>
+          {/* 一条都没有时，正文中间已经有「从 Chrome 导入」。 */}
+          {(storedDomains.length > 0 || storedError !== null) && (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--hairline)] px-3 py-2">
+              <Button variant="secondary" size="sm" onClick={showImport}>
+                <DownloadIcon size={16} />
+                {t('browserPane.cookieManager.goImport')}
+              </Button>
+              {storedDomains.length > 0 &&
+                typeof mailApi.connector.clearManagedCookies === 'function' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={clearing}
+                    onClick={() => askClear(null)}
+                    className="text-fail hover:text-fail"
+                  >
+                    {t('browserPane.cookieManager.clearAll')}
+                  </Button>
+                )}
+            </div>
+          )}
         </div>
       ) : (
-        /* Chrome domain-scoped import tab */
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-ink-border-soft px-3 py-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pb-2">
             <select
               aria-label={t('settings.connectors.managed.chromeProfileLabel')}
               value={selectedProfileId}
@@ -485,7 +513,7 @@ export function BrowserCookieManagerPanel({
                 setChromeError(null)
                 setSelectedProfileId(e.target.value)
               }}
-              className="h-8 rounded-md border border-ink-border bg-ink-2 px-2 text-aux text-ink-fg"
+              className="input-surface mr-1 h-8 max-w-[180px] rounded-[var(--r-ctl)] border border-ink-border px-2 text-aux text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
             >
               {profiles.length > 0 ? (
                 profiles.map((prof) => (
@@ -499,76 +527,50 @@ export function BrowserCookieManagerPanel({
                 <option value="Default">Default</option>
               )}
             </select>
-
-            <label className="flex min-w-[140px] flex-1 items-center gap-2 rounded-md border border-ink-border-soft bg-ink-2 px-2.5 py-1">
-              <Search size={14} className="shrink-0 text-ink-fg-3" aria-hidden="true" />
-              <input
-                type="text"
-                value={importSearch}
-                onChange={(e) => setImportSearch(e.target.value)}
-                placeholder={t('browserPane.cookieManager.searchImportPlaceholder')}
-                className="min-w-0 flex-1 bg-transparent text-aux text-ink-fg outline-none placeholder:text-ink-fg-3"
-              />
-            </label>
-
-            <HoverTip asChild text={t('browserPane.cookieManager.refresh')}>
-              <button
-                type="button"
-                aria-label={t('browserPane.cookieManager.refresh')}
-                disabled={chromeLoading}
-                onClick={() => void loadChromeDomains(selectedProfileId)}
-                className="grid size-8 shrink-0 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-50"
-              >
-                <RefreshCw size={14} className={cn(chromeLoading && 'animate-spin')} />
-              </button>
-            </HoverTip>
+            <SearchField
+              value={importSearch}
+              onChange={setImportSearch}
+              placeholder={t('browserPane.cookieManager.searchImportPlaceholder')}
+            />
+            <IconButton
+              label={t('browserPane.cookieManager.refresh')}
+              disabled={chromeLoading}
+              onClick={() => void loadChromeDomains(selectedProfileId)}
+            >
+              <RefreshCwIcon size={15} className={cn(chromeLoading && SPIN)} />
+            </IconButton>
           </div>
 
           {chromeDomains.length > 0 && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-ink-border-soft bg-ink-2/40 px-3 py-1.5">
-              <span className="text-aux text-ink-fg-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-[var(--hairline)] py-1 pl-3 pr-1">
+              <span className="text-aux tabular-nums text-ink-fg-2">
                 {t('browserPane.cookieManager.selectedCount', {
                   selected: selectedDomains.size,
                   total: chromeDomains.length
                 })}
               </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleSelectNonSensitive}
-                  className="rounded px-2 py-0.5 text-aux text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-                >
+              <div className="flex items-center">
+                <Button variant="ghost" size="sm" onClick={handleSelectNonSensitive}>
                   {t('browserPane.cookieManager.selectNonSensitive')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSelectAll}
-                  className="rounded px-2 py-0.5 text-aux text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-                >
+                </Button>
+                <Button variant="ghost" size="sm" onClick={handleSelectAll}>
                   {t('browserPane.cookieManager.selectAll')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClearSelection}
-                  className="rounded px-2 py-0.5 text-aux text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-                >
+                </Button>
+                <Button variant="ghost" size="sm" onClick={handleClearSelection}>
                   {t('browserPane.cookieManager.clearSelection')}
-                </button>
+                </Button>
               </div>
             </div>
           )}
 
           <div
             className={cn(
-              'scrollbar-thin min-h-0 flex-1 overflow-y-auto px-3 py-2',
+              'min-h-0 flex-1 overflow-y-auto px-3 scrollbar-thin',
               compact && 'max-h-[260px]'
             )}
           >
             {chromeLoading && chromeDomains.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 py-8 text-aux text-ink-fg-2">
-                <Loader2 size={15} className="animate-spin text-coral" />
-                <span>{t('browserPane.cookieManager.refresh')}</span>
-              </div>
+              <Loading label={t('common.loading')} />
             ) : chromeError !== null ? (
               <QueryErrorState
                 title={t('browserPane.cookieManager.chromeLoadFailed')}
@@ -577,69 +579,61 @@ export function BrowserCookieManagerPanel({
                 onRetry={() => void loadChromeDomains(selectedProfileId)}
               />
             ) : filteredChrome.length === 0 ? (
-              <div className="py-8 text-center text-aux text-ink-fg-2">
-                {t('browserPane.cookieManager.emptyChromeDomains')}
-              </div>
+              <EmptyState
+                title={t(
+                  chromeDomains.length === 0
+                    ? 'browserPane.cookieManager.emptyChromeDomains'
+                    : 'browserPane.cookieManager.noMatch'
+                )}
+              />
             ) : (
-              <div className="space-y-1">
-                {filteredChrome.map((item) => {
-                  const checked = selectedDomains.has(item.domain)
-                  return (
-                    <button
-                      key={item.domain}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      onClick={() => handleToggleDomain(item.domain)}
-                      className={cn(
-                        'flex w-full items-center gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors duration-fast',
-                        checked
-                          ? 'border-coral/40 bg-coral/[0.06] text-ink-fg'
-                          : 'border-ink-border-soft bg-ink-2/50 text-ink-fg-1 hover:bg-ink-3'
-                      )}
-                    >
-                      {checked ? (
-                        <CheckSquare size={16} className="shrink-0 text-coral" />
-                      ) : (
-                        <Square size={16} className="shrink-0 text-ink-fg-3" />
-                      )}
-                      <span className="min-w-0 flex-1 truncate font-mono text-meta">
-                        {item.domain}
-                      </span>
-                      {item.sensitive && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warn/30 bg-warn/15 px-2 py-0.5 text-aux text-warn">
-                          <ShieldAlert size={12} aria-hidden="true" />
-                          <span>{t('browserPane.cookieManager.sensitiveBadge')}</span>
-                        </span>
-                      )}
-                      <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-3">
-                        {item.count}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+              filteredChrome.map((item) => (
+                <button
+                  key={item.domain}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={selectedDomains.has(item.domain)}
+                  onClick={() => handleToggleDomain(item.domain)}
+                  className={cn(
+                    ROW,
+                    'w-full text-left transition-colors duration-fast hover:bg-ink-fg/[0.04]',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-coral/70'
+                  )}
+                >
+                  {/* 只是画出来的：勾选由整行这个按钮报给读屏。 */}
+                  <span aria-hidden className="pointer-events-none inline-flex shrink-0">
+                    <Checkbox
+                      checked={selectedDomains.has(item.domain)}
+                      onCheckedChange={() => {}}
+                      tabIndex={-1}
+                    />
+                  </span>
+                  <Domain>{item.domain}</Domain>
+                  {item.sensitive && (
+                    <StatusText tone="warn" className="shrink-0">
+                      {t('browserPane.cookieManager.sensitiveBadge')}
+                    </StatusText>
+                  )}
+                  <span className="shrink-0 tabular-nums text-ink-fg-2">
+                    {t('browserPane.cookieManager.cookieCount', { count: item.count })}
+                  </span>
+                </button>
+              ))
             )}
           </div>
 
-          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-ink-border-soft bg-ink-2/70 px-3 py-2">
-            <button
-              type="button"
+          <div className="flex shrink-0 items-center justify-end border-t border-[var(--hairline)] px-3 py-2">
+            <Button
+              size="sm"
+              pending={importing}
               disabled={!canImportSelected}
               onClick={() => void handleImportSelected()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-coral/100 px-3 py-1.5 text-aux font-medium text-accent-fg transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              {importing ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Download size={14} />
-              )}
-              <span>
-                {importing
-                  ? t('browserPane.cookieManager.importing')
-                  : t('browserPane.cookieManager.importSelected', { count: selectedDomains.size })}
-              </span>
-            </button>
+              {!importing && <DownloadIcon size={16} />}
+              {importing
+                ? t('browserPane.cookieManager.importing')
+                : t('browserPane.cookieManager.importSelected', { count: selectedDomains.size })}
+            </Button>
           </div>
         </div>
       )}

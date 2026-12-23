@@ -36,8 +36,6 @@
     "button「前进」",
     "button「刷新」",
     "textbox「输入网址或搜索地址后回车」",
-    "button「已保存登录态」",
-    "button「从 Chrome 导入」",
     "button「关闭面板」",
     "combobox「Chrome 配置文件」 选项 Sample (Default) | Work (me@example.com)",
     "textbox「搜索 Chrome 域名…」",
@@ -45,13 +43,17 @@
     "button「全选非敏感」",
     "button「全选」",
     "button「清空选择」",
-    "checkbox「docs.example.com 12」 [已选]",
-    "checkbox「tracker.example.com 4」 [已选]",
-    "checkbox「bank.example.com 敏感/金融 6」",
-    "checkbox「a-very-long-subdomain-used-to-check-truncation.internal-tools.example.com 1」 [已选]",
+    "checkbox「docs.example.com 12 条 Cookie」 [已选]",
+    "checkbox「tracker.example.com 4 条 Cookie」 [已选]",
+    "checkbox「bank.example.com 敏感/金融 6 条 Cookie」",
+    "checkbox「a-very-long-subdomain-used-to-check-truncation.internal-tools.example.com 1 条 Cookie」 [已选]",
     "button「导入所选登录态 (3)」"
   ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "内置浏览器 / 浏览器登录态管理": [
+    "tab「已保存登录态」",
+    "tab「从 Chrome 导入」"
   ]
 }

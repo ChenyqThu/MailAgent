@@ -9,29 +9,36 @@ import '@shared/i18n'
 import type { TFunction } from 'i18next'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  ArrowRight,
-  Bell,
-  Calendar,
-  ExternalLink,
-  Inbox,
-  Power,
-  RefreshCw,
-  Settings,
-  Sparkles,
-  SquarePen
-} from 'lucide-react'
+import { Power } from 'lucide-react'
 
 import { ElectronApi } from '@shared/api/ElectronApi'
 import { createNotificationsApi } from '@shared/api/notifications'
 import type { DavMailHealthData, TodayData } from '@shared/api/types'
-import type { NotificationItem, NotificationSeverity } from '@shared/api/types/notifications'
+import type { NotificationItem } from '@shared/api/types/notifications'
 import { eventStartMs } from '@shared/components/calendar/lib/eventDays'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
+import {
+  ArrowRightIcon,
+  BellIcon,
+  Calendar,
+  CircleAlert,
+  ExternalLinkIcon,
+  InboxIcon,
+  RefreshCwIcon,
+  SettingsIcon,
+  Sparkles,
+  SquarePenIcon
+} from '@shared/components/icons'
 import { parseNotificationActions } from '@shared/components/notifications/navigation'
+import { NotificationIcon } from '@shared/components/notifications/NotificationIcon'
 import { replyWhyText } from '@shared/components/today/todaySections'
 import { resolveApiBaseUrl } from '@shared/components/settings/custom-ai/shared'
-import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
+import { ListRow } from '@shared/components/ui/ListRow'
+import { SegmentedControl } from '@shared/components/ui/segmented'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { cn } from '@shared/lib/cn'
 import {
   deferCommit,
@@ -43,6 +50,7 @@ import { describeError } from '@shared/lib/describeError'
 import { bootAppearance } from '@shared/state/appearance'
 
 import { parseTrayOpenedFocus } from './trayActions'
+import { TrayIconButton } from './TrayIconButton'
 import type { TrayFocusRequest } from './TrayNeedsMe'
 import { TraySegmentSwitch, type TraySegment } from './TraySegmentSwitch'
 
@@ -96,28 +104,9 @@ function sendTrayAction(action: TrayAction): void {
   void ipc?.invoke('tray:action', action)
 }
 
-function healthDotClass(level: DavMailHealthData['level'] | undefined): string {
-  switch (level) {
-    case 'ok':
-      return 'bg-ok'
-    case 'warning':
-      return 'bg-warn'
-    case 'critical':
-      return 'bg-fail'
-    default:
-      return 'bg-ink-fg-3'
-  }
-}
-
-function notificationDotClass(severity: NotificationSeverity): string {
-  switch (severity) {
-    case 'critical':
-      return 'bg-fail'
-    case 'warn':
-      return 'bg-coral/100'
-    default:
-      return 'bg-info'
-  }
+/** 连接正常和还没读到时只写文字，出问题才给颜色。 */
+function healthTone(level: DavMailHealthData['level'] | undefined): StatusTextTone {
+  return level === 'warning' ? 'warn' : level === 'critical' ? 'fail' : 'neutral'
 }
 
 function formatWaitAge(ms: number, t: TFunction): string {
@@ -139,6 +128,15 @@ function formatCountdown(deltaMs: number, t: TFunction): string | null {
   return remMins > 0
     ? t('tray.countdown.hoursMinutes', { h: hours, m: remMins })
     : t('tray.countdown.hours', { h: hours })
+}
+
+function feedLabel(name: string, count: number): React.ReactElement {
+  return (
+    <>
+      {name}
+      {count > 0 && <span className="tabular-nums text-ink-fg-2">{count}</span>}
+    </>
+  )
 }
 
 interface TrayPopoverAppProps {
@@ -335,17 +333,17 @@ export default function TrayPopoverApp({
   const notificationsFailed = snapshot.notificationsError != null && notifications.length === 0
 
   const failedState = (title: string, error: unknown): React.ReactElement => (
-    <div className="flex h-full min-h-[150px] flex-col items-center justify-center gap-1.5 px-4 text-center">
-      <span className="text-aux font-medium text-ink-fg-1">{title}</span>
-      <span className="text-aux text-ink-fg-3">{describeError(error, t).message}</span>
-      <button
-        type="button"
-        onClick={loadSnapshot}
-        className="mt-1 inline-flex items-center rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 py-0.5 text-aux font-medium text-ink-fg-1 transition-colors hover:bg-ink-3"
-      >
-        {t('common.reload', { defaultValue: '重新加载' })}
-      </button>
-    </div>
+    <EmptyState
+      fill
+      icon={<CircleAlert size={20} strokeWidth={1.75} className="text-fail" />}
+      title={title}
+      hint={describeError(error, t).message}
+      action={
+        <Button variant="secondary" size="sm" onClick={loadSnapshot}>
+          {t('common.reload', { defaultValue: '重新加载' })}
+        </Button>
+      }
+    />
   )
 
   const handleQuickPromptSubmit = (e: React.FormEvent<HTMLFormElement>): void => {
@@ -374,13 +372,15 @@ export default function TrayPopoverApp({
       ) : (
         <>
           {/* 1. 顶部速记栏：AI 指令输入框 + 写新邮件 + 打开主窗口 */}
-          <header className="flex shrink-0 items-center gap-1.5 border-b border-ink-border-soft/80 px-3 pb-2.5 pt-3">
-            <form
-              onSubmit={handleQuickPromptSubmit}
-              className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-ink-border-soft bg-ink-2/75 px-2.5 transition-colors focus-within:border-ink-border focus-within:bg-ink-2"
-            >
-              <Sparkles className="size-3.5 shrink-0 text-coral" aria-hidden="true" />
-              <input
+          <header className="flex shrink-0 items-center gap-1 px-3 pt-2.5">
+            <form onSubmit={handleQuickPromptSubmit} className="relative min-w-0 flex-1">
+              <Sparkles
+                size={15}
+                strokeWidth={1.75}
+                className="pointer-events-none absolute inset-y-0 left-2.5 my-auto text-ink-fg-2"
+                aria-hidden="true"
+              />
+              <Input
                 type="text"
                 value={promptText}
                 onChange={(e): void => setPromptText(e.target.value)}
@@ -388,111 +388,74 @@ export default function TrayPopoverApp({
                   defaultValue: '让 AI 查信、总结或交办…'
                 })}
                 aria-label={t('tray.newChat', { defaultValue: '新建对话' })}
-                className="min-w-0 flex-1 bg-transparent text-aux text-ink-fg placeholder:text-ink-fg-3 focus:outline-none"
+                className="pl-8"
               />
             </form>
-            <HoverTip
-              asChild
-              side="bottom"
-              text={t('tray.composeEmail', { defaultValue: '写新邮件' })}
+            <TrayIconButton
+              label={t('tray.composeEmail', { defaultValue: '写新邮件' })}
+              onClick={(): void => sendTrayAction({ kind: 'composeEmail' })}
             >
-              <button
-                type="button"
-                onClick={(): void => sendTrayAction({ kind: 'composeEmail' })}
-                aria-label={t('tray.composeEmail', { defaultValue: '写新邮件' })}
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2/75 text-ink-fg-1 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <SquarePen className="size-3.5" aria-hidden="true" />
-              </button>
-            </HoverTip>
-            <HoverTip asChild side="bottom" text={t('tray.openApp', { defaultValue: '打开窗口' })}>
-              <button
-                type="button"
-                onClick={(): void => sendTrayAction({ kind: 'openMain' })}
-                aria-label={t('tray.openApp', { defaultValue: '打开窗口' })}
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-ink-border-soft bg-ink-2/75 text-ink-fg-1 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-              >
-                <ExternalLink className="size-3.5" aria-hidden="true" />
-              </button>
-            </HoverTip>
+              <SquarePenIcon size={16} />
+            </TrayIconButton>
+            <TrayIconButton
+              label={t('tray.openApp', { defaultValue: '打开窗口' })}
+              onClick={(): void => sendTrayAction({ kind: 'openMain' })}
+            >
+              <ExternalLinkIcon size={16} />
+            </TrayIconButton>
           </header>
 
-          {/* 2. 条件显示的「下一场日程」横条（无日程自动隐藏，不占空间） */}
+          {/* 2. 条件显示的「下一场日程」（无日程自动隐藏，不占空间） */}
           {nextMeeting && nextMeetingTimeLabel && (
             <button
               type="button"
               onClick={(): void => sendTrayAction({ kind: 'openCalendarToday' })}
-              className="mx-3 mt-2.5 flex shrink-0 items-center gap-2 rounded-lg border border-coral/25 bg-coral/10 px-3 py-2 text-left transition-colors hover:bg-coral/15"
+              className="mx-3 mt-2.5 flex h-9 shrink-0 items-center gap-2 rounded-[var(--r-ctl)] bg-ink-fg/[0.05] px-2.5 text-left text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-fg/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
             >
-              <Calendar className="size-3.5 shrink-0 text-coral" aria-hidden="true" />
-              <span className="shrink-0 font-mono text-meta font-semibold tabular-nums text-coral">
-                {nextMeetingTimeLabel}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-aux font-medium text-ink-fg">
+              <Calendar
+                size={16}
+                strokeWidth={1.75}
+                className="shrink-0 text-ink-fg-2"
+                aria-hidden="true"
+              />
+              <span className="shrink-0 font-semibold tabular-nums">{nextMeetingTimeLabel}</span>
+              <span className="min-w-0 flex-1 truncate">
                 {nextMeeting.title || t('today.meet.untitled', { defaultValue: '日程事件' })}
               </span>
-              {nextCountdown ? (
-                <span className="shrink-0 font-mono text-meta tabular-nums text-ink-fg-2">
-                  {nextCountdown}
-                </span>
-              ) : (
-                <span className="shrink-0 text-aux text-ink-fg-2">
-                  {t('tray.nextUpStarted', { defaultValue: '进行中' })}
-                </span>
-              )}
+              <span className="shrink-0 tabular-nums text-ink-fg-2">
+                {nextCountdown ?? t('tray.nextUpStarted', { defaultValue: '进行中' })}
+              </span>
             </button>
           )}
 
-          {/* 3. 原生分段切换 [ 待回复邮件 N | 未读通知 M ] */}
-          <div
-            role="tablist"
-            aria-label={t('tray.openToday', { defaultValue: '今日待办' })}
-            className="mx-3 mt-2.5 grid shrink-0 grid-cols-2 gap-0.5 rounded-lg bg-ink-2/80 p-0.5"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={feed === 'replies'}
-              onClick={(): void => pickFeed('replies')}
-              className={cn(
-                'flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-aux transition-colors',
-                feed === 'replies'
-                  ? 'bg-ink-4 font-medium text-ink-fg shadow-sm'
-                  : 'text-ink-fg-2 hover:text-ink-fg'
-              )}
-            >
-              <span>{t('tray.section.pendingReplies', { defaultValue: '待回复邮件' })}</span>
-              {replies.length > 0 && (
-                <span className="font-mono text-meta tabular-nums text-ink-fg-2">
-                  {replies.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={feed === 'notifications'}
-              onClick={(): void => pickFeed('notifications')}
-              className={cn(
-                'flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-aux transition-colors',
-                feed === 'notifications'
-                  ? 'bg-ink-4 font-medium text-ink-fg shadow-sm'
-                  : 'text-ink-fg-2 hover:text-ink-fg'
-              )}
-            >
-              <span>{t('tray.section.notifications', { defaultValue: '未读通知' })}</span>
-              {notifications.length > 0 && (
-                <span className="font-mono text-meta tabular-nums text-ink-fg-2">
-                  {notifications.length}
-                </span>
-              )}
-            </button>
+          {/* 3. 待回复邮件 / 未读通知 */}
+          <div className="shrink-0 px-3 pb-1 pt-2.5">
+            <SegmentedControl<'replies' | 'notifications'>
+              value={feed}
+              onChange={pickFeed}
+              ariaLabel={t('tray.openToday', { defaultValue: '今日待办' })}
+              options={[
+                {
+                  value: 'replies',
+                  label: feedLabel(
+                    t('tray.section.pendingReplies', { defaultValue: '待回复邮件' }),
+                    replies.length
+                  )
+                },
+                {
+                  value: 'notifications',
+                  label: feedLabel(
+                    t('tray.section.notifications', { defaultValue: '未读通知' }),
+                    notifications.length
+                  )
+                }
+              ]}
+            />
           </div>
 
-          {/* 去边框悬浮高亮列表 */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2 scrollbar-thin">
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
             {!snapshot.fetched ? (
-              <div role="status" className="px-2.5 py-2">
+              <div role="status" className="px-4 py-2">
                 <span className="sr-only">{t('tray.loading')}</span>
                 <Skeleton rows={3} />
               </div>
@@ -503,52 +466,32 @@ export default function TrayPopoverApp({
                   snapshot.todayError?.error
                 )
               ) : replies.length === 0 ? (
-                <div className="flex h-full min-h-[150px] flex-col items-center justify-center gap-1.5 px-4 text-center text-ink-fg-3">
-                  <Inbox className="size-5 opacity-60" aria-hidden="true" />
-                  <span className="text-aux">
-                    {notifications.length === 0 && snapshot.notificationsError == null
+                <EmptyState
+                  fill
+                  icon={<InboxIcon size={20} />}
+                  title={
+                    notifications.length === 0 && snapshot.notificationsError == null
                       ? t('tray.emptyAll', { defaultValue: '没有待回复的邮件，也没有未读提醒' })
-                      : t('tray.emptyReplies', { defaultValue: '没有待回复的邮件' })}
-                  </span>
-                </div>
+                      : t('tray.emptyReplies', { defaultValue: '没有待回复的邮件' })
+                  }
+                />
               ) : (
-                <div className="space-y-0.5">
-                  {replies.map((item) => {
-                    const age = formatWaitAge(item.waitedMs, t)
-                    const why = replyWhyText(item, t)
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={(): void =>
-                          sendTrayAction({ kind: 'openEmail', emailId: item.link.internalId })
-                        }
-                        className="flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-ink-3/70"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="size-1.5 shrink-0 rounded-full bg-coral/100"
-                              aria-hidden="true"
-                            />
-                            <span className="truncate text-aux font-medium text-ink-fg">
-                              {item.meta || item.title}
-                            </span>
-                          </span>
-                          {age && (
-                            <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-                              {age}
-                            </span>
-                          )}
-                        </div>
-                        <span className="truncate pl-3.5 text-aux text-ink-fg-1">{item.title}</span>
-                        {why && (
-                          <span className="truncate pl-3.5 text-aux text-ink-fg-3">{why}</span>
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
+                replies.map((item) => {
+                  const why = replyWhyText(item, t)
+                  return (
+                    <ListRow
+                      key={item.id}
+                      title={item.meta || item.title}
+                      meta={formatWaitAge(item.waitedMs, t) || undefined}
+                      description={item.title}
+                      onOpen={(): void =>
+                        sendTrayAction({ kind: 'openEmail', emailId: item.link.internalId })
+                      }
+                    >
+                      {why ? <span className="block truncate text-ink-fg-2">{why}</span> : null}
+                    </ListRow>
+                  )
+                })
               )
             ) : notificationsFailed ? (
               failedState(
@@ -556,169 +499,127 @@ export default function TrayPopoverApp({
                 snapshot.notificationsError?.error
               )
             ) : notifications.length === 0 ? (
-              <div className="flex h-full min-h-[150px] flex-col items-center justify-center gap-1.5 px-4 text-center text-ink-fg-3">
-                <Bell className="size-5 opacity-60" aria-hidden="true" />
-                <span className="text-aux">
-                  {t('tray.emptyNotifications', { defaultValue: '暂无未读提醒' })}
-                </span>
-              </div>
+              <EmptyState
+                fill
+                icon={<BellIcon size={20} />}
+                title={t('tray.emptyNotifications', { defaultValue: '暂无未读提醒' })}
+              />
             ) : (
-              <div className="space-y-0.5">
-                {notifications.map((item) => {
-                  const actions = parseNotificationActions(item.payload)
-                  return (
-                    <div
-                      key={item.id}
-                      className="rounded-lg px-2.5 py-2 transition-colors hover:bg-ink-3/70"
-                    >
-                      <button
-                        type="button"
-                        onClick={(): void =>
-                          sendTrayAction({
-                            kind: 'openNotification',
-                            id: item.id,
-                            payload: item.payload
-                          })
-                        }
-                        className="flex w-full flex-col gap-0.5 text-left"
-                      >
-                        <div className="flex items-center gap-2">
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              'size-1.5 shrink-0 rounded-full',
-                              notificationDotClass(item.severity)
-                            )}
-                          />
-                          <span className="truncate text-aux font-medium text-ink-fg">
-                            {item.title}
-                          </span>
-                        </div>
-                        {item.body && (
-                          <span className="truncate pl-3.5 text-aux text-ink-fg-2">
-                            {item.body}
-                          </span>
-                        )}
-                      </button>
-                      {actions.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-3.5">
-                          {actions.map((act, idx) => (
-                            <button
-                              key={`${act.id}-${idx}`}
-                              type="button"
-                              onClick={(): void => {
-                                if (act.id === 'snooze_1h') {
-                                  snoozeUntil(item, Date.now() + SNOOZE_1H_MS)
-                                  return
-                                }
-                                sendTrayAction({
-                                  kind: 'openNotification',
-                                  id: item.id,
-                                  payload: item.payload,
-                                  action: act as unknown as Record<string, unknown>
-                                })
-                              }}
-                              className={cn(
-                                'inline-flex items-center rounded-[var(--r-ctl)] border px-2 py-0.5 text-aux font-medium transition-colors',
-                                idx === 0
-                                  ? 'border-coral/35 bg-coral/12 text-coral hover:bg-coral/18'
-                                  : 'border-ink-border bg-ink-2 text-ink-fg-1 hover:bg-ink-3'
-                              )}
-                            >
-                              {act.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {snoozeError?.id === item.id && (
-                        <p role="alert" className="mt-1 pl-3.5 text-aux text-fail">
-                          {snoozeError.message}
-                        </p>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
+              notifications.map((item) => {
+                const actions = parseNotificationActions(item.payload)
+                return (
+                  <div key={item.id} className="last:[&_[data-row-line]]:hidden">
+                    <ListRow
+                      className={cn(actions.length > 0 && 'pb-1.5 [&>[data-row-line]]:hidden')}
+                      leading={<NotificationIcon item={item} />}
+                      title={item.title}
+                      description={item.body || undefined}
+                      onOpen={(): void =>
+                        sendTrayAction({
+                          kind: 'openNotification',
+                          id: item.id,
+                          payload: item.payload
+                        })
+                      }
+                    />
+                    {actions.length > 0 && (
+                      // 左边和正文对齐：行内边距 16、图标槽 20、间隔 10。
+                      <div className="relative flex flex-wrap items-center gap-1.5 pb-3 pl-[46px] pr-4">
+                        {actions.map((act, idx) => (
+                          <Button
+                            key={`${act.id}-${idx}`}
+                            variant="secondary"
+                            size="sm"
+                            onClick={(): void => {
+                              if (act.id === 'snooze_1h') {
+                                snoozeUntil(item, Date.now() + SNOOZE_1H_MS)
+                                return
+                              }
+                              sendTrayAction({
+                                kind: 'openNotification',
+                                id: item.id,
+                                payload: item.payload,
+                                action: act as unknown as Record<string, unknown>
+                              })
+                            }}
+                          >
+                            {act.label}
+                          </Button>
+                        ))}
+                        <span
+                          aria-hidden
+                          data-row-line=""
+                          className="pointer-events-none absolute bottom-0 left-[46px] right-0 h-px bg-[var(--hairline)]"
+                        />
+                      </div>
+                    )}
+                    {snoozeError?.id === item.id && (
+                      <p role="alert" className="pb-2.5 pl-[46px] pr-4 text-aux text-fail">
+                        {snoozeError.message}
+                      </p>
+                    )}
+                  </div>
+                )
+              })
             )}
           </div>
 
           {pendingSnooze && (
             <div
               role="status"
-              className="mx-3 mb-1.5 flex shrink-0 items-center justify-between gap-2 rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-aux"
+              className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] py-1 pl-4 pr-2 text-aux"
             >
-              <span className="truncate text-ink-fg-1">{t('tray.snoozedHour')}</span>
-              <button
-                type="button"
-                onClick={(): void => pendingSnooze.undo()}
-                className="shrink-0 font-medium text-coral transition-colors hover:text-coral/80"
-              >
+              <span className="truncate text-ink-fg">{t('tray.snoozedHour')}</span>
+              <Button variant="ghost" size="sm" onClick={(): void => pendingSnooze.undo()}>
                 {t('common.undo')}
-              </button>
+              </Button>
             </div>
           )}
 
-          {/* 轻量化今日入口条 */}
-          <div className="flex shrink-0 items-center justify-end px-3 pb-1.5">
-            <button
-              type="button"
+          <div className="flex shrink-0 items-center justify-end px-2 pb-1">
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={(): void => sendTrayAction({ kind: 'openToday' })}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-aux text-ink-fg-2 transition-colors hover:text-ink-fg"
             >
-              <span>{t('tray.viewAllToday', { defaultValue: '查看今日全部待办' })}</span>
-              <ArrowRight className="size-3.5" aria-hidden="true" />
-            </button>
+              {t('tray.viewAllToday', { defaultValue: '查看今日全部待办' })}
+              <ArrowRightIcon size={16} />
+            </Button>
           </div>
         </>
       )}
 
-      {/* 4. 极简底栏：同步健康点 + 刷新 / 通知设置 / 退出 */}
-      <footer className="flex h-9 shrink-0 items-center justify-between border-t border-ink-border-soft/80 bg-ink-1/60 px-3.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            aria-hidden="true"
-            className={cn('size-2 shrink-0 rounded-full', healthDotClass(snapshot.health?.level))}
-          />
-          <span className="truncate text-aux text-ink-fg-2">{healthLabel}</span>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <HoverTip asChild side="top" text={t('tray.refresh', { defaultValue: '刷新' })}>
-            <button
-              type="button"
-              onClick={(): void => {
-                void loadSnapshot()
-                onRefresh?.()
-              }}
-              aria-label={t('tray.refresh', { defaultValue: '刷新' })}
-              className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} aria-hidden="true" />
-            </button>
-          </HoverTip>
-          <HoverTip
-            asChild
+      {/* 4. 底栏：邮件服务状态 + 刷新 / 通知设置 / 退出 */}
+      <footer className="flex h-9 shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] pl-4 pr-2">
+        <StatusText tone={healthTone(snapshot.health?.level)}>{healthLabel}</StatusText>
+        <div className="flex shrink-0 items-center">
+          <TrayIconButton
             side="top"
-            text={t('tray.settings', { defaultValue: '通知与常驻设置' })}
+            label={t('tray.refresh', { defaultValue: '刷新' })}
+            onClick={(): void => {
+              void loadSnapshot()
+              onRefresh?.()
+            }}
           >
-            <button
-              type="button"
-              onClick={(): void => sendTrayAction({ kind: 'openSettings', tab: 'notifications' })}
-              aria-label={t('tray.settings', { defaultValue: '通知与常驻设置' })}
-              className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-ink-3 hover:text-ink-fg"
-            >
-              <Settings className="size-3.5" aria-hidden="true" />
-            </button>
-          </HoverTip>
-          <HoverTip asChild side="top" text={t('tray.quit', { defaultValue: '退出 MailAgent' })}>
-            <button
-              type="button"
-              onClick={(): void => sendTrayAction({ kind: 'quitApp' })}
-              aria-label={t('tray.quit', { defaultValue: '退出 MailAgent' })}
-              className="inline-flex size-7 items-center justify-center rounded-md text-ink-fg-2 transition-colors hover:bg-fail/15 hover:text-fail"
-            >
-              <Power className="size-3.5" aria-hidden="true" />
-            </button>
-          </HoverTip>
+            <RefreshCwIcon
+              size={16}
+              className={cn(loading && 'animate-spin motion-reduce:animate-none')}
+            />
+          </TrayIconButton>
+          <TrayIconButton
+            side="top"
+            label={t('tray.settings', { defaultValue: '通知与常驻设置' })}
+            onClick={(): void => sendTrayAction({ kind: 'openSettings', tab: 'notifications' })}
+          >
+            <SettingsIcon size={16} />
+          </TrayIconButton>
+          <TrayIconButton
+            side="top"
+            label={t('tray.quit', { defaultValue: '退出 MailAgent' })}
+            onClick={(): void => sendTrayAction({ kind: 'quitApp' })}
+          >
+            <Power strokeWidth={1.75} aria-hidden="true" />
+          </TrayIconButton>
         </div>
       </footer>
     </div>

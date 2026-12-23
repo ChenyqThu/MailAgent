@@ -11,22 +11,7 @@ import {
   type WheelEvent
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Code2,
-  ExternalLink,
-  KeyRound,
-  Maximize2,
-  MoreHorizontal,
-  PanelRight,
-  Plus,
-  Power,
-  RefreshCw,
-  RotateCcw,
-  RotateCw,
-  X
-} from 'lucide-react'
+import { Power } from 'lucide-react'
 
 import type { ManagedBrowserTabInfo } from '@shared/api/types'
 import { COMPUTER_USE_IPC } from '@shared/computerUseOverlayContract'
@@ -35,7 +20,26 @@ import type {
   EmbeddedBrowserPreloadApi,
   EmbeddedBrowserState
 } from '@shared/embeddedBrowserContract'
+import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CircleAlert,
+  Code,
+  ExternalLinkIcon,
+  Globe,
+  KeyRoundIcon,
+  Loader2,
+  Maximize2Icon,
+  MoreHorizontal,
+  PanelRightIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
+  RotateCwIcon,
+  X
+} from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
@@ -783,7 +787,7 @@ export function ManagedBrowserPane({
       kind: 'action',
       id: 'cookies',
       label: t('browserPane.manageCookies'),
-      icon: <KeyRound size={14} />,
+      icon: <KeyRoundIcon size={14} />,
       onSelect: () => setCookiePanelOpen((prev) => !prev)
     },
     ...(nativeBrowser
@@ -792,14 +796,14 @@ export function ManagedBrowserPane({
             kind: 'action' as const,
             id: 'devtools',
             label: t('browserPane.openDevTools'),
-            icon: <Code2 size={14} />,
+            icon: <Code size={14} />,
             onSelect: handleOpenDevTools
           },
           {
             kind: 'action' as const,
             id: 'system',
             label: t('chat.inspector.openInSystemBrowser'),
-            icon: <ExternalLink size={14} />,
+            icon: <ExternalLinkIcon size={14} />,
             onSelect: handleOpenInSystemBrowser
           },
           { kind: 'separator' as const, id: 'session' },
@@ -807,7 +811,7 @@ export function ManagedBrowserPane({
             kind: 'action' as const,
             id: 'reset',
             label: t('browserPane.resetSession'),
-            icon: <RotateCcw size={14} />,
+            icon: <RotateCcwIcon size={14} />,
             onSelect: handleResetSession
           }
         ]
@@ -816,7 +820,7 @@ export function ManagedBrowserPane({
             kind: 'action' as const,
             id: 'chrome',
             label: t('browserPane.openExternalChrome'),
-            icon: <ExternalLink size={14} />,
+            icon: <ExternalLinkIcon size={14} />,
             onSelect: handleLaunchExternalChrome
           },
           { kind: 'separator' as const, id: 'session' },
@@ -899,7 +903,7 @@ export function ManagedBrowserPane({
               onClick={() => openNewTab('about:blank')}
               className={ICON_BTN}
             >
-              <Plus aria-hidden />
+              <PlusIcon size={16} />
             </Button>
           </HoverTip>
         </div>
@@ -939,7 +943,7 @@ export function ManagedBrowserPane({
               onClick={onPopOutTab}
               className={ICON_BTN}
             >
-              <Maximize2 aria-hidden />
+              <Maximize2Icon size={16} />
             </Button>
           </HoverTip>
         )}
@@ -953,7 +957,7 @@ export function ManagedBrowserPane({
               onClick={onReturnToSidebar}
               className={ICON_BTN}
             >
-              <PanelRight aria-hidden />
+              <PanelRightIcon size={16} />
             </Button>
           </HoverTip>
         )}
@@ -1012,7 +1016,7 @@ export function ManagedBrowserPane({
             onClick={goBack}
             className={ICON_BTN}
           >
-            <ArrowLeft aria-hidden />
+            <ArrowLeftIcon size={16} />
           </Button>
         </HoverTip>
         <HoverTip asChild side="bottom" text={t('browserPane.forward')}>
@@ -1025,7 +1029,7 @@ export function ManagedBrowserPane({
             onClick={goForward}
             className={ICON_BTN}
           >
-            <ArrowRight aria-hidden />
+            <ArrowRightIcon size={16} />
           </Button>
         </HoverTip>
         <HoverTip asChild side="bottom" text={t('browserPane.reload')}>
@@ -1037,7 +1041,10 @@ export function ManagedBrowserPane({
             onClick={reloadPage}
             className={ICON_BTN}
           >
-            <RotateCw aria-hidden className={cn(nativeMeta.loading && 'animate-spin')} />
+            <RotateCwIcon
+              size={16}
+              className={cn(nativeMeta.loading && 'animate-spin motion-reduce:animate-none')}
+            />
           </Button>
         </HoverTip>
         <Input
@@ -1093,51 +1100,51 @@ export function ManagedBrowserPane({
             />
           </div>
         ) : nativeBrowser ? null : showSetupCard ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-ink-1 p-6">
-            <div className="flex max-w-sm flex-col items-center gap-3 text-center">
-              <div className="text-body font-medium text-ink-fg">
-                {errorCode === 'E_RUNTIME_NOT_INSTALLED'
-                  ? t('browserPane.notInstalledTitle')
-                  : t('browserPane.modeUnsupportedTitle')}
-              </div>
-              <p className="text-aux text-ink-fg-2">
-                {errorCode === 'E_RUNTIME_NOT_INSTALLED'
-                  ? t('browserPane.notInstalledHint')
-                  : t('browserPane.modeUnsupportedHint')}
-              </p>
-              {onOpenConnectors && (
-                <Button type="button" onClick={onOpenConnectors}>
-                  {t('browserPane.openConnectors')}
-                </Button>
+          <div className="absolute inset-0 bg-ink-1">
+            <EmptyState
+              fill
+              icon={<Globe size={20} strokeWidth={1.75} />}
+              title={t(
+                errorCode === 'E_RUNTIME_NOT_INSTALLED'
+                  ? 'browserPane.notInstalledTitle'
+                  : 'browserPane.modeUnsupportedTitle'
               )}
-            </div>
+              hint={t(
+                errorCode === 'E_RUNTIME_NOT_INSTALLED'
+                  ? 'browserPane.notInstalledHint'
+                  : 'browserPane.modeUnsupportedHint'
+              )}
+              action={
+                onOpenConnectors && (
+                  <Button type="button" onClick={onOpenConnectors}>
+                    {t('browserPane.openConnectors')}
+                  </Button>
+                )
+              }
+            />
           </div>
         ) : connStatus === 'disconnected' || connStatus === 'error' ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-ink-1/90 p-6">
-            <div className="flex max-w-sm flex-col items-center gap-3 text-center">
-              <div className="text-body font-medium text-ink-fg">
-                {t('browserPane.disconnected')}
-              </div>
-              {errorFailure !== null && (
-                <>
-                  <p className="text-aux text-ink-fg-2">{errorFailure.message}</p>
-                  <CopyDetailsButton details={errorFailure.details} />
-                </>
-              )}
-              <Button type="button" variant="secondary" onClick={handleReconnect}>
-                <RefreshCw aria-hidden />
-                {t('browserPane.reconnect')}
-              </Button>
-            </div>
+          <div className="absolute inset-0 bg-ink-1/90">
+            <EmptyState
+              fill
+              icon={<CircleAlert size={20} strokeWidth={1.75} className="text-fail" />}
+              title={t('browserPane.disconnected')}
+              hint={errorFailure?.message}
+              action={
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="secondary" onClick={handleReconnect}>
+                    <RefreshCwIcon size={16} />
+                    {t('browserPane.reconnect')}
+                  </Button>
+                  {errorFailure !== null && <CopyDetailsButton details={errorFailure.details} />}
+                </div>
+              }
+            />
           </div>
         ) : !hasFrame ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="flex items-center gap-2 text-aux text-ink-fg-2">
-              <RefreshCw
-                size={14}
-                aria-hidden
-                className="animate-spin motion-reduce:animate-none"
-              />
+              <Loader2 size={14} aria-hidden className="animate-spin motion-reduce:animate-none" />
               <span>{t('browserPane.connecting')}</span>
             </div>
           </div>

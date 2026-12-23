@@ -32,6 +32,7 @@ const offline = (): Promise<never> => Promise.reject(new TypeError('Failed to fe
 const today = (reply: unknown[] = []): unknown => ({ reply, nextHardPoint: null })
 const notification = {
   id: 7,
+  category: 'action_required',
   title: '审批等你处理',
   body: '',
   severity: 'info',

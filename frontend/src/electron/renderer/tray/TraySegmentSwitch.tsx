@@ -35,11 +35,7 @@ export function TraySegmentSwitch({
   }
 
   return (
-    <div
-      role="tablist"
-      aria-label={t('tray.segment.label')}
-      className="mx-3 mt-3 grid shrink-0 grid-cols-2 gap-0.5 rounded-lg bg-ink-2/80 p-0.5"
-    >
+    <div role="tablist" aria-label={t('tray.segment.label')} className="seg mx-3 mt-3 shrink-0">
       {SEGMENTS.map((segment) => {
         const selected = value === segment
         return (
@@ -56,10 +52,8 @@ export function TraySegmentSwitch({
             onClick={(): void => onChange(segment)}
             onKeyDown={(event): void => move(event, segment)}
             className={cn(
-              'flex items-center justify-center rounded-md px-2 py-1 text-aux outline-none transition-colors focus-visible:ring-2 focus-visible:ring-coral/70',
-              selected
-                ? 'bg-ink-4 font-medium text-ink-fg shadow-sm'
-                : 'text-ink-fg-2 hover:text-ink-fg'
+              'h-7 flex-1 justify-center outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+              selected && 'on'
             )}
           >
             {segment === 'needs-me' ? t('tray.segment.needsMe') : t('tray.segment.feed')}

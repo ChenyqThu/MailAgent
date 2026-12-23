@@ -1439,6 +1439,7 @@
       "storedLoadFailed": "已保存的登录态没加载出来",
       "chromeLoadFailed": "没能读取 Chrome 里的登录态",
       "emptyStored": "内置浏览器暂未保存任何站点 Cookie",
+      "noMatch": "没有匹配的域名",
       "goImport": "从 Chrome 导入登录态",
       "cookieCount": "{count} 条 Cookie",
       "clearDomain": "清除此站点登录态",

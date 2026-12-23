@@ -1439,6 +1439,7 @@
       "storedLoadFailed": "Couldn't load saved logins",
       "chromeLoadFailed": "Couldn't read logins from Chrome",
       "emptyStored": "No saved site cookies yet",
+      "noMatch": "No matching domains",
       "goImport": "Import from Chrome",
       "cookieCount": "{count} cookies",
       "clearDomain": "Sign out of this site",

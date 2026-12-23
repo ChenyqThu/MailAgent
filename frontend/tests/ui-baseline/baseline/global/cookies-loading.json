@@ -36,8 +36,6 @@
     "button「前进」",
     "button「刷新」",
     "textbox「输入网址或搜索地址后回车」",
-    "button「已保存登录态」",
-    "button「从 Chrome 导入」",
     "button「关闭面板」",
     "combobox「Chrome 配置文件」 选项 Sample (Default) | Work (me@example.com)",
     "textbox「搜索 Chrome 域名…」",
@@ -46,5 +44,9 @@
   ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "内置浏览器 / 浏览器登录态管理": [
+    "tab「已保存登录态」",
+    "tab「从 Chrome 导入」"
   ]
 }
