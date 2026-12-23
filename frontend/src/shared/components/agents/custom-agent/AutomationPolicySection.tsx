@@ -240,9 +240,7 @@ export function AutomationPolicySection({
   const actionSummary =
     capability === 'domain_write'
       ? tool && toolTitle(tool, t).text
-      : capability === 'web'
-        ? origin.trim()
-        : `${interpreter.trim()} ${entryAbs}`.trim()
+      : `${interpreter.trim()} ${entryAbs}`.trim()
   const modeLabel = derivedMode
     ? t(`agents.custom.policy.mode.${derivedMode}`)
     : t('agents.custom.policy.mode.none')
@@ -682,11 +680,19 @@ export function AutomationPolicySection({
         open={confirming}
         onOpenChange={setConfirming}
         title={t('agents.custom.policy.warnTitle')}
-        description={t('agents.custom.policy.warnBody', {
-          agent: agentTitle,
-          action: actionSummary,
-          mode: modeLabel
-        })}
+        description={
+          capability === 'web'
+            ? t('agents.custom.policy.warnBodyWeb', {
+                agent: agentTitle,
+                origin: origin.trim(),
+                mode: modeLabel
+              })
+            : t('agents.custom.policy.warnBody', {
+                agent: agentTitle,
+                action: actionSummary,
+                mode: modeLabel
+              })
+        }
         confirmLabel={t('agents.custom.policy.confirmCreate')}
         busy={creating}
         onConfirm={onConfirmCreate}

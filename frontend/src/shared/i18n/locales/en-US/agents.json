@@ -1118,6 +1118,7 @@
         "originHint": "With “Allowlisted domains only”, it can open this site without asking you. Saved as protocol://domain:port; a different port or subdomain counts as a different site, and subdomains aren't included automatically.",
         "warnTitle": "High risk: approval-free execution",
         "warnBody": "Once created, \"{agent}\" will execute {action} without asking you. The rule only applies to {mode}; delete it to restore per-action approval.",
+        "warnBodyWeb": "Once created, \"{agent}\" will open {origin} without asking you. The rule only applies to {mode}; delete it to restore per-action approval.",
         "confirmCreate": "I understand — create the rule",
         "create": "Create",
         "cancel": "Cancel",

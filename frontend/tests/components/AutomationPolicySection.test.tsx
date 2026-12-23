@@ -323,6 +323,7 @@ describe('新建规则', () => {
     fireEvent.click(screen.getByRole('button', { name: '创建' }))
     expect(chat.createPolicyRule).not.toHaveBeenCalled()
     const confirm = screen.getByRole('alertdialog', { name: '高危：免审批自动执行' })
+    expect(within(confirm).getByText(/将在无人确认时访问 docs\.example\.com/)).toBeTruthy()
     expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: '取消' }))
     fireEvent.click(within(confirm).getByRole('button', { name: '我已了解，创建规则' }))
     expect(chat.createPolicyRule).toHaveBeenCalledWith({
