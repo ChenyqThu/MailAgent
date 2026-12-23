@@ -146,9 +146,9 @@
         "needsAction": "Needs action",
         "needsActionShape": "Outlined",
         "declined": "Declined",
-        "declinedShape": "Strikethrough + gray",
+        "declinedShape": "Faded, struck through",
         "cancelled": "Cancelled",
-        "cancelledShape": "Strikethrough + dimmed"
+        "cancelledShape": "Faded, struck through"
       },
       "info": "Legend and sync details"
     },

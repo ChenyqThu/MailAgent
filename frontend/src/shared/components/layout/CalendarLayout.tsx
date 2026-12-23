@@ -71,12 +71,6 @@ import { CALENDAR_VIEWS } from '@shared/router-instance'
 import { PageFrame } from './PageFrame'
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
 
-// Lane D — 视图切换 cue: fade + x:±16 方向位移 (subtle, 非 parallax).
-// 方向按 CALENDAR_VIEWS 索引差符号推导: 前进 (索引增大) dir=+1 (新视图从右
-// x:+16 进), 后退 dir=-1 (从左). 切 view 时内部 view 分支整段 remount, 外层
-// 包裹 div (持 ref) key 不变 → 对包裹做新内容入场 fromTo (旧 DOM 已被 React
-// 同步替换, 无法退场动画; 入场淡入替换符合 §4.5 内容区瞬切语义).
-
 /** 这一场在日历上显示在哪一天（刚改过期、还没同步回来的按新时间算）。 */
 function shownDay(occ: CalendarEventOccurrence): Date {
   const override = useCalendarTimeOverrides.getState().overrides[occurrenceKey(occ)]
@@ -190,8 +184,8 @@ export function CalendarLayout(): React.ReactElement {
     [navigate, view, setCurrentDate]
   )
 
-  // Lane D — 视图切换入场动画. 包裹 view 区的稳定容器 (key 不变, 内部 view
-  // remount), prevView 记上一视图算方向. reduced-motion 整段短路 (无 set/无 tween).
+  // 换视图时新视图原地淡入，不左右移动：日、周、月是同一段时间的不同画法，没有前后方向。
+  // 翻页的滑动在各视图里 (usePageTurn)。
   const viewScopeRef = useRef<HTMLDivElement>(null)
   const firstClickRef = useRef<EventTarget | null>(null)
   const prevViewRef = useRef<CalendarView>(view)
@@ -203,12 +197,7 @@ export function CalendarLayout(): React.ReactElement {
       const prev = prevViewRef.current
       prevViewRef.current = view
       if (reduceMotion || prev === view) return
-      const dir = Math.sign(CALENDAR_VIEWS.indexOf(view) - CALENDAR_VIEWS.indexOf(prev)) || 1
-      gsap.fromTo(
-        el,
-        { autoAlpha: 0, x: dir * 16 },
-        { autoAlpha: 1, x: 0, duration: DUR.base, overwrite: 'auto' }
-      )
+      gsap.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: DUR.fast, overwrite: 'auto' })
     },
     { dependencies: [view, reduceMotion], scope: viewScopeRef }
   )

@@ -334,9 +334,9 @@ describe('CalendarStatusLegend (F3 图例)', () => {
       'cancelled'
     ])
     expect(screen.getByText('暂定')).toBeTruthy()
-    expect(screen.getByText('斜纹填充')).toBeTruthy()
+    expect(screen.getByText('斜纹')).toBeTruthy()
     expect(screen.getByText('待回复')).toBeTruthy()
-    expect(screen.getByText('空心描边')).toBeTruthy()
+    expect(screen.getByText('空心加描边')).toBeTruthy()
     expect(screen.getByText('已拒绝')).toBeTruthy()
     expect(screen.getByText('已取消')).toBeTruthy()
   })

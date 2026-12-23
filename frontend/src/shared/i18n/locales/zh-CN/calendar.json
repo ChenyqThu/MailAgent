@@ -124,13 +124,13 @@
       "legend": {
         "title": "日程状态图例",
         "tentative": "暂定",
-        "tentativeShape": "斜纹填充",
+        "tentativeShape": "斜纹",
         "needsAction": "待回复",
-        "needsActionShape": "空心描边",
+        "needsActionShape": "空心加描边",
         "declined": "已拒绝",
-        "declinedShape": "删除线 + 灰",
+        "declinedShape": "变淡加删除线",
         "cancelled": "已取消",
-        "cancelledShape": "删除线 + 深灰"
+        "cancelledShape": "变淡加删除线"
       },
       "info": "图例和同步详情"
     },

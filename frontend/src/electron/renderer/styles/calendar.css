@@ -926,35 +926,29 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   flex-shrink: 0;
   box-sizing: border-box;
 }
+/* 色块和网格里的卡片同一套画法。 */
 .cal-legend-swatch[data-kind='tentative'] {
   background: repeating-linear-gradient(
-    135deg,
-    rgb(var(--cal-src-mail) / 0.26) 0 3px,
-    rgb(var(--cal-src-mail) / 0.1) 3px 7px
+    -45deg,
+    rgb(var(--cal-src-mail) / 0.22) 0 6px,
+    rgb(var(--ink-1)) 6px 10px
   );
 }
 .cal-legend-swatch[data-kind='needs-action'] {
-  background: rgb(var(--cal-src-mail) / 0.15);
-  box-shadow: inset 0 0 0 1px rgb(var(--cal-src-mail));
+  background: rgb(var(--ink-1));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-fg-3));
 }
-.cal-legend-swatch[data-kind='declined'] {
-  background: rgb(var(--c-norm) / 0.12);
-}
-.cal-legend-swatch[data-kind='cancelled'] {
-  background: rgb(var(--c-low) / 0.07);
+.cal-legend-swatch:is([data-kind='declined'], [data-kind='cancelled']) {
+  background: rgb(var(--cal-src-mail) / 0.22);
+  opacity: 0.55;
 }
 .cal-legend-label {
   font-size: 13px;
   color: rgb(var(--ink-fg));
   white-space: nowrap;
 }
-.cal-legend-label[data-kind='declined'] {
+.cal-legend-label:is([data-kind='declined'], [data-kind='cancelled']) {
   text-decoration: line-through;
-  color: rgb(var(--c-norm));
-}
-.cal-legend-label[data-kind='cancelled'] {
-  text-decoration: line-through;
-  color: rgb(var(--c-low));
 }
 .cal-legend-shape {
   font-size: 13px;
