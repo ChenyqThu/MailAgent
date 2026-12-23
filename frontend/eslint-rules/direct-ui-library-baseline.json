@@ -1,5 +1,4 @@
 {
-  "src/electron/renderer/computer-use/ComputerUseOverlayApp.tsx": 1,
   "src/electron/renderer/tray/TrayPopoverApp.tsx": 1,
   "src/shared/agent-activity/ActivityStepList.tsx": 2,
   "src/shared/agent-activity/OutputCard.tsx": 4,
@@ -65,7 +64,6 @@
   "src/shared/components/command/useOpenObjectCommands.ts": 2,
   "src/shared/components/contacts/ContactProfileCard.tsx": 1,
   "src/shared/components/contacts/detail/ContactFieldRows.tsx": 3,
-  "src/shared/components/davmail/DavMailManagedCard.tsx": 1,
   "src/shared/components/dev/popmenu-showcase/index.tsx": 1,
   "src/shared/components/dev/popmenu-showcase/scenesChat.tsx": 14,
   "src/shared/components/dev/popmenu-showcase/scenesComposer.tsx": 18,

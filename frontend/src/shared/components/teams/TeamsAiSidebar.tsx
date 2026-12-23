@@ -873,7 +873,10 @@ export function TeamsAiSidebar({
                   data-testid="teams-digest-settings-btn"
                   aria-label={t('teams.aiSidebar.digestModelSettings')}
                   onClick={() => {
-                    void router.navigate({ to: '/settings', search: { tab: 'ai' } })
+                    void router.navigate({
+                      to: '/settings',
+                      search: { tab: 'ai', anchor: AI_TAB_ANCHOR_IDS.teamsDigest }
+                    })
                     scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.teamsDigest)
                   }}
                   className="w-7 px-0 text-ink-fg-2"

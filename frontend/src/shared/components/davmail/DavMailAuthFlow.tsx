@@ -280,7 +280,7 @@ export function DavMailAuthFlow({
       <Button
         ref={submitRef}
         type="button"
-        variant={needsNewLink ? 'secondary' : 'default'}
+        variant={needsNewLink || session === null ? 'secondary' : 'default'}
         size="sm"
         disabled={!canSubmit && !submitting}
         pending={submitting}

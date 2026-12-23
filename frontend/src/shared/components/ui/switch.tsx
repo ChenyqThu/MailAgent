@@ -2,10 +2,7 @@
 //
 // Geometry follows mockup-settings.html `.tog`:
 //   track 32×18, thumb 14×14, thumb-travel 14 (i.e. 1+14+1+14+1 = 33 ≈ 32 with
-//   the right-side gap collapsing on `[data-state=checked]`). Sprint 18 PR C
-//   will hoist these to :root vars (--tog-w / --tog-h / --tog-thumb) so the
-//   single source of truth is in CSS not 11 component files; until then the
-//   numbers live inline to keep this PR independently shippable.
+//   the right-side gap collapsing on `[data-state=checked]`).
 //
 // `data-[state=checked]` swaps `bg-ink-4` → `bg-coral` and translates the
 // thumb 14px right. Border swap to `border-coral-hover` echoes the mockup's

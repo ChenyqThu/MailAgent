@@ -87,6 +87,18 @@ afterEach(() => {
 })
 
 describe('DavMailReauthDialog — 获取链接', () => {
+  test('同一时间只有一个强调色按钮：先是打开登录页，拿到链接后是完成认证', async () => {
+    const primary = (): (string | null)[] =>
+      screen
+        .getAllByRole('button')
+        .filter((b) => b.classList.contains('bg-coral/100'))
+        .map((b) => b.textContent)
+    renderDialog()
+    expect(primary()).toEqual(['在浏览器中打开登录页'])
+    await startSession()
+    expect(primary()).toEqual(['完成认证'])
+  })
+
   test('打开弹窗不调 start；点按钮才调，并在浏览器打开授权链接', async () => {
     renderDialog()
     expect(hoisted.startReauth).not.toHaveBeenCalled()

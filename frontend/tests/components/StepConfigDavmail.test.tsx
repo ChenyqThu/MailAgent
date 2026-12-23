@@ -298,7 +298,7 @@ describe('StepConfig 说明还差哪几项', () => {
     invokeMock.mockResolvedValue(makeStatus({ installed: true, running: true }))
     render(<Harness initialForm={{ USER_EMAIL: 'a@corp.com', DAVMAIL_MANAGED: true }} />)
     const pill = await screen.findByText('运行中')
-    expect(pill.getAttribute('title')).toMatch(/收信端口 \d+，发信端口 \d+/)
+    expect(pill.closest('[title]')?.getAttribute('title')).toMatch(/收信端口 \d+，发信端口 \d+/)
     expect(document.body.textContent).not.toMatch(/IMAP \d|SMTP \d/)
   })
 

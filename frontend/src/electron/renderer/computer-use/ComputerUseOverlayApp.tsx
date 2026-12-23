@@ -2,8 +2,8 @@ import '@shared/i18n'
 
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Square } from 'lucide-react'
 
+import { StopIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import {
   COMPUTER_USE_IPC,
@@ -132,7 +132,7 @@ export default function ComputerUseOverlayApp(): React.ReactElement | null {
             </span>
           )}
           <Button size="sm" className="shrink-0" disabled={stopping} onClick={handleStop}>
-            <Square fill="currentColor" />
+            <StopIcon />
             {stopping ? t('computerUseOverlay.stopping') : t('computerUseOverlay.stopTakeover')}
           </Button>
         </div>

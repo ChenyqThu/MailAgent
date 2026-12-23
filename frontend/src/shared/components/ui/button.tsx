@@ -31,8 +31,8 @@ const buttonVariants = cva(
     variants: {
       // §9.3 Active/pressed: coral CTAs get `active:scale-[0.98]`, ghost gets
       // `active:bg-ink-4` (one tier deeper than hover), never an opacity dip.
-      // Disabled coral swaps to `coral-dim` (§9.4) so it reads as "the disabled
-      // accent" rather than muddied gray.
+      // 置灰时的底色是 `coral-dim`：浅色下压深一档，深色下就是强调色本身。再叠一半透明后，
+      // 字和底的对比都在 2.6 以上，仍看得清。
       variant: {
         default:
           'bg-coral/100 text-accent-fg hover:bg-coral-hover active:scale-[0.98] disabled:bg-coral-dim',

@@ -58,15 +58,10 @@
   },
   "sessions": {
     "title": "AI chat history",
-    "count": "{n, plural, =1 {# chat} other {# chats}}",
     "searchPlaceholder": "Search chats…",
-    "filterLabel": "Filter by AI service",
-    "filterAll": "All",
     "untitled": "Untitled chat",
     "noMatchTitle": "No matching chats",
-    "clearSearch": "Clear search",
-    "noMatchHint": "Try a different keyword or switch the AI service filter",
-    "deleted": "Chat deleted"
+    "clearSearch": "Clear search"
   },
   "generalAgent": {
     "title": "General Agent",

@@ -58,15 +58,10 @@
   },
   "sessions": {
     "title": "AI 对话历史",
-    "count": "{n} 个对话",
     "searchPlaceholder": "搜索对话…",
-    "filterLabel": "按 AI 服务筛选",
-    "filterAll": "全部",
     "untitled": "未命名对话",
     "noMatchTitle": "没有匹配的对话",
-    "clearSearch": "清除搜索",
-    "noMatchHint": "换个关键词，或换一个 AI 服务筛选",
-    "deleted": "已删除对话"
+    "clearSearch": "清除搜索"
   },
   "generalAgent": {
     "title": "通用 Agent",

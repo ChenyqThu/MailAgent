@@ -2,8 +2,7 @@
 //
 // Geometry follows mockup-settings.html `.rad`:
 //   outer ring 14×14, border 1.5px ink-fg-3, accent border on checked.
-//   Inner dot 6×6 coral. Sprint 18 PR C hoists `--rad-size / --rad-dot` to
-//   :root; here we keep the values inline so this PR ships alone.
+//   Inner dot 6×6 coral.
 
 import * as React from 'react'
 import * as RadioGroupPrimitive from '@radix-ui/react-radio-group'

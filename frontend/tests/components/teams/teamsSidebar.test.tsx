@@ -13,6 +13,8 @@ import type {
 } from '@shared/api/teams'
 import { TeamsAiSidebar } from '@shared/components/teams/TeamsAiSidebar'
 import { formatTeamsTimestamp } from '@shared/components/teams/teamsMessageHelpers'
+import { resolveSettingsLocation } from '@shared/lib/settingsPages'
+import { AI_TAB_ANCHOR_IDS } from '@shared/lib/settingsTabs'
 
 const CONV = '19:room@thread.v2'
 const SENT_AT = 1_768_920_000_000
@@ -63,6 +65,13 @@ const api = {
   approveProposal: vi.fn(),
   discardOutbound: vi.fn()
 }
+
+const navigateMock = vi.fn()
+
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useRouter: () => ({ navigate: navigateMock })
+}))
 
 vi.mock('@shared/api/teams', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@shared/api/teams')>()),
@@ -199,6 +208,18 @@ describe('没有内容的分块', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '重新加载' })[0]!)
     await waitFor(() => expect(screen.queryByText('建议草稿没有读出来')).toBeNull())
     expect(api.listOutbound).toHaveBeenCalledWith(CONV, { limit: 50 })
+  })
+})
+
+test('摘要模型的设置按钮打开「模型」页，并滚到摘要那一节', async () => {
+  renderSidebar()
+  fireEvent.click(await screen.findByTestId('teams-digest-settings-btn'))
+  const { to, search } = navigateMock.mock.calls[0]![0]
+  expect(to).toBe('/settings')
+  expect(resolveSettingsLocation(search)).toEqual({
+    tab: 'ai',
+    section: 'models',
+    anchor: AI_TAB_ANCHOR_IDS.teamsDigest
   })
 })
 

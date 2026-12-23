@@ -14,7 +14,6 @@ import { Loader } from '@shared/components/ui/loader'
 import { NumberTicker } from '@shared/components/ui/number-ticker'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { RadioGroup, RadioGroupItem } from '@shared/components/ui/radio-group'
-import { SectionAnchorNav } from '@shared/components/ui/section-anchor-nav'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { Select, SelectTrigger, SelectValue } from '@shared/components/ui/select'
 import { Separator } from '@shared/components/ui/separator'
@@ -447,9 +446,6 @@ export function ExistingStates({ settings }: { settings: Settings }): React.Reac
             <span className="px-3 py-1.5">事项</span>
           </SharedLayoutBg>
         </Specimen>
-        <Specimen name="SectionAnchorNav">
-          <AnchorDemo />
-        </Specimen>
       </Board>
     </>
   )
@@ -476,15 +472,6 @@ function Segments(): React.ReactElement {
         <SegmentedControl
           ariaLabel="视图"
           size="sm"
-          value={value}
-          onChange={setValue}
-          options={options}
-        />
-      </Cell>
-      <Cell label="强调">
-        <SegmentedControl
-          ariaLabel="视图"
-          tone="accent"
           value={value}
           onChange={setValue}
           options={options}
@@ -550,31 +537,5 @@ function BoardDemo(): React.ReactElement {
         </button>
       )}
     />
-  )
-}
-
-function AnchorDemo(): React.ReactElement {
-  const scroller = useRef<HTMLDivElement>(null)
-  const items = [
-    { id: 'g-anchor-1', label: '账户' },
-    { id: 'g-anchor-2', label: '签名' },
-    { id: 'g-anchor-3', label: '自动回复' }
-  ]
-  return (
-    <div className="flex w-full max-w-[440px] gap-6">
-      <SectionAnchorNav
-        className="w-[120px] shrink-0"
-        ariaLabel="本页内容"
-        items={items}
-        scrollContainerRef={scroller}
-      />
-      <div ref={scroller} className="h-[120px] flex-1 overflow-y-auto">
-        {items.map((item) => (
-          <div key={item.id} id={item.id} className="h-[90px] text-aux text-ink-fg-2">
-            {item.label}
-          </div>
-        ))}
-      </div>
-    </div>
   )
 }

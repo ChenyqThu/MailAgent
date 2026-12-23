@@ -2,8 +2,7 @@
 //
 // Geometry follows mockup-settings.html `.slider-*`:
 //   track 4px high ink-fg-on-ink-4, thumb 16×16 white with 1px ink-border
-//   outline + Level-1 drop shadow. Sprint 18 PR C hoists --slider-track-h /
-//   --slider-thumb-size to :root.
+//   outline + Level-1 drop shadow.
 //
 // Thumb shadow uses `rgb(var(--ink-border))` — a CSS var reference, NOT a
 // raw hex; DESIGN.md §14 #1 (no raw hex) is satisfied.

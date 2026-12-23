@@ -2,8 +2,6 @@
 
 import * as React from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-// 图标库里没有方形「停止」，单独从 lucide 引。
-import { Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { DavMailReauthResult, DavMailReauthStart, MailApi } from '@shared/api/types'
@@ -12,6 +10,7 @@ import {
   CircleAlert,
   PlayIcon,
   RefreshCwIcon,
+  StopIcon,
   TriangleAlert
 } from '@shared/components/icons'
 import { AdvancedDisclosure } from '@shared/components/settings/parts/AdvancedDisclosure'
@@ -654,7 +653,7 @@ function DavMailManagedCardBody({ userEmail }: DavMailManagedCardProps): React.R
               pending={busyAction === 'stop'}
               onClick={() => void handleLifecycle('stop')}
             >
-              <Square />
+              <StopIcon />
               {t('settings.accounts.davmail.managed.stopAction')}
             </Button>
           </>

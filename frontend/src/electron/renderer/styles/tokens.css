@@ -63,7 +63,7 @@
   /* 默认强调色：陶土橙。其余八种在下面按 data-accent 切换。 */
   --c-accent: 242 146 92;
   --c-accent-hi: 224 129 76;
-  --c-accent-dim: 140 70 30;
+  --c-accent-dim: var(--c-accent); /* 主按钮置灰时的底色；深色下压暗会看不清近黑的字 */
 
   /* 强调色底上的字：深色下强调色偏亮，用近黑；浅色下强调色够深，用白（在浅色块里覆盖）。 */
   --c-accent-fg: 15 16 21;
@@ -194,29 +194,6 @@
   --unread-dot-top: 37px;
   --unread-dot-left: 17px;
 
-  /* Sprint 18 — Settings 三列 + Tile + Control 几何 SSoT.
-   * mockup-settings.html 的数值集中在此, parts/EnvField / parts/Section /
-   * parts/Row / ui/switch / ui/radio-group / ui/slider 都通过 Tailwind
-   * arbitrary value `var(--name, default)` 读取. 调整一处 :root 改全局,
-   * 跟 Sprint 17 EmailRow 几何 SSoT 同款 pattern.
-   *
-   * Layout (mockup main row 800px 内):
-   *   --settings-rail-w        200  Settings 节 nav 宽 (review round 6: +20px, 让英文 tab label 不截断)
-   *   --settings-content-max-w 760  内容区 max-width (mockup max-w-[760px])
-   *   --settings-content-px    40   左右 padding (mockup px-10)
-   *   --settings-content-py    32   顶部 padding (mockup py-8)
-   *   --settings-content-pb    96   底部 padding (留 RestartBanner / save bar)
-   *   --settings-block-gap     28   Section 间距 (mockup mb-7)
-   *   --settings-tile-px       16   Row 水平 padding (mockup px-4)
-   *   --settings-tile-py       14   Row 垂直 padding (mockup py-3.5)
-   *
-   * Controls (mockup .tog / .rad / .slider):
-   *   --tog-w / --tog-h / --tog-thumb     32 / 18 / 14   Switch
-   *   --tog-thumb-travel  14                              translate-x on checked
-   *   --rad-size / --rad-dot              14 / 6          Radio
-   *   --slider-track-h / --slider-thumb-size  4 / 16     Slider
-   *   --swatch-size-inline / --swatch-size-pop  44 / 36  Accent swatch
-   *   --save-bar-bottom  32                               浮动保存 pill (PR E reserved) */
   /* Sprint 19 — Streamdown 用 shadcn-style design tokens (--background /
    * --muted / --card / --border / --radius). 我们 Tailwind config 把
    * `bg-background` / `bg-muted` 之类 utility 都映射到 `rgb(var(--ink-X)
@@ -245,25 +222,8 @@
   --popover-foreground: rgb(var(--ink-fg));
   --ring: rgb(var(--c-accent));
 
-  --settings-rail-w: 200px;
-  --settings-content-max-w: 760px;
-  --settings-content-px: 2.5rem;
-  --settings-content-py: 2rem;
-  --settings-content-pb: 6rem;
-  --settings-block-gap: 1.75rem;
-  --settings-tile-px: 1rem;
-  --settings-tile-py: 0.875rem;
-  --tog-w: 32px;
-  --tog-h: 18px;
-  --tog-thumb: 14px;
-  --tog-thumb-travel: 14px;
-  --rad-size: 14px;
-  --rad-dot: 6px;
-  --slider-track-h: 4px;
-  --slider-thumb-size: 16px;
-  --swatch-size-inline: 44px;
-  --swatch-size-pop: 36px;
-  --save-bar-bottom: 2rem;
+  --settings-block-gap: 1.75rem; /* 设置页两节之间的距离 */
+  --save-bar-bottom: 2rem; /* 设置页浮动保存条离窗口底边的距离 */
 }
 
 :root[data-theme='light'] {
@@ -332,42 +292,34 @@
 :root[data-accent='cobalt'] {
   --c-accent: 126 173 255;
   --c-accent-hi: 111 157 242;
-  --c-accent-dim: 55 89 152;
 }
 :root[data-accent='teal'] {
   --c-accent: 55 199 174;
   --c-accent-hi: 25 183 158;
-  --c-accent-dim: 0 110 91;
 }
 :root[data-accent='rose'] {
   --c-accent: 241 136 175;
   --c-accent-hi: 224 120 160;
-  --c-accent-dim: 138 61 92;
 }
 :root[data-accent='slate'] {
   --c-accent: 158 176 196;
   --c-accent-hi: 142 161 180;
-  --c-accent-dim: 76 93 110;
 }
 :root[data-accent='olive'] {
   --c-accent: 163 185 108;
   --c-accent-hi: 147 169 92;
-  --c-accent-dim: 81 99 18;
 }
 :root[data-accent='amber'] {
   --c-accent: 223 160 60;
   --c-accent-hi: 207 145 40;
-  --c-accent-dim: 126 80 0;
 }
 :root[data-accent='emerald'] {
   --c-accent: 105 198 127;
   --c-accent-hi: 88 182 112;
-  --c-accent-dim: 32 107 56;
 }
 :root[data-accent='violet'] {
   --c-accent: 187 153 246;
   --c-accent-hi: 172 138 229;
-  --c-accent-dim: 101 74 143;
 }
 
 /* Light-mode accent overrides — accent v2 (oklch .50 .14 h 导出, teal 用
