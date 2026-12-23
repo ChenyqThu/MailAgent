@@ -143,6 +143,16 @@
         "--strictPort"
       ],
       "port": 5213
+    },
+    {
+      "name": "ios-bridge",
+      "runtimeExecutable": "ios/build/bridge-venv/bin/python",
+      "runtimeArgs": [
+        "ios/bridge/main.py",
+        "--minutes",
+        "30"
+      ],
+      "port": 8377
     }
   ]
 }

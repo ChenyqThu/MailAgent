@@ -119,6 +119,7 @@ class PageController: UIViewController {
         list.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.reload() })
         NotificationCenter.default.addObserver(self, selector: #selector(showHealth), name: API.healthChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(woke), name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(woke), name: Link.restored, object: nil)
         contentUnavailableConfiguration = UIContentUnavailableConfiguration.loading()
     }
 

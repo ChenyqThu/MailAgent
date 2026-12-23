@@ -1,6 +1,11 @@
 # MailAgent iOS
 
-UIKit 写的真机小样，方案见 [docs/plans/ios-app](../docs/plans/ios-app/plan.md)。手机不直接收发邮件，所有内容都来自 Mac 上的 MailAgent，所以 Mac 要开着并打开远程访问。
+UIKit 写的真机小样，方案见 [docs/plans/ios-app](../docs/plans/ios-app/plan.md)。手机不直接收发邮件，所有内容都来自 Mac 上的 MailAgent，所以 Mac 要开着。
+
+连接 Mac 有两种方式：
+
+- **扫码直连**：正式版要用的方式。现在 Mac 端是一个单独的测试程序，手机上看到的是虚构数据，见下面「试扫码直连」。
+- **网页登录**：读正在用的 MailAgent，要先打开远程访问。
 
 ## 装到手机
 
@@ -9,20 +14,53 @@ UIKit 写的真机小样，方案见 [docs/plans/ios-app](../docs/plans/ios-app/
 3. 编译并安装，手机编号用 `xcrun devicectl list devices` 查：
 
 ```bash
-cd ios && xcodebuild -project MailAgent.xcodeproj -target MailAgent -configuration Debug -sdk iphoneos SYMROOT=$PWD/build OBJROOT=$PWD/build/obj build
+cd ios && xcodebuild -project MailAgent.xcodeproj -scheme MailAgent -destination 'generic/platform=iOS' -derivedDataPath build/dd -clonedSourcePackagesDirPath build/packages build
 ```
 
 ```bash
-xcrun devicectl device install app --device <手机编号> ios/build/Debug-iphoneos/MailAgent.app
+xcrun devicectl device install app --device <手机编号> ios/build/dd/Build/Products/Debug-iphoneos/MailAgent.app
 ```
 
-首次打开点「登录并连接」，在登录页输入邮箱和验证码。凭证存在手机的钥匙串里，到期后要重新登录。
+用网页登录时，凭证存在手机的钥匙串里，到期后要重新登录。
+
+## 传到 TestFlight
+
+手机不在 Mac 旁边时用这个，手机用流量也能更新。第一次要先在 App Store Connect 里建好 App，再加一个内部测试组，把自己加进去。之后每次只要运行：
+
+```bash
+ios/scripts/testflight.sh
+```
+
+编号会自动加一，编译的中间文件传完就删。App 自带了加密库，每个新版本第一次出现「缺少合规证明」时，要在 App Store Connect 里回答加密问题。
+
+## 试扫码直连
+
+第一次先装依赖：
+
+```bash
+venv/bin/python -m venv ios/build/bridge-venv && ios/build/bridge-venv/bin/pip install -r ios/bridge/requirements.txt
+```
+
+启动后打开 http://127.0.0.1:8377 ，点「显示二维码」，用手机扫，再点「允许」：
+
+```bash
+ios/build/bridge-venv/bin/python ios/bridge/main.py
+```
+
+手机不在旁边时，把「复制配对链接」的内容发到手机上，在 App 里点「粘贴配对链接」。`--minutes 30` 可以把二维码的有效时间改长。
+
+改了直连的代码，用一台假手机走一遍配对、冒用、读数据、流式回答和断开：
+
+```bash
+ios/build/bridge-venv/bin/python ios/bridge/check.py
+```
 
 ## 目录
 
-- `Core/`：请求、账户、数据结构、助手对话。界面只通过 `API` 取数据。
+- `Core/`：请求、账户、数据结构、助手对话。界面只通过 `API` 取数据，`Link.swift` 是扫码直连。
 - `Demo/`：示例模式。拦下同样的请求，用虚构数据回答，界面代码和真实模式完全一样。
 - `UI/`：各个页面。
+- `bridge/`：直连的 Mac 端测试程序。`link.py` 负责配对、认设备和转发，`demo.py` 是虚构数据的后端。
 - `App/Bench.swift`：调试版的启动参数，用来打开某一页、点按钮、测滚动帧率、保存画面。
 
 ## 检查
