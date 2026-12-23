@@ -5,7 +5,7 @@ const SETUP = [
     top: `${bot(96)}<h1>先连上你的 Mac</h1><p>邮件、Teams 和助手都在 Mac 上运行，手机用来看和处理。MailAgent 不会把邮件另存到别的服务器。</p>
       <ol><li>在 Mac 上打开 MailAgent</li><li>进「设置」里的「手机」</li><li>用手机扫屏幕上的二维码</li></ol>`,
     go: ['扫二维码', 'camera'],
-    alt: ['改用网页登录', 'web']
+    alt: ['粘贴配对链接', 'paste']
   }),
   () => ({
     cam: 1,
@@ -68,11 +68,20 @@ ACT.su = (k) => {
       '用来扫描 Mac 上的配对二维码。',
       '不允许',
       '允许',
-      (y) => (y ? goStep(1) : toast('没有相机也能连，用网页登录', { icon: 'camera' }))
+      (y) =>
+        y
+          ? goStep(1)
+          : toast('没有相机也能连，在 Mac 上复制配对链接，到这里粘贴', { icon: 'camera' })
     )
-  if (k === 'web')
-    return toast('真机上会打开登录网页，登录后直接到「连上了」', { icon: 'external-link' })
-  if (k === 'scanned') return goStep(2)
+  if (k === 'paste') return goStep(2)
+  if (k === 'scanned')
+    return sysAsk(
+      '「MailAgent」想查找并连接本地网络上的设备',
+      '在同一个 Wi-Fi 下直接连你的 Mac，速度更快。不允许也能连。',
+      '不允许',
+      '允许',
+      () => goStep(2)
+    )
   if (k === 'paired') return goStep(3)
   if (k === 'notify')
     return sysAsk(
