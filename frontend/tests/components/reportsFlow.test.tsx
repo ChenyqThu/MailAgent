@@ -48,6 +48,7 @@ vi.mock('@tanstack/react-router', () => ({
 import i18n from '@shared/i18n'
 import { __resetDeferredCommits } from '@shared/lib/deferredCommit'
 import { __resetToastStore, undoLatestToast, useToastStore } from '@shared/state/toast'
+import { useAgentsNavigation } from '../../src/shared/components/agents/navigation'
 import { ReportsPage } from '../../src/shared/components/agents/ReportsPage'
 import { currentIssueDate } from '../../src/shared/components/agents/reportRuns'
 
@@ -270,6 +271,80 @@ describe('重新生成', () => {
     expect(screen.queryByRole('button', { name: /再运行一次|重新生成/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
     expect(screen.queryByRole('menuitem', { name: /再运行一次|生成最新一期/ })).toBeNull()
+  })
+})
+
+describe('列表行的右键菜单', () => {
+  const openRowMenu = async (id: string): Promise<void> => {
+    fireEvent.contextMenu(
+      await waitFor(() => {
+        const row = document.querySelector(`[data-list-row="${id}"]`)
+        if (!row) throw new Error('row not mounted')
+        return row
+      })
+    )
+  }
+
+  test('不打开也能对那一份操作：去设置、删除', async () => {
+    rows = [
+      report({ id: 'chat', agent_id: 'custom_ai', cadence: 'custom', text: '对话写的' }),
+      report({ id: 'own', agent_id: 'writer', cadence: 'custom', text: 'Agent 写的' })
+    ]
+    open('chat')
+    await screen.findByText('对话写的', { selector: 'p' })
+
+    await openRowMenu('own')
+    expect(await screen.findByRole('menuitem', { name: /^再运行一次/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Agent 设置' }))
+    expect(useAgentsNavigation.getState().targetAgentId).toBe('writer')
+
+    await openRowMenu('own')
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^删除报告/ }))
+    await waitFor(() => expect(toasts().map((it) => it.title).join()).toContain('已删除报告'))
+    expect(screen.getByText('对话写的', { selector: 'p' })).toBeTruthy()
+  })
+
+  test('写它的 Agent 不在了：没有设置可去', async () => {
+    rows = [report({ id: 'chat', agent_id: 'custom_ai', cadence: 'custom', text: '对话写的' })]
+    open('chat')
+    await openRowMenu('chat')
+    expect(await screen.findByRole('menuitem', { name: /^删除报告/ })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: /设置/ })).toBeNull()
+  })
+})
+
+describe('AI 没写成的报告', () => {
+  test('正文上方说明原因，报错原文只在「技术详情」里', async () => {
+    rows = [report({ id: 'd', text: '过去共 7 封', error: 'summarize_failed: Request timed out' })]
+    open('d')
+    expect(await screen.findByText(/这一份只有基础统计/)).toBeTruthy()
+    expect(screen.getByText(/等太久没有回应。这一期还能重新生成/)).toBeTruthy()
+    expect(screen.getByText('过去共 7 封')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '技术详情' }))
+    expect(screen.getByText(/Request timed out/)).toBeTruthy()
+  })
+
+  test('旧的一期不能重做：不说还能重新生成', async () => {
+    rows = [
+      report({ id: 'now', text: '今天的' }),
+      report({
+        id: 'old',
+        report_date: '2020-01-01',
+        text: '旧的',
+        error: 'summarize_failed: Request timed out'
+      })
+    ]
+    open('old')
+    expect(await screen.findByText(/等太久没有回应/)).toBeTruthy()
+    expect(screen.queryByText(/还能重新生成/)).toBeNull()
+  })
+
+  test('周报只有一个标记、没有报错原文：不出「技术详情」', async () => {
+    rows = [report({ id: 'w', cadence: 'weekly', text: '正文', error: 'aggregate_fallback' })]
+    open('w')
+    expect(await screen.findByText(/这一份只有基础统计/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: '技术详情' })).toBeNull()
+    expect(screen.queryByText(/aggregate_fallback/)).toBeNull()
   })
 })
 

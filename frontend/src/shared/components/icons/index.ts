@@ -72,8 +72,10 @@ export {
   Pencil,
   Video
 } from 'lucide-react'
-// 资料库按文件类型分的图标、每一行的「更多」和树上的锁，每个文件一枚；另外几枚登记到 ⌘K。
+// 资料库按文件类型分的图标、每一行的「更多」、列名旁的排序方向和树上的锁；另外几枚登记到 ⌘K。
 export {
+  ArrowDown,
+  ArrowUp,
   Bot,
   CloudDownload,
   File,

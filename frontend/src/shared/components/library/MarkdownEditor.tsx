@@ -278,63 +278,73 @@ export function MarkdownEditor({
         </Notice>
       ) : null}
       {/* 有没有冲突，编辑框都在同一个位置上：冲突可能在打字途中出现，换位置会重建输入框、丢焦点。 */}
-      <div className={cn('grid min-h-0 flex-1 gap-3', current !== null && 'grid-cols-2')}>
-        <div className="flex min-h-0 flex-col">
-          {current !== null ? (
-            <div className="mb-1 text-aux text-ink-fg-2">{t('library.preview.mineUnsaved')}</div>
-          ) : null}
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <textarea
-              ref={boxRef}
-              autoFocus
-              value={text}
-              onChange={(e) => edit({ text: e.target.value })}
-              spellCheck={false}
-              aria-label={t('library.actions.edit')}
-              className="min-h-[160px] flex-1 resize-none rounded-[var(--r-ctl)] bg-ink-fg/[0.04] px-3 py-2 font-mono text-aux leading-6 text-ink-fg outline-none focus-visible:ring-1 focus-visible:ring-ink-fg/20"
-            />
-            <div className="flex items-center gap-2">
-              <Input
-                value={note}
-                onChange={(e) => edit({ note: e.target.value })}
-                placeholder={t('library.history.changeNotePlaceholder')}
-                aria-label={t('library.history.changeNoteLabel')}
-                className="min-w-0 flex-1"
-              />
-              {justSaved ? (
-                <span role="status" className="shrink-0 text-aux text-ink-fg-2">
-                  {t('library.preview.savedInline')}
-                </span>
-              ) : null}
-              <Button variant="ghost" disabled={saving !== null} onClick={discard}>
-                {t('library.preview.discardEdit')}
-              </Button>
-              <HoverTip asChild text={t('common.save')} shortcut="librarySave">
-                <Button
-                  variant={current === null ? 'default' : 'secondary'}
-                  disabled={!canSave && saving !== 'save'}
-                  pending={saving === 'save'}
-                  pendingLabel={t('library.preview.saving')}
-                  onClick={() => void write(file.content_hash)}
-                >
-                  {t('common.save')}
-                </Button>
-              </HoverTip>
-            </div>
-          </div>
-        </div>
-        {current !== null ? (
+      <div className="flex min-h-0 flex-1 flex-col [container-type:inline-size]">
+        <div
+          className={cn(
+            'grid min-h-0 flex-1 gap-3',
+            current !== null &&
+              'grid-cols-2 [@container_(max-width:640px)]:grid-cols-1 [@container_(max-width:640px)]:grid-rows-[minmax(240px,1fr)_minmax(200px,1fr)]'
+          )}
+        >
           <div className="flex min-h-0 flex-col">
-            <div className="mb-1 text-aux text-ink-fg-2">{t('library.preview.currentVersion')}</div>
-            <div
-              data-testid="library-conflict-current"
-              className="min-h-0 flex-1 overflow-y-auto rounded-[var(--r-ctl)] bg-ink-fg/[0.04] px-3 py-2 scrollbar-thin"
-            >
-              <FrontmatterLine meta={current.meta} />
-              <TranslatedBody text={current.body} />
+            {current !== null ? (
+              <div className="mb-1 text-aux text-ink-fg-2">{t('library.preview.mineUnsaved')}</div>
+            ) : null}
+            <div className="flex min-h-0 flex-1 flex-col gap-2">
+              <textarea
+                ref={boxRef}
+                autoFocus
+                value={text}
+                onChange={(e) => edit({ text: e.target.value })}
+                spellCheck={false}
+                aria-label={t('library.actions.edit')}
+                className="min-h-[160px] flex-1 resize-none rounded-[var(--r-ctl)] bg-ink-fg/[0.04] px-3 py-2 font-mono text-aux leading-6 text-ink-fg outline-none focus-visible:ring-1 focus-visible:ring-ink-fg/20"
+              />
+              <div className="flex items-center gap-2">
+                <Input
+                  value={note}
+                  onChange={(e) => edit({ note: e.target.value })}
+                  placeholder={t('library.history.changeNotePlaceholder')}
+                  aria-label={t('library.history.changeNoteLabel')}
+                  className="min-w-0 flex-1"
+                />
+                {justSaved ? (
+                  <span role="status" className="shrink-0 text-aux text-ink-fg-2">
+                    {t('library.preview.savedInline')}
+                  </span>
+                ) : null}
+                <Button variant="ghost" disabled={saving !== null} onClick={discard}>
+                  {t('library.preview.discardEdit')}
+                </Button>
+                <HoverTip asChild text={t('common.save')} shortcut="librarySave">
+                  <Button
+                    variant={current === null ? 'default' : 'secondary'}
+                    disabled={!canSave && saving !== 'save'}
+                    pending={saving === 'save'}
+                    pendingLabel={t('library.preview.saving')}
+                    onClick={() => void write(file.content_hash)}
+                  >
+                    {t('common.save')}
+                  </Button>
+                </HoverTip>
+              </div>
             </div>
           </div>
-        ) : null}
+          {current !== null ? (
+            <div className="flex min-h-0 flex-col">
+              <div className="mb-1 text-aux text-ink-fg-2">
+                {t('library.preview.currentVersion')}
+              </div>
+              <div
+                data-testid="library-conflict-current"
+                className="min-h-0 flex-1 overflow-y-auto rounded-[var(--r-ctl)] bg-ink-fg/[0.04] px-3 py-2 scrollbar-thin"
+              >
+                <FrontmatterLine meta={current.meta} />
+                <TranslatedBody text={current.body} />
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   )

@@ -19,6 +19,7 @@ export const REPORT_IDS = {
   empty: `${DAILY}:daily:2026-03-15`,
   unknown: `${DAILY}:daily:2026-03-14`,
   blank: `${DAILY}:daily:2026-03-13`,
+  degraded: `${DAILY}:daily:2026-03-12`,
   weekly: `${WEEKLY}:weekly:2026-03-11`,
   monthly: 'monthly_email_digest:monthly:2026-02-01',
   custom: 'custom:release-note',
@@ -407,6 +408,13 @@ const ENTRIES: Entry[] = [
     blocks: UNKNOWN_BLOCKS
   }),
   entry(REPORT_IDS.blank, { ageSeconds: 5 * DAY, counts: { total: 2 } }),
+  entry(REPORT_IDS.degraded, {
+    ageSeconds: 6 * DAY,
+    headline: '过去共 7 封邮件，重点 2 封',
+    counts: { total: 7, urgent: 2 },
+    error: 'summarize_failed: Request timed out after 120s',
+    blocks: UNKNOWN_BLOCKS
+  }),
   entry(REPORT_IDS.weekly, {
     ageSeconds: 2 * DAY + HOUR,
     headline: '两件事项需要你推进',

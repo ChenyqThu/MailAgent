@@ -35,21 +35,25 @@ import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
 import { useNowTick } from '@shared/hooks/useNowTick'
 import { useExitingRows } from '@shared/hooks/useExitingRows'
 import { pickNeighbor } from '@shared/hooks/useListContinuity'
+import { aiErrorReason, type AiErrorReason } from '@shared/lib/aiErrorReason'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { contactKeysYield } from '@shared/components/contacts/useContactKeyboardNav'
+import { useCursorMenu } from '@shared/components/library/cursorMenu'
 import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
   ExternalLink,
   Loader2,
-  RefreshCwIcon
+  RefreshCwIcon,
+  SettingsIcon,
+  TriangleAlert
 } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
-import { ListRow } from '@shared/components/ui/ListRow'
+import { ListRow, type ListRowProps } from '@shared/components/ui/ListRow'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
-import type { PopmenuItem } from '@shared/components/ui/Popmenu'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { StatusText } from '@shared/components/ui/StatusText'
 import { Surface } from '@shared/components/ui/Surface'
 import { ShimmerText } from '@shared/components/ShimmerText'
@@ -69,6 +73,7 @@ import { BLOCK_TITLE, REPORT_ROW } from './blocks/reportRow'
 import { FIXED_RENDER, scrollToEmail, type RenderCtx, type ReportEmailItemForPanel } from './lib'
 import { useNarrow, useReport, useReportConfig, useReportList } from './hooks'
 import { REPORT_HIDE_SCOPE } from './hideScope'
+import { navigateToAgentSettings } from './navigation'
 import { isReportGenerating } from './reportRuns'
 import { useListRowNav, type ListRowNav } from './useListRowNav'
 import { useDeferredDeleteReport } from './useDeferredDeleteReport'
@@ -107,6 +112,7 @@ function ReportListRow({
   agentNames,
   selected,
   onClick,
+  onMenu,
   onDelete
 }: {
   rowProps: ReturnType<ListRowNav<string>['rowProps']>
@@ -114,6 +120,7 @@ function ReportListRow({
   agentNames: Record<string, string>
   selected: boolean
   onClick: () => void
+  onMenu?: ListRowProps['onMenu']
   /** 不传 = 这一处不提供删除（导航速览），行上不出垃圾桶。 */
   onDelete?: () => void
 }): React.ReactElement {
@@ -134,6 +141,7 @@ function ReportListRow({
       title={reportNameOf(item, agentNames, t)}
       selected={selected}
       onOpen={onClick}
+      onMenu={onMenu}
       buttonProps={rowProps}
       description={
         <span
@@ -187,6 +195,55 @@ function ReportListRow({
         </StatusText>
       )}
     </ListRow>
+  )
+}
+
+/** 列表行的右键菜单。只在打开时挂载，「再跑一次」按这一份来判断。 */
+function ReportRowMenu({
+  item,
+  title,
+  triggerRef,
+  onClose,
+  onSelect,
+  onOpenSettings,
+  onDelete
+}: {
+  item: ReportListItem
+  title: string
+  triggerRef: React.RefObject<HTMLElement | null>
+  onClose: () => void
+  onSelect: (id: string) => void
+  onOpenSettings?: () => void
+  onDelete: () => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  const mailApi = useMailApi()
+  const run = useReportRun(item, onSelect)
+  const items = [
+    ...(run ? [runMenuItem(run, t)] : []),
+    ...reportMenuItems({
+      item,
+      t,
+      onOpenWindow:
+        item.status === 'ready' && canOpenDetachedWindow()
+          ? () => mailApi.report.openDetached(item.id)
+          : undefined,
+      onOpenSettings,
+      onDelete
+    })
+  ]
+  return (
+    <Popmenu
+      open
+      onClose={onClose}
+      ariaLabel={t('agents.reports.menuAria', { title })}
+      title={title}
+      portal
+      align="start"
+      width={240}
+      triggerRef={triggerRef}
+      items={items}
+    />
   )
 }
 
@@ -244,6 +301,7 @@ export function ReportList({
   selectedId,
   onSelect,
   onDelete,
+  onOpenSettings,
   filter,
   onFilter,
   fluid,
@@ -266,6 +324,8 @@ export function ReportList({
   onSelect: (id: string) => void
   /** 不传 = 不提供删除（导航速览只看一眼再切）。 */
   onDelete?: (id: string) => void
+  /** 打开写这份报告的 Agent 的设置。 */
+  onOpenSettings?: (agentId: string) => void
   filter: string
   onFilter: (f: string) => void
   fluid?: boolean
@@ -301,6 +361,7 @@ export function ReportList({
   const rows = useExitingRows(items, reportIdOf, !filterChanged && !loading)
   const { scheduled, customGroups } = useMemo(() => groupReports(rows), [rows])
   const listRef = useRef<HTMLDivElement>(null)
+  const rowMenu = useCursorMenu<ReportListItem>()
   const nav = useListRowNav({
     listRef,
     ids: [...scheduled, ...customGroups.flatMap(([, group]) => group)]
@@ -319,6 +380,7 @@ export function ReportList({
         agentNames={agentNames}
         selected={it.id === selectedId}
         onClick={() => onSelect(it.id)}
+        onMenu={onDelete && ((event) => rowMenu.openAt(event, it))}
         onDelete={onDelete && (() => onDelete(it.id))}
       />
     )
@@ -421,6 +483,22 @@ export function ReportList({
           </div>
         )}
       </div>
+      <span {...rowMenu.anchorProps} />
+      {rowMenu.payload && onDelete && (
+        <ReportRowMenu
+          item={rowMenu.payload}
+          title={reportNameOf(rowMenu.payload, agentNames, t)}
+          triggerRef={rowMenu.anchorRef}
+          onClose={rowMenu.close}
+          onSelect={onSelect}
+          onOpenSettings={settingsOf(rowMenu.payload, agents, onOpenSettings)}
+          onDelete={() => {
+            const id = rowMenu.payload!.id
+            nav.keepFocus(id)
+            onDelete(id)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -481,19 +559,100 @@ function runLabels(run: ReportRun, t: TFunction): { label: string; hint: string 
   }
 }
 
-/** 出错说明：发生了什么、下一步做什么。 */
+function runMenuItem(run: ReportRun, t: TFunction): PopmenuItem {
+  const labels = runLabels(run, t)
+  return {
+    kind: 'action',
+    id: 'run',
+    label: labels.label,
+    description: labels.hint,
+    icon: <RefreshCwIcon size={14} />,
+    disabled: run.busy,
+    onSelect: run.start
+  }
+}
+
+/** 详情的「更多」和列表行的右键菜单共用的几项。 */
+function reportMenuItems({
+  item,
+  t,
+  onOpenWindow,
+  onOpenSettings,
+  onDelete
+}: {
+  item: ReportListItem
+  t: TFunction
+  onOpenWindow?: () => void
+  onOpenSettings?: () => void
+  onDelete?: () => void
+}): PopmenuItem[] {
+  const items: PopmenuItem[] = []
+  if (onOpenWindow) {
+    items.push({
+      kind: 'action',
+      id: 'open-window',
+      label: t('detached.openInWindow'),
+      icon: <ExternalLink size={14} aria-hidden />,
+      onSelect: onOpenWindow
+    })
+  }
+  if (onOpenSettings) {
+    items.push({
+      kind: 'action',
+      id: 'settings',
+      label: t(
+        `agents.reports.${item.cadence === 'custom' ? 'openAgentSettings' : 'openSettings'}`
+      ),
+      icon: <SettingsIcon size={14} />,
+      onSelect: onOpenSettings
+    })
+  }
+  if (onDelete) {
+    items.push({
+      kind: 'action',
+      id: 'delete',
+      label: t('agents.reports.delete'),
+      icon: <Trash2 size={14} aria-hidden />,
+      shortcutId: 'reportsDelete',
+      tone: 'danger',
+      onSelect: onDelete
+    })
+  }
+  return items
+}
+
+/** 写这份报告的 Agent 还在，才有设置可去。 */
+function settingsOf(
+  item: ReportListItem,
+  agents: readonly ReportAgentConfig[],
+  open: ((agentId: string) => void) | undefined
+): (() => void) | undefined {
+  if (!open || !agents.some((agent) => agent.id === item.agent_id)) return undefined
+  return () => open(item.agent_id)
+}
+
+/** 出错说明：发生了什么、下一步做什么。`warn` = 没有全失败，下面还有内容。 */
 function FailureNote({
   title,
   hint,
+  tone = 'fail',
+  className,
   children
 }: {
   title: string
   hint?: string
+  tone?: 'fail' | 'warn'
+  className?: string
   children?: React.ReactNode
 }): React.ReactElement {
+  const Icon = tone === 'warn' ? TriangleAlert : CircleAlert
   return (
-    <Surface className="flex gap-2.5">
-      <CircleAlert size={15} aria-hidden className="mt-[4.5px] shrink-0 text-fail" />
+    <Surface className={cn('flex gap-2.5', className)}>
+      <Icon
+        size={15}
+        aria-hidden
+        className={cn('mt-[4.5px] shrink-0', tone === 'warn' ? 'text-warn' : 'text-fail')}
+      />
       <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
         <div>
           <h3 className="text-body font-semibold leading-6 text-ink-fg">{title}</h3>
@@ -533,6 +692,35 @@ function FailedState({
       {error && <TechnicalDetails raw={error} />}
     </FailureNote>
   )
+}
+
+/** 报告出来了，但 AI 没写成，正文只有按规则分组的统计。说明原因和下一步。 */
+function DegradedNote({
+  error,
+  canRetry
+}: {
+  error: string
+  canRetry: boolean
+}): React.ReactElement {
+  const { t } = useTranslation()
+  // 周报、月报只记了「没写成」这个标记，没有报错原文可看。
+  const raw = error === 'aggregate_fallback' ? null : error
+  const reason = t(`agents.reports.degradedReason.${degradedReason(raw)}`)
+  return (
+    <FailureNote
+      tone="warn"
+      className="mb-5"
+      title={t('agents.reports.degraded')}
+      hint={canRetry ? t('agents.reports.degradedRetry', { reason }) : reason}
+    >
+      {raw && <TechnicalDetails raw={raw} />}
+    </FailureNote>
+  )
+}
+
+function degradedReason(raw: string | null): Exclude<AiErrorReason, 'notion'> {
+  const reason = raw === null ? 'other' : aiErrorReason(raw)
+  return reason === 'notion' ? 'other' : reason
 }
 
 // P2-9 — render-crash fallback for BlockRenderer (visual sibling of
@@ -799,6 +987,7 @@ export function ReportDetailView({
   ctx,
   run,
   onOpenTeams,
+  onOpenSettings,
   onDelete
 }: {
   item: ReportListItem
@@ -806,6 +995,8 @@ export function ReportDetailView({
   /** null = 这份报告不能再跑，不出按钮。 */
   run: ReportRun | null
   onOpenTeams?: (target: TeamsReportNavTarget) => void
+  /** 打开写这份报告的 Agent 的设置。独立窗口里没有团队页可去，不传。 */
+  onOpenSettings?: (agentId: string) => void
   /** 不传 = 这里不提供删除。 */
   onDelete?: () => void
 }): React.ReactElement {
@@ -861,39 +1052,21 @@ export function ReportDetailView({
   // 「重新生成」常驻；「生成最新一期」「再运行一次」收进「更多」，进行中时露出来显示进度。
   const runnableHere = run !== null && (status === 'ready' || status === 'empty')
   const showRunButton = runnableHere && (run.kind === 'regenerate' || run.busy)
-  const menu: PopmenuItem[] = []
-  if (runnableHere && !showRunButton && labels) {
-    menu.push({
-      kind: 'action',
-      id: 'run',
-      label: labels.label,
-      description: labels.hint,
-      icon: <RefreshCwIcon size={14} />,
-      onSelect: run.start
-    })
-  }
   // task 08-27 P5 —— 在新窗口打开这份报告（Electron 轻窗）。轻窗自身也渲染 ReportDetailView，
   // 所以在轻窗里不挂（开出来只会是一模一样的第二个窗），web 上则没有第二窗口的概念。
-  if (doc && canOpenDetachedWindow() && !detached) {
-    menu.push({
-      kind: 'action',
-      id: 'open-window',
-      label: t('detached.openInWindow'),
-      icon: <ExternalLink size={14} aria-hidden />,
-      onSelect: () => mailApi.report.openDetached(item.id)
+  const menu = [
+    ...(runnableHere && !showRunButton ? [runMenuItem(run, t)] : []),
+    ...reportMenuItems({
+      item,
+      t,
+      onOpenWindow:
+        doc && canOpenDetachedWindow() && !detached
+          ? () => mailApi.report.openDetached(item.id)
+          : undefined,
+      onOpenSettings: settingsOf(item, agents, onOpenSettings),
+      onDelete
     })
-  }
-  if (onDelete) {
-    menu.push({
-      kind: 'action',
-      id: 'delete',
-      label: t('agents.reports.delete'),
-      icon: <Trash2 size={14} aria-hidden />,
-      shortcutId: 'reportsDelete',
-      tone: 'danger',
-      onSelect: onDelete
-    })
-  }
+  ]
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -949,6 +1122,9 @@ export function ReportDetailView({
             </div>
           )}
           <div className="mt-5">
+            {doc && item.error && !(run?.kind === 'regenerate' && run.busy) && (
+              <DegradedNote error={item.error} canRetry={run?.kind === 'regenerate'} />
+            )}
             {status === 'generating' && <GeneratingState title={t('agents.reports.generating')} />}
             {status === 'failed' && <FailedState error={item.error} run={run} />}
             {status === 'empty' && <EmptyState item={item} />}
@@ -1170,6 +1346,8 @@ export function ReportsPage(): React.ReactElement {
     }
   )
 
+  const onOpenSettings = (agentId: string): void => navigateToAgentSettings(navigate, agentId)
+
   const handleOpenTeams = (target: TeamsReportNavTarget): void => {
     useTeamsWorkspace.getState().selectConversation(target.conversationId, {
       title: target.title,
@@ -1184,6 +1362,7 @@ export function ReportsPage(): React.ReactElement {
       ctx={ctx}
       run={run}
       onOpenTeams={handleOpenTeams}
+      onOpenSettings={onOpenSettings}
       onDelete={items.some((it) => it.id === selected.id) ? () => onDelete(selected.id) : undefined}
     />
   ) : unlisted.isError ? (
@@ -1242,6 +1421,7 @@ export function ReportsPage(): React.ReactElement {
             selectedId={selectedId}
             onSelect={onSelect}
             onDelete={onDelete}
+            onOpenSettings={onOpenSettings}
             filter={filter}
             onFilter={onFilter}
             loading={isLoading}
@@ -1277,6 +1457,7 @@ export function ReportsPage(): React.ReactElement {
           selectedId={selectedId}
           onSelect={onSelect}
           onDelete={onDelete}
+          onOpenSettings={onOpenSettings}
           filter={filter}
           onFilter={onFilter}
           loading={isLoading}

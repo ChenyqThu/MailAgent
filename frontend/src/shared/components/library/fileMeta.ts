@@ -59,6 +59,11 @@ export function isProjection(file: Pick<LibraryFile, 'is_projection' | 'path'>):
   return file.is_projection === true || file.path.startsWith(`${PROJECTION_SLUG}/`)
 }
 
+/** 邮件附件和废纸篓的顺序由服务端定死，不能改。 */
+export function isSortLocked(path: string): boolean {
+  return [PROJECTION_SLUG, TRASH_SLUG].some((slug) => path === slug || path.startsWith(`${slug}/`))
+}
+
 /** 文件类型的图标。 */
 export function libraryFileIcon(file: Pick<LibraryFile, 'kind' | 'mime' | 'filename'>): LucideIcon {
   if (file.kind === 'placeholder') return CloudDownload

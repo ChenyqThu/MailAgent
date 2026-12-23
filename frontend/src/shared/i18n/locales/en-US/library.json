@@ -79,6 +79,7 @@
       "sortDate": "By date",
       "sortAsc": "Ascending",
       "sortDesc": "Descending",
+      "sortByColumn": "Sort by {name}{state, select, none {} other {, currently {state}}}",
       "filterPlaceholder": "Filter in this folder",
       "searchLibraryPlaceholder": "Search the whole library",
       "unknownDateGroup": "Unknown date",
