@@ -192,8 +192,8 @@ function AgentViewLayoutInner({
     openBrowserTab()
   }, [closeBrowserSidebar])
 
-  // Phase 9 — UNIFIED history (email + general) for the left list, from listAllSessions (same query key
-  // as ChatsTab → shared cache). Each row carries its own title (email subject / first user message).
+  // Phase 9 — UNIFIED history (email + general) for the left list, from listAllSessions.
+  // Each row carries its own title (email subject / first user message).
   const sessionsQ = useQuery({
     queryKey: ALL_SESSIONS_KEY,
     // dogfood-3 — include archived sessions so the left list can render the bottom "归档" group

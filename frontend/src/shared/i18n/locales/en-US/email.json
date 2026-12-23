@@ -759,18 +759,6 @@
     "noBody": "No body to translate",
     "banner": "AI translation · for reference only"
   },
-  "thread": {
-    "title": "Thread",
-    "empty": "No thread relations",
-    "loadFailed": "Thread load failed",
-    "count": "{n, plural, =1 {1 message} other {# messages}}",
-    "current": "Current",
-    "bundleTitle": "Earlier messages",
-    "bundleSummary": "{n, plural, =1 {1 earlier message} other {# earlier messages}}",
-    "expandAll": "Expand all",
-    "collapseAll": "Collapse all",
-    "loading": "Loading…"
-  },
   "llm": {
     "title": "AI Usage",
     "subtitle": "How much AI you've used, how much hit the cache, whether the self-check passed, and how mail preprocessing is going.",

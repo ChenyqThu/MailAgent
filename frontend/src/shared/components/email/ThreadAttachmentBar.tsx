@@ -1,7 +1,7 @@
 // Thread-wide attachment preview strip, mounted above the body in EmailDetail.
 //
 // The detail pane only shows ONE message (the thread is folded in the list, not
-// stacked here — see EmailDetail's "ThreadBundle 撤出" note), so attachments
+// stacked here), so attachments
 // scattered across older replies are otherwise invisible until you click each
 // message. This strip aggregates the non-inline attachments the open message
 // could actually have known about into one horizontally-scrollable row:

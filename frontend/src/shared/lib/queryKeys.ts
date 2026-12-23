@@ -70,8 +70,7 @@ export const qk = {
   // 'chat' — session list + per-session messages + /chat/config flag probes.
   chat: {
     allSessions: () => ['chat', 'allSessions'] as const,
-    // P4a 团队页 — origin='agent' 会话清单。🔴 尾段 'agent' 与 ChatsTab 内联组合的
-    // `[...qk.chat.allSessions(), 'agent']` 字面量一致（共享缓存），别改任何一段。
+    // P4a 团队页 — origin='agent' 会话清单。
     agentOriginSessions: () => ['chat', 'allSessions', 'agent'] as const,
     // P4b 团队页 — origin='team' 会话清单（人以 agent 身份开的交互式会话；CHAT_DB v29）。
     teamOriginSessions: () => ['chat', 'allSessions', 'team'] as const,
@@ -313,10 +312,6 @@ export const qk = {
     page: (params: object, snapshot: string, page: number) =>
       ['search', 'page', params, snapshot, page] as const,
     similar: (params: object | null) => ['search', 'similar', params] as const
-  },
-
-  mention: {
-    search: (normalised: string) => ['mention', 'search', normalised] as const
   },
 
   // 资料库（design 09-02-library-knowledge-base）。

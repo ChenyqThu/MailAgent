@@ -1,15 +1,5 @@
-// chat-panel P4 composer-parity — controls context.
-//
-// Bridges PANEL-owned chat state (effort tier / model picker, and — C2 — @mention /
-// attachments) into the assistant-ui ThreadComposer, which renders
-// INSIDE the runtime provider (below the panel) where it can't reach panel state by
-// prop. The panel computes a ChatComposerControls value and wraps the thread in the
-// provider; ThreadComposer reads it via useChatComposerControls().
-//
-// 🔴 Back-compat / flag discipline: useChatComposerControls() returns null when no
-//    provider is mounted, and ThreadComposer renders its bare Phase-01 text-only form
-//    in that case. So a render path that does NOT supply controls (older tests, the
-//    read-only notion-agent thread) is byte-identical to the pre-parity composer.
+// 把对话面板持有的状态（思考强度、模型、@ 提及、附件）递给输入框：输入框在 runtime provider 里面，
+// 拿不到面板的 props。没有挂 provider 时 useChatComposerControls() 返回 null，输入框只剩文字和发送。
 
 import { ChatComposerControlsContext, type ChatComposerControls } from './composerControlsContext'
 

@@ -25,6 +25,7 @@ import { useAui } from '@assistant-ui/react'
 import i18n from '@shared/i18n'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { AssistantThread } from '@shared/assistant/components/thread'
+import { PlainComposer } from '../../helpers/plainComposer'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import type { MailAgentUIMessage } from '@shared/assistant/uiMessage'
@@ -89,6 +90,7 @@ function renderThread(initialMessages?: MailAgentUIMessage[]): ReturnType<typeof
         <ChatComposerControlsProvider value={stubControls()}>
           <AuiProbe />
           <AssistantThread />
+          <PlainComposer />
         </ChatComposerControlsProvider>
       </AiSdkRuntimeProvider>
     </QueryClientProvider>

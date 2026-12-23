@@ -33,10 +33,6 @@
     },
     "sidebar": {
       "messageCount": "{n, plural, =0 {0 messages} =1 {1 message} other {# messages}}",
-      "justNow": "just now",
-      "minutesAgo": "{n}m ago",
-      "hoursAgo": "{n}h ago",
-      "daysAgo": "{n}d ago",
       "unread": "Unread activity"
     },
     "quickActions": {
@@ -902,15 +898,6 @@
       "saved": "Saved to KOS",
       "saveFailed": "Save to KOS failed"
     },
-    "mention": {
-      "title": "Mention emails",
-      "searchAria": "Search emails to mention",
-      "placeholder": "Search by keyword…",
-      "hint": "Type a keyword to search referenceable emails",
-      "noResults": "No emails match \"{query}\"",
-      "searchFailed": "Couldn't search emails",
-      "remove": "Remove mention"
-    },
     "message": {
       "edit": "Edit and ask again (replaces the replies after it)",
       "editing": "Editing message",
@@ -920,8 +907,6 @@
       "update": "Update"
     },
     "composer": {
-      "placeholder": "/command or ask about this email… ({key} to send)",
-      "ariaLabel": "Ask about this email",
       "send": "Send",
       "sending": "Sending",
       "cancel": "Cancel",
@@ -1203,7 +1188,6 @@
       }
     },
     "tools": {
-      "label": "Quick settings",
       "skills": "Skills",
       "summary": "{enabled}/{total}",
       "settingsLink": "Manage tools and skills",

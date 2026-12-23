@@ -744,9 +744,7 @@ export function AgentComposer({
     }
     // 先聚焦再写：写入时光标落到末尾，只在输入框有焦点时才看得见。
     focusTextInput(
-      toolbarRef.current
-        ?.closest('form')
-        ?.querySelector<HTMLElement>('[contenteditable="true"]')
+      toolbarRef.current?.closest('form')?.querySelector<HTMLElement>('[contenteditable="true"]')
     )
     const written = composerText.trimEnd()
     aui.composer.setText(written === '' ? pending.prompt : `${written} ${pending.prompt}`)
@@ -870,10 +868,8 @@ export function AgentComposer({
         className="relative flex w-full flex-col"
       >
         {/* 一层装两个文件入口：Dropzone 自己管拖放，onPaste 经它的 ...rest 挂上去给 Lexical 用。
-            焦点环只认输入区：点工具条上的按钮时整框不变样。`mentions` 不传：本面的 @ 提及是正文
-            里的 Lexical directive chip，不走 chip 行。 */}
+            焦点环只认输入区：点工具条上的按钮时整框不变样。 */}
         <ComposerFrame
-          controls={controls}
           leadingChips={contextChip}
           disabled={sendDisabled}
           onPaste={onComposerPaste}
@@ -892,12 +888,12 @@ export function AgentComposer({
           >
             <div className="flex shrink-0 items-center gap-0.5">
               {/* @ 提及在正文里（Lexical directive chip），所以「＋」里不给「引用邮件」。 */}
-              {controls && <ComposerToolsMenu variant="chip" />}
-              {controls && <ApprovalModePicker variant="chip" />}
+              {controls && <ComposerToolsMenu />}
+              {controls && <ApprovalModePicker />}
             </div>
             <div className="flex min-w-0 items-center gap-0.5">
               <ContextUsageRing />
-              {controls && <ModelPicker controls={controls} variant="chip" />}
+              {controls && <ModelPicker controls={controls} />}
               <ComposerPrimaryButton />
             </div>
           </div>

@@ -586,7 +586,6 @@ export function useRunLogSteps(runLogId: number | null): {
 
 /** P4a 团队页 — 记录列时间线的会话源：origin='agent'（headless run 会话）+ origin='team'
  *  （P4b 起：人以 agent 身份开的交互式会话，落 origin='team' 而非 'agent'，两条查询合并）。
- *  agent 支与 ChatsTab 的内联 `[...qk.chat.allSessions(), 'agent']` 同 key（共享缓存）；
  *  per-member 过滤在 mergeMemberTimeline（exact agent_id 匹配 + 显式排除 matter:* 命名空间）。 */
 export function useAgentOriginSessions(enabled: boolean): {
   sessions: ChatSessionListItem[]

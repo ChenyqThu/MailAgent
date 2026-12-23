@@ -160,7 +160,7 @@ const EMPTY_USAGE: { tokens: number | null; rows: ChatMessage[] } = { tokens: nu
  *  🔴 **有意不用 react-query**：这个 hook 长在 composer 的叶子上，而 composer 有多个渲染路径
  *  （只读 notion-agent 线程、若干组件测试）**没有** QueryClientProvider —— `useQueryClient()` 在
  *  那些位置直接 throw，等于为了一个整数把整条 composer 变脆。一次 fetch + 一个 useState 够用，
- *  代价只是不与 ChatsTab 共用缓存（一次回合一次请求，会话消息量级下可忽略）。 */
+ *  代价只是不走共享缓存（一次回合一次请求，会话消息量级下可忽略）。 */
 function useContextTokens(sessionId: number | null): {
   tokens: number | null
   rows: ChatMessage[]

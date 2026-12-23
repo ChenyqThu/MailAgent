@@ -30,7 +30,6 @@ afterEach(() => {
 function makeCtx(over: Partial<RenderCtx> = {}): RenderCtx {
   return {
     layout: 'console',
-    rowStyle: 'list',
     dense: true,
     aiSummary: 'hover',
     onOpenEmail: vi.fn(),

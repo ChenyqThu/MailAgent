@@ -1,7 +1,7 @@
 // Sprint 20 — BlockRenderer：渲染 ReportDoc.blocks[]（types.ts ReportBlock 契约）。
 // 一 block 一组件；未知类型优雅降级。移植自 ~/Downloads/agents/blocks.jsx。
 //
-// 固定渲染：layout=console / rowStyle=list / aiSummary=hover / dense（用户定稿）。
+// 固定渲染：layout=console / aiSummary=hover / dense（用户定稿）。
 // section 与其后续 email_item / callout / kos_context / action_suggestion 收拢进
 // 一个 <section> 容器。
 import type React from 'react'

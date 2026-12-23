@@ -592,7 +592,7 @@ describe('resolveInvalidatedKeys — active-only coverage (High fix)', () => {
 })
 
 describe('resolveInvalidatedKeys — thread-members routing (SSE gap fix)', () => {
-  // ThreadSidebar / ThreadBundle render a thread from their OWN
+  // A thread's member list lives in its OWN
   // ['email','thread',threadId] cache (EmailMeta[]), independent of the main
   // list. Before this fix flag/read write events never invalidated it — it went
   // stale for up to its 30s staleTime.

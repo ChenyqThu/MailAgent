@@ -2,14 +2,13 @@
 //
 // The unified rendering path for history that can no longer run a live turn:
 // legacy backend_kind rows ('custom-api' / retired 'notion-agent') after the
-// legacy runtime was deleted, plus any caller that just wants a transcript
-// preview (ChatsTab). Rows WITH ui_message_json render their full AI SDK parts
+// legacy runtime was deleted. Rows WITH ui_message_json render their full AI SDK parts
 // (reasoning / tool traces); legacy rows without it degrade to plain text via
 // chatMessageToUIMessage's content fallback — tolerant by design, no legacy
 // components involved.
 //
 // Implementation: the SAME AiSdkRuntimeProvider the live path uses, seeded with
-// initialMessages and rendered with a readOnly AssistantThread (no composer →
+// initialMessages and rendered with AssistantThread (no composer →
 // the transport never fires, so the gateway base URL is irrelevant; '' is fine
 // when no gateway port was discovered).
 //
@@ -53,7 +52,7 @@ export function ReadOnlyTranscript({
       initialMessages={initialMessages}
     >
       <SessionInspectorBridge />
-      <AssistantThread readOnly emptyState={emptyState} />
+      <AssistantThread emptyState={emptyState} />
     </AiSdkRuntimeProvider>
   )
 }

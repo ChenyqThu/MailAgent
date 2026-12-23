@@ -221,8 +221,6 @@ describe('Agent view — demo-fidelity thread', () => {
   })
 
   test('composer toolbar (with controls) shows the model picker + "+" menu', async () => {
-    // With controls, AgentComposer mounts AgentMentionButton → MentionPopover, which runs a useQuery
-    // unconditionally → a QueryClientProvider is required (the search itself stays disabled while empty).
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
       <QueryClientProvider client={queryClient}>

@@ -155,20 +155,7 @@ export function scrollToEmail(id: number): void {
   setTimeout(() => el.classList.remove('email-flash'), 1600)
 }
 
-// ─── 时间 / 标签 ────────────────────────────────────────────────────────────
-export function fmtClock(value: string | number | undefined): string {
-  if (value === undefined || value === '') return ''
-  try {
-    return new Date(value).toLocaleTimeString('zh-CN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    })
-  } catch {
-    return String(value)
-  }
-}
-
+// ─── 标签 ────────────────────────────────────────────────────────────
 export const STATUS_META: Record<ReportStatus, { tone: ReportTone }> = {
   ready: { tone: 'success' },
   generating: { tone: 'info' },
@@ -181,7 +168,6 @@ export const STATUS_META: Record<ReportStatus, { tone: ReportTone }> = {
 // 设计稿的 TweaksPanel 是预览用；生产烘焙这套定值，不出可切换面板。
 export interface RenderCtx {
   layout: 'console' | 'document'
-  rowStyle: 'list' | 'card'
   dense: boolean
   aiSummary: 'hover' | 'inline'
   onOpenEmail: (block: ReportEmailItemForPanel) => void
@@ -204,7 +190,6 @@ export interface ReportEmailItemForPanel {
 
 export const FIXED_RENDER = {
   layout: 'console' as const,
-  rowStyle: 'list' as const,
   dense: true,
   aiSummary: 'hover' as const
 }

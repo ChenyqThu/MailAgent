@@ -11,7 +11,7 @@
 // 非 2xx（鉴权 / 体积超限 / 上游拒绝）一律维持现状，否则就是把真错误伪装成「已排队」，
 // 用户以为发出去了其实永远不会发。
 //
-// harness 抄 own_run_remount.test.tsx：真 composer + 真 transport，mock 面只有 fetch 与 useMailApi。
+// harness 抄 own_run_remount.test.tsx：真 runtime + 真 transport，mock 面只有 fetch 与 useMailApi。
 
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -19,7 +19,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAui } from '@assistant-ui/react'
 
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
-import { ThreadComposer } from '@shared/assistant/components/composer'
+import { PlainComposer } from '../../helpers/plainComposer'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import { _resetOwnRunsForTest } from '@shared/assistant/runtime/ownRuns'
@@ -124,7 +124,7 @@ function mount(): void {
     <QueryClientProvider client={qc}>
       <AiSdkRuntimeProvider gatewayBaseUrl="http://127.0.0.1:8300" sessionId={SESSION_ID}>
         <ChatComposerControlsProvider value={stubControls()}>
-          <ThreadComposer />
+          <PlainComposer />
         </ChatComposerControlsProvider>
       </AiSdkRuntimeProvider>
     </QueryClientProvider>
@@ -228,7 +228,7 @@ describe('撞上租约 409 的那一句话转投队列', () => {
       <QueryClientProvider client={qc}>
         <AiSdkRuntimeProvider gatewayBaseUrl="http://127.0.0.1:8300" sessionId={SESSION_ID}>
           <ChatComposerControlsProvider value={stubControls()}>
-            <ThreadComposer />
+            <PlainComposer />
           </ChatComposerControlsProvider>
         </AiSdkRuntimeProvider>
         <QueuedRowsProbe
@@ -262,7 +262,7 @@ describe('撞上租约 409 的那一句话转投队列', () => {
               request={{ nonce: 1, text: TEXT }}
               onDispatched={onDispatched}
             />
-            <ThreadComposer />
+            <PlainComposer />
           </ChatComposerControlsProvider>
         </AiSdkRuntimeProvider>
       </QueryClientProvider>

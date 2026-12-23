@@ -1,15 +1,5 @@
-// chat-ui W4 (follow-up chips relocation) — thread-level readOnly flag, made visible to
-// PER-MESSAGE components.
-//
-// AssistantThread / AgentThread already take a `readOnly` prop (record view / retired-backend
-// history: render prior messages, suppress the composer). Follow-up chips used to be gated by
-// that same prop at the THREAD layer (`{!readOnly && <FollowupSuggestions/>}` next to the
-// composer); now that the chips render inside each AssistantMessage/AgentAssistantMessage (a
-// per-message component instantiated by assistant-ui's `components` map, which takes no extra
-// props), there is no direct prop path from the thread down to them — hence this context.
-//
-// Default false (no provider ancestor = live/writable thread), matching the pre-existing
-// `readOnly = false` default on both thread components.
+// 对话是不是只读，给每条消息里的组件读（追问建议、重新生成）：它们由 assistant-ui 的 `components` 表
+// 实例化，拿不到线程组件的 props。没有 provider 时是能继续发的对话。
 
 import { createContext, useContext } from 'react'
 

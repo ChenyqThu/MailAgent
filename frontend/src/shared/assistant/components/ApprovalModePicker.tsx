@@ -4,10 +4,6 @@
 // （设置 → AI → 工具审批档；原 acceptEdits 集合降级为那里的「编辑放行」一键预设）。菜单底部
 // 加了指向该设置区的入口行。
 //
-// One shared component, two visual variants (双 composer 落点):
-//   - 'icon' — 7×7 icon button, ThreadComposer's toolbar row (ComposerModelPicker 同款尺寸；弹层
-//     左缘对齐触发器)
-//   - 'chip' — rounded-full icon+label chip, AgentComposer's action row (AgentModelPicker 同款)
 // The remote web renders the same component (shared tree, zero fork).
 //
 // State lives in useGlobalApprovalMode (backend agent_config.db via serve-api — global, persists
@@ -26,7 +22,7 @@
 //
 // 主题 v3 token 纪律: 弹层 glass-pop + rounded-[var(--r-ctl)]，active 态中性灰，危险态 --c-fail,
 // 未知态 --c-warn; 动效 = 触发器 duration-fast transition + active:scale，弹层 useExitAnimation
-// 出入场（08-05 WP-03，与 MentionPopover 同配方；reduced-motion 下直切，无 spring/bounce）。
+// 出入场（08-05 WP-03，reduced-motion 下直切，无 spring/bounce）。
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -42,9 +38,6 @@ import { useMenuKeyboard } from '@shared/hooks/useMenuKeyboard'
 import { toastError, toastSuccess } from '@shared/state/toast'
 import { useGlobalApprovalMode, type GlobalApprovalMode } from '@shared/lib/globalApprovalMode'
 
-const ICON_BTN =
-  'grid h-7 w-7 place-items-center rounded-md transition-[color,background-color,transform] duration-fast'
-
 const MODES: readonly GlobalApprovalMode[] = ['manual', 'bypass'] as const
 
 function ModeIcon({
@@ -59,7 +52,7 @@ function ModeIcon({
   return <Shield size={size} strokeWidth={2} className="shrink-0" />
 }
 
-export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): React.JSX.Element {
+export function ApprovalModePicker(): React.JSX.Element {
   const { t } = useTranslation()
   const metaCls = useCjkMonoSwap('text-meta')
   const microCls = useCjkMonoSwap('text-micro')
@@ -73,10 +66,7 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
   // The item a pessimistic PUT is confirming right now (renders 「切换中…」 on that row).
   const [pendingMode, setPendingMode] = useState<GlobalApprovalMode | null>(null)
   const ref = useRef<HTMLDivElement>(null)
-  // 出入场（WP-03）：配方抄同一条工具条上的 MentionPopover（bottom-full 向上展开、无 backdrop、
-  // 进场 DUR.fast）。🔴 唯一偏离：transformOrigin 跟着**锚定方式**走（origin 的职责是「从触发器
-  // 那点长出来」，照抄会让弹层从别处展开）——icon 面 left-0 → 'bottom left'；chip 面居中 →
-  // 'bottom center'。两种锚定的算式见下方 role="menu" 处。
+  // 出入场：bottom-full 向上展开，从触发器所在的左下角长出来（弹层 left-0 锚定）。
   const { shouldRender, scopeRef: menuRef } = useExitAnimation<HTMLDivElement>(open, {
     backdrop: false,
     from: {
@@ -158,67 +148,42 @@ export function ApprovalModePicker({ variant }: { variant: 'icon' | 'chip' }): R
     ? t('chat.approvalMode.unknown.title')
     : t(`chat.approvalMode.${mode}.title`)
 
-  const trigger =
-    variant === 'icon' ? (
-      <button
-        ref={triggerRef}
-        type="button"
-        data-composer-picker="approval"
-        onClick={toggleMenu}
-        aria-label={label}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-busy={saving || undefined}
-        className={cn(
-          ICON_BTN,
-          isBypass
-            ? 'bg-[rgb(var(--c-fail)/0.12)] text-[rgb(var(--c-fail))] active:scale-[0.96]'
-            : isUnknown
-              ? 'bg-[rgb(var(--c-warn)/0.15)] text-[rgb(var(--c-warn))] active:scale-[0.96]'
-              : open
-                ? 'bg-coral/10 text-coral active:scale-[0.96]'
-                : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg active:scale-[0.96]',
-          saving && 'opacity-70'
-        )}
-      >
-        <ModeIcon mode={mode} />
-      </button>
-    ) : (
-      <button
-        ref={triggerRef}
-        type="button"
-        data-composer-picker="approval"
-        onClick={toggleMenu}
-        aria-label={label}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        aria-busy={saving || undefined}
-        className={cn(
-          'flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-1.5 text-aux transition-colors duration-fast',
-          open ? 'bg-ink-4' : 'hover:bg-ink-4',
-          isBypass
-            ? 'text-fail'
-            : isUnknown
-              ? 'text-warn'
-              : open
-                ? 'text-ink-fg'
-                : 'text-ink-fg-2 hover:text-ink-fg',
-          saving && 'opacity-70'
-        )}
-      >
-        <ModeIcon mode={mode} size={14} />
-        {/* 窄档只留图标（完全授权 / 状态未知的警示色在图标上）。档位由 AgentComposer 的工具条行
-            写在 group/composer 上，见那里的阈值常量。 */}
-        <span className="max-w-[104px] truncate group-data-[narrow]/composer:hidden">
-          {activeTitle}
-        </span>
-        <ChevronDown
-          size={13}
-          strokeWidth={2}
-          className="shrink-0 opacity-60 group-data-[narrow]/composer:hidden"
-        />
-      </button>
-    )
+  const trigger = (
+    <button
+      ref={triggerRef}
+      type="button"
+      data-composer-picker="approval"
+      onClick={toggleMenu}
+      aria-label={label}
+      aria-expanded={open}
+      aria-haspopup="menu"
+      aria-busy={saving || undefined}
+      className={cn(
+        'flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-1.5 text-aux transition-colors duration-fast',
+        open ? 'bg-ink-4' : 'hover:bg-ink-4',
+        isBypass
+          ? 'text-fail'
+          : isUnknown
+            ? 'text-warn'
+            : open
+              ? 'text-ink-fg'
+              : 'text-ink-fg-2 hover:text-ink-fg',
+        saving && 'opacity-70'
+      )}
+    >
+      <ModeIcon mode={mode} size={14} />
+      {/* 窄档只留图标（完全授权 / 状态未知的警示色在图标上）。档位由 AgentComposer 的工具条行
+          写在 group/composer 上，见那里的阈值常量。 */}
+      <span className="max-w-[104px] truncate group-data-[narrow]/composer:hidden">
+        {activeTitle}
+      </span>
+      <ChevronDown
+        size={13}
+        strokeWidth={2}
+        className="shrink-0 opacity-60 group-data-[narrow]/composer:hidden"
+      />
+    </button>
+  )
 
   return (
     <div className="relative shrink-0 group-data-[narrow]/composer:static" ref={ref}>

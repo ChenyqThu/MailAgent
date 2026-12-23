@@ -265,15 +265,6 @@
   padding: 0 14px;
   border-bottom: 1px solid var(--hairline);
 }
-/* 段头（MAILBOXES / FOLDERS）— 画布 11px/600/0.08em; 字体族沿用 §3.3 mono
- * uppercase 房规 (标记类 utility 在 TSX 上)。左右 6px + 容器 px-1.5 = 距面板
- * 边 12px, 对齐画布 padding 14px 12px 6px。 */
-.nav-panel-sechdr {
-  padding: 14px 6px 6px;
-  letter-spacing: 0.08em;
-  font-weight: 600;
-  color: rgb(var(--ink-fg-3));
-}
 /* 选中行左光条: 行容器 px-1.5(6px) 内往左悬挂到面板边 (画布 .navrow.sel::before
  * left:-6px), 覆盖全局 .app-nav 档的 -8px (那是老 px-2 容器的悬挂量, 在 6px
  * padding 下会被 .nav-panel overflow 裁掉 2px)。 */

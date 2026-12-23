@@ -1,6 +1,4 @@
-// 外部连接、技能和附件的菜单，两种样子：
-//   'chip' = AI 对话输入框的「＋」：添加文件或图片、外部连接、技能、去设置；
-//   'icon' = ThreadComposer 的滑块：没有附件项（那里「＋」是 ComposerPlusMenu）。
+// AI 对话输入框的「＋」菜单：添加文件或图片、外部连接、技能、去设置。
 // 「技能」二级复用 `api.chat.listSkills()` / `setSkillEnabled`，gateway 15s TTL 后对下一轮生效
 // （toast 里说清，否则用户会反复开关一个「没反应」的东西）。
 //
@@ -10,8 +8,7 @@
 //
 // ── 响应式二级形态（WP-13 ④ 方案 C）────────────────────────────────────────────────
 // 宽面板：一级留在原位，二级**并排**长在它右边（flyout）；窄面板：维持替换式（= 收编前的行为，
-// 零回归）。判据是**量出来的可用宽度**，不是 variant —— chip 同时出现在 320px 侧栏与 704px
-// agent 面，按 variant 分叉必然在其中一边错（研究 §5.4 方案 A 被否的正是这一条）。
+// 零回归）。判据是**量出来的可用宽度**：同一个输入框既在 320px 侧栏里，也在 704px 的整页里。
 //
 // 🔴 **有意偏离计划书的一点：flyout 向右展开、不 portal**。计划书写的是「portal + 向左展开」，
 // 其依据是研究 §5.2「横向 flyout 会被 `AgentThread` Viewport 的 overflow-x-hidden 裁掉」——
@@ -22,14 +19,14 @@
 // 的 z-index 重排（没 portal 就没这回事）。代价：极窄的「装得下二级但装不下并排」区间退回替换
 // 式 —— 而那正是替换式本来就要覆盖的区间。
 //
-// 动效/材质：一级与二级各自一份 `useExitAnimation`，配方与 MentionPopover 逐字同款；二级在
+// 动效/材质：一级与二级各自一份 `useExitAnimation`；二级在
 // flyout 形态下 origin 'bottom left'（它从一级的右边缘长出来）。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
-import { Blocks, ChevronLeft, ChevronRight, Puzzle, SlidersHorizontal } from 'lucide-react'
+import { Blocks, ChevronLeft, ChevronRight, Puzzle } from 'lucide-react'
 import { useAuiState } from '@assistant-ui/react'
 
 import { cn } from '@shared/lib/cn'
@@ -58,9 +55,6 @@ import { sessionKeyForId } from '../sessionConnectors'
 import { ComposerFileInput } from './ComposerFileInput'
 import { ConnectorQuickContent } from './ConnectorQuickPanel'
 import { toolsFlyoutFits } from './composerToolsMenu.lib'
-
-const ICON_BTN =
-  'grid h-7 w-7 place-items-center rounded-md transition-[color,background-color,transform] duration-fast'
 
 const MENU_ITEM =
   'flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux transition-colors duration-fast'
@@ -136,9 +130,7 @@ function SkillsQuickContent(): React.JSX.Element {
       {skills.map((skill) => (
         <div key={skill.name} className="flex items-center gap-2 px-3 py-1.5">
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-aux font-medium text-ink-fg-1">
-              {skill.title}
-            </span>
+            <span className="block truncate text-aux font-medium text-ink-fg-1">{skill.title}</span>
             {skill.available ? (
               <span className={`block truncate ${detailSize} text-ink-fg-3`}>
                 {t('settings.skills.toolCount', { n: skill.toolCount })}
@@ -219,12 +211,12 @@ function useSkillSummary(open: boolean): { enabled: number; total: number } | nu
   return { enabled: data.filter((s) => s.enabled && s.available).length, total: data.length }
 }
 
-export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): React.JSX.Element {
+export function ComposerToolsMenu(): React.JSX.Element {
   const { t } = useTranslation()
   const controls = useChatComposerControls()
   const sessionKey = sessionKeyForId(controls?.sessionId)
   // 🔴 `useRouter({ warn: false })` 而不是 `useNavigate()`（抄 ModelPicker 的同款理由）：菜单
-  // 的触发器一挂载就在树上，而两个 composer 的既有单测常常没有 RouterProvider —— useNavigate
+  // 的触发器一挂载就在树上，而输入框的既有单测常常没有 RouterProvider —— useNavigate
   // 在无 router 时会 console.warn 三行并返回一个调用即炸的回调。拿不到 router 就把「AI 设置」
   // 那一行整个不渲染，不留一个点了会炸的入口。
   const router = useRouter({ warn: false })
@@ -298,9 +290,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
       return
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    const controls = Array.from(
-      flyRef.current?.querySelectorAll<HTMLElement>(FLYOUT_CONTROL) ?? []
-    )
+    const controls = Array.from(flyRef.current?.querySelectorAll<HTMLElement>(FLYOUT_CONTROL) ?? [])
     if (controls.length === 0) return
     e.preventDefault()
     const at = controls.indexOf(document.activeElement as HTMLElement)
@@ -322,8 +312,8 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
     }
   }, [open, close])
 
-  // 量可用宽度：从本弹层的左锚点到 composer 容器右缘还剩多少。容器取 composer 的 form
-  // （两个 composer 的 ComposerPrimitive.Root 都是 form），拿不到就退到 offsetParent。
+  // 量可用宽度：从本弹层的左锚点到 composer 容器右缘还剩多少。容器取 composer 的 form，
+  // 拿不到就退到 offsetParent。
   // 侧栏可拖宽（320↔720），所以开着的时候用 ResizeObserver 跟着量。
   React.useLayoutEffect(() => {
     if (!open) return undefined
@@ -362,7 +352,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
     }
   }, [open, close])
 
-  const label = t(variant === 'chip' ? 'chat.composer.plus' : 'chat.tools.label')
+  const label = t('chat.composer.plus')
   const connectorsLabel = t('chat.connectors.label')
   const skillsLabel = t('chat.tools.skills')
   const subLabel = view === 'connectors' ? connectorsLabel : skillsLabel
@@ -390,13 +380,6 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
   // 就永远亮着，把一个没有新信息的入口训练成需要反复点开的东西。
   // 「接着什么」这件事仍然可知：hover 文案（activeHint）+ 菜单里那行 `N/M` 摘要，两处都是**要去看
   // 才出现**的，不抢注意力。
-  const triggerBody =
-    variant === 'chip' ? (
-      <PlusIcon size={17} strokeWidth={2} />
-    ) : (
-      <SlidersHorizontal size={13} strokeWidth={2} />
-    )
-
   const trigger = (
     <button
       ref={triggerRef}
@@ -406,15 +389,13 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
       aria-expanded={open}
       aria-haspopup="menu"
       className={cn(
-        variant === 'icon'
-          ? ICON_BTN
-          : 'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] transition-[color,background-color,transform] duration-fast',
+        'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] transition-[color,background-color,transform] duration-fast',
         open
           ? 'bg-ink-4 text-ink-fg active:scale-[0.96]'
           : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg active:scale-[0.96]'
       )}
     >
-      {triggerBody}
+      <PlusIcon size={17} strokeWidth={2} />
     </button>
   )
 
@@ -482,14 +463,12 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
         >
           {flyout || view === 'root' ? (
             <>
-              {variant === 'chip' && (
-                <AttachRow
-                  onPick={() => {
-                    close()
-                    fileRef.current?.click()
-                  }}
-                />
-              )}
+              <AttachRow
+                onPick={() => {
+                  close()
+                  fileRef.current?.click()
+                }}
+              />
               {connectors.available && row('connectors', Blocks, connectorsLabel, connectorSummary)}
               {row('skills', Puzzle, skillsLabel, skillSummary)}
               {router && (
@@ -540,7 +519,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
         </div>
       )}
       {/* 挂在菜单外面：选文件时菜单已经收起来了。 */}
-      {variant === 'chip' && <ComposerFileInput inputRef={fileRef} />}
+      <ComposerFileInput inputRef={fileRef} />
     </div>
   )
 }

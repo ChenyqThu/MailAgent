@@ -20,7 +20,7 @@ import type { EmailSortDir, EmailSortKey } from '@shared/lib/emailSort'
 // (`electron/main/handlers/email.ts`) import these names from here so the
 // type stays single-source.
 
-/** DESIGN.md §2.3 / §5.2 — 5-tier priority enum used by <AIBadge> variant. */
+/** DESIGN.md §2.3 / §5.2 — 5-tier priority enum. */
 export type AIPriority = 'critical' | 'urgent' | 'important' | 'normal' | 'low'
 
 export interface EnrichedEmailMeta extends EmailMeta {

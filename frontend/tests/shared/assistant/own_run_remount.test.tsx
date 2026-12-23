@@ -9,7 +9,7 @@
 // (exactly how AiChatPanel.tsx keys the provider by session — AiChatPanel.tsx:756-772) exercises
 // useMailAgentAiSdkRuntime.ts's own owner-token registration (useState lazy-init + useEffect
 // register/cleanup, :163-170) and the transport's response-header capture (:228-240) by actually
-// sending a message through the REAL ThreadComposer — mock surface is limited to `fetch` and
+// sending a message through the REAL runtime (plain send box) — mock surface is limited to `fetch` and
 // useMailApi (chat.markSessionRead / onTurnPersisted), everything else (runtime, transport, owner
 // token wiring, composer form) is production code. A regression in the WIRING itself (not just the
 // ownRuns.ts module) would be caught here even if the unit-level test still passed.
@@ -26,7 +26,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
-import { ThreadComposer } from '@shared/assistant/components/composer'
+import { PlainComposer } from '../../helpers/plainComposer'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import { useBackgroundChatRun } from '@shared/assistant/runtime/useBackgroundChatRun'
@@ -165,7 +165,7 @@ function RemountHarness({ sessionKey }: { sessionKey: string }): React.ReactElem
         sessionId={SESSION_ID}
       >
         <ChatComposerControlsProvider value={stubControls()}>
-          <ThreadComposer />
+          <PlainComposer />
         </ChatComposerControlsProvider>
       </AiSdkRuntimeProvider>
     </QueryClientProvider>
@@ -295,8 +295,7 @@ describe('keyed remount while the chat stream is still open', () => {
     fireEvent.submit(container.querySelector('form')!)
     await waitFor(() => expect(chatSendCount(fetchMock)).toBe(1))
 
-    // 测试环境未加载 i18n 资源，停止键的 aria-label 是 chat.composer.stop 的英文值。
-    fireEvent.click(await screen.findByRole('button', { name: 'Stop reply' }))
+    fireEvent.click(await screen.findByRole('button', { name: '停止' }))
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.filter((c) => String(c[0]).includes('/api/ai/run/stop'))

@@ -1,4 +1,4 @@
-// 模型和思考强度选择器，两个 composer 共用一个组件（'chip' = AI 对话输入框，'icon' = ThreadComposer）。
+// AI 对话输入框里的模型和思考强度选择器。
 //
 // 弹层三段：上面搜索（跨全部厂商）；中间左侧一栏模型厂商、右侧当前厂商的模型；底部思考强度滑块。
 // 点模型立即生效、弹层不关，好接着调强度；点外面、Esc、在搜索里回车才关，关了焦点回到输入框。
@@ -106,15 +106,13 @@ function EffortRow({ control }: { control: ComposerEffortControl }): React.JSX.E
 }
 
 export function ModelPicker({
-  controls,
-  variant
+  controls
 }: {
   controls: ChatComposerControls
-  variant: 'icon' | 'chip'
 }): React.JSX.Element | null {
   const { t } = useTranslation()
   // 🔴 `useRouter({ warn: false })` 而不是 `useNavigate()`：后者在没有 RouterProvider 的树里会
-  // console.warn，而两个 composer 的单测正是这样渲染的。拿不到就不渲染齿轮，不留一个点了会炸的按钮。
+  // console.warn，而输入框的单测正是这样渲染的。拿不到就不渲染齿轮，不留一个点了会炸的按钮。
   const router = useRouter({ warn: false })
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -350,9 +348,7 @@ export function ModelPicker({
       aria-expanded={open}
       aria-haspopup="dialog"
       className={cn(
-        variant === 'icon'
-          ? 'grid h-7 w-7 place-items-center rounded-md transition-colors duration-fast'
-          : 'flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-1.5 text-aux transition-colors duration-fast',
+        'flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-1.5 text-aux transition-colors duration-fast',
         disabled
           ? 'cursor-not-allowed text-ink-fg-3 opacity-50'
           : open
@@ -366,20 +362,16 @@ export function ModelPicker({
         protocol={activeOption?.protocol}
         className="size-[14px]"
       />
-      {variant === 'chip' && (
-        <>
-          <span className="min-w-0 max-w-[180px] truncate">{activeText}</span>
-          {effortText !== null && <span className="shrink-0 text-ink-fg-3">{effortText}</span>}
-          <ChevronDown size={13} strokeWidth={2} className="shrink-0 opacity-60" />
-        </>
-      )}
+      <span className="min-w-0 max-w-[180px] truncate">{activeText}</span>
+      {effortText !== null && <span className="shrink-0 text-ink-fg-3">{effortText}</span>}
+      <ChevronDown size={13} strokeWidth={2} className="shrink-0 opacity-60" />
     </button>
   )
 
   return (
     // 🔴 包裹层也要能收缩：它是工具条那行的 flex item，默认 `min-width:auto` 会把整颗按钮钉在
     // max-content 宽度，里面的 truncate 永远不触发。
-    <div className={variant === 'chip' ? 'min-w-0' : 'shrink-0'} ref={ref}>
+    <div className="min-w-0" ref={ref}>
       <HoverTip text={tip} side="top" portal className="max-w-full">
         {trigger}
       </HoverTip>

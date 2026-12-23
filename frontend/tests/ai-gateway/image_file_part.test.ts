@@ -2,7 +2,7 @@
 // chatRun.ts:277 的 `await convertToModelMessages(rawMessages)` 会把它变成模型消息，且 streamText
 // 会把它一路带到 LanguageModel 接口（= 模型真的看得见这张图）。
 //
-// 渲染端那一段（真实 ThreadComposer 上派发 paste → 真实 transport 组装出带 base64 data URL 的
+// 渲染端那一段（真实输入框上派发 paste → 真实 transport 组装出带 base64 data URL 的
 // file part 进 POST body）在 tests/shared/assistant/composer_paste_image.test.tsx 里钉；两条合起来
 // 覆盖「粘贴 → 模型」的完整链路。
 //

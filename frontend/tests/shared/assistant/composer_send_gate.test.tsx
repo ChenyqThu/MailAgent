@@ -1,20 +1,11 @@
 // @vitest-environment happy-dom
 //
-// codex r2 [D] (task 07-15 harness-chat) — sendDisabled must gate the composer's REAL submit path,
-// not just the Send button: assistant-ui's ComposerPrimitive.Input Enter requestSubmit()s the Root
-// form, whose composed handler calls send() unless the user onSubmit prevented default. Pins, on
-// the real AI SDK runtime + real ThreadComposer:
-//   1. busy → the Input textarea is disabled and the Send button is disabled.
-//   2. busy → a form submit (the Enter path's landing point) sends NOTHING (no /api/ai/chat POST).
-//   3. not busy → the same form submit sends (control assertion: the gate, not the harness,
-//      blocked it).
-//
-// codex r3 P2 — the AGENT composer's real interaction paths, which all bypass the Root form:
-//   4. Lexical Enter (submitMode 'none' while busy — the Enter path calls aui.composer().send()
-//      directly).
-//   5. slash-command execute (the '/' trigger popover appends straight through the thread).
-//   6. follow-up chips (ThreadPrimitive.Suggestion autoSend in AgentThread).
-// Each pinned busy→nothing / unblocked→sends on the real runtime + real components.
+// 审批处理期间（sendDisabled）输入框一条都不能发。覆盖 AI 对话输入框的几条真实路径，它们都绕过
+// 表单提交：
+//   1. Lexical 的回车（submitMode 'none'）；
+//   2. 斜杠命令；
+//   3. 追问建议（AgentThread 里的 ThreadPrimitive.Suggestion）。
+// 每条都在真 runtime + 真组件上验「禁发时不发、放开后能发」。
 
 import { useState } from 'react'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
@@ -35,7 +26,6 @@ import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProv
 import { chatMessageToUIMessage } from '@shared/assistant/uiMessage'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
-import { ThreadComposer } from '@shared/assistant/components/composer'
 import { ComposerDraftBridge } from '@shared/assistant/components/ComposerDraftBridge'
 import { selectPaletteGroups, useCommandContext } from '@shared/state/command-context'
 import { ChatSurfaceVisibleContext } from '@shared/assistant/chatSurfaceVisible'
@@ -95,165 +85,9 @@ function stubControls(over: Partial<ChatComposerControls> = {}): ChatComposerCon
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
 
-function Harness({
-  sendDisabled,
-  controls = {}
-}: {
-  sendDisabled: boolean
-  controls?: Partial<ChatComposerControls>
-}): React.ReactElement {
-  return (
-    <QueryClientProvider client={qc}>
-      <AiSdkRuntimeProvider gatewayBaseUrl="http://127.0.0.1:1" sessionId={7}>
-        <ChatComposerControlsProvider value={stubControls({ sendDisabled, ...controls })}>
-          <ThreadComposer />
-        </ChatComposerControlsProvider>
-      </AiSdkRuntimeProvider>
-    </QueryClientProvider>
-  )
-}
-
 function chatPosts(fetchMock: ReturnType<typeof vi.fn>): number {
   return fetchMock.mock.calls.filter((c) => String(c[0]).includes('/api/ai/chat')).length
 }
-
-describe('codex r2 [D] — sendDisabled gates the whole composer, not just the Send button', () => {
-  test('busy → Input disabled + Send disabled; form submit sends nothing; unblocked submit sends', async () => {
-    const fetchMock = vi.fn(
-      async () =>
-        new Response('data: [DONE]\n\n', {
-          status: 200,
-          headers: { 'content-type': 'text/event-stream' }
-        })
-    )
-    vi.stubGlobal('fetch', fetchMock)
-
-    const { rerender, container } = render(<Harness sendDisabled={false} />)
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
-    expect(textarea.disabled).toBe(false)
-
-    // type while enabled (a disabled textarea can't be typed into — that's part of the fence)
-    fireEvent.change(textarea, { target: { value: 'hello there' } })
-
-    // flip busy → the Input is disabled and Send is disabled
-    rerender(<Harness sendDisabled={true} />)
-    expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true)
-    const send = screen.getByRole('button', { name: /send|发送/i }) as HTMLButtonElement
-    expect(send.disabled).toBe(true)
-
-    // the Enter path lands here: a form submit while busy must NOT send
-    const form = container.querySelector('form')!
-    fireEvent.submit(form)
-    await new Promise((r) => setTimeout(r, 80))
-    expect(chatPosts(fetchMock)).toBe(0)
-
-    // control assertion: unblock → the SAME submit path sends (so the gate did the blocking above)
-    rerender(<Harness sendDisabled={false} />)
-    fireEvent.submit(container.querySelector('form')!)
-    await waitFor(() => expect(chatPosts(fetchMock)).toBe(1))
-  })
-
-  test('/compact exact submit runs the action without sending and clears the composer', async () => {
-    const fetchMock = stubChatFetch()
-    const onCompact = vi.fn()
-    const { container } = render(
-      <Harness sendDisabled={false} controls={{ compactEnabled: true, onCompact }} />
-    )
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
-
-    fireEvent.change(textarea, { target: { value: ' /compact ' } })
-    fireEvent.submit(container.querySelector('form')!)
-
-    expect(onCompact).toHaveBeenCalledOnce()
-    await waitFor(() => expect(textarea.value).toBe(''))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(chatPosts(fetchMock)).toBe(0)
-  })
-})
-
-describe('P5 queued input submit gate', () => {
-  test('flag on + queue mode enqueues text, clears composer, and disables attachment dropzone', async () => {
-    const fetchMock = stubChatFetch()
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    const { container } = render(
-      <Harness
-        sendDisabled={false}
-        controls={{ queuedInputEnabled: true, queueModeActive: true, onEnqueueQueuedInput }}
-      />
-    )
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
-    expect(textarea.disabled).toBe(false)
-    fireEvent.change(textarea, { target: { value: 'follow up' } })
-    fireEvent.submit(container.querySelector('form')!)
-
-    expect(onEnqueueQueuedInput).toHaveBeenCalledWith('follow up')
-    await waitFor(() => expect(textarea.value).toBe(''))
-    expect(container.querySelector('[aria-disabled="true"]')).toBeTruthy()
-    expect(chatPosts(fetchMock)).toBe(0)
-  })
-
-  test('empty text does not enqueue', () => {
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    const { container } = render(
-      <Harness
-        sendDisabled={false}
-        controls={{ queuedInputEnabled: true, queueModeActive: true, onEnqueueQueuedInput }}
-      />
-    )
-    fireEvent.submit(container.querySelector('form')!)
-    expect(onEnqueueQueuedInput).not.toHaveBeenCalled()
-  })
-
-  test('sendDisabled takes precedence and blocks enqueue', () => {
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    const { container } = render(
-      <Harness
-        sendDisabled={true}
-        controls={{ queuedInputEnabled: true, queueModeActive: true, onEnqueueQueuedInput }}
-      />
-    )
-    fireEvent.submit(container.querySelector('form')!)
-    expect(onEnqueueQueuedInput).not.toHaveBeenCalled()
-  })
-
-  test('flag off keeps the legacy send path even when queueModeActive is true', async () => {
-    const fetchMock = stubChatFetch()
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    const { container } = render(
-      <Harness
-        sendDisabled={false}
-        controls={{ queuedInputEnabled: false, queueModeActive: true, onEnqueueQueuedInput }}
-      />
-    )
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'send normally' } })
-    fireEvent.submit(container.querySelector('form')!)
-    await waitFor(() => expect(chatPosts(fetchMock)).toBe(1))
-    expect(onEnqueueQueuedInput).not.toHaveBeenCalled()
-  })
-
-  test('/compact interception takes precedence over enqueue', async () => {
-    const fetchMock = stubChatFetch()
-    const onCompact = vi.fn()
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    const { container } = render(
-      <Harness
-        sendDisabled={false}
-        controls={{
-          compactEnabled: true,
-          onCompact,
-          queuedInputEnabled: true,
-          queueModeActive: true,
-          onEnqueueQueuedInput
-        }}
-      />
-    )
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '/compact' } })
-    fireEvent.submit(container.querySelector('form')!)
-    expect(onCompact).toHaveBeenCalledOnce()
-    expect(onEnqueueQueuedInput).not.toHaveBeenCalled()
-    expect(chatPosts(fetchMock)).toBe(0)
-  })
-})
 
 // ── codex r3 P2 — the AGENT composer's real interaction paths ────────────────────────────────────
 

@@ -1,5 +1,5 @@
 // Decode the `labels_json` blob written by src/llm_agent/processor.py into
-// the shapes the renderer's <AIBadge> / <AIFieldsBlock> expect.
+// the shapes the renderer's <AIFieldsBlock> expects.
 //
 // Two layers of indirection to bridge:
 //   1. LLM output is emoji-decorated Chinese ("🟢 一般") — DESIGN.md §2.3

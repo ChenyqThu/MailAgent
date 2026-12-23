@@ -31,7 +31,6 @@ const { listMessages, onTurnPersisted, turnPersistedHandlers } = vi.hoisted(() =
 // 那是测试自己造出来的 bug，不是被测代码的。
 const stableMailApi = {
   chat: { listMessages, onTurnPersisted },
-  // ThreadComposer 里的 MentionPopover 也读 mailApi（其 query enabled=false，只是不能少这个键）。
   email: { search: vi.fn().mockResolvedValue([]) }
 }
 vi.mock('@shared/hooks/useMailApi', () => ({
@@ -41,7 +40,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { ContextUsageRing } from '@shared/assistant/components/ContextUsageRing'
-import { ThreadComposer } from '@shared/assistant/components/composer'
+import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import {
   buildContextUsageView,
   latestContextTokens
@@ -418,7 +417,7 @@ describe('ContextUsageRing', () => {
     listMessages.mockResolvedValue([row({ id: 1, context_tokens: 91_000 })])
     const { container } = render(
       <Harness>
-        <ThreadComposer />
+        <AgentComposer />
       </Harness>
     )
     const el = await screen.findByTestId('context-usage')

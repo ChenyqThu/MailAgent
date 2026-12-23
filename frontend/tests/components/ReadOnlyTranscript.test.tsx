@@ -86,7 +86,7 @@ describe('ReadOnlyTranscript (D6) — legacy rows without ui_message_json', () =
     await waitFor(() => expect(screen.getByText('旧 custom-api 提问')).toBeTruthy())
     expect(screen.getByText('旧引擎的回答文本。')).toBeTruthy()
     // Read-only: the composer input never mounts.
-    expect(screen.queryByLabelText(i18n.t('chat.composer.placeholder'))).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 
   test('legacy thinking degrades to the collapsible reasoning block', async () => {
@@ -108,10 +108,10 @@ describe('ReadOnlyTranscript (D6) — legacy rows without ui_message_json', () =
   })
 
   test('empty transcript mounts without crashing and stays read-only', () => {
-    // Callers gate on messages.length themselves (ChatsTab / the panel show their
+    // Callers gate on messages.length themselves (the panel shows its
     // own empty hint); this pins that an empty mount is safe + composer-free.
     render(<ReadOnlyTranscript messages={[]} sessionKey={13} />)
-    expect(screen.queryByLabelText(i18n.t('chat.composer.placeholder'))).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 })
 
