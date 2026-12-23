@@ -1,65 +1,37 @@
-// P4a agent-config lane — 配置页骨架：八区词表 + 统一页头（保存）+ 只读弱化卡（判据 2）。
+// 成员设置的骨架：头像那一行（右侧是启用、「未保存」、保存）固定在顶部，下面是无框分区。
 // 立即生效的启用和「立即运行」在成员顶部条（TeamMemberBar）。
 //
-// 「八区」中的「最近跑了什么」有意不在词表里：运行记录归团队页记录列（r7 §三 判据 6），
-// 配置页只管「它该怎么干活」。每个 agent 的表单以 SectionMap（Partial）声明自己有哪些区，
-// 没有的区整段不渲染 —— SectionMap 本身就是分区声明表，不另立第二份对照数据。
-import { useContext } from 'react'
+// 每个成员的表单以 SectionMap（Partial）声明自己有哪些区，没有的区整段不渲染。
+// 运行记录归团队页记录列，配置页只管「它该怎么干活」。
+import { Fragment, useContext } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  Clock,
-  Cpu,
-  FileText,
-  SlidersHorizontal,
-  Trash2,
-  Wrench,
-  type LucideIcon
-} from 'lucide-react'
 
+import { Section } from '@shared/components/settings/parts/Section'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { StatefulButton, type StatefulButtonState } from '@shared/components/ui/stateful-button'
+import { Switch } from '@shared/components/ui/switch'
 import { useKeymapShortcut } from '@shared/hooks/useKeymapShortcut'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
-import { Switch } from '../primitives'
 import { SettingsChromeContext } from './chrome'
 import { TextButton } from './controls'
 import type { SettingsForm } from './settingsDraft'
 
-export type SectionId =
-  | 'identity'
-  | 'instructions'
-  | 'model'
-  | 'when'
-  | 'capabilities'
-  | 'specific'
-  | 'danger'
-
 // 渲染顺序（模块私有：component 文件不导出非组件值，保 react-refresh 边界）。
-const SECTION_ORDER: readonly SectionId[] = [
-  'identity',
+const SECTION_ORDER = [
   'instructions',
   'model',
   'when',
   'capabilities',
+  'policy',
   'specific',
   'danger'
-]
+] as const
 
-// 分区图标：只做「一眼认出是哪一区」的辨识锚，不承载状态。identity / danger 两区
-// 不走标准卡（见 renderSection），故不在表内。
-const SECTION_ICON: Record<Exclude<SectionId, 'identity' | 'danger'>, LucideIcon> = {
-  instructions: FileText,
-  model: Cpu,
-  when: Clock,
-  capabilities: Wrench,
-  specific: SlidersHorizontal
-}
+/** identity 不是分区，放在头像那一行；policy 自带几个小节，不再套标题。 */
+export type SectionId = 'identity' | (typeof SECTION_ORDER)[number]
 
-// 卡面（surface tier）：页底 → 卡 ink-2 → 卡内控件 ink-1（INPUT_STYLE / SwitchCard /
-// ReadonlyCard 都在这一层）。暗色下 ink-1 比 ink-2 深 = 控件内凹；亮色下 ink-1 比
-// ink-2 浅 = 输入框发白，两侧都读得出「卡上放着控件」。
-const CARD_CLASS = 'rounded-[var(--r-card)] border border-ink-border-soft bg-ink-2/50'
+// 和设置页的正文同宽。
+const COLUMN = 'mx-auto w-full max-w-[var(--page-w-text)] px-4 sm:px-6'
 
 // 不含没有 data-state 的 [role="dialog"]：停靠在右侧的助手对话也是这个角色，常开着。
 const OPEN_DIALOG = '[aria-modal="true"], [role="dialog"][data-state="open"]'
@@ -78,9 +50,9 @@ export function SettingsScaffold({
 }: {
   title: string
   subtitle?: string
-  /** 页头下方的横幅（web 只读提示 / 新建提示等），可缺省。 */
+  /** 头像行下面的一段说明（网页版只读、新建提示等），可缺省。 */
   banner?: React.ReactNode
-  /** 保存、删除等请求失败的原因，固定在页头下方，不随内容滚走。某个字段没通过校验不走这里，
+  /** 保存、删除等请求失败的原因，跟着头像行固定在顶部，不随内容滚走。某个字段没通过校验不走这里，
    *  显示在那个字段下面（useFieldError）。 */
   error?: string | null
   /** 随保存生效的启用开关（新建、预处理）。拨动即生效的在成员顶部条，不在这里。 */
@@ -95,9 +67,8 @@ export function SettingsScaffold({
   sections: SectionMap
 }): React.ReactElement {
   const { t } = useTranslation()
-  // 嵌在团队页成员详情里时，名字和角色已由成员顶部条负责 —— 这里退成一条动作栏，不说第二遍。
+  // 嵌在团队页成员详情里时，名字和角色已由成员顶部条负责，这里不再出标题。
   const { embedded } = useContext(SettingsChromeContext)
-  const markClass = useCjkMonoSwap('text-micro')
   const saveLabel = save.label ?? t('agents.config.save')
   const saveDisabled = save.disabled || save.state === 'loading'
   useKeymapShortcut(
@@ -117,200 +88,106 @@ export function SettingsScaffold({
     { enabled: draft?.isDirty === true && !saveDisabled }
   )
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 0%', minHeight: 0 }}>
-      <header
-        className="flex items-center"
-        style={{
-          gap: 12,
-          padding: embedded ? '9px 18px' : '13px 18px',
-          borderBottom: '1px solid rgb(var(--ink-border-soft))',
-          flexShrink: 0
-        }}
-      >
-        <div style={{ flex: 1, minWidth: 0 }}>
+    <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+      <header className="sticky top-0 z-10 border-b border-[var(--hairline)] bg-ink-1">
+        <div className={cn(COLUMN, 'flex flex-col gap-3 py-3')}>
           {!embedded && (
-            <h2
-              style={{
-                fontSize: 15,
-                fontWeight: 600,
-                color: 'rgb(var(--ink-fg))',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              {title}
-            </h2>
+            <div>
+              <h2 className="truncate text-lead font-semibold text-ink-fg">{title}</h2>
+              {subtitle && <p className="truncate text-aux text-ink-fg-2">{subtitle}</p>}
+            </div>
           )}
-          {!embedded && subtitle && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="min-w-[220px] flex-1">{sections.identity}</div>
+            <div className="ml-auto flex shrink-0 items-center gap-3">
+              {enable && (
+                <label className="flex items-center gap-2 text-aux text-ink-fg-2">
+                  <span>
+                    {t('agents.config.enable')}
+                    <span className="ml-1.5">{t('agentSettings.takesEffectOnSave')}</span>
+                  </span>
+                  <Switch
+                    checked={enable.on}
+                    aria-label={t('agents.config.enable')}
+                    disabled={enable.disabled}
+                    onCheckedChange={enable.onChange}
+                  />
+                </label>
+              )}
+              {draft?.isDirty && (
+                <span className="shrink-0 text-aux text-ink-fg-2" data-settings-unsaved>
+                  {t('agentSettings.unsaved')}
+                </span>
+              )}
+              <HoverTip asChild shortcut="agentsSave">
+                <StatefulButton
+                  type="button"
+                  onClick={save.onSave}
+                  disabled={saveDisabled}
+                  state={save.state}
+                  successText={t('agentSettings.saveDone')}
+                >
+                  {saveLabel}
+                </StatefulButton>
+              </HoverTip>
+            </div>
+          </div>
+          {error && (
+            <p role="alert" className="break-words text-aux text-fail">
+              {error}
+            </p>
+          )}
+          {draft?.notice && (
             <div
-              className="truncate"
-              style={{
-                fontSize: 11.5,
-                color: 'rgb(var(--ink-fg-3))',
-                marginTop: 1
-              }}
+              role="status"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aux text-ink-fg-2"
             >
-              {subtitle}
+              <span>
+                {t(
+                  draft.notice === 'restored'
+                    ? 'agentSettings.draftRestored'
+                    : 'agentSettings.draftConflict'
+                )}
+              </span>
+              {draft.notice === 'conflict' && (
+                <TextButton onClick={draft.restoreHeld}>
+                  {t('agentSettings.restoreAnyway')}
+                </TextButton>
+              )}
+              <TextButton onClick={draft.discard}>{t('agentSettings.discardDraft')}</TextButton>
             </div>
           )}
         </div>
-        {enable && (
-          <label
-            className="flex items-center"
-            style={{
-              gap: 8,
-              fontSize: 12.5,
-              color: 'rgb(var(--ink-fg-2))',
-              flexShrink: 0,
-              ...(enable.disabled ? { opacity: 0.5, pointerEvents: 'none' as const } : null)
-            }}
-          >
-            {t('agents.config.enable')}
-            <Switch
-              on={enable.on}
-              ariaLabel={t('agents.config.enable')}
-              onChange={enable.onChange}
-            />
-            <span className={cn(markClass, 'text-ink-fg-3')}>
-              {t('agentSettings.takesEffectOnSave')}
-            </span>
-          </label>
-        )}
-        {draft?.isDirty && (
-          <span className={cn(markClass, 'shrink-0 text-ink-fg-3')} data-settings-unsaved>
-            {t('agentSettings.unsaved')}
-          </span>
-        )}
-        <HoverTip asChild shortcut="agentsSave">
-          <StatefulButton
-            type="button"
-            onClick={save.onSave}
-            disabled={saveDisabled}
-            state={save.state}
-            successText={t('agentSettings.saveDone')}
-          >
-            {saveLabel}
-          </StatefulButton>
-        </HoverTip>
       </header>
 
-      {error && (
-        <div
-          role="alert"
-          className="shrink-0 break-words border-b border-fail/25 bg-fail/10 px-[18px] py-2.5 text-[12.5px] leading-[1.55] text-fail"
-        >
-          {error}
-        </div>
-      )}
-      {draft?.notice && (
-        <div
-          role="status"
-          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-border-soft px-[18px] py-2.5 text-[12.5px] leading-[1.55] text-ink-fg-2"
-        >
-          <span>
-            {t(
-              draft.notice === 'restored'
-                ? 'agentSettings.draftRestored'
-                : 'agentSettings.draftConflict'
-            )}
-          </span>
-          {draft.notice === 'conflict' && (
-            <TextButton onClick={draft.restoreHeld}>{t('agentSettings.restoreAnyway')}</TextButton>
-          )}
-          <TextButton onClick={draft.discard}>{t('agentSettings.discardDraft')}</TextButton>
-        </div>
-      )}
-
-      <div className="scrollbar-thin" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        <div
-          style={{
-            maxWidth: 720,
-            margin: '0 auto',
-            padding: 18,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12
-          }}
-        >
-          {banner}
-          {SECTION_ORDER.filter((id) => sections[id] != null).map((id) => (
-            <SettingsSection key={id} id={id} label={t(`agentSettings.section.${id}`)}>
-              {sections[id]}
-            </SettingsSection>
-          ))}
-        </div>
+      <div className={cn(COLUMN, 'pt-4')}>
+        {banner && <div className="mb-5 text-aux text-ink-fg-2">{banner}</div>}
+        {SECTION_ORDER.filter((id) => sections[id] != null).map((id) =>
+          id === 'policy' ? (
+            <Fragment key={id}>{sections[id]}</Fragment>
+          ) : (
+            <section key={id} aria-label={t(`agentSettings.section.${id}`)}>
+              <Section title={t(`agentSettings.section.${id}`)}>{sections[id]}</Section>
+            </section>
+          )
+        )}
       </div>
     </div>
   )
 }
 
-/** 一个分区的外壳。三种形态：
- *  • identity —— hero 面（ink-3 提亮一档 + 实线边），不出「身份」小标题：头像和名字
- *    自己就是标题，再压一行标签只是噪音（aria-label 仍在，读屏不丢分区名）。
- *  • danger —— 不成卡：一条 hairline 分隔 + 弱化标题，收尾而不喊叫。
- *  • 其余 —— 标准卡：图标 + 标题的页眉行 + hairline + 表单体。 */
-function SettingsSection({
-  id,
-  label,
-  children
-}: {
-  id: SectionId
-  label: string
-  children: React.ReactNode
-}): React.ReactElement {
-  if (id === 'identity') {
-    return (
-      <section
-        aria-label={label}
-        className="flex flex-col gap-4 rounded-[var(--r-card)] border border-ink-border bg-ink-3/45 p-4"
-      >
-        {children}
-      </section>
-    )
-  }
-  if (id === 'danger') {
-    return (
-      <section aria-label={label} className="mt-2 border-t border-ink-border-soft pt-4">
-        <div className="mb-2.5 flex items-center gap-2 text-[12px] font-medium text-ink-fg-3">
-          <Trash2 size={12} strokeWidth={1.9} aria-hidden="true" className="shrink-0" />
-          {label}
-        </div>
-        <div className="flex flex-col gap-3">{children}</div>
-      </section>
-    )
-  }
-  const Icon = SECTION_ICON[id]
-  return (
-    <section aria-label={label} className={CARD_CLASS}>
-      <div className="flex items-center gap-2 border-b border-ink-border-soft px-4 py-3">
-        <Icon size={13} strokeWidth={1.9} aria-hidden="true" className="shrink-0 text-ink-fg-3" />
-        <span className="text-[13px] font-semibold text-ink-fg-1">{label}</span>
-      </div>
-      <div className="flex flex-col gap-4 p-4">{children}</div>
-    </section>
-  )
-}
-
-/** 只读弱化卡（r7 §三 判据 2）：虚线边 + 更低对比 + 「只读」pip，与输入控件在视觉上分开。
- *  身份文档 / 内置能力 / 注入的工具 / 系统提示词默认段一律走它。 */
-export function ReadonlyCard({
+/** 只能看、不能改的一段：注入的身份文档、内置能力、默认提示词。 */
+export function ReadonlyNote({
   title,
   children
 }: {
   title?: string
   children: React.ReactNode
 }): React.ReactElement {
-  const { t } = useTranslation()
   return (
-    <div className="rounded-[var(--r-ctl)] border border-dashed border-ink-border bg-ink-1/40 px-3.5 py-3">
-      <div className="mb-1.5 flex items-center gap-2">
-        {title && <span className="text-[12.5px] font-medium text-ink-fg-2">{title}</span>}
-        <span className="rounded-[4px] border border-ink-border px-1.5 py-px text-[10.5px] text-ink-fg-3">
-          {t('agentSettings.readonly')}
-        </span>
-      </div>
-      <div className="text-[12px] leading-[1.6] text-ink-fg-2">{children}</div>
+    <div className="py-2.5">
+      {title && <div className="text-body text-ink-fg">{title}</div>}
+      <div className="text-aux text-ink-fg-2">{children}</div>
     </div>
   )
 }
@@ -318,5 +195,5 @@ export function ReadonlyCard({
 /** 内建成员在「能碰什么」区位置的一句话（design §8.2：比留一堆灰掉的开关诚实）。 */
 export function BuiltinToolsNote(): React.ReactElement {
   const { t } = useTranslation()
-  return <ReadonlyCard>{t('agentSettings.builtinToolsNote')}</ReadonlyCard>
+  return <ReadonlyNote>{t('agentSettings.builtinToolsNote')}</ReadonlyNote>
 }

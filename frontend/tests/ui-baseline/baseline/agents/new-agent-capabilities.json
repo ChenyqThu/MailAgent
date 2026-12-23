@@ -1,45 +1,8 @@
 {
-  "团队": [
-    "textbox「如 DMS 审批助手」",
-    "button「更换」",
-    "textbox「简要说明这个 Agent 适合处理什么任务」",
-    "textbox「描述这个 Agent 每次触发时要完成的任务」",
-    "combobox「模型」",
-    "button「邮件: 读取」",
-    "button「邮件: 整理」",
-    "button「邮件: 起草」",
-    "button「日历: 关闭」",
-    "button「日历: 读取」",
-    "button「日历: 写入」",
-    "button「资料库: 关闭」",
-    "button「资料库: 只读」",
-    "button「资料库: 可写」",
-    "button「联网: 关闭」",
-    "button「联网: 仅允许白名单域名」",
-    "button「联网: 全开放」",
-    "button「更多能力（6） 已开启：报告」",
-    "button「知识: 关闭」",
-    "button「知识: 开启」",
-    "button「对话: 只读自己」",
-    "button「对话: 读全部」",
-    "button「报告: 读取」",
-    "button「报告: 产出」",
-    "button「命令与本机文件: 关闭」",
-    "button「命令与本机文件: 开启」",
-    "button「电脑与浏览器操控: 关闭」",
-    "button「电脑与浏览器操控: 提交前暂停」",
-    "button「电脑与浏览器操控: 允许自动提交」",
-    "summary「高级：逐工具微调 逐个勾选它能用的工具」",
-    "textbox「每日运行上限」",
-    "textbox「单次最长运行时间（分钟，最多 30）」"
-  ],
-  "团队 / banner": [
-    "switch「启用此 Agent」",
-    "button「创建」 快捷键 Meta+S"
-  ],
-  "团队 / 触发方式": [
-    "button「不定时 · 你找它才动」",
-    "button「按时间」",
-    "button「按事件」"
+  "listbox": [
+    "option「读取」",
+    "option「整理」",
+    "option「起草」",
+    "option「起草（部分）」"
   ]
 }

@@ -68,7 +68,7 @@ import { FIXED_RENDER, scrollToEmail, type RenderCtx, type ReportEmailItemForPan
 import { useReport, useRunLogSteps } from '../hooks'
 import { canRunNow, runNeedsEnable } from '../agentRun'
 import { navigateToAgentSettingsField } from '../navigation'
-import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
+import { useRunNowWithFeedback, type StartOptions } from '../useRunNowWithFeedback'
 import { runStepsToUIMessages, splitRunTranscript } from './runTranscript'
 import { epochMs, isoMs, PROGRESS_STATUS_KEYS } from './teamTimeline'
 
@@ -232,12 +232,15 @@ function useSessionMessages(sessionId: number | null): {
 export function TeamRunTranscript({
   run,
   agentName,
-  agent = null
+  agent = null,
+  onRun = (run) => run()
 }: {
   run: AgentRunHistoryItem | AgentRunLogItem
   agentName: string
   /** 这条记录所属成员的配置；有了它，失败的记录才能就地「再运行一次」。 */
   agent?: ReportAgentConfig | null
+  /** 「再运行一次」由外层发起：开始后要切到新的这一次。 */
+  onRun?: (run: (opts?: StartOptions) => void) => void
 }): React.ReactElement {
   const { t, i18n } = useTranslation()
   const qc = useQueryClient()
@@ -345,7 +348,7 @@ export function TeamRunTranscript({
                 <OpenReportButton reportId={reportId} data-run-open-report={reportId} />
               </HoverTip>
             )}
-            {view.state === 'failed' && <RunAgainButton agent={agent} />}
+            {view.state === 'failed' && <RunAgainButton agent={agent} onRun={onRun} />}
           </>
         }
       />
@@ -468,7 +471,13 @@ function RunFailureNote({
 
 /** 失败的记录就地再运行一次。和顶部条的「立即运行」同一个判断（canRunNow）：报告和定时的自定义
  *  Agent 才有；已停用的自定义 Agent 显示但置灰并说明原因，不替用户启用。 */
-function RunAgainButton({ agent }: { agent: ReportAgentConfig | null }): React.ReactElement | null {
+function RunAgainButton({
+  agent,
+  onRun
+}: {
+  agent: ReportAgentConfig | null
+  onRun: (run: (opts?: StartOptions) => void) => void
+}): React.ReactElement | null {
   const { t } = useTranslation()
   const { start, isRunning } = useRunNowWithFeedback(agent)
   if (agent !== null && canRunNow(agent))
@@ -479,7 +488,7 @@ function RunAgainButton({ agent }: { agent: ReportAgentConfig | null }): React.R
         size="sm"
         className="shrink-0"
         pending={isRunning}
-        onClick={start}
+        onClick={() => onRun(start)}
         data-run-again
       >
         <RotateCcwIcon />

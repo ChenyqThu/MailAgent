@@ -1829,6 +1829,28 @@ describe('顶部条和成员菜单', () => {
     expect(useToastStore.getState().items[0].action).toBeUndefined()
   })
 
+  test('在失败的旧记录上「再运行一次」→ 和「立即运行」一样切到新的这一次', async () => {
+    const failed = { kind: 'run_log', runLogId: 5, ...jobRun(5, { state: 'failed' }) }
+    let runs: Record<string, unknown>[] = [failed]
+    mockListRuns.mockImplementation(async () => ({ items: runs, total: runs.length }))
+    mockRunNow.mockImplementation(async () => {
+      runs = [jobRun(9, { state: 'running' }), ...runs]
+      return { jobId: 9, skipped: false }
+    })
+    const container = await renderWorkspace()
+    fireEvent.click(row(container, 'dms_helper'))
+    fireEvent.click(screen.getByRole('tab', { name: '执行' }))
+    await waitFor(() =>
+      expect(container.querySelector('[data-record-row="runlog:5"]')).toBeTruthy()
+    )
+    fireEvent.click(container.querySelector('[data-record-row="runlog:5"]')!)
+    fireEvent.click(await screen.findByRole('button', { name: '再运行一次' }))
+    await waitFor(() =>
+      expect(container.querySelector('[data-record-row="run:9"] [aria-current]')).toBeTruthy()
+    )
+    expect(mockRunNow).toHaveBeenCalledTimes(1)
+  })
+
   test('请求在路上时换去看别的成员 → 不把人拉回来，提示里留着入口', async () => {
     let started = (_result: unknown): void => {}
     mockRunNow.mockReturnValue(new Promise((resolve) => (started = resolve)))

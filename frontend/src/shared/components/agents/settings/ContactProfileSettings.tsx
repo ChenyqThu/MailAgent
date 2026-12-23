@@ -7,7 +7,6 @@
 // 保存时三个一起原样写回，少发一个会把它抹成缺省。
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown } from 'lucide-react'
 
 import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import {
@@ -18,7 +17,6 @@ import {
   SelectValue
 } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
-import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
@@ -27,9 +25,10 @@ import { useSetConfig } from '../hooks'
 import { CONTACT_PROFILE_AGENT_ID } from '../shared'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
-import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
-import { DailyHourSchedule, ModelGroup, NumberInput, SettingRow, SwitchCard } from './controls'
-import { INPUT_STYLE } from './inputStyle'
+import { BuiltinToolsNote, SettingsScaffold } from './sections'
+import { DefaultPrompt, PromptSource } from './DefaultPrompt'
+import { DailyHourSchedule, ModelRows, NumberInput, SettingRow, SwitchRow } from './controls'
+import { MODEL_SELECT_CLASS, TEXTAREA_CLASS } from './fieldClass'
 import { useSettingsForm } from './settingsDraft'
 import { useFieldError } from './useFieldError'
 
@@ -87,7 +86,6 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
   })
   const { values, dirty } = form
   const fieldError = useFieldError<'fireHour' | 'dailyLimit'>()
-  const [defaultOpen, setDefaultOpen] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
@@ -160,95 +158,44 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
       draft={form}
       sections={{
         identity: (
-          <Field label={t('agents.avatar.label')} hint={t('agents.avatar.hint')}>
-            <AgentIdentityHeader
-              agentId={CONTACT_PROFILE_AGENT_ID}
-              value={values.avatar}
-              onChange={(avatar) => form.set({ avatar })}
-              name={cfg.title}
-            />
-          </Field>
+          <AgentIdentityHeader
+            agentId={CONTACT_PROFILE_AGENT_ID}
+            value={values.avatar}
+            onChange={(avatar) => form.set({ avatar })}
+            name={cfg.title}
+          />
         ),
         instructions: (
           <Field
             label={t('agents.contactProfile.promptAppend')}
             hint={t('agents.contactProfile.promptAppendHint')}
+            trailing={<PromptSource usingDefault={usingDefault} />}
           >
-            {defaultPrompt !== '' ? (
-              <div className="mb-2 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDefaultOpen((prev) => !prev)}
-                  aria-expanded={defaultOpen}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 py-1 text-aux text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
-                >
-                  <ChevronDown
-                    size={12}
-                    aria-hidden
-                    className={cn(
-                      'transition-transform duration-fast ease-standard',
-                      defaultOpen && 'rotate-180'
-                    )}
-                  />
-                  {t('agents.contactProfile.promptDefaultToggle')}
-                </button>
-                <span aria-hidden className="flex-1" />
-                <span
-                  className={cn(
-                    'shrink-0 rounded-full px-2 py-0.5 text-micro',
-                    usingDefault ? 'bg-ok/[0.12] text-ok' : 'bg-ai/[0.12] text-ai'
-                  )}
-                >
-                  {t(
-                    usingDefault
-                      ? 'contacts.agent.prompt.usingDefault'
-                      : 'contacts.agent.prompt.customized'
-                  )}
-                </span>
-              </div>
-            ) : null}
-            {defaultOpen && defaultPrompt !== '' ? (
-              <ReadonlyCard title={t('agents.contactProfile.promptDefaultToggle')}>
-                <pre className="scrollbar-thin m-0 max-h-[260px] overflow-auto whitespace-pre-wrap font-mono text-micro leading-[1.7] text-ink-fg-2">
-                  {defaultPrompt}
-                </pre>
-              </ReadonlyCard>
-            ) : null}
+            {defaultPrompt !== '' && <DefaultPrompt text={defaultPrompt} />}
             <textarea
               value={values.prompt}
               placeholder={t('agents.contactProfile.promptAppendPlaceholder')}
               onChange={(e) => form.set({ prompt: e.target.value })}
               rows={7}
-              className="scrollbar-thin"
-              style={{
-                ...INPUT_STYLE,
-                resize: 'vertical',
-                lineHeight: 1.6,
-                fontSize: 13,
-                marginTop: defaultPrompt !== '' ? 8 : 0
-              }}
+              className={TEXTAREA_CLASS}
             />
-            <div
-              style={{
-                fontSize: 11.5,
-                color: 'rgb(var(--ink-fg-3))',
-                marginTop: 6,
-                lineHeight: 1.5
-              }}
-            >
+            <p className="mt-1 text-aux text-ink-fg-2">
               {t('agents.contactProfile.promptAppendNote')}
-            </div>
+            </p>
           </Field>
         ),
         model: (
-          <ModelGroup
+          <ModelRows
             primary={
               <Select
                 value={values.model || FOLLOW_GLOBAL_MODEL}
                 onValueChange={(v) => form.set({ model: v === FOLLOW_GLOBAL_MODEL ? '' : v })}
                 disabled={busy}
               >
-                <SelectTrigger aria-label={t('agentSettings.model.primary')}>
+                <SelectTrigger
+                  aria-label={t('agentSettings.model.primary')}
+                  className={MODEL_SELECT_CLASS}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -265,7 +212,10 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
                 onValueChange={(fallbackModel) => form.set({ fallbackModel })}
                 disabled={busy}
               >
-                <SelectTrigger aria-label={t('agentSettings.model.fallback')}>
+                <SelectTrigger
+                  aria-label={t('agentSettings.model.fallback')}
+                  className={MODEL_SELECT_CLASS}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -290,20 +240,13 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
           />
         ),
         when: (
-          <Field
-            {...fieldError.props('fireHour')}
-            label={t('agents.contactProfile.schedule')}
-            hint={t('agents.contactProfile.scheduleHint')}
-          >
+          <>
             <DailyHourSchedule
+              {...fieldError.props('fireHour')}
+              hint={t('agents.contactProfile.scheduleHint')}
               hour={values.fireHour}
               onHourChange={(fireHour) => form.set({ fireHour })}
             />
-          </Field>
-        ),
-        capabilities: <BuiltinToolsNote />,
-        specific: (
-          <>
             <SettingRow
               {...fieldError.props('dailyLimit')}
               label={t('agents.contactProfile.dailyCap')}
@@ -318,13 +261,16 @@ export function ContactProfileSettings({ cfg }: { cfg: ReportAgentConfig }): Rea
                 }}
               />
             </SettingRow>
-            <SwitchCard
-              label={t('agents.contactProfile.useKos')}
-              hint={t('agents.contactProfile.useKosHint')}
-              on={values.useKos}
-              onChange={(useKos) => form.set({ useKos })}
-            />
           </>
+        ),
+        capabilities: <BuiltinToolsNote />,
+        specific: (
+          <SwitchRow
+            label={t('agents.contactProfile.useKos')}
+            hint={t('agents.contactProfile.useKosHint')}
+            on={values.useKos}
+            onChange={(useKos) => form.set({ useKos })}
+          />
         )
       }}
     />

@@ -32,7 +32,7 @@ test('new-agent', async ({ app }) => {
     await page.getByRole('menuitem', { name: /^新建 Agent/ }).click()
   })
   await app.capture('new-agent')
-  await app.sub('new-agent-capabilities', page.getByRole('button', { name: /^更多能力/ }))
+  await app.menu('new-agent-capabilities', page.getByRole('combobox', { name: '邮件' }))
   await app.sub('new-agent-tools', page.getByText('高级：逐工具微调'))
 })
 
@@ -407,8 +407,8 @@ test('trigger', async ({ app }) => {
 test('capability', async ({ app }) => {
   const { page } = app
   await openHelperSettings(app, () => ({ tool_policy: { ...RICH_POLICY, grant_exec: false } }))
-  await app.click(page.getByRole('button', { name: /^更多能力/ }))
-  await app.click(page.getByRole('button', { name: '命令与本机文件: 开启' }))
+  await app.click(page.getByRole('combobox', { name: '命令与本机文件' }))
+  await app.click(page.getByRole('option', { name: '开启' }))
   await app.click(page.getByRole('button', { name: /^工具白名单：已选/ }))
   await app.capture('capability-confirm', { tall: true })
 })
@@ -432,14 +432,14 @@ test('rule', async ({ app }) => {
   await openHelperSettings(app, () => ({ tool_policy: RICH_POLICY }))
   await app.click(page.getByRole('button', { name: '新建规则' }))
   await app.capture('rule-tool', { tall: true })
-  await app.click(page.getByRole('button', { name: '自动运行技能脚本', exact: true }))
-  await app.click(page.getByRole('combobox').filter({ hasText: '技能' }))
+  await app.click(page.getByRole('tab', { name: '自动运行技能脚本' }))
+  await app.click(page.getByRole('combobox', { name: '技能' }))
   await app.click(page.getByRole('option', { name: 'release-notes' }))
   await app.click(page.getByRole('button', { name: '添加参数' }))
   await app.capture('rule-exec', { tall: true })
   await app.click(page.getByRole('button', { name: '创建', exact: true }))
   await app.capture('rule-invalid', { tall: true })
-  await app.click(page.getByRole('button', { name: '访问联网域名免审批', exact: true }))
+  await app.click(page.getByRole('tab', { name: '访问联网域名免审批' }))
   await page.getByPlaceholder(/^域名或完整 URL/).fill('docs.example.com')
   await app.click(page.getByRole('button', { name: '创建', exact: true }))
   await app.capture('rule-confirm', { tall: true })
@@ -448,11 +448,10 @@ test('rule', async ({ app }) => {
 test('avatar', async ({ app }) => {
   const { page } = app
   await openHelperSettings(app, () => ({}))
-  await app.click(page.getByRole('button', { name: '更换' }))
+  await app.click(page.getByRole('button', { name: '换头像' }))
   await app.capture('avatar')
   await app.click(page.getByTestId('avatar-customize'))
   await app.capture('avatar-customize')
-  await app.click(page.getByTestId('avatar-tab-upload'))
   await page
     .getByTestId('avatar-upload-input')
     .setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('sample') })
@@ -489,6 +488,12 @@ test('settings-errors', async ({ app }) => {
         })
   )
   await app.click(save)
+  await page.getByText('没保存上', { exact: false }).first().waitFor()
+  // 报错行一出一进，滚动锚定停的位置不固定。
+  await page
+    .locator('[data-trigger-row]')
+    .nth(1)
+    .evaluate((row) => row.scrollIntoView({ block: 'center' }))
   await app.capture('settings-save-failed')
 })
 

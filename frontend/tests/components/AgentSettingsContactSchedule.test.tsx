@@ -56,6 +56,7 @@ vi.mock('@shared/components/contacts/hooks', () => ({
   useSaveContactOrgFrame: () => ({ mutateAsync: mockSaveOrgFrame, isPending: false })
 }))
 
+import { pickOption } from '../helpers/radixSelect'
 import i18n from '@shared/i18n'
 import { ContactProfileSettings } from '../../src/shared/components/agents/settings/ContactProfileSettings'
 import { ContactGovernanceSettings } from '../../src/shared/components/agents/settings/ContactGovernanceSettings'
@@ -105,7 +106,7 @@ describe('ContactProfileSettings fire_hour 写回（变异 ①）', () => {
       }),
       { wrapper: makeQcWrapper() }
     )
-    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '6' } })
+    pickOption('每日运行时刻', '06:00')
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     expect(mockSave).toHaveBeenCalledTimes(1)
     const [agentId, patch] = mockSave.mock.calls[0]
@@ -144,7 +145,7 @@ describe('ContactGovernanceSettings fire_hour 写回（变异 ①，治理形状
       }),
       { wrapper: makeQcWrapper() }
     )
-    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '22' } })
+    pickOption('每日运行时刻', '22:00')
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     expect(mockSave).toHaveBeenCalledTimes(1)
     const [agentId, patch] = mockSave.mock.calls[0]

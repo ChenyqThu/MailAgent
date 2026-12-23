@@ -586,7 +586,6 @@
       "rowSaveError": "保存预处理配置失败"
     },
     "contactGovernance": {
-      "schedule": "排程",
       "scheduleHint": "每天固定时刻随邮件增量跑一次治理扫描",
       "useKos": "参考知识大脑",
       "useKosHint": "治理扫描先查知识大脑里这个人的页面，再提身份建议；没有接入知识大脑时不起作用。",
@@ -594,7 +593,6 @@
       "autoAdoptHint": "开启后，每天新产出的治理建议（含同人合并）将自动采纳生效，无需每天手点确认；合并仍保留 30 天内可撤销记录，有冲突的建议留在「被拦下的建议」里。",
       "prompt": "系统提示词",
       "promptHint": "默认提示词只读；你写的追加段接在它之后",
-      "promptDefaultToggle": "查看默认提示词",
       "promptAppend": "提示词追加段",
       "promptAppendPlaceholder": "例如：公司背景、部门组织架构、常见的对外合作方 —— 这类长期不变的上下文写在这里。",
       "promptAppendNote": "默认提示词已经钉死「每条建议必须带邮件证据、身份字段只能提议不能直写」的纪律，追加段不会覆盖它。留空 = 只用默认。",
@@ -607,7 +605,6 @@
       "errFireHour": "每日运行时刻要是 0 到 23 之间的整数"
     },
     "contactProfile": {
-      "schedule": "排程",
       "scheduleHint": "每天固定时刻跑一轮，每轮最多处理这么多人",
       "dailyCap": "每轮人数上限",
       "useKos": "参考知识大脑",
@@ -658,13 +655,11 @@
     },
     "avatar": {
       "label": "头像",
-      "identityLabel": "名称与头像",
+      "nameLabel": "名称",
       "hint": "没选时自动配一个固定的头像；选了就一直用你选的",
-      "change": "更换",
-      "collapse": "收起",
-      "tabBot": "Bot",
-      "tabUpload": "上传",
-      "reset": "重置",
+      "change": "换头像",
+      "reset": "恢复自动配的头像",
+      "done": "完成",
       "style": "画法",
       "styleNames": {
         "flat": "扁平",
@@ -683,6 +678,7 @@
       },
       "customize": "自定义",
       "customized": "已自定义",
+      "states": "它在不同时候的样子",
       "shape": "形状",
       "shapeNames": {
         "circle": "圆形",
@@ -727,8 +723,8 @@
       },
       "upload": "上传图片",
       "uploading": "处理中…",
-      "uploaded": "已上传图片（切到 Bot 标签选一个形象可换回）",
-      "uploadHint": "上传后将替换生成头像（≤10MB，自动裁方压缩）",
+      "uploaded": "现在用的是上传的图片，选任意一个形象就换回来。",
+      "uploadHint": "上传的图片会替换现在的形象（≤10MB，自动裁方压缩）",
       "uploadErr": {
         "not_image": "请选择图片文件（PNG / JPG / WebP 等）。",
         "source_too_large": "原图超过 10MB，请先压缩或换一张。",
@@ -887,7 +883,6 @@
         "execDisabledDetails": "MAILAGENT_OPENNESS_EXEC_TOOLS=true  (.env)"
       },
       "capabilityCards": {
-        "label": "能力与权限",
         "hint": "先选工作范围；需要精细控制时再展开高级工具",
         "advanced": "高级：逐工具微调",
         "advancedHint": "逐个勾选它能用的工具",
@@ -963,9 +958,9 @@
             "read": "只读",
             "write": "可写"
           },
-          "disabledHint": "外部服务连接目前在全局关着，这里暂时不能改，已有的授权也不会生效。可以在「设置 → 工具与 MCP」里启用连接器，然后退出并重新打开 MailAgent。",
+          "disabledHint": "外部服务连接目前在全局关着，这里暂时不能改，已有的授权也不会生效。可以在「设置 → 工具与 MCP → 连接器」里启用连接器，然后退出并重新打开 MailAgent。",
           "warn": "可写 = 授予「读 + 新建 + 修改」权限上限：该 Agent 后台运行可在该服务里新建和修改数据（删除永不可用）。",
-          "empty": "还没有连接任何外部服务。先到「设置 → 工具与 MCP」完成连接，再回这里给它授权。",
+          "empty": "还没有连接任何外部服务。先到「设置 → 工具与 MCP → 连接器」完成连接，再回这里给它授权。",
           "notConnected": "未连接",
           "allowlistAll": "工具白名单：全部已授权工具",
           "allowlistCustom": "工具白名单：已选 {count} 个",
@@ -973,7 +968,7 @@
           "selectedToolsCount": "已选 {count}/{total} 个允许工具",
           "resetTools": "恢复全部",
           "toolsLoading": "正在读取工具列表…",
-          "toolsEmpty": "这个服务还没有同步工具。先到「设置 → 工具与 MCP」同步工具列表。",
+          "toolsEmpty": "这个服务还没有同步工具。先到「设置 → 工具与 MCP → 连接器」同步工具列表。",
           "toolsLoadError": "没能读取这个服务的工具清单。"
         },
         "library": {
@@ -990,9 +985,7 @@
         },
         "summary": "它现在能用：{list}。",
         "summaryItem": "{name}（{tier}）",
-        "more": "更多能力（{count}）",
-        "moreOn": "已开启：{list}",
-        "subsetBadge": "部分",
+        "partialTier": "{tier}（部分）",
         "subsetHint": "当前启用的工具是「{tier}」档的一个子集——档位表示权限上限，不代表该档每个工具都开着。展开下方「高级」可看确切清单。",
         "computerUse": {
           "title": "电脑与浏览器操控",
@@ -1010,8 +1003,6 @@
         }
       },
       "budget": {
-        "label": "运行预算",
-        "hint": "限制运行频率与单次最长耗时",
         "maxRunsPerDay": "每日运行上限",
         "maxRunMinutes": "单次最长运行时间（分钟，最多 {max}）"
       },
@@ -1075,6 +1066,8 @@
         "hint": "它自动运行时，哪些操作可以不经你批准直接执行。没有匹配的规则时，写操作会先请你批准，可以在执行记录或灵动岛里批准；上方「外部服务」和「资料库」里授权的写入除外。规则不能修改：要放宽，先删除再新建。",
         "add": "新建规则",
         "addFirst": "添加免审批规则",
+        "choose": "请选择",
+        "kindLabel": "免审批的操作",
         "loading": "加载中…",
         "loadError": "没能读取免审批规则，暂时无法确认有没有规则在生效。",
         "empty": "还没有免审批规则。",
@@ -1100,13 +1093,16 @@
           "none": "未配置触发（规则将处于休眠）"
         },
         "toolLabel": "工具",
-        "toolNone": "它能用的工具里没有写操作工具。先在上方「可用工具」里勾选并保存。",
+        "toolNone": "它能用的工具里没有写操作工具。先在「能碰什么」里给它写入权限并保存。",
         "skillLabel": "技能",
         "skillNone": "还没有安装技能。先到「设置 → 模型与 AI → 技能」安装。",
         "entryLabel": "入口脚本",
+        "interpreterLabel": "解释器",
         "interpreterPlaceholder": "解释器绝对路径，如 /usr/bin/python3",
         "argsLabel": "附加参数",
         "argsHint": "每个参数都要限定为固定值、可选值、正则或目录范围之一，不能留成任意值。",
+        "argKindLabel": "参数 {n} 的限定方式",
+        "argValueLabel": "参数 {n} 的值",
         "argAdd": "添加参数",
         "argRemove": "移除",
         "argAny": "任意参数",
@@ -1129,6 +1125,7 @@
         "errInterpreterAbs": "解释器必须是绝对路径（以 / 开头）。",
         "errArgEmpty": "参数的值不能为空。",
         "errOriginRequired": "请填写访问时免审批的域名或完整网址。",
+        "originLabel": "网站",
         "originPlaceholder": "域名或完整 URL，如 api.vendor.com 或 https://api.vendor.com",
         "originHint": "选「仅允许白名单域名」时，它打开这个网站不用你批准。保存后统一显示成「协议://域名:端口」；端口或子域不同都算不同网站，子域不会自动包含在内。",
         "warnTitle": "高危：免审批自动执行",
@@ -1162,7 +1159,6 @@
   },
   "agentSettings": {
     "section": {
-      "identity": "身份",
       "instructions": "指令",
       "model": "模型",
       "when": "什么时候动",
@@ -1170,7 +1166,6 @@
       "specific": "它自己的设置",
       "danger": "删除"
     },
-    "readonly": "只读",
     "builtinToolsNote": "它的工具是写死的，删不掉也加不了。",
     "notFound": "没有找到这位成员的配置。",
     "loading": "配置加载中…",
@@ -1217,7 +1212,6 @@
       "separator": "；",
       "triggerOff": "这个条件的「启用自动触发」还没打开，保存后不会自动运行。",
       "agentOff": "页头的「启用此 Agent」还没打开，保存后不会自动运行。",
-      "dailySentence": "每天 {time} 运行",
       "dailyHourLabel": "每日运行时刻",
       "dailyHourOnly": "这位成员按天跑一轮，只支持整点时刻。"
     },

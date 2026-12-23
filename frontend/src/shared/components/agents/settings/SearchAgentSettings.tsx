@@ -14,17 +14,15 @@ import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/compo
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
-import { ReportIcon } from '../primitives'
 import { AgentIdentityHeader } from '../AgentAvatar'
 import { useSetConfig } from '../hooks'
 import { useAgentsNavigation } from '../navigation'
-import { pressHandlers } from '../shared'
 import { useDeferredDeleteAgent } from '../useDeferredDeleteAgent'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { SettingsScaffold } from './sections'
-import { ChoiceChip, ModelGroup } from './controls'
-import { INPUT_STYLE } from './inputStyle'
+import { CheckGroup, DeleteRow, ModelRows } from './controls'
+import { MODEL_SELECT_CLASS, TEXTAREA_CLASS } from './fieldClass'
 import { useSettingsForm } from './settingsDraft'
 
 const SEARCH_TOOLS = ['email_search_fulltext'] as const
@@ -89,16 +87,14 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
       draft={form}
       sections={{
         identity: (
-          <Field label={t('agents.avatar.identityLabel')} hint={t('agents.avatar.hint')}>
-            <AgentIdentityHeader
-              agentId={cfg.id}
-              value={values.avatar}
-              onChange={(avatar) => form.set({ avatar })}
-              name={values.title}
-              onNameChange={(title) => form.set({ title })}
-              namePlaceholder={t('agents.search.titlePlaceholder')}
-            />
-          </Field>
+          <AgentIdentityHeader
+            agentId={cfg.id}
+            value={values.avatar}
+            onChange={(avatar) => form.set({ avatar })}
+            name={values.title}
+            onNameChange={(title) => form.set({ title })}
+            namePlaceholder={t('agents.search.titlePlaceholder')}
+          />
         ),
         instructions: (
           <Field label={t('agents.search.promptLabel')} hint={t('agents.search.promptHint')}>
@@ -107,25 +103,18 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
               placeholder={t('agents.search.promptPlaceholder')}
               onChange={(e) => form.set({ prompt: e.target.value })}
               rows={9}
-              className="scrollbar-thin"
-              style={{
-                ...INPUT_STYLE,
-                resize: 'vertical',
-                lineHeight: 1.6,
-                fontSize: 13,
-                minHeight: 160
-              }}
+              className={TEXTAREA_CLASS}
             />
           </Field>
         ),
         model: (
-          <ModelGroup
+          <ModelRows
             primary={
               <Select
                 value={values.model || undefined}
                 onValueChange={(model) => form.set({ model })}
               >
-                <SelectTrigger aria-label={t('agents.config.model')}>
+                <SelectTrigger aria-label={t('agents.config.model')} className={MODEL_SELECT_CLASS}>
                   <SelectValue placeholder={t('agents.config.model')} />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -137,57 +126,27 @@ export function SearchAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
         ),
         capabilities: (
           <Field label={t('agents.search.tools')} hint={t('agents.search.toolsHint')}>
-            <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {SEARCH_TOOLS.map((tool) => (
-                <ChoiceChip
-                  key={tool}
-                  on={values.tools.includes(tool)}
-                  onClick={() =>
-                    form.set(({ tools }) => ({
-                      tools: tools.includes(tool)
-                        ? tools.filter((x) => x !== tool)
-                        : [...tools, tool]
-                    }))
-                  }
-                >
-                  {t(`agents.search.tool.${tool}`)}
-                </ChoiceChip>
-              ))}
-            </div>
+            <CheckGroup
+              label={t('agents.search.tools')}
+              options={SEARCH_TOOLS.map((tool) => ({
+                value: tool as string,
+                label: t(`agents.search.tool.${tool}`)
+              }))}
+              selected={values.tools}
+              onChange={(tools) => form.set({ tools })}
+            />
           </Field>
         ),
         danger: (
-          <>
-            <p className="text-aux leading-relaxed text-ink-fg-2">
-              {t('agents.search.deleteConsequence')}
-            </p>
-            <button
-              type="button"
-              onClick={() =>
-                deleteAgent(cfg, {
-                  onUndo: () => useAgentsNavigation.getState().openConfig(cfg.id)
-                })
-              }
-              className="flex items-center"
-              style={{
-                gap: 6,
-                alignSelf: 'flex-start',
-                fontFamily: 'inherit',
-                fontSize: 13,
-                padding: '8px 14px',
-                borderRadius: 'var(--r-ctl)',
-                cursor: 'pointer',
-                color: 'rgb(var(--c-fail))',
-                background: 'transparent',
-                border: '1px solid rgb(var(--ink-border))',
-                transition: 'transform 120ms cubic-bezier(0.4,0,0.2,1)'
-              }}
-              {...pressHandlers()}
-            >
-              <ReportIcon name="x" size={14} />
-              {t('agents.search.delete')}
-            </button>
-          </>
+          <DeleteRow
+            consequence={t('agents.search.deleteConsequence')}
+            label={t('agents.search.delete')}
+            onDelete={() =>
+              deleteAgent(cfg, {
+                onUndo: () => useAgentsNavigation.getState().openConfig(cfg.id)
+              })
+            }
+          />
         )
       }}
     />

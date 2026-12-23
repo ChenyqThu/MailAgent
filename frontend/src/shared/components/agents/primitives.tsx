@@ -1,5 +1,5 @@
 // Sprint 20 — /agents 共享原子：ReportIcon / Pip / Badge / StatusBadge /
-// CadencePill / Switch。跨 BlockRenderer / ReportsPage / settings 配置页 /
+// Switch。跨 BlockRenderer / ReportsPage / settings 配置页 /
 // EmailSourcePanel 复用。组件集中在本文件（react-refresh：组件文件只导出组件），
 // 纯函数 helpers 在 ./lib。
 import { useTranslation } from 'react-i18next'
@@ -42,9 +42,8 @@ import {
   type LucideIcon
 } from 'lucide-react'
 
-import type { ReportCadence, ReportStatus, ReportTone } from '@shared/api/types'
+import type { ReportStatus, ReportTone } from '@shared/api/types'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
-import { enumLabel } from '@shared/lib/enumLabel'
 import { STATUS_META, toneAlpha, toneColor } from './lib'
 
 // 设计稿 icon name → lucide 组件。
@@ -184,28 +183,6 @@ export function StatusBadge({
         <span style={{ width: 6, height: 6, borderRadius: '50%', background: c }} />
       )}
       {t(`agents.status.${status}`)}
-    </span>
-  )
-}
-
-export function CadencePill({ cadence }: { cadence: ReportCadence }): React.ReactElement {
-  const { t } = useTranslation()
-  const label = enumLabel(t, 'agents.cadence', cadence, { onUnknown: 'generic' })
-  return (
-    <span
-      title={label.title}
-      style={{
-        fontFamily: 'ui-monospace, monospace',
-        fontSize: 10.5,
-        letterSpacing: '0.03em',
-        padding: '2px 6px',
-        borderRadius: 4,
-        color: 'rgb(var(--ink-fg-2))',
-        background: 'rgb(var(--ink-fg) / 0.05)',
-        border: '1px solid rgb(var(--ink-border))'
-      }}
-    >
-      {label.text}
     </span>
   )
 }

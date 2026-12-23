@@ -9,7 +9,7 @@
 // —— 团队页成员详情这一个挂载点 —— 才把它翻成 true。
 //
 // 🔴 独立 .ts 叶子：组件文件导出非组件值会破 react-refresh 的 Fast Refresh 边界
-//（同 inputStyle.ts 的理由）。
+//（同 fieldClass.ts 的理由）。
 import { createContext } from 'react'
 
 export type SettingsChrome = {

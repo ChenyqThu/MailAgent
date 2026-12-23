@@ -36,6 +36,7 @@ import { EARLIEST_PENDING_RECORD } from '../navigation'
 import { reportFullTime, reportRecordTitle } from '../reportName'
 import { useAgentRunning } from '../reportRuns'
 import { sessionTimeText } from '../sessionTime'
+import type { StartOptions } from '../useRunNowWithFeedback'
 import { memberTabKey, type TeamMember } from './teamMembers'
 import {
   matterSessionTimeline,
@@ -223,6 +224,7 @@ export function TeamRecordPane({
   initialPicked,
   onPicked,
   onPickSource,
+  onRun,
   focusSessionId,
   focusRecordKey,
   onFocusTab,
@@ -240,6 +242,8 @@ export function TeamRecordPane({
   onPicked?: (key: string) => void
   /** 用户换了一条记录，`byKeyboard` = 用 ⇧J / ⇧K 或方向键走过来的。 */
   onPickSource?: (byKeyboard: boolean) => void
+  /** 运行这位成员并切到新的这一次。 */
+  onRun?: (run: (opts?: StartOptions) => void) => void
   /** 通知深链点名的那条记录（会话 id）。找不到就不动，等下一次 entries 变化。 */
   focusSessionId?: number | null
   /** 按 key 点名的那条记录，或 EARLIEST_PENDING_RECORD。 */
@@ -482,13 +486,23 @@ export function TeamRecordPane({
         switch (entry.kind) {
           case 'run':
             return entry.run.sessionId != null ? (
-              <TeamRunTranscript run={entry.run} agentName={memberTitle} agent={member.cfg} />
+              <TeamRunTranscript
+                run={entry.run}
+                agentName={memberTitle}
+                agent={member.cfg}
+                onRun={onRun}
+              />
             ) : (
               <TeamRunStatsDetail run={entry.run} />
             )
           case 'runLog':
             return (
-              <TeamRunTranscript run={entry.runLog} agentName={memberTitle} agent={member.cfg} />
+              <TeamRunTranscript
+                run={entry.runLog}
+                agentName={memberTitle}
+                agent={member.cfg}
+                onRun={onRun}
+              />
             )
           case 'session':
             // P4b — origin='team'（人以它身份开的交互会话）→ 续聊（真 composer）；

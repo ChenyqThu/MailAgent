@@ -4,18 +4,7 @@
 /** 红样式警示块（创建规则 / grant_exec 共用形态）。 */
 export function DangerBlock({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
-    <div
-      style={{
-        fontSize: 12,
-        lineHeight: 1.6,
-        color: 'rgb(var(--c-fail))',
-        padding: '10px 12px',
-        borderRadius: 9,
-        background: 'rgb(var(--c-fail) / 0.10)',
-        border: '1px solid rgb(var(--c-fail) / 0.35)',
-        wordBreak: 'break-word'
-      }}
-    >
+    <div className="break-words rounded-[var(--r-ctl)] bg-fail/10 px-3 py-2.5 text-aux text-fail">
       {children}
     </div>
   )

@@ -2,30 +2,33 @@
 // prompt 默认态回传 / 空时区写实 / cadence 被 lockFreq 锁死 / 头像未触碰不发。
 // 布局是八区，另有两处交互纪律：
 //   • 「查看全部历史」入口不再进配置页 —— 运行 / 报告历史归记录列与报告域（r7 §三 判据 6）。
-//   • 注入的身份文档：勾选仍可编辑（那是配置），文档内容以只读卡指路（判据 2）。
+//   • 注入的身份文档：勾选仍可编辑（那是配置），文档内容只指路（判据 2）。
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
+import { SegmentedControl } from '@shared/components/ui/segmented'
 import { describeError } from '@shared/lib/describeError'
+import { enumLabel } from '@shared/lib/enumLabel'
 import { reportPriorityLabel } from '@shared/lib/ai_labels'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
+import { SavedIndicator } from '@shared/components/settings/parts/SavedIndicator'
+import { useSaveStatus } from '@shared/components/settings/parts/saveStatus'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
-import { CadencePill } from '../primitives'
 import { AgentIdentityHeader } from '../AgentAvatar'
 import { useKosAvailable, useSetConfig } from '../hooks'
 import { IS_WEB, PREPROCESS_DOCS, envFlagOn } from '../shared'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { ScheduleBuilder, hostTimezone, readReportSchedule, writeReportSchedule } from '../schedule'
-import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
-import { ChoiceChip, ModelGroup, SwitchCard } from './controls'
-import { INPUT_STYLE } from './inputStyle'
+import { BuiltinToolsNote, ReadonlyNote, SettingsScaffold } from './sections'
+import { CheckGroup, ModelRows, SettingRow, SwitchRow } from './controls'
+import { MODEL_SELECT_CLASS, NOTE_CLASS, TEXTAREA_CLASS } from './fieldClass'
 import { useSettingsForm } from './settingsDraft'
 
 // 顺序固定，与 src/llm_agent/schema.py PRIORITY_ENUM 对齐 —— 勾选的优先级邮件带完整正文。
@@ -48,10 +51,14 @@ function ReportMasterRow(): React.ReactElement {
       ? envFlagOn(s.state.snapshot.values['MAILAGENT_REPORT_AGENT_ENABLED'] ?? '')
       : false
   )
+  const [status, setStatus] = useSaveStatus()
   const handleToggle = async (v: boolean): Promise<void> => {
+    setStatus('saving')
     try {
       settleEnvWrite(await applyEnvPatch({ MAILAGENT_REPORT_AGENT_ENABLED: v ? 'true' : 'false' }))
+      setStatus('saved')
     } catch (error) {
+      setStatus('failed')
       toastFailure({
         title: t('agents.reportsMaster.saveError'),
         error,
@@ -61,12 +68,13 @@ function ReportMasterRow(): React.ReactElement {
     }
   }
   return (
-    <SwitchCard
+    <SwitchRow
       label={t('agents.reportsMaster.label')}
       hint={t('agents.reportsMaster.hint')}
       on={masterOn}
       onChange={(v) => void handleToggle(v)}
       disabled={!envReady || IS_WEB}
+      status={<SavedIndicator status={status} />}
     />
   )
 }
@@ -98,6 +106,7 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
   const kosAvailable = useKosAvailable()
 
   const isDaily = cadence === 'daily'
+  const cadenceLabel = enumLabel(t, 'agents.cadence', cadence, { onUnknown: 'generic' })
 
   const saveState: StatefulButtonState = isSaving
     ? 'loading'
@@ -149,14 +158,12 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
       draft={form}
       sections={{
         identity: (
-          <Field label={t('agents.avatar.label')} hint={t('agents.avatar.hint')}>
-            <AgentIdentityHeader
-              agentId={cfg.id}
-              value={values.avatar}
-              onChange={(avatar) => form.set({ avatar })}
-              name={cfg.title}
-            />
-          </Field>
+          <AgentIdentityHeader
+            agentId={cfg.id}
+            value={values.avatar}
+            onChange={(avatar) => form.set({ avatar })}
+            name={cfg.title}
+          />
         ),
         instructions: (
           <>
@@ -166,68 +173,35 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
                 placeholder={t('agents.config.promptPlaceholder')}
                 onChange={(e) => form.set({ prompt: e.target.value })}
                 rows={11}
-                className="scrollbar-thin"
-                style={{
-                  ...INPUT_STYLE,
-                  resize: 'vertical',
-                  lineHeight: 1.6,
-                  fontSize: 13,
-                  minHeight: 200
-                }}
+                className={TEXTAREA_CLASS}
               />
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: 'rgb(var(--ink-fg-3))',
-                  marginTop: 6,
-                  lineHeight: 1.5
-                }}
-              >
-                {t('agents.config.promptNote')}
-              </div>
+              <p className={NOTE_CLASS}>{t('agents.config.promptNote')}</p>
             </Field>
             <Field label={t('agents.config.contextDocs')} hint={t('agents.config.contextDocsHint')}>
-              <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap' }}>
-                {PREPROCESS_DOCS.map((doc) => (
-                  <ChoiceChip
-                    key={doc}
-                    on={values.contextDocs.includes(doc)}
-                    onClick={() =>
-                      form.set(({ contextDocs }) => ({
-                        contextDocs: contextDocs.includes(doc)
-                          ? contextDocs.filter((x) => x !== doc)
-                          : [...contextDocs, doc]
-                      }))
-                    }
-                  >
-                    {t(`agents.preprocess.doc.${doc}`)}
-                  </ChoiceChip>
-                ))}
-              </div>
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: 'rgb(var(--ink-fg-3))',
-                  marginTop: 7,
-                  lineHeight: 1.5
-                }}
-              >
+              <CheckGroup
+                label={t('agents.config.contextDocs')}
+                options={PREPROCESS_DOCS.map((doc) => ({
+                  value: doc as string,
+                  label: t(`agents.preprocess.doc.${doc}`)
+                }))}
+                selected={values.contextDocs}
+                onChange={(contextDocs) => form.set({ contextDocs })}
+              />
+              <p className={NOTE_CLASS}>
                 {t('agents.config.contextDocsNote')}
-              </div>
+                <span className="block">{t('agentSettings.docs.sameSource')}</span>
+              </p>
             </Field>
-            <ReadonlyCard title={t('agentSettings.docs.injected')}>
-              {t('agentSettings.docs.sameSource')}
-            </ReadonlyCard>
           </>
         ),
         model: (
-          <ModelGroup
+          <ModelRows
             primary={
               <Select
                 value={values.model || undefined}
                 onValueChange={(model) => form.set({ model })}
               >
-                <SelectTrigger aria-label={t('agents.config.model')}>
+                <SelectTrigger aria-label={t('agents.config.model')} className={MODEL_SELECT_CLASS}>
                   <SelectValue placeholder={t('agents.config.model')} />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -239,10 +213,11 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
         ),
         when: (
           <>
-            <Field label={t('agents.config.schedule')} hint={t('agents.schedule.hint')}>
-              <div className="flex items-center" style={{ gap: 10, marginBottom: 12 }}>
-                <CadencePill cadence={cadence} />
-              </div>
+            <Field
+              label={t('agents.config.schedule')}
+              hint={t('agents.schedule.hint')}
+              trailing={<span className="text-aux text-ink-fg-2">{cadenceLabel.text}</span>}
+            >
               <ScheduleBuilder
                 value={values.schedule}
                 onChange={(schedule) => form.set({ schedule })}
@@ -251,38 +226,29 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
               />
             </Field>
             {isDaily && (
-              <>
-                <Field label={t('agents.config.triggerMode')} hint={t('agents.config.triggerHint')}>
-                  <div className="seg" style={{ width: '100%' }}>
-                    {(['rolling_24h', 'natural_day'] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className={values.triggerMode === mode ? 'on' : ''}
-                        style={{ flex: 1, justifyContent: 'center' }}
-                        onClick={() => form.set({ triggerMode: mode })}
-                      >
-                        {t(`agents.config.trigger.${mode}`)}
-                      </button>
-                    ))}
-                  </div>
-                </Field>
-                {values.triggerMode === 'natural_day' && (
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      color: 'rgb(var(--ink-fg-3))',
-                      lineHeight: 1.5,
-                      padding: '9px 12px',
-                      borderRadius: 9,
-                      background: 'rgb(var(--ink-1) / 0.5)',
-                      border: '1px solid rgb(var(--ink-border-soft))'
-                    }}
-                  >
-                    {t('agents.config.timezoneFromSchedule', { tz: values.schedule.timezone })}
-                  </div>
-                )}
-              </>
+              <SettingRow
+                label={t('agents.config.triggerMode')}
+                hint={
+                  <>
+                    {t('agents.config.triggerHint')}
+                    {values.triggerMode === 'natural_day' && (
+                      <span className="block">
+                        {t('agents.config.timezoneFromSchedule', { tz: values.schedule.timezone })}
+                      </span>
+                    )}
+                  </>
+                }
+              >
+                <SegmentedControl
+                  value={values.triggerMode}
+                  onChange={(triggerMode) => form.set({ triggerMode })}
+                  ariaLabel={t('agents.config.triggerMode')}
+                  options={(['rolling_24h', 'natural_day'] as const).map((mode) => ({
+                    value: mode,
+                    label: t(`agents.config.trigger.${mode}`)
+                  }))}
+                />
+              </SettingRow>
             )}
           </>
         ),
@@ -295,33 +261,25 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
                 label={t('agents.config.bodyPriorities')}
                 hint={t('agents.config.bodyPrioritiesHint')}
               >
-                <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap' }}>
-                  {PRIORITY_ENUM.map((p) => (
-                    <ChoiceChip
-                      key={p}
-                      on={values.bodyPriorities.includes(p)}
-                      onClick={() =>
-                        form.set(({ bodyPriorities }) => ({
-                          bodyPriorities: bodyPriorities.includes(p)
-                            ? bodyPriorities.filter((x) => x !== p)
-                            : [...bodyPriorities, p]
-                        }))
-                      }
-                    >
-                      {reportPriorityLabel(p, t)}
-                    </ChoiceChip>
-                  ))}
-                </div>
+                <CheckGroup
+                  label={t('agents.config.bodyPriorities')}
+                  options={PRIORITY_ENUM.map((p) => ({
+                    value: p as string,
+                    label: reportPriorityLabel(p, t)
+                  }))}
+                  selected={values.bodyPriorities}
+                  onChange={(bodyPriorities) => form.set({ bodyPriorities })}
+                />
               </Field>
             ) : (
-              <ReadonlyCard title={t('agents.config.aggregation')}>
+              <ReadonlyNote title={t('agents.config.aggregation')}>
                 {cadence === 'weekly'
                   ? t('agents.config.aggWeekly')
                   : t('agents.config.aggMonthly')}
-              </ReadonlyCard>
+              </ReadonlyNote>
             )}
             {kosAvailable && (
-              <SwitchCard
+              <SwitchRow
                 label={t('agents.config.kos')}
                 hint={t('agents.config.kosHint')}
                 on={values.kosEnrich}

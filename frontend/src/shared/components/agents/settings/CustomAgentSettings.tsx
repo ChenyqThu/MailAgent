@@ -22,9 +22,7 @@ import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess, useToastStore } from '@shared/state/toast'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
-import { ReportIcon } from '../primitives'
 import {
-  useAgentPluginsEnabled,
   useCalendarTriggerEnabled,
   useConnectorOptions,
   useCreateAgent,
@@ -39,7 +37,6 @@ import {
   type AgentCreatePrefill
 } from '../navigation'
 import { useDeferredDeleteAgent } from '../useDeferredDeleteAgent'
-import { exportAgentConfig } from '../exportAgentConfig'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
 import { Field } from '../drawers/Field'
 import {
@@ -52,9 +49,8 @@ import {
 import { AutomationPolicySection } from '../custom-agent/AutomationPolicySection'
 import { CapabilityCards } from '../custom-agent/CapabilityCards'
 import { AgentIdentityHeader } from '../AgentAvatar'
-import { pressHandlers } from '../shared'
 import { SettingsScaffold } from './sections'
-import { ModelGroup, NumberInput, SettingRow } from './controls'
+import { DeleteRow, ModelRows, NumberInput, SettingRow } from './controls'
 import { CustomTriggerSection } from './CustomTriggerSection'
 import {
   addTrigger,
@@ -68,7 +64,7 @@ import {
   type TriggerField,
   type TriggerForm
 } from './customTriggerForm'
-import { INPUT_STYLE } from './inputStyle'
+import { MODEL_SELECT_CLASS, TEXTAREA_CLASS } from './fieldClass'
 import { CREATE_DRAFT_KEY, clearSettingsDraft, useSettingsForm } from './settingsDraft'
 import { useFieldError } from './useFieldError'
 
@@ -172,7 +168,10 @@ function slugifyTitle(title: string): string {
 function revealTriggerArea(anchorId: string): void {
   const node = document.getElementById(anchorId)
   node?.scrollIntoView({ block: 'center' })
-  node?.querySelector<HTMLElement>('input:not(:disabled)')?.focus({ preventScroll: true })
+  // 开关刚挂上时会先带一个隐藏的 input，排在编辑器前面，不能聚焦到它。
+  node
+    ?.querySelector<HTMLElement>('input:not(:disabled):not([aria-hidden="true"])')
+    ?.focus({ preventScroll: true })
 }
 
 /** 同名的 Agent 已经存在（409 E_CONFLICT）时依次试 `_2`、`_3`…：id 用户看不到，不该让用户处理。 */
@@ -212,7 +211,6 @@ export function CustomAgentSettings({
   const { models: enabledModels } = useEnabledModels()
   const triggerV2Enabled = useTriggerV2Enabled()
   const calendarTriggerEnabled = useCalendarTriggerEnabled()
-  const agentPluginsEnabled = useAgentPluginsEnabled()
   const toolOptionsQuery = useToolOptions(true)
   const toolOptions = toolOptionsQuery.options
   const opennessFlags = useOpennessFlags(true)
@@ -278,22 +276,22 @@ export function CustomAgentSettings({
 
   // ⌘K「添加触发条件」：加一条新的（正在编辑的那条没填对就不加，免得丢改动），滚到触发区并聚焦。
   const triggerAnchor = useId()
-  // 加了新条件时要等它渲染出来再聚焦，记一笔留给下面那个 effect。
-  const revealAfterAdd = useRef(false)
+  // 加了新条件时要等它渲染出来再聚焦：记下加之前的表单，变了才轮到下面那个 effect。
+  const revealAfterAdd = useRef<typeof values.trigger | null>(null)
   const setTriggerForm = form.set
   useEffect(() => {
     if (!cfg || fieldIntent?.agentId !== cfg.id || fieldIntent.field !== 'trigger') return
     useAgentSettingsFieldIntent.getState().set(null)
     if (multiTrigger && triggerError(values.trigger) === null) {
-      revealAfterAdd.current = true
+      revealAfterAdd.current = values.trigger
       setTriggerForm({ trigger: addTrigger(values.trigger) })
     } else {
       revealTriggerArea(triggerAnchor)
     }
   }, [cfg, fieldIntent, multiTrigger, values.trigger, setTriggerForm, triggerAnchor])
   useEffect(() => {
-    if (!revealAfterAdd.current) return
-    revealAfterAdd.current = false
+    if (!revealAfterAdd.current || revealAfterAdd.current === values.trigger) return
+    revealAfterAdd.current = null
     revealTriggerArea(triggerAnchor)
   }, [values.trigger, triggerAnchor])
 
@@ -469,34 +467,11 @@ export function CustomAgentSettings({
     deleteAgent(cfg, { onUndo: () => useAgentsNavigation.getState().openConfig(cfg.id) })
   }
 
-  const onExport = (): void => {
-    if (!cfg) return
-    exportAgentConfig(cfg).catch((error: unknown) =>
-      toastFailure({ title: t('agents.custom.exportFailed', { name: cfg.title }), error, t })
-    )
-  }
-
   return (
     <SettingsScaffold
       title={cfg ? values.title || cfg.title : t('agents.custom.newTitle')}
       subtitle={!cfg ? undefined : t('agentSettings.role.custom')}
-      banner={
-        cfg ? undefined : (
-          <div
-            style={{
-              fontSize: 12.5,
-              color: 'rgb(var(--ink-fg-2))',
-              padding: '10px 12px',
-              borderRadius: 9,
-              background: 'rgb(var(--c-accent) / 0.08)',
-              border: '1px solid rgb(var(--c-accent) / 0.25)',
-              lineHeight: 1.55
-            }}
-          >
-            {t('agentSettings.create.hint')}
-          </div>
-        )
-      }
+      banner={cfg ? undefined : t('agentSettings.create.hint')}
       error={err}
       enable={cfg ? undefined : { on: values.enabled, onChange: (enabled) => edit({ enabled }) }}
       save={{
@@ -517,33 +492,30 @@ export function CustomAgentSettings({
       }}
       sections={{
         identity: (
+          <AgentIdentityHeader
+            agentId={cfg?.id ?? slugifyTitle(values.title)}
+            value={values.avatar}
+            onChange={(avatar) => edit({ avatar })}
+            name={values.title}
+            onNameChange={(title) => edit({ title })}
+            namePlaceholder={t('agents.custom.titlePlaceholder')}
+            nameField={fieldError.props('title')}
+            // 名字下的一行现成事实：已保存的模型和起跑方式。总开关关着就不会自己跑，
+            // 写成「不定时」。model 为空（新建、还没选）就只剩起跑方式，不占位也不编造。
+            meta={[
+              cfg?.model,
+              t(
+                `agentSettings.when.${
+                  cfg?.enabled ? whenMode(readTriggerForm(cfg.trigger)) : 'manual'
+                }`
+              )
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          />
+        ),
+        instructions: (
           <>
-            <Field
-              {...fieldError.props('title')}
-              label={t('agents.avatar.identityLabel')}
-              hint={t('agents.avatar.hint')}
-            >
-              <AgentIdentityHeader
-                agentId={cfg?.id ?? slugifyTitle(values.title)}
-                value={values.avatar}
-                onChange={(avatar) => edit({ avatar })}
-                name={values.title}
-                onNameChange={(title) => edit({ title })}
-                namePlaceholder={t('agents.custom.titlePlaceholder')}
-                // 名字下的一行现成事实：已保存的模型和起跑方式。总开关关着就不会自己跑，
-                // 写成「不定时」。model 为空（新建、还没选）就只剩起跑方式，不占位也不编造。
-                meta={[
-                  cfg?.model,
-                  t(
-                    `agentSettings.when.${
-                      cfg?.enabled ? whenMode(readTriggerForm(cfg.trigger)) : 'manual'
-                    }`
-                  )
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              />
-            </Field>
             <Field
               label={t('agents.custom.descriptionLabel')}
               hint={t('agents.custom.descriptionHint')}
@@ -551,48 +523,28 @@ export function CustomAgentSettings({
               <textarea
                 value={values.description}
                 maxLength={1000}
-                rows={3}
+                rows={2}
                 placeholder={t('agents.custom.descriptionPlaceholder')}
                 onChange={(event) => edit({ description: event.target.value })}
-                className="scrollbar-thin"
-                style={{ ...INPUT_STYLE, resize: 'vertical', lineHeight: 1.5, minHeight: 72 }}
+                className={TEXTAREA_CLASS}
               />
             </Field>
-            {cfg?.type === 'custom' && agentPluginsEnabled && (
-              <button
-                type="button"
-                onClick={onExport}
-                className="btn-ghost self-start"
-                style={{ fontFamily: 'inherit' }}
-              >
-                {t('agents.custom.export')}
-              </button>
-            )}
+            <Field label={t('agents.custom.promptLabel')} hint={t('agents.custom.promptHint')}>
+              <textarea
+                value={values.prompt}
+                placeholder={t('agents.custom.promptPlaceholder')}
+                onChange={(e) => edit({ prompt: e.target.value })}
+                rows={8}
+                className={TEXTAREA_CLASS}
+              />
+            </Field>
           </>
         ),
-        instructions: (
-          <Field label={t('agents.custom.promptLabel')} hint={t('agents.custom.promptHint')}>
-            <textarea
-              value={values.prompt}
-              placeholder={t('agents.custom.promptPlaceholder')}
-              onChange={(e) => edit({ prompt: e.target.value })}
-              rows={8}
-              className="scrollbar-thin"
-              style={{
-                ...INPUT_STYLE,
-                resize: 'vertical',
-                lineHeight: 1.6,
-                fontSize: 13,
-                minHeight: 150
-              }}
-            />
-          </Field>
-        ),
         model: (
-          <ModelGroup
+          <ModelRows
             primary={
               <Select value={values.model || undefined} onValueChange={(model) => edit({ model })}>
-                <SelectTrigger aria-label={t('agents.config.model')}>
+                <SelectTrigger aria-label={t('agents.config.model')} className={MODEL_SELECT_CLASS}>
                   <SelectValue placeholder={t('agents.config.model')} />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -603,142 +555,113 @@ export function CustomAgentSettings({
           />
         ),
         when: (
-          <div id={triggerAnchor}>
-            <CustomTriggerSection
-              form={values.trigger}
-              onChange={(trigger) => edit({ trigger })}
-              multi={multiTrigger}
-              calendarEvents={calendarTriggerEnabled}
-              // 新建时什么都还没存，说明一律按「保存后」写。
-              changed={dirty.trigger || !cfg}
-              agentOn={agentOn}
-              fieldError={fieldError}
-            />
-          </div>
-        ),
-        capabilities: (
           <>
-            <CapabilityCards
-              key={discards}
-              selectedTools={selectedTools}
-              onSelectedToolsChange={(next) =>
-                edit((current) => ({
-                  tools:
-                    typeof next === 'function' ? next(current.tools ?? toolOptions.defaults) : next
-                }))
-              }
-              agentTitle={values.title.trim() || (cfg?.title ?? t('agents.custom.newTitle'))}
-              triggerKind={policyTriggerKind}
-              grantExec={values.exec}
-              onGrantExecChange={(exec) => edit({ exec })}
-              grantWeb={values.web}
-              onGrantWebChange={(web) => edit({ web })}
-              grantSessions={values.sessions}
-              onGrantSessionsChange={(sessions) => edit({ sessions })}
-              flags={opennessFlags}
-              toolOptions={toolOptions}
-              toolsLoad={{
-                loading: toolOptionsQuery.isLoading,
-                error: toolOptionsQuery.error,
-                onReload: toolOptionsQuery.refetch
-              }}
-              connectorOptions={connectorSummaries.map((c) => ({
-                id: c.connector_id,
-                label: c.display_name,
-                status: c.status
-              }))}
-              grantConnectors={values.connectors}
-              onGrantConnectorsChange={(connectors) => edit({ connectors })}
-              grantConnectorTools={values.connectorTools}
-              onGrantConnectorToolsChange={(connectorTools) => edit({ connectorTools })}
-              grantComputerUse={values.computerUse}
-              onGrantComputerUseChange={(computerUse) => edit({ computerUse })}
-              computerUseScope={fieldError.props('computerUse')}
-              summary={!cfg}
-            />
-            {/* 自动化策略（仅编辑既有 —— 建规归属校验要求 agent 行已存在）。 */}
-            {cfg && (
-              <AutomationPolicySection
-                agentId={cfg.id}
-                agentTitle={values.title.trim() || cfg.title}
-                triggerKind={policyTriggerKind}
-                writeToolChoices={toolOptions.tools
-                  .filter((tl) => tl.class === 'domain_write' && selectedTools.includes(tl.name))
-                  .map((tl) => tl.name)}
-                mountedSkills={mountedSkills}
-                skillsMode={values.skills ? 'explicit' : 'defaults'}
-                onSkillsChange={(skills) => edit({ skills })}
+            <div id={triggerAnchor} className="divide-y divide-[var(--hairline)]">
+              <CustomTriggerSection
+                form={values.trigger}
+                onChange={(trigger) => edit({ trigger })}
+                multi={multiTrigger}
+                calendarEvents={calendarTriggerEnabled}
+                // 新建时什么都还没存，说明一律按「保存后」写。
+                changed={dirty.trigger || !cfg}
+                agentOn={agentOn}
+                fieldError={fieldError}
               />
-            )}
-          </>
-        ),
-        specific: (
-          <Field label={t('agents.custom.budget.label')} hint={t('agents.custom.budget.hint')}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <SettingRow
-                id={maxRunsField.id}
-                error={
-                  maxRunsField.error ??
-                  (values.maxRunsPerDay < 1 ? t('agents.custom.errMaxRunsPerDay') : undefined)
-                }
+            </div>
+            <SettingRow
+              id={maxRunsField.id}
+              error={
+                maxRunsField.error ??
+                (values.maxRunsPerDay < 1 ? t('agents.custom.errMaxRunsPerDay') : undefined)
+              }
+              label={t('agents.custom.budget.maxRunsPerDay')}
+            >
+              <NumberInput
                 label={t('agents.custom.budget.maxRunsPerDay')}
-              >
-                <NumberInput
-                  label={t('agents.custom.budget.maxRunsPerDay')}
-                  min={1}
-                  value={values.maxRunsPerDay}
-                  onChange={(maxRunsPerDay) => edit({ maxRunsPerDay })}
-                />
-              </SettingRow>
-              <SettingRow
-                {...fieldError.props('maxRunSeconds')}
+                min={1}
+                value={values.maxRunsPerDay}
+                onChange={(maxRunsPerDay) => edit({ maxRunsPerDay })}
+              />
+            </SettingRow>
+            <SettingRow
+              {...fieldError.props('maxRunSeconds')}
+              label={t('agents.custom.budget.maxRunMinutes', {
+                max: MAX_RUN_SECONDS_CEILING / 60
+              })}
+            >
+              <NumberInput
                 label={t('agents.custom.budget.maxRunMinutes', {
                   max: MAX_RUN_SECONDS_CEILING / 60
                 })}
-              >
-                <NumberInput
-                  label={t('agents.custom.budget.maxRunMinutes', {
-                    max: MAX_RUN_SECONDS_CEILING / 60
-                  })}
-                  min={1}
-                  max={MAX_RUN_SECONDS_CEILING / 60}
-                  value={toMinutes(values.maxRunSeconds)}
-                  onChange={(minutes) => edit({ maxRunSeconds: Math.round(minutes * 60) })}
-                />
-              </SettingRow>
-            </div>
-          </Field>
-        ),
-        danger: cfg ? (
-          <>
-            <p className="mb-3 text-aux leading-relaxed text-ink-fg-2">
-              {t('agents.custom.deleteConsequence')}
-            </p>
-            <div className="flex items-center justify-end">
-              <button
-                type="button"
-                onClick={onDelete}
-                disabled={busy}
-                className="flex items-center"
-                style={{
-                  gap: 6,
-                  fontFamily: 'inherit',
-                  fontSize: 13,
-                  padding: '8px 14px',
-                  borderRadius: 'var(--r-ctl)',
-                  cursor: 'pointer',
-                  color: 'rgb(var(--c-fail))',
-                  background: 'transparent',
-                  border: '1px solid rgb(var(--ink-border))',
-                  transition: 'transform 120ms cubic-bezier(0.4,0,0.2,1)'
-                }}
-                {...pressHandlers()}
-              >
-                <ReportIcon name="x" size={14} />
-                {t('agents.search.delete')}
-              </button>
-            </div>
+                min={1}
+                max={MAX_RUN_SECONDS_CEILING / 60}
+                value={toMinutes(values.maxRunSeconds)}
+                onChange={(minutes) => edit({ maxRunSeconds: Math.round(minutes * 60) })}
+              />
+            </SettingRow>
           </>
+        ),
+        capabilities: (
+          <CapabilityCards
+            key={discards}
+            selectedTools={selectedTools}
+            onSelectedToolsChange={(next) =>
+              edit((current) => ({
+                tools:
+                  typeof next === 'function' ? next(current.tools ?? toolOptions.defaults) : next
+              }))
+            }
+            agentTitle={values.title.trim() || (cfg?.title ?? t('agents.custom.newTitle'))}
+            triggerKind={policyTriggerKind}
+            grantExec={values.exec}
+            onGrantExecChange={(exec) => edit({ exec })}
+            grantWeb={values.web}
+            onGrantWebChange={(web) => edit({ web })}
+            grantSessions={values.sessions}
+            onGrantSessionsChange={(sessions) => edit({ sessions })}
+            flags={opennessFlags}
+            toolOptions={toolOptions}
+            toolsLoad={{
+              loading: toolOptionsQuery.isLoading,
+              error: toolOptionsQuery.error,
+              onReload: toolOptionsQuery.refetch
+            }}
+            connectorOptions={connectorSummaries.map((c) => ({
+              id: c.connector_id,
+              label: c.display_name,
+              status: c.status
+            }))}
+            grantConnectors={values.connectors}
+            onGrantConnectorsChange={(connectors) => edit({ connectors })}
+            grantConnectorTools={values.connectorTools}
+            onGrantConnectorToolsChange={(connectorTools) => edit({ connectorTools })}
+            grantComputerUse={values.computerUse}
+            onGrantComputerUseChange={(computerUse) => edit({ computerUse })}
+            computerUseScope={fieldError.props('computerUse')}
+            summary={!cfg}
+          />
+        ),
+        // 自动化策略（仅编辑既有 —— 建规归属校验要求 agent 行已存在）。
+        policy: cfg ? (
+          <AutomationPolicySection
+            agentId={cfg.id}
+            agentTitle={values.title.trim() || cfg.title}
+            triggerKind={policyTriggerKind}
+            writeToolChoices={toolOptions.tools
+              .filter((tl) => tl.class === 'domain_write' && selectedTools.includes(tl.name))
+              .map((tl) => tl.name)}
+            mountedSkills={mountedSkills}
+            skillsMode={values.skills ? 'explicit' : 'defaults'}
+            onSkillsChange={(skills) => edit({ skills })}
+          />
+        ) : undefined,
+        danger: cfg ? (
+          <DeleteRow
+            consequence={t('agents.custom.deleteConsequence')}
+            label={t('agents.search.delete')}
+            disabled={busy}
+            onDelete={onDelete}
+          />
         ) : undefined
       }}
     />

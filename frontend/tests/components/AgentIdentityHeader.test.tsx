@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 //
-// 「头像 + 名称」抽屉统一头部（0804 dogfood 3b/3e）+ 08-12 living-bot-avatar 编辑器接线：
-//   • 3b 默认折叠：只渲染「头像 + 名称」一行，点「更换」才展开编辑器（Bot/上传 tab）。
-//   • 3e 两种名称语义：可编辑（custom/search）与只读（三个预设单例行）。
-//   • WP7 上传：图片形态渲染成图片元素、失败出人话文案、Bot tab 点候选隐式切回 bot 身份。
+// 设置页最上面的「头像 + 名称」：
+//   • 点头像打开换头像弹窗，「完成」和 Esc 都关上；选了就写进草稿。
+//   • 两种名称语义：可编辑（custom/search）与只读（三个预设单例行）。
+//   • 上传：图片形态渲染成图片元素、失败出人话文案、点候选换回 bot 身份。
 //   • i18n zh/en agents.avatar key 对齐。
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -31,19 +31,23 @@ const names = zhCommon.agents.avatar
 
 afterEach(cleanup)
 
-describe('AgentIdentityHeader — 折叠 / 名称两态（3b / 3e）', () => {
-  test('默认折叠：选项都不在场，点「更换」才展开、再点「收起」收回', () => {
+const openAvatarDialog = (): void => {
+  fireEvent.click(screen.getByRole('button', { name: '换头像' }))
+}
+
+describe('AgentIdentityHeader — 弹窗 / 名称两态', () => {
+  test('点头像才打开弹窗；「完成」和 Esc 都关上', async () => {
     render(<AgentIdentityHeader agentId="daily" value={null} onChange={vi.fn()} name="日报" />)
-    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
 
-    const toggle = screen.getByRole('button', { name: '更换' })
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByTestId('avatar-preset-row')).toBeTruthy()
+    openAvatarDialog()
+    expect(within(screen.getByRole('dialog')).getByTestId('avatar-preset-row')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '完成' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
-    fireEvent.click(screen.getByRole('button', { name: '收起' }))
-    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
+    openAvatarDialog()
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
   test('给了 onNameChange → 名称可编辑；省略 → 只读展示（预设单例行）', () => {
@@ -77,7 +81,7 @@ describe('AgentIdentityHeader — 折叠 / 名称两态（3b / 3e）', () => {
   test('选形状 / 选颜色 → onChange 携带完整 bot 身份（另一维取派生基底）', () => {
     const onChange = vi.fn()
     render(<AgentIdentityHeader agentId="daily" value={null} onChange={onChange} name="日报" />)
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
+    openAvatarDialog()
     fireEvent.click(screen.getByTestId('avatar-customize'))
 
     const base = resolveAgentAvatar('daily')
@@ -95,13 +99,12 @@ describe('AgentIdentityHeader — 折叠 / 名称两态（3b / 3e）', () => {
   })
 })
 
-describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
+describe('头像上传', () => {
   const DATA_URI = `data:image/webp;base64,${'A'.repeat(40)}`
 
-  /** 展开编辑器并切到上传 tab，返回文件输入。 */
-  function expandToUpload(): HTMLInputElement {
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
-    fireEvent.click(screen.getByTestId('avatar-tab-upload'))
+  /** 打开弹窗，返回文件输入。 */
+  function openUpload(): HTMLInputElement {
+    openAvatarDialog()
     return screen.getByTestId('avatar-upload-input') as HTMLInputElement
   }
 
@@ -119,7 +122,7 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
     const { rerender, container } = render(
       <AgentIdentityHeader agentId="daily" value={null} onChange={onChange} name="日报" />
     )
-    pick(expandToUpload())
+    pick(openUpload())
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({ type: 'image', data: DATA_URI }))
 
     // 父层回填后：头部预览是 <img src=dataURI>，bot SVG 不再渲染在头部外壳里。
@@ -137,20 +140,6 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
     expect(header?.querySelector('svg')).toBeNull()
   })
 
-  test('图片身份展开 → 编辑器初始落上传 tab（不闪回 Bot tab）', () => {
-    render(
-      <AgentIdentityHeader
-        agentId="daily"
-        value={{ type: 'image', data: DATA_URI }}
-        onChange={vi.fn()}
-        name="日报"
-      />
-    )
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
-    expect(screen.getByTestId('avatar-upload-input')).toBeTruthy()
-    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
-  })
-
   test('处理失败 → 展示对应人话文案，且不落任何值', async () => {
     const onChange = vi.fn()
     for (const [reason, text] of [
@@ -163,14 +152,14 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
       const { unmount } = render(
         <AgentIdentityHeader agentId="daily" value={null} onChange={onChange} name="日报" />
       )
-      pick(expandToUpload())
+      pick(openUpload())
       expect((await screen.findByRole('alert')).textContent).toBe(text)
       unmount()
     }
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  test('上传态切到 Bot tab → 网格高亮派生基底；点任一形状 → 隐式切回 bot 身份（不留 image 残留）', () => {
+  test('上传态展开自定义 → 网格高亮派生基底；点任一形状 → 换回 bot 身份（不留 image 残留）', () => {
     const onChange = vi.fn()
     render(
       <AgentIdentityHeader
@@ -180,8 +169,7 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
         name="日报"
       />
     )
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
-    fireEvent.click(screen.getByTestId('avatar-tab-bot'))
+    openAvatarDialog()
     fireEvent.click(screen.getByTestId('avatar-customize'))
 
     // 上传态 resolve 落 id 派生基底 —— 网格高亮它。
@@ -202,16 +190,14 @@ describe('头像上传（WP7，编辑器 tab 化后走上传 tab）', () => {
     mockedProcess.mockResolvedValue({ ok: false, reason: 'too_large' })
     const onChange = vi.fn()
     render(<AgentIdentityHeader agentId="daily" value={null} onChange={onChange} name="日报" />)
-    pick(expandToUpload())
+    pick(openUpload())
     expect((await screen.findByRole('alert')).textContent).toBe(
       zhCommon.agents.avatar.uploadErr.too_large
     )
 
-    fireEvent.click(screen.getByTestId('avatar-tab-bot'))
     fireEvent.click(screen.getByLabelText(names.presetNames.blueCircle))
     expect(onChange).toHaveBeenCalledTimes(1)
-    // 回到上传 tab：报错已被这次成功落值清掉，不残留。
-    fireEvent.click(screen.getByTestId('avatar-tab-upload'))
+    // 报错已被这次成功落值清掉，不残留。
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })

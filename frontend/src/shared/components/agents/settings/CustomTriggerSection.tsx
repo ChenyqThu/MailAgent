@@ -12,11 +12,16 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
-import { cn } from '@shared/lib/cn'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
+import { Switch } from '@shared/components/ui/switch'
+import { FieldError as ErrorText } from '@shared/components/settings/parts/FieldError'
+import { Row } from '@shared/components/settings/parts/Row'
+import { SettingSelect } from '@shared/components/settings/parts/SettingSelect'
+import { Pencil, PlusIcon, Trash2 } from '@shared/components/icons'
 
 import { formatCalendarLead, type CalendarLeadUnit } from '../custom-agent/shared'
-import { Field, FieldErrorText } from '../drawers/Field'
-import { Switch } from '../primitives'
 import {
   DEFAULT_RULE,
   ScheduleBuilder,
@@ -26,7 +31,7 @@ import {
   newScheduleValue,
   sentenceText
 } from '../schedule'
-import { SwitchCard, TextButton } from './controls'
+import { TextButton } from './controls'
 import {
   addTrigger,
   chooseMode,
@@ -46,15 +51,14 @@ import {
   type TriggerField,
   type TriggerForm
 } from './customTriggerForm'
-import { INPUT_STYLE } from './inputStyle'
 import type { FieldError } from './useFieldError'
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string
 
 /** 「按事件」档内的事件种类。 */
 const EVENT_KINDS = ['email_filter', 'calendar_event_change', 'calendar_before_start'] as const
-const MONO_INPUT = { ...INPUT_STYLE, fontFamily: 'var(--font-mono, monospace)' }
-const HINT_CLASS = 'text-[11.5px] leading-[1.5] text-ink-fg-3'
+const HINT_CLASS = 'text-aux text-ink-fg-2'
+const EDITOR_CLASS = 'flex flex-col gap-2.5'
 
 function timezoneName(locale: string, timezone: string): string {
   if (timezone === 'UTC') return timezone
@@ -172,170 +176,40 @@ export function CustomTriggerSection({
     return t(`agentSettings.when.${changed ? 'willRun' : 'runs'}`, { sentence })
   })()
 
-  return (
-    <Field label={t('agents.custom.trigger.label')} hint={t('agents.custom.trigger.hint')}>
-      {multi && entries.length > 0 && (
-        <div className="mb-2.5 flex flex-col gap-2">
-          {entries.map((entry, index) => {
-            const active = editing?.index === index
-            return (
-              <div
-                key={entry.id ?? `new-${index}`}
-                data-trigger-row
-                className={cn(
-                  'flex items-center gap-2 rounded-[8px] border p-2',
-                  active
-                    ? 'border-[var(--hairline-strong)] bg-ink-fg/[0.07]'
-                    : 'border-ink-border-soft'
-                )}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 text-[12.5px]">
-                    {t(`agents.custom.trigger.kind.${entry.kind}`)}
-                    {active && (
-                      <span className="text-[11.5px] text-ink-fg-3">
-                        {t('agents.custom.trigger.editing')}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-0.5 truncate text-[11.5px] text-ink-fg-3">
-                    {active && editing.fresh
-                      ? t('agents.custom.trigger.draftEntry')
-                      : triggerSummary(t, locale, entry)}
-                  </div>
-                </div>
-                <span aria-hidden className="shrink-0 text-[11.5px] text-ink-fg-3">
-                  {t(`agents.custom.trigger.${entry.enabled ? 'on' : 'off'}`)}
-                </span>
-                <Switch
-                  on={entry.enabled}
-                  ariaLabel={t('agents.custom.trigger.enabled')}
-                  onChange={(on) => onChange(setTriggerEnabled(form, index, on))}
-                />
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  disabled={active}
-                  onClick={() => switchTo((current) => editTrigger(current, index))}
-                >
-                  {t('agents.custom.trigger.edit')}
-                </button>
-                <button type="button" className="btn-ghost" onClick={() => remove(index)}>
-                  {t('agents.custom.trigger.delete')}
-                </button>
-              </div>
-            )
-          })}
-          <button type="button" className="btn-ghost" onClick={() => switchTo(addTrigger)}>
-            {t('agents.custom.trigger.add')}
-          </button>
-        </div>
-      )}
-
-      <div
-        className="seg"
-        style={{ width: '100%' }}
-        role="group"
-        aria-label={t('agents.custom.trigger.label')}
-      >
-        {(['manual', 'timed', 'event'] as const).map((option) => (
-          <button
-            key={option}
-            type="button"
-            className={mode === option ? 'on' : ''}
-            aria-pressed={mode === option}
-            style={{ flex: 1, justifyContent: 'center' }}
-            onClick={() => {
-              if (option === 'manual') {
-                if (mode !== 'manual') onChange(turnOffTriggers(form))
-                return
-              }
-              // 只能存一条时不另起一条，把原来那条启用后就地换类型。
-              const replace = !multi && !editing && form.entries.length === 1
-              onChange(
-                chooseMode(
-                  replace ? editTrigger(setTriggerEnabled(form, 0, true), 0) : form,
-                  option
-                )
-              )
-            }}
-          >
-            {t(`agentSettings.when.${option}`)}
-          </button>
-        ))}
-      </div>
-
-      {mode === 'manual' && (
-        <>
-          <div data-testid="when-manual-hint" className={cn(HINT_CLASS, 'mt-2')}>
-            {t('agentSettings.when.manualHint', { tab: t('team.tabs.chat') })}
-          </div>
-          {turnedOff > 0 && (
-            <div
-              role="status"
-              className="mt-2 flex flex-wrap items-center gap-x-3 text-[12px] leading-[1.5] text-ink-fg-2"
-            >
-              {multi
-                ? t('agentSettings.when.disableNotice', { n: turnedOff })
-                : t('agents.custom.trigger.noneHint')}
-              <TextButton onClick={() => onChange(undoTurnOff(form))}>
-                {t('common.undo')}
-              </TextButton>
-            </div>
-          )}
-        </>
-      )}
-      {afterSave && (
-        <div
-          data-testid="when-after-save"
-          className="mt-2 flex flex-wrap items-center gap-x-3 text-[12px] leading-[1.5] text-ink-fg-2"
+  const eventKindBar = draft && draft.kind !== 'cron' && (
+    <div
+      className="seg self-start"
+      role="group"
+      aria-label={t('agentSettings.when.eventKindLabel')}
+    >
+      {EVENT_KINDS.filter((kind) => calendarEvents || !kind.startsWith('calendar_')).map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          className={draft.kind === kind ? 'on' : ''}
+          aria-pressed={draft.kind === kind}
+          onClick={() => update({ kind })}
         >
-          {afterSave}
-          {running.length === 0 && editing && (
-            <TextButton onClick={() => onChange(setTriggerEnabled(form, editing.index, true))}>
-              {t('agents.custom.trigger.enabled')}
-            </TextButton>
-          )}
-        </div>
-      )}
+          {t(`agents.custom.trigger.kind.${kind}`)}
+        </button>
+      ))}
+    </div>
+  )
 
-      {draft && draft.kind !== 'cron' && (
-        <div
-          className="seg"
-          style={{ width: '100%', marginTop: 8 }}
-          role="group"
-          aria-label={t('agentSettings.when.eventKindLabel')}
-        >
-          {EVENT_KINDS.filter((kind) => calendarEvents || !kind.startsWith('calendar_')).map(
-            (kind) => (
-              <button
-                key={kind}
-                type="button"
-                className={draft.kind === kind ? 'on' : ''}
-                aria-pressed={draft.kind === kind}
-                style={{ flex: 1, justifyContent: 'center' }}
-                onClick={() => update({ kind })}
-              >
-                {t(`agents.custom.trigger.kind.${kind}`)}
-              </button>
-            )
-          )}
-        </div>
+  const editor = draft && (
+    <div className="flex flex-col gap-3 pb-3 pt-1">
+      {eventKindBar}
+      {draft.kind === 'cron' && draft.cronMode === 'schedule' && (
+        <ScheduleBuilder
+          value={draft.schedule}
+          onChange={(schedule) => update({ schedule })}
+          inactive={!agentOn || !editingOn}
+        />
       )}
-
-      {draft?.kind === 'cron' && draft.cronMode === 'schedule' && (
-        <div style={{ marginTop: 12 }}>
-          <ScheduleBuilder
-            value={draft.schedule}
-            onChange={(schedule) => update({ schedule })}
-            inactive={!agentOn || !editingOn}
-          />
-        </div>
-      )}
-      {draft?.kind === 'cron' && draft.cronMode === 'legacy' && (
+      {draft.kind === 'cron' && draft.cronMode === 'legacy' && (
         <LegacyCronEditor draft={draft} update={update} cronField={fieldError.props('cron')} />
       )}
-      {draft?.kind === 'email_filter' && (
+      {draft.kind === 'email_filter' && (
         <EmailFilterEditor
           draft={draft}
           update={update}
@@ -344,7 +218,7 @@ export function CustomTriggerSection({
           patternField={(f) => fieldError.props(f)}
         />
       )}
-      {(draft?.kind === 'calendar_event_change' || draft?.kind === 'calendar_before_start') && (
+      {(draft.kind === 'calendar_event_change' || draft.kind === 'calendar_before_start') && (
         <CalendarEditor
           draft={draft}
           update={update}
@@ -352,17 +226,158 @@ export function CustomTriggerSection({
           patternField={(f) => fieldError.props(f)}
         />
       )}
+    </div>
+  )
 
-      {multi && editing && (
-        <div style={{ marginTop: 10 }}>
-          <SwitchCard
-            label={t('agents.custom.trigger.enabled')}
-            on={editingOn}
-            onChange={(on) => onChange(setTriggerEnabled(form, editing.index, on))}
-          />
+  return (
+    <>
+      <div>
+        <Row label={t('agents.custom.trigger.label')} helper={t('agents.custom.trigger.hint')}>
+          <div className="seg" role="group" aria-label={t('agents.custom.trigger.label')}>
+            {(['manual', 'timed', 'event'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={mode === option ? 'on' : ''}
+                aria-pressed={mode === option}
+                onClick={() => {
+                  if (option === 'manual') {
+                    if (mode !== 'manual') onChange(turnOffTriggers(form))
+                    return
+                  }
+                  // 只能存一条时不另起一条，把原来那条启用后就地换类型。
+                  const replace = !multi && !editing && form.entries.length === 1
+                  onChange(
+                    chooseMode(
+                      replace ? editTrigger(setTriggerEnabled(form, 0, true), 0) : form,
+                      option
+                    )
+                  )
+                }}
+              >
+                {t(`agentSettings.when.${option}`)}
+              </button>
+            ))}
+          </div>
+        </Row>
+
+        {mode === 'manual' && (
+          <div className="pb-2.5">
+            <p data-testid="when-manual-hint" className={HINT_CLASS}>
+              {t('agentSettings.when.manualHint', { tab: t('team.tabs.chat') })}
+            </p>
+            {turnedOff > 0 && (
+              <div
+                role="status"
+                className="mt-1 flex flex-wrap items-center gap-x-3 text-aux text-ink-fg-2"
+              >
+                {multi
+                  ? t('agentSettings.when.disableNotice', { n: turnedOff })
+                  : t('agents.custom.trigger.noneHint')}
+                <TextButton onClick={() => onChange(undoTurnOff(form))}>
+                  {t('common.undo')}
+                </TextButton>
+              </div>
+            )}
+          </div>
+        )}
+        {afterSave && (
+          <div
+            data-testid="when-after-save"
+            className="flex flex-wrap items-center gap-x-3 pb-2.5 text-aux text-ink-fg-2"
+          >
+            {afterSave}
+            {running.length === 0 && editing && (
+              <TextButton onClick={() => onChange(setTriggerEnabled(form, editing.index, true))}>
+                {t('agents.custom.trigger.enabled')}
+              </TextButton>
+            )}
+          </div>
+        )}
+      </div>
+
+      {multi
+        ? entries.map((entry, index) => {
+            const active = editing?.index === index
+            return (
+              <div key={entry.id ?? `new-${index}`} data-trigger-row>
+                <Row
+                  label={
+                    <>
+                      {t(`agents.custom.trigger.kind.${entry.kind}`)}
+                      {active && (
+                        <span className="ml-2 text-aux text-ink-fg-2">
+                          {t('agents.custom.trigger.editing')}
+                        </span>
+                      )}
+                    </>
+                  }
+                  helper={
+                    active && editing.fresh
+                      ? t('agents.custom.trigger.draftEntry')
+                      : triggerSummary(t, locale, entry)
+                  }
+                  trailing={
+                    <span aria-hidden>
+                      {t(`agents.custom.trigger.${entry.enabled ? 'on' : 'off'}`)}
+                    </span>
+                  }
+                >
+                  <div className="flex items-center gap-1">
+                    <Switch
+                      checked={entry.enabled}
+                      aria-label={t('agents.custom.trigger.enabled')}
+                      onCheckedChange={(on) => onChange(setTriggerEnabled(form, index, on))}
+                      className="mr-1"
+                    />
+                    <HoverTip asChild text={t('agents.custom.trigger.edit')}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="size-7 px-0"
+                        aria-label={t('agents.custom.trigger.edit')}
+                        disabled={active}
+                        onClick={() => switchTo((current) => editTrigger(current, index))}
+                      >
+                        <Pencil aria-hidden className="size-3.5" />
+                      </Button>
+                    </HoverTip>
+                    <HoverTip asChild text={t('agents.custom.trigger.delete')}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="size-7 px-0"
+                        aria-label={t('agents.custom.trigger.delete')}
+                        onClick={() => remove(index)}
+                      >
+                        <Trash2 aria-hidden className="size-3.5" />
+                      </Button>
+                    </HoverTip>
+                  </div>
+                </Row>
+                {active && editor}
+              </div>
+            )
+          })
+        : editor}
+
+      {multi && entries.length > 0 && (
+        <div className="py-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-2.5"
+            onClick={() => switchTo(addTrigger)}
+          >
+            <PlusIcon aria-hidden size={14} />
+            {t('agents.custom.trigger.add')}
+          </Button>
         </div>
       )}
-    </Field>
+    </>
   )
 }
 
@@ -388,20 +403,29 @@ function LabeledInput({
 }): React.ReactElement {
   return (
     <div id={slot?.id}>
-      <label className="flex flex-col gap-1">
-        <span className="text-[12px] text-ink-fg-2">{label}</span>
-        <input
+      <label className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3">
+        <span className="text-aux text-ink-fg-2">{label}</span>
+        <Input
           type="text"
           value={value}
           placeholder={placeholder}
           aria-invalid={slot?.error ? true : undefined}
+          aria-describedby={slot?.error ? `${slot.id}-error` : undefined}
           onChange={(e) => onChange(e.target.value)}
-          style={mono ? MONO_INPUT : INPUT_STYLE}
+          className={mono ? 'font-mono' : undefined}
         />
       </label>
-      {slot?.error && <FieldErrorText>{slot.error}</FieldErrorText>}
+      {slot?.error && (
+        <div className="ml-[76px]">
+          <SlotError slot={slot} />
+        </div>
+      )}
     </div>
   )
+}
+
+function SlotError({ slot }: { slot: ErrorSlot }): React.ReactElement | null {
+  return <ErrorText id={`${slot.id}-error`} message={slot.error ?? null} />
 }
 
 function LegacyCronEditor({
@@ -413,23 +437,25 @@ function LegacyCronEditor({
   // UTC 置顶 + 全 IANA 时区（去重 UTC，防 SelectItem key 撞）。
   const tzOptions = ['UTC', ...Intl.supportedValuesOf('timeZone').filter((z) => z !== 'UTC')]
   return (
-    <div className="mt-2.5 flex flex-col gap-2.5">
+    <div className={EDITOR_CLASS}>
       <div id={cronField.id}>
-        <input
+        <Input
           type="text"
           value={draft.cron}
           placeholder="0 9 * * 1-5"
+          aria-invalid={cronField.error ? true : undefined}
+          aria-describedby={cronField.error ? `${cronField.id}-error` : undefined}
           onChange={(e) => update({ cron: e.target.value })}
-          style={MONO_INPUT}
+          className="font-mono"
         />
-        {cronField.error && <FieldErrorText>{cronField.error}</FieldErrorText>}
-        <div className={cn(HINT_CLASS, 'mt-1.5')}>{t('agents.custom.trigger.cronHint')}</div>
+        <SlotError slot={cronField} />
+        <div className={`${HINT_CLASS} mt-1`}>{t('agents.custom.trigger.cronHint')}</div>
       </div>
       <Select value={draft.cronTimezone} onValueChange={(cronTimezone) => update({ cronTimezone })}>
-        <SelectTrigger>
+        <SelectTrigger className="w-auto min-w-[200px] self-start">
           <SelectValue placeholder={t('agents.custom.trigger.tz')} />
         </SelectTrigger>
-        <SelectContent className="z-[70]">
+        <SelectContent>
           {tzOptions.map((tz) => (
             <SelectItem key={tz} value={tz}>
               {tz}
@@ -438,10 +464,11 @@ function LegacyCronEditor({
         </SelectContent>
       </Select>
       {/* 升级入口：**单向** —— 构建器的值模型不覆盖任意 cron，回不去才是诚实的。 */}
-      <button
+      <Button
         type="button"
-        className="btn-ghost"
-        style={{ fontFamily: 'inherit', alignSelf: 'flex-start' }}
+        variant="secondary"
+        size="sm"
+        className="self-start"
         onClick={() =>
           update({
             cronMode: 'schedule',
@@ -457,7 +484,7 @@ function LegacyCronEditor({
         }
       >
         {t('agents.custom.trigger.upgradeToBuilder')}
-      </button>
+      </Button>
       <div className={HINT_CLASS}>{t('agents.custom.trigger.legacyCronHint')}</div>
     </div>
   )
@@ -476,7 +503,7 @@ function EmailFilterEditor({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div id={field.id} className="mt-2.5 flex flex-col gap-2.5">
+    <div id={field.id} className={EDITOR_CLASS}>
       <LabeledInput
         label={t('agents.custom.trigger.fieldLabel.sender')}
         value={draft.senderPattern}
@@ -507,7 +534,7 @@ function EmailFilterEditor({
           onChange={(threadIds) => update({ threadIds })}
         />
       )}
-      {field.error && <FieldErrorText>{field.error}</FieldErrorText>}
+      <SlotError slot={field} />
       <div className={HINT_CLASS}>{t('agents.custom.trigger.emailHint')}</div>
     </div>
   )
@@ -521,7 +548,7 @@ function CalendarEditor({
 }: EditorProps & { leadField: ErrorSlot; patternField: PatternSlots }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div className="mt-2.5 flex flex-col gap-2.5">
+    <div className={EDITOR_CLASS}>
       <LabeledInput
         label={t('agents.custom.trigger.fieldLabel.title')}
         value={draft.titlePattern}
@@ -554,32 +581,33 @@ function CalendarEditor({
       />
       {draft.kind === 'calendar_before_start' && (
         <div id={leadField.id}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 150px', gap: 10 }}>
-            <input
+          <div className="flex items-center gap-3">
+            <span className="w-16 shrink-0 text-aux text-ink-fg-2">
+              {t('agents.custom.trigger.leadLabel')}
+            </span>
+            <Input
               type="number"
               min={1}
               value={draft.leadAmount}
               aria-label={t('agents.custom.trigger.leadLabel')}
+              aria-invalid={leadField.error ? true : undefined}
+              aria-describedby={leadField.error ? `${leadField.id}-error` : undefined}
               onChange={(e) => update({ leadAmount: Number(e.target.value) })}
-              style={INPUT_STYLE}
+              className="w-24 tabular-nums"
             />
-            <Select
+            <SettingSelect<CalendarLeadUnit>
               value={draft.leadUnit}
-              onValueChange={(unit) => update({ leadUnit: unit as CalendarLeadUnit })}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="z-[70]">
-                <SelectItem value="minutes">
-                  {t('agents.custom.trigger.leadUnitMinutes')}
-                </SelectItem>
-                <SelectItem value="hours">{t('agents.custom.trigger.leadUnitHours')}</SelectItem>
-                <SelectItem value="days">{t('agents.custom.trigger.leadUnitDays')}</SelectItem>
-              </SelectContent>
-            </Select>
+              onChange={(leadUnit) => update({ leadUnit })}
+              options={[
+                { value: 'minutes', label: t('agents.custom.trigger.leadUnitMinutes') },
+                { value: 'hours', label: t('agents.custom.trigger.leadUnitHours') },
+                { value: 'days', label: t('agents.custom.trigger.leadUnitDays') }
+              ]}
+            />
           </div>
-          {leadField.error && <FieldErrorText>{leadField.error}</FieldErrorText>}
+          <div className="ml-[76px]">
+            <SlotError slot={leadField} />
+          </div>
         </div>
       )}
       <div className={HINT_CLASS}>{t('agents.custom.trigger.calendarHint')}</div>

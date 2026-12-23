@@ -165,10 +165,10 @@ describe('双源写 — env 总闸 / 库 ID / BU 过滤 + 行', () => {
 
   // 承接 ProjectProgressConfigDrawer.test 的头像三条（上面那条只钉住 dirty-gate 的否定面，
   // 光有否定面时把写 patch.avatar 那行删掉两条都还是绿的）。
-  test('头像编辑器默认折叠；展开选形状 → 行 PATCH 携带 avatar；名称仍不可编辑', async () => {
+  test('头像在弹窗里换；选形状 → 行 PATCH 携带 avatar；名称仍不可编辑', async () => {
     renderSettings()
     expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
+    fireEvent.click(screen.getByRole('button', { name: '换头像' }))
     fireEvent.click(screen.getByTestId('avatar-customize'))
     fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()

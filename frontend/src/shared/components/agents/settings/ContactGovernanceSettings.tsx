@@ -5,8 +5,6 @@
 //      schedule envelope（每日时刻并进排程编辑器的只是 UI，见 controls.DailyHourSchedule）。
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { ChevronDown, FileText } from 'lucide-react'
 
 import type { ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
 import {
@@ -16,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
-import { ContactPip } from '@shared/components/contacts/parts'
 import {
   useContactAgentPrompt,
   useContactOrgFrame,
@@ -25,7 +22,7 @@ import {
 } from '@shared/components/contacts/hooks'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { cn } from '@shared/lib/cn'
-import { CONTACT_TOOL_FACE_GROUPS, type ContactToolGroup } from '@shared/lib/contactToolFace'
+import { CONTACT_TOOL_FACE_GROUPS } from '@shared/lib/contactToolFace'
 import { describeError } from '@shared/lib/describeError'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
@@ -34,9 +31,10 @@ import { useSetConfig } from '../hooks'
 import { CONTACT_GOVERNANCE_AGENT_ID } from '../shared'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
-import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
-import { DailyHourSchedule, ModelGroup, SwitchCard } from './controls'
-import { INPUT_STYLE } from './inputStyle'
+import { BuiltinToolsNote, ReadonlyNote, SettingsScaffold } from './sections'
+import { DefaultPrompt, PromptSource } from './DefaultPrompt'
+import { DailyHourSchedule, ModelRows, SwitchRow } from './controls'
+import { MODEL_SELECT_CLASS, TEXTAREA_CLASS } from './fieldClass'
 import { useSettingsForm } from './settingsDraft'
 import { useFieldError } from './useFieldError'
 
@@ -47,12 +45,6 @@ const FALLBACK_NONE = '__none__'
 const DEFAULT_FIRE_HOUR = 4
 const DEFAULT_USE_KOS = true
 const DEFAULT_AUTO_ADOPT = false
-
-const PERMISSION_TONE: Record<ContactToolGroup['permission'], 'neutral' | 'info' | 'warn'> = {
-  read: 'neutral',
-  propose: 'info',
-  write: 'warn'
-}
 
 const TOOL_FACE_COUNT = CONTACT_TOOL_FACE_GROUPS.reduce((n, group) => n + group.tools.length, 0)
 
@@ -81,31 +73,20 @@ function readTrigger(cfg: ReportAgentConfig): {
 /** 只读工具清单 —— 与治理抽屉同源（读零依赖叶子 @shared/lib/contactToolFace），行样式一致。 */
 function ToolFaceList(): React.ReactElement {
   const { t } = useTranslation()
-  const microCls = useCjkMonoSwap('text-micro')
   return (
-    <div className="flex flex-col gap-1">
+    <ul className="mt-1 divide-y divide-[var(--hairline)]">
       {CONTACT_TOOL_FACE_GROUPS.map((group) =>
         group.tools.map((name) => (
-          <div
-            key={name}
-            className="flex items-baseline gap-2 rounded-[var(--r-ctl)] bg-ink-fg/[0.025] px-[9px] py-1.5"
-          >
-            <code className="shrink-0 font-mono text-micro text-ink-fg">{name}</code>
-            <ContactPip tone={PERMISSION_TONE[group.permission]}>
-              {t(`contacts.agent.perm.${group.permission}`)}
-            </ContactPip>
-            <span
-              className={cn(
-                'min-w-0 flex-1 leading-[1.5] text-ink-fg-2 [text-wrap:pretty]',
-                microCls
-              )}
-            >
-              {t(`contacts.agent.desc.${name}`)}
-            </span>
-          </div>
+          <li key={name} className="flex items-baseline gap-3 py-1.5">
+            <code className="w-[200px] shrink-0 break-all font-mono text-meta text-ink-fg">
+              {name}
+            </code>
+            <span className="min-w-0 flex-1">{t(`contacts.agent.desc.${name}`)}</span>
+            <span className="shrink-0">{t(`contacts.agent.perm.${group.permission}`)}</span>
+          </li>
         ))
       )}
-    </div>
+    </ul>
   )
 }
 
@@ -134,7 +115,6 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
   const append = values.append ?? ''
   const orgFrame = values.orgFrame ?? ''
   const fieldError = useFieldError<'fireHour'>()
-  const [defaultOpen, setDefaultOpen] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
@@ -206,64 +186,23 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
       draft={form}
       sections={{
         identity: (
-          <Field label={t('agents.avatar.label')} hint={t('agents.avatar.hint')}>
-            <AgentIdentityHeader
-              agentId={CONTACT_GOVERNANCE_AGENT_ID}
-              value={values.avatar}
-              onChange={(avatar) => form.set({ avatar })}
-              name={cfg.title}
-            />
-          </Field>
+          <AgentIdentityHeader
+            agentId={CONTACT_GOVERNANCE_AGENT_ID}
+            value={values.avatar}
+            onChange={(avatar) => form.set({ avatar })}
+            name={cfg.title}
+          />
         ),
         instructions: (
           <>
             <Field
               label={t('agents.contactGovernance.prompt')}
               hint={t('agents.contactGovernance.promptHint')}
+              trailing={<PromptSource usingDefault={usingDefault} />}
             >
-              <div className="mb-2 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDefaultOpen((prev) => !prev)}
-                  aria-expanded={defaultOpen}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-2 py-1 text-meta text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-3 hover:text-ink-fg"
-                >
-                  <ChevronDown
-                    size={12}
-                    aria-hidden
-                    className={cn(
-                      'transition-transform duration-fast ease-standard',
-                      defaultOpen && 'rotate-180'
-                    )}
-                  />
-                  {t('agents.contactGovernance.promptDefaultToggle')}
-                </button>
-                <span aria-hidden className="flex-1" />
-                <span
-                  className={cn(
-                    'shrink-0 rounded-full px-2 py-0.5 text-micro',
-                    usingDefault ? 'bg-ok/[0.12] text-ok' : 'bg-ai/[0.12] text-ai'
-                  )}
-                >
-                  {t(
-                    usingDefault
-                      ? 'contacts.agent.prompt.usingDefault'
-                      : 'contacts.agent.prompt.customized'
-                  )}
-                </span>
-              </div>
-              {/* 系统提示词默认段：只读弱化展示（判据 2），可折叠看全文。 */}
-              {defaultOpen ? (
-                <ReadonlyCard title={t('agents.contactGovernance.promptDefaultToggle')}>
-                  <pre className="scrollbar-thin m-0 max-h-[260px] overflow-auto whitespace-pre-wrap font-mono text-micro leading-[1.7] text-ink-fg-2">
-                    {defaultContent}
-                  </pre>
-                </ReadonlyCard>
-              ) : null}
+              <DefaultPrompt text={defaultContent} />
               {promptDoc.isError ? (
-                <p className="mb-1.5 text-meta leading-[1.6] text-warn">
-                  {t('contacts.agent.prompt.loadFailed')}
-                </p>
+                <p className="mb-1.5 text-aux text-fail">{t('contacts.agent.prompt.loadFailed')}</p>
               ) : null}
               <textarea
                 value={append}
@@ -272,34 +211,18 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
                 aria-label={t('agents.contactGovernance.promptAppend')}
                 onChange={(e) => form.set({ append: e.target.value })}
                 rows={7}
-                className="scrollbar-thin"
-                style={{
-                  ...INPUT_STYLE,
-                  resize: 'vertical',
-                  lineHeight: 1.6,
-                  fontSize: 13,
-                  marginTop: 8
-                }}
+                className={TEXTAREA_CLASS}
               />
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: 'rgb(var(--ink-fg-3))',
-                  marginTop: 6,
-                  lineHeight: 1.5
-                }}
-              >
+              <p className="mt-1 text-aux text-ink-fg-2">
                 {t('agents.contactGovernance.promptAppendNote')}
-              </div>
+              </p>
             </Field>
             <Field
               label={t('agents.contactGovernance.orgFrame')}
               hint={t('agents.contactGovernance.orgFrameHint')}
             >
               {orgFrameDoc.isError ? (
-                <p className="mb-1.5 text-meta leading-[1.6] text-warn">
-                  {t('contacts.agent.prompt.loadFailed')}
-                </p>
+                <p className="mb-1.5 text-aux text-fail">{t('contacts.agent.prompt.loadFailed')}</p>
               ) : null}
               <textarea
                 value={orgFrame}
@@ -308,38 +231,27 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
                 aria-label={t('agents.contactGovernance.orgFrame')}
                 onChange={(e) => form.set({ orgFrame: e.target.value })}
                 rows={8}
-                className="scrollbar-thin"
-                style={{
-                  ...INPUT_STYLE,
-                  resize: 'vertical',
-                  lineHeight: 1.7,
-                  // 层级靠 ` / ` 对齐着读，等宽字体下才不会歪。
-                  fontFamily: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace',
-                  fontSize: 12.5
-                }}
+                // 层级靠「 / 」对齐着读，等宽字体下才不会歪。
+                className={cn(TEXTAREA_CLASS, 'font-mono')}
               />
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: 'rgb(var(--ink-fg-3))',
-                  marginTop: 6,
-                  lineHeight: 1.5
-                }}
-              >
+              <p className="mt-1 text-aux text-ink-fg-2">
                 {t('agents.contactGovernance.orgFrameNote')}
-              </div>
+              </p>
             </Field>
           </>
         ),
         model: (
-          <ModelGroup
+          <ModelRows
             primary={
               <Select
                 value={values.model || FOLLOW_GLOBAL_MODEL}
                 onValueChange={(v) => form.set({ model: v === FOLLOW_GLOBAL_MODEL ? '' : v })}
                 disabled={busy}
               >
-                <SelectTrigger aria-label={t('agentSettings.model.primary')}>
+                <SelectTrigger
+                  aria-label={t('agentSettings.model.primary')}
+                  className={MODEL_SELECT_CLASS}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -356,7 +268,10 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
                 onValueChange={(fallbackModel) => form.set({ fallbackModel })}
                 disabled={busy}
               >
-                <SelectTrigger aria-label={t('agentSettings.model.fallback')}>
+                <SelectTrigger
+                  aria-label={t('agentSettings.model.fallback')}
+                  className={MODEL_SELECT_CLASS}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -381,52 +296,41 @@ export function ContactGovernanceSettings({ cfg }: { cfg: ReportAgentConfig }): 
           />
         ),
         when: (
-          <Field
+          <DailyHourSchedule
             {...fieldError.props('fireHour')}
-            label={t('agents.contactGovernance.schedule')}
             hint={t('agents.contactGovernance.scheduleHint')}
-          >
-            <DailyHourSchedule
-              hour={values.fireHour}
-              onHourChange={(fireHour) => form.set({ fireHour })}
-            />
-          </Field>
+            hour={values.fireHour}
+            onHourChange={(fireHour) => form.set({ fireHour })}
+          />
         ),
         capabilities: (
           <>
-            <ReadonlyCard title={t('agents.contactGovernance.tools', { count: TOOL_FACE_COUNT })}>
+            <ReadonlyNote title={t('agents.contactGovernance.tools', { count: TOOL_FACE_COUNT })}>
               <ToolFaceList />
-              <p className="mt-[7px] text-micro leading-[1.6] text-ink-fg-3">
-                {t('contacts.agent.tools.footnote')}
-              </p>
+              <p className="mt-2">{t('contacts.agent.tools.footnote')}</p>
               {/* 🔴 面上列着写工具但治理场地 deny 掉 domain_write —— 不说清就是撒谎。 */}
-              <p className="mt-1 text-micro leading-[1.6] text-ink-fg-3">
-                {t('contacts.agent.tools.governanceOff')}
-              </p>
-            </ReadonlyCard>
+              <p className="mt-1">{t('contacts.agent.tools.governanceOff')}</p>
+            </ReadonlyNote>
             <BuiltinToolsNote />
           </>
         ),
         specific: (
           <>
-            <SwitchCard
+            <SwitchRow
               label={t('agents.contactGovernance.autoAdopt')}
               hint={t('agents.contactGovernance.autoAdoptHint')}
               on={values.autoAdopt}
               onChange={(autoAdopt) => form.set({ autoAdopt })}
             />
-            <SwitchCard
+            <SwitchRow
               label={t('agents.contactGovernance.useKos')}
               hint={t('agents.contactGovernance.useKosHint')}
               on={values.useKos}
               onChange={(useKos) => form.set({ useKos })}
             />
-            <div className="flex items-start gap-2 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-1/40 px-3 py-2.5">
-              <FileText size={13} aria-hidden className="mt-0.5 shrink-0 text-ink-fg-3" />
-              <p className="text-micro leading-[1.6] text-ink-fg-3">
-                {t('agents.contactGovernance.queueNote')}
-              </p>
-            </div>
+            <p className="py-2.5 text-aux text-ink-fg-2">
+              {t('agents.contactGovernance.queueNote')}
+            </p>
           </>
         )
       }}

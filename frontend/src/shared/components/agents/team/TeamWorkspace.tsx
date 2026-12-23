@@ -125,6 +125,7 @@ function MemberDetail({
           initialPicked={initialPicked}
           onPicked={onPicked}
           onPickSource={onPickSource}
+          onRun={onRun}
           focusSessionId={focusSessionId}
           focusRecordKey={focusRecordKey}
           onFocusTab={onFocusTab}

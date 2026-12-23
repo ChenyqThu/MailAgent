@@ -15,7 +15,9 @@ import { MatterToolFacePanel } from '@shared/components/matters/MatterToolFacePa
 import { useMatterTaskContract } from '@shared/components/matters/useMatterGlobalAgentDoc'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
-import { ReadonlyCard, SettingsScaffold } from './sections'
+import { AgentAvatar } from '../AgentAvatar'
+import { MATTER_FOLLOWUP_MEMBER_ID } from '../shared'
+import { ReadonlyNote, SettingsScaffold } from './sections'
 import { MATTER_FOLLOWUP_DRAFT_KEY } from './settingsDraft'
 
 export function MatterFollowupSettings(): React.ReactElement {
@@ -37,26 +39,30 @@ export function MatterFollowupSettings(): React.ReactElement {
     <SettingsScaffold
       title={t('team.matterFollowup.title')}
       subtitle={t('agentSettings.role.builtin')}
-      banner={
-        <p data-matter-followup-settings className="text-meta leading-relaxed text-ink-fg-2">
-          {t('team.matterFollowup.settingsIntro')}
-        </p>
-      }
+      banner={<p data-matter-followup-settings>{t('team.matterFollowup.settingsIntro')}</p>}
       save={{ state: saveState, onSave: contract.save, disabled: !contract.canSave }}
       draft={contract.form}
       sections={{
+        identity: (
+          <div className="flex items-center gap-4">
+            <AgentAvatar agentId={MATTER_FOLLOWUP_MEMBER_ID} size={48} className="m-1.5" />
+            <div className="truncate text-lead font-semibold text-ink-fg">
+              {t('team.matterFollowup.title')}
+            </div>
+          </div>
+        ),
         instructions: (
-          <>
+          <div className="flex flex-col gap-4 py-2.5">
             <MatterPromptAssembly />
             <MatterTaskContractField contract={contract} />
-          </>
+          </div>
         ),
         model: <MatterModelDefaultsPanel embedded />,
         capabilities: <MatterToolFacePanel embedded />,
         specific: (
-          <ReadonlyCard title={t('team.matterFollowup.perMatterTitle')}>
+          <ReadonlyNote title={t('team.matterFollowup.perMatterTitle')}>
             {t('team.matterFollowup.perMatterNote')}
-          </ReadonlyCard>
+          </ReadonlyNote>
         )
       }}
     />

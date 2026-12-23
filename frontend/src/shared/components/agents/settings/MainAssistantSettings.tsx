@@ -19,8 +19,7 @@ import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 import { AgentIdentityHeader } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { MAIN_ASSISTANT_SEED } from '../shared'
-import { Field } from '../drawers/Field'
-import { ReadonlyCard, SettingsScaffold } from './sections'
+import { ReadonlyNote, SettingsScaffold } from './sections'
 import { MAIN_DRAFT_KEY, useSettingsForm } from './settingsDraft'
 
 /** 名字上限（后端同款截断，PUT 前本地先切）。 */
@@ -77,24 +76,23 @@ export function MainAssistantSettings(): React.ReactElement {
       }}
       sections={{
         identity: (
-          <Field label={t('agents.avatar.identityLabel')} hint={t('agents.mainAgent.identityHint')}>
-            <AgentIdentityHeader
-              agentId={MAIN_ASSISTANT_SEED}
-              // 恒非 null：喂官方形象让预览与 chat 实际渲染一致；draft null = 回落官方形象。
-              value={values.avatar ?? OFFICIAL_ASSISTANT_AVATAR}
-              onChange={(avatar) => form.set({ avatar })}
-              name={values.name}
-              onNameChange={(name) => form.set({ name })}
-              namePlaceholder={t('agents.mainAgent.namePlaceholder')}
-            />
-          </Field>
+          <AgentIdentityHeader
+            agentId={MAIN_ASSISTANT_SEED}
+            // 恒非 null：喂官方形象让预览与 chat 实际渲染一致；draft null = 回落官方形象。
+            value={values.avatar ?? OFFICIAL_ASSISTANT_AVATAR}
+            onChange={(avatar) => form.set({ avatar })}
+            name={values.name}
+            onNameChange={(name) => form.set({ name })}
+            namePlaceholder={t('agents.mainAgent.namePlaceholder')}
+            meta={t('agents.mainAgent.identityHint')}
+          />
         ),
         instructions: (
           <>
             {/* r7 §二：与 设置 → AI → 身份文档 是同一份，改哪边都一样 —— 这条要写在面上。 */}
-            <ReadonlyCard title={t('agentSettings.docs.injected')}>
+            <ReadonlyNote title={t('agentSettings.docs.injected')}>
               {t('agentSettings.docs.sameSource')}
-            </ReadonlyCard>
+            </ReadonlyNote>
             {/* 单一可写面纪律：内联的就是 设置 → AI 里那个同一个组件（同 react-query key）。 */}
             <div className="contents" data-own-save>
               <StandingDocsSection />

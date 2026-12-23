@@ -172,10 +172,10 @@ describe('保存语义 — prompt 默认态与头像 dirty', () => {
 
   // 承接 AgentsConfigDrawer.test 的 avatar 正路径（上面那条只钉住 dirty-gate 的否定面，
   // 光有否定面时把 `if (avatarDirty)` 整段删掉两条都还是绿的）。
-  test('头像编辑器默认折叠；展开选形状 → patch 携带 avatar', () => {
+  test('头像在弹窗里换；选形状 → patch 携带 avatar', () => {
     renderSettings()
     expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
+    fireEvent.click(screen.getByRole('button', { name: '换头像' }))
     fireEvent.click(screen.getByTestId('avatar-customize'))
     fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()
@@ -210,7 +210,7 @@ describe('排程 — cadence 锁死 + 空时区写实', () => {
 
   test('日报 + 自然日：空 cfg.timezone 写实成宿主机 IANA（不留空）', () => {
     renderSettings({ timezone: '' })
-    fireEvent.click(screen.getByRole('button', { name: '自然日（昨天）' }))
+    fireEvent.click(screen.getByRole('tab', { name: '自然日（昨天）' }))
     save()
     const patch = lastPatch()
     expect(patch.trigger_mode).toBe('natural_day')
@@ -229,19 +229,19 @@ describe('排程 — cadence 锁死 + 空时区写实', () => {
 describe('指令区 — 行级身份文档勾选', () => {
   test('勾选文档 → patch.context_docs 带上它；再点一次取消', () => {
     renderSettings({ context_docs: [] })
-    fireEvent.click(screen.getByRole('button', { name: '灵魂 / soul' }))
-    fireEvent.click(screen.getByRole('button', { name: '用户偏好 / user' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '灵魂 / soul' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '用户偏好 / user' }))
     save()
     expect(lastPatch().context_docs).toEqual(['soul', 'user'])
   })
 
-  test('已勾的行回显为选中态（aria-pressed）', () => {
+  test('已勾的行回显为选中态', () => {
     renderSettings({ context_docs: ['rules'] })
-    expect(screen.getByRole('button', { name: '规则 / rules' }).getAttribute('aria-pressed')).toBe(
-      'true'
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '规则 / rules' }).checked).toBe(
+      true
     )
-    expect(screen.getByRole('button', { name: '灵魂 / soul' }).getAttribute('aria-pressed')).toBe(
-      'false'
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '灵魂 / soul' }).checked).toBe(
+      false
     )
   })
 })
@@ -252,7 +252,7 @@ describe('骨架 — 声明了才渲染', () => {
     const labels = Array.from(container.querySelectorAll('section')).map((el) =>
       el.getAttribute('aria-label')
     )
-    expect(labels).toEqual(['身份', '指令', '模型', '什么时候动', '能碰什么', '它自己的设置'])
+    expect(labels).toEqual(['指令', '模型', '什么时候动', '能碰什么', '它自己的设置'])
   })
 
   test('启用和立即运行不在这里：它们在成员的顶部条上', () => {

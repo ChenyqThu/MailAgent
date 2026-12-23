@@ -14,22 +14,24 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import type { CustomAgentTrigger, ReportAgentConfig, ReportConfigPatch } from '@shared/api/types'
+import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
+import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { INBOX_LABEL } from '@shared/lib/mailboxSemantics'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { envErrorDetail, settleEnvWrite } from '@shared/components/settings/parts/envWrite'
 import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 
-import { ReportIcon } from '../primitives'
 import { AgentIdentityHeader } from '../AgentAvatar'
 import { useSetConfig } from '../hooks'
 import { IS_WEB, PROJECT_PROGRESS_AGENT_ID, envFlagOn } from '../shared'
 import { Field } from '../drawers/Field'
-import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
-import { SwitchCard } from './controls'
-import { INPUT_STYLE } from './inputStyle'
+import { BuiltinToolsNote, ReadonlyNote, SettingsScaffold } from './sections'
+import { SwitchRow } from './controls'
+import { NOTE_CLASS } from './fieldClass'
 import { compileSubjectRegex, parseNotionDatabaseId, testSubjectsAgainst } from './lib'
 import { useSettingsForm } from './settingsDraft'
 import { useFieldError } from './useFieldError'
@@ -197,36 +199,24 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
       title={cfg.title}
       subtitle={t('agentSettings.role.builtin')}
       banner={
-        <div
-          style={{
-            fontSize: 12.5,
-            color: masterEnabled ? 'rgb(var(--ink-fg-2))' : 'rgb(var(--c-warn, var(--ink-fg-1)))',
-            padding: '10px 12px',
-            borderRadius: 9,
-            background: 'rgb(var(--ink-1) / 0.5)',
-            border: '1px solid rgb(var(--ink-border-soft))',
-            lineHeight: 1.55
-          }}
-        >
+        <>
           {masterEnabled
             ? t('agents.projectProgress.masterOnNote')
             : t('agents.projectProgress.masterOffNote')}
           {IS_WEB ? ` ${t('agents.projectProgress.webReadOnly')}` : null}
-        </div>
+        </>
       }
       error={err}
       save={{ state: saveState, onSave: () => void onSave(), disabled: busy }}
       draft={form}
       sections={{
         identity: (
-          <Field label={t('agents.avatar.label')} hint={t('agents.avatar.hint')}>
-            <AgentIdentityHeader
-              agentId={PROJECT_PROGRESS_AGENT_ID}
-              value={values.avatar}
-              onChange={(avatar) => form.set({ avatar })}
-              name={cfg.title}
-            />
-          </Field>
+          <AgentIdentityHeader
+            agentId={PROJECT_PROGRESS_AGENT_ID}
+            value={values.avatar}
+            onChange={(avatar) => form.set({ avatar })}
+            name={cfg.title}
+          />
         ),
         when: (
           <>
@@ -235,161 +225,100 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
               label={t('agents.projectProgress.subjectPattern')}
               hint={t('agents.projectProgress.subjectPatternHint')}
             >
-              <input
+              <Input
                 type="text"
                 value={subject}
+                aria-label={t('agents.projectProgress.subjectPattern')}
+                aria-invalid={subjectField.error ? true : undefined}
+                aria-describedby={subjectField.error ? `${subjectField.id}-error` : undefined}
                 placeholder={t('agents.projectProgress.subjectPlaceholder')}
                 onChange={(e) => {
                   form.set({ subject: e.target.value })
                   fieldError.clear()
                   setTrial({ phase: 'idle' })
                 }}
-                style={{ ...INPUT_STYLE, fontFamily: 'var(--font-mono, monospace)' }}
+                className="font-mono"
               />
               {/* 实时校验（判据 4）：能不能编译当场说，不用等下一封周报邮件。 */}
               {regexCheck && !subjectField.error && (
-                <div
+                <p
                   data-testid="subject-regex-feedback"
-                  style={{
-                    fontSize: 11.5,
-                    marginTop: 6,
-                    lineHeight: 1.5,
-                    color: regexCheck.ok ? 'rgb(var(--c-ok))' : 'rgb(var(--c-fail))'
-                  }}
+                  className={cn(NOTE_CLASS, !regexCheck.ok && 'text-fail')}
                 >
                   {regexCheck.ok
                     ? t('agentSettings.regex.ok')
                     : t('agentSettings.regex.invalid', { message: regexCheck.error })}
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="mt-2"
+                pending={trial.phase === 'loading'}
+                disabled={!subject.trim() || (regexCheck !== null && !regexCheck.ok)}
+                onClick={runTrial}
+              >
+                {t('agentSettings.regex.tryLabel')}
+              </Button>
+              {trial.phase === 'error' && (
+                <p className={cn(NOTE_CLASS, 'text-fail')}>{t('agentSettings.regex.loadFailed')}</p>
+              )}
+              {trial.phase === 'done' && (
+                <div
+                  data-testid="subject-regex-trial"
+                  className="mt-1.5 divide-y divide-[var(--hairline)] text-aux text-ink-fg-2"
+                >
+                  {trial.rows.length === 0 ? (
+                    <p>{t('agentSettings.regex.empty')}</p>
+                  ) : (
+                    trial.rows.map((row, i) => (
+                      <div key={i} className="flex items-baseline gap-3 py-1.5">
+                        <span className={cn('shrink-0', row.hit && 'font-medium text-ink-fg')}>
+                          {row.hit
+                            ? t('agentSettings.regex.matched')
+                            : t('agentSettings.regex.missed')}
+                        </span>
+                        <span className={cn('min-w-0 flex-1 truncate', row.hit && 'text-ink-fg')}>
+                          {row.subject}
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
               )}
-              <div style={{ marginTop: 8 }}>
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  style={{ fontFamily: 'inherit' }}
-                  disabled={!subject.trim() || (regexCheck !== null && !regexCheck.ok)}
-                  onClick={runTrial}
-                >
-                  {t('agentSettings.regex.tryLabel')}
-                </button>
-                {trial.phase === 'loading' && (
-                  <div style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))', marginTop: 6 }}>
-                    …
-                  </div>
-                )}
-                {trial.phase === 'error' && (
-                  <div style={{ fontSize: 11.5, color: 'rgb(var(--c-fail))', marginTop: 6 }}>
-                    {t('agentSettings.regex.loadFailed')}
-                  </div>
-                )}
-                {trial.phase === 'done' && (
-                  <div
-                    data-testid="subject-regex-trial"
-                    style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}
-                  >
-                    {trial.rows.length === 0 ? (
-                      <div style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))' }}>
-                        {t('agentSettings.regex.empty')}
-                      </div>
-                    ) : (
-                      trial.rows.map((row, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center"
-                          style={{
-                            gap: 8,
-                            fontSize: 12,
-                            padding: '5px 9px',
-                            borderRadius: 7,
-                            background: 'rgb(var(--ink-1) / 0.4)',
-                            border: '1px solid rgb(var(--ink-border-soft))'
-                          }}
-                        >
-                          <span
-                            style={{
-                              flexShrink: 0,
-                              fontSize: 11,
-                              fontWeight: 600,
-                              color: row.hit ? 'rgb(var(--c-ok))' : 'rgb(var(--ink-fg-3))'
-                            }}
-                          >
-                            {row.hit
-                              ? t('agentSettings.regex.matched')
-                              : t('agentSettings.regex.missed')}
-                          </span>
-                          <span
-                            style={{
-                              flex: 1,
-                              minWidth: 0,
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              color: 'rgb(var(--ink-fg-2))'
-                            }}
-                          >
-                            {row.subject}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: 'rgb(var(--ink-fg-3))',
-                  marginTop: 6,
-                  lineHeight: 1.5
-                }}
-              >
-                {t('agentSettings.regex.jsNote')}
-              </div>
+              <p className={NOTE_CLASS}>{t('agentSettings.regex.jsNote')}</p>
             </Field>
             <Field
               label={t('agents.projectProgress.senderPattern')}
               hint={t('agents.projectProgress.senderPatternHint')}
             >
-              <input
+              <Input
                 type="text"
                 value={sender}
+                aria-label={t('agents.projectProgress.senderPattern')}
                 placeholder={t('agents.projectProgress.senderPlaceholder')}
                 onChange={(e) => {
                   form.set({ sender: e.target.value })
                   fieldError.clear()
                 }}
-                style={{ ...INPUT_STYLE, fontFamily: 'var(--font-mono, monospace)' }}
+                className="font-mono"
               />
             </Field>
           </>
         ),
         capabilities: (
           <>
-            <ReadonlyCard title={t('agents.projectProgress.capability')}>
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '4px 10px',
-                  borderRadius: 8,
-                  fontSize: 12.5,
-                  color: 'rgb(var(--c-accent))',
-                  background: 'rgb(var(--c-accent) / 0.14)',
-                  border: '1px solid rgb(var(--c-accent) / 0.5)'
-                }}
-              >
-                <ReportIcon name="check" size={13} />
-                {t('agents.projectProgress.capabilityChip')}
-              </span>
-              <div style={{ marginTop: 7 }}>{t('agents.projectProgress.capabilityNote')}</div>
-            </ReadonlyCard>
+            <ReadonlyNote title={t('agents.projectProgress.capability')}>
+              {t('agents.projectProgress.capabilityChip')}
+              <span className="block">{t('agents.projectProgress.capabilityNote')}</span>
+            </ReadonlyNote>
             <BuiltinToolsNote />
           </>
         ),
         specific: (
           <>
-            <SwitchCard
+            <SwitchRow
               label={t('agents.projectProgress.master')}
               hint={t('agents.projectProgress.masterHint')}
               on={master}
@@ -400,70 +329,48 @@ export function ProjectProgressSettings({ cfg }: { cfg: ReportAgentConfig }): Re
               label={t('agents.projectProgress.database')}
               hint={t('agents.projectProgress.databaseHint')}
             >
-              <input
+              <Input
                 type="text"
                 value={dbId}
+                aria-label={t('agents.projectProgress.database')}
                 disabled={envDisabled}
                 placeholder={t('agents.projectProgress.databaseUnset')}
                 onChange={(e) => form.set({ dbId: e.target.value })}
-                style={{
-                  ...INPUT_STYLE,
-                  fontFamily: 'var(--font-mono, monospace)',
-                  ...(envDisabled ? { opacity: 0.5 } : {})
-                }}
+                className="font-mono"
               />
               {dbIdParse.kind === 'id' && (
-                <div style={{ fontSize: 11.5, color: 'rgb(var(--c-ok))', marginTop: 6 }}>
-                  {t('agentSettings.notionDb.ok')}
-                </div>
+                <p className={NOTE_CLASS}>{t('agentSettings.notionDb.ok')}</p>
               )}
               {dbIdParse.kind === 'url' && (
-                <div
-                  className="flex items-center"
-                  style={{ gap: 8, marginTop: 6, flexWrap: 'wrap' }}
-                >
-                  <span style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-2))' }}>
-                    {t('agentSettings.notionDb.parsed', { id: dbIdParse.id })}
-                  </span>
-                  <button
+                <div className={cn(NOTE_CLASS, 'flex flex-wrap items-center gap-2')}>
+                  <span>{t('agentSettings.notionDb.parsed', { id: dbIdParse.id })}</span>
+                  <Button
                     type="button"
-                    className="btn-ghost"
-                    style={{ fontFamily: 'inherit' }}
+                    variant="secondary"
+                    size="sm"
                     disabled={envDisabled}
                     onClick={() => form.set({ dbId: dbIdParse.id })}
                   >
                     {t('agentSettings.notionDb.useParsed')}
-                  </button>
+                  </Button>
                 </div>
               )}
               {dbIdParse.kind === 'invalid' && (
-                <div
-                  style={{
-                    fontSize: 11.5,
-                    color: 'rgb(var(--c-warn))',
-                    marginTop: 6,
-                    lineHeight: 1.5
-                  }}
-                >
-                  {t('agentSettings.notionDb.invalid')}
-                </div>
+                <p className={cn(NOTE_CLASS, 'text-fail')}>{t('agentSettings.notionDb.invalid')}</p>
               )}
             </Field>
             <Field
               label={t('agents.projectProgress.filterBu')}
               hint={t('agents.projectProgress.filterBuHint')}
             >
-              <input
+              <Input
                 type="text"
                 value={filterBu}
+                aria-label={t('agents.projectProgress.filterBu')}
                 disabled={envDisabled}
                 placeholder={t('agents.projectProgress.filterBuPlaceholder')}
                 onChange={(e) => form.set({ filterBu: e.target.value })}
-                style={{
-                  ...INPUT_STYLE,
-                  fontFamily: 'var(--font-mono, monospace)',
-                  ...(envDisabled ? { opacity: 0.5 } : {})
-                }}
+                className="font-mono"
               />
             </Field>
           </>
