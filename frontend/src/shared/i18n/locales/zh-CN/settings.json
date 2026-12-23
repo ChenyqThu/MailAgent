@@ -1426,7 +1426,7 @@
         },
         "sync": {
           "title": "同步",
-          "intro": "哪些邮件写入 Notion、多久检查一次新邮件，还有日历同步和补回历史邮件。"
+          "intro": "隔多久检查一次新邮件，怎样补回漏掉的历史邮件，还有日历同步。"
         },
         "teams": {
           "title": "Microsoft Teams",
@@ -1434,7 +1434,7 @@
         },
         "notion": {
           "title": "Notion 集成",
-          "intro": "把邮件和会议写进你自己的 Notion 数据库。在这里授权，并选写到哪个数据库。"
+          "intro": "把邮件和会议写进你自己的 Notion 数据库。在这里授权、选数据库，并决定写入哪些邮件。"
         },
         "signature": {
           "title": "邮件签名",
@@ -1538,7 +1538,7 @@
         },
         "live": {
           "title": "实时更新与数据",
-          "intro": "新内容多快出现在界面上，邮件正文存在哪里，以及同步时要不要阻止 Mac 休眠。"
+          "intro": "新内容多快出现在界面上，邮件正文存在哪里，还有排查问题用的日志。"
         },
         "remote": {
           "title": "远程访问",
@@ -1748,10 +1748,6 @@
         "inboxName": {
           "label": "收件箱名",
           "helper": "要和 Mail.app 里显示的名称一致。"
-        },
-        "sentName": {
-          "label": "发件箱名",
-          "helper": "要和 Mail.app 里显示的名称一致。"
         }
       },
       "source": {
@@ -1770,7 +1766,6 @@
         },
         "notice": "直接读写这台电脑上经典版 Outlook（classic Outlook）的邮件，不用配置连接。需要先安装并登录经典版 Outlook（不支持新版 Outlook）。第一次运行时，Outlook 会弹出「程序正在尝试访问」，请选择允许，并把时长设为最长。同步时需要保持 Outlook 运行。"
       },
-      "mailSync": {},
       "davmail": {
         "userEmail": {
           "label": "邮箱登录名",
@@ -1903,11 +1898,7 @@
       },
       "calendar": {
         "helperDavmail": "CalDAV 端口在「邮件账户与连接」的「外部 DavMail 连接」里改。",
-        "helperApplescript": "从这台 Mac 的「日历」App 读取日程，读取方式见下方。",
-        "reminderLead": {
-          "label": "会前多久提醒",
-          "helper": "需要先打开上面的日历同步，同一场会议只提醒一次。在「通知与常驻 → 分场景渠道」改过通知设置后，以那里的「提前提醒时间」为准。"
-        },
+        "needsDavmail": "日历通过 DavMail 同步。要用日历同步，先在「邮件账户与连接」里把邮件源换成 DavMail。",
         "caldav": {
           "enabled": {
             "label": "同步 Exchange 日历",
@@ -1939,29 +1930,10 @@
     },
     "sync": {
       "window": {
-        "title": "同步范围"
-      },
-      "cadence": {
-        "title": "检查间隔"
+        "title": "写入与回写"
       },
       "calendar": {
-        "title": "日历同步",
-        "syncMode": {
-          "label": "读取方式",
-          "helper": "通过「日历」App 读取兼容性最好但较慢；直接读系统日历更快，第一次会请求日历权限。",
-          "options": {
-            "applescript": "通过「日历」App 读取（兼容性好，较慢）",
-            "eventkit": "直接读系统日历（更快，首次需要授权）"
-          }
-        },
-        "pastDays": {
-          "label": "过去多少天",
-          "helper": "从今天往前，同步多少天的日程。"
-        },
-        "futureDays": {
-          "label": "未来多少天",
-          "helper": "从今天往后，同步多少天的日程。"
-        }
+        "title": "日历同步"
       },
       "dateMode": {
         "label": "起始模式",
@@ -2318,7 +2290,7 @@
         "mailActionsLabel": "在邮件通知附带快捷动作按钮",
         "mailActionsHelper": "通知上可以直接「AI 拟稿」「跟进」，或一键「1 小时后提醒」。",
         "meetingTitle": "会议提醒与会前准备预设",
-        "meetingHelper": "会议开始前自动弹出提醒，可一键入会或直达会议详情并唤起右侧 AI 侧边栏。",
+        "meetingHelper": "会议开始前弹出提醒，同一场会议只提醒一次，可以一键入会，或打开会议详情和右侧的 AI 侧边栏。需要先在「账户与同步 → 同步」里打开日历同步。",
         "meetingLeadLabel": "提前提醒时间",
         "meetingLeadMinutes": "提前 {count} 分钟",
         "meetingActionsLabel": "附带会议快捷按钮（一键入会 / AI 跟进）",
@@ -2532,7 +2504,7 @@
     },
     "keepAlive": {
       "title": "防休眠保活",
-      "helper": "这台 Mac 合盖或休眠时不会同步新邮件。下面的设置只在通过 Mail.app 收信时有用。",
+      "helper": "这台 Mac 合盖或休眠时不会同步新邮件。",
       "enabled": {
         "label": "阻止 Mac 自动休眠",
         "helper": "同步运行时，不让这台 Mac 自动休眠。"
@@ -2916,16 +2888,6 @@
           "label": "同时执行的回写任务数"
         }
       },
-      "sse": {
-        "host": {
-          "label": "实时更新的本机地址",
-          "helper": "固定为 127.0.0.1。在配置文件里改掉后，界面收不到实时更新。"
-        },
-        "port": {
-          "label": "实时更新的本机端口",
-          "helper": "固定为 9200。在配置文件里改掉后，界面收不到实时更新。"
-        }
-      },
       "dbPath": {
         "label": "本地数据位置",
         "helper": "邮件、日程和同步记录所在的数据库文件。资料库和 Agent 设置也放在同一个文件夹里。",
@@ -2955,6 +2917,7 @@
       "moreKeys": "，另有 {count} 项",
       "names": {
         "preprocess": "AI 邮件预处理",
+        "notionRange": "写入 Notion 的范围",
         "projectProgress": "项目周报同步",
         "other": "其他设置"
       },

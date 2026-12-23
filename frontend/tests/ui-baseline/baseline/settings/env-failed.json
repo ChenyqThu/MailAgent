@@ -28,7 +28,7 @@
     "textbox「用户邮箱」 [不可用]",
     "textbox「Mail.app 账户名」 [不可用]",
     "textbox「收件箱名」 [不可用]",
-    "textbox「发件箱名」 [不可用]"
+    "textbox「监听邮箱」 [不可用]"
   ],
   "设置 / 邮件源": [
     "tab「Mail.app」",

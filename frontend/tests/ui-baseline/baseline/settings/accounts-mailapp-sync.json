@@ -9,7 +9,6 @@
     "button「通用与外观」",
     "button「账户与同步」",
     "button「邮件账户与连接」",
-    "button「文件夹」",
     "button「同步」",
     "button「Microsoft Teams」",
     "button「Notion 集成」",
@@ -23,15 +22,9 @@
     "button「实验室」"
   ],
   "设置": [
-    "combobox「起始模式」",
-    "textbox「回溯天数」",
+    "textbox「新邮件检测间隔」",
     "textbox「起始日期」",
     "textbox「结束日期」",
-    "button「开始同步」",
-    "textbox「新邮件检测间隔」",
-    "textbox「Notion 回写间隔」",
-    "combobox「读取方式」",
-    "textbox「过去多少天」",
-    "textbox「未来多少天」"
+    "button「开始同步」"
   ]
 }

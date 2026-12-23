@@ -60,7 +60,6 @@ export type EnvFieldControl =
   | 'multi-check'
   | 'date'
   | 'password'
-  | 'readonly'
 
 interface EnvFieldOption {
   value: string
@@ -497,15 +496,6 @@ export function EnvField({
       return renderText('text', 'w-[260px]', {
         placeholder: placeholder ?? t('settings.envField.tagListPlaceholder')
       })
-    case 'readonly': {
-      return (
-        <Row {...rowProps}>
-          <div className="w-[260px] text-aux text-ink-fg-1 truncate" title={storeValue}>
-            {storeValue.length > 0 ? storeValue : <span className="text-ink-fg-3">—</span>}
-          </div>
-        </Row>
-      )
-    }
     case 'text':
     default:
       return renderText('text', 'w-[260px]')

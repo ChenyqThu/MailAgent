@@ -127,7 +127,7 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'MAILAGENT_BACKEND',
         'DAVMAIL_MANAGED',
         'MAIL_INBOX_NAME',
-        'MAIL_SENT_NAME',
+        'SYNC_MAILBOXES',
         '登录',
         'exchange',
         'outlook',
@@ -162,25 +162,17 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'calendar',
         'radar',
         'poll',
-        'SYNC_DATE_MODE',
-        'SYNC_START_DATE',
-        'SYNC_LOOKBACK_DAYS',
         'RADAR_POLL_INTERVAL',
-        'REVERSE_SYNC_INTERVAL',
-        'CALENDAR_SYNC_MODE',
         '同步',
         '日历',
         '轮询',
-        '回溯天数',
         '邮件与日历同步频率',
         'CALENDAR_CALDAV_SYNC_ENABLED',
-        'CALENDAR_REMINDER_LEAD_MINUTES',
         'caldav',
         '慢',
         '漏邮件',
         '间隔',
         'CalDAV 日历同步',
-        '会前提醒提前量',
         '轮询间隔'
       ]
     },
@@ -212,6 +204,12 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'CALENDAR_DATABASE_ID',
         'database',
         'Notion 数据库同步',
+        'SYNC_DATE_MODE',
+        'SYNC_START_DATE',
+        'SYNC_LOOKBACK_DAYS',
+        'REVERSE_SYNC_INTERVAL',
+        '回溯天数',
+        '回写',
         '授权',
         '数据库',
         'token'
@@ -527,13 +525,10 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         '实时',
         '存储',
         'BODY_DUAL_WRITE_ENABLED',
-        'SSE_LOCAL_HOST',
-        'SSE_LOCAL_PORT',
         'MAILAGENT_OUTBOX_POLL_INTERVAL_SEC',
         'MAILAGENT_OUTBOX_MAX_ATTEMPTS',
         'MAILAGENT_OUTBOX_CONCURRENCY',
         '刷新',
-        '休眠',
         '日志',
         '启用实时更新'
       ]
@@ -892,7 +887,11 @@ export function searchSettingsItems(
   visible: VisibleSettingsPages,
   t: TFunction
 ): SettingsSearchEntry[] {
-  const pool = SETTINGS_SEARCH_ITEMS.filter((entry) => visible.has(entry.page))
+  const pool = SETTINGS_SEARCH_ITEMS.filter(
+    (entry) =>
+      visible.has(entry.page) &&
+      (entry.anchorId !== SETTINGS_ANCHORS.keepAlive || visible.has(entry.anchorId))
+  )
   const needle = query.trim().toLowerCase()
   if (!needle) return pool
   return pool

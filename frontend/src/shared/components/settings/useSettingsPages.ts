@@ -12,10 +12,11 @@ import {
   splitSettingsPageId,
   type SettingsPageId
 } from '@shared/lib/settingsPages'
-import type { SettingsTab } from '@shared/lib/settingsTabs'
+import { SETTINGS_ANCHORS, type SettingsTab } from '@shared/lib/settingsTabs'
 import { useEnvStore } from '@shared/state/env'
 
-export type VisibleSettingsPages = ReadonlySet<SettingsPageId>
+/** 能打开的子页。防休眠只在用 Mail.app 收信时才有，那时把它的锚点也列进来。 */
+export type VisibleSettingsPages = ReadonlySet<SettingsPageId | typeof SETTINGS_ANCHORS.keepAlive>
 
 function pagesOf(tab: SettingsTab): SettingsPageId[] {
   return SETTINGS_PAGES[tab].map((section) => settingsPageId(tab, section))
@@ -24,24 +25,29 @@ function pagesOf(tab: SettingsTab): SettingsPageId[] {
 export function useVisibleSettingsPages(): VisibleSettingsPages {
   const mattersEnabled = useMattersEnabled()
   const providerRegistryEnabled = useProviderRegistryEnabled()
-  const rawBackend = useEnvStore((s) =>
-    s.state.status === 'ready' ? s.state.snapshot.values['MAILAGENT_BACKEND'] : undefined
+  // 没读到配置时按平台默认，不先藏文件夹页，免得直接打开它时闪到别的页。
+  const backend = useEnvStore((s) =>
+    s.state.status === 'ready'
+      ? coerceMailBackendForPlatform(
+          s.state.snapshot.values['MAILAGENT_BACKEND'],
+          detectUiPlatform()
+        )
+      : null
   )
-  // Outlook 自己决定同步哪些文件夹，那一页没有内容。
-  const hasFolders = coerceMailBackendForPlatform(rawBackend, detectUiPlatform()) !== 'outlook_com'
 
   return useMemo(
     () =>
-      new Set(
-        ALL_SETTINGS_PAGES.filter((page) => {
+      new Set([
+        ...ALL_SETTINGS_PAGES.filter((page) => {
           if (splitSettingsPageId(page).tab === 'matters') return mattersEnabled
-          if (page === 'accounts/folders') return hasFolders
+          if (page === 'accounts/folders') return backend === null || backend === 'davmail'
           // 脱敏按服务商开启；走旧网关配置时发送不经过它，列出来会让人误以为在保护。
           if (page === 'ai/providers' || page === 'ai/privacy') return providerRegistryEnabled
           return true
-        })
-      ),
-    [mattersEnabled, providerRegistryEnabled, hasFolders]
+        }),
+        ...(backend === 'applescript' ? [SETTINGS_ANCHORS.keepAlive] : [])
+      ]),
+    [mattersEnabled, providerRegistryEnabled, backend]
   )
 }
 

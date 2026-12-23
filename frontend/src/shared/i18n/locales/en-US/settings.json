@@ -1426,7 +1426,7 @@
         },
         "sync": {
           "title": "Sync",
-          "intro": "Which mail goes to Notion and how often to check for new mail, plus calendar sync and catching up on older mail."
+          "intro": "How often to check for new mail, how to catch up on mail you missed, and calendar sync."
         },
         "teams": {
           "title": "Microsoft Teams",
@@ -1434,7 +1434,7 @@
         },
         "notion": {
           "title": "Notion integration",
-          "intro": "Write mail and meetings to your own Notion databases. Connect here and pick which databases to use."
+          "intro": "Write mail and meetings to your own Notion databases. Connect here, pick the databases, and choose which mail to write."
         },
         "signature": {
           "title": "Email signature",
@@ -1538,7 +1538,7 @@
         },
         "live": {
           "title": "Live updates & data",
-          "intro": "How quickly new content appears, where message bodies are stored, and whether to keep the Mac awake while syncing."
+          "intro": "How quickly new content appears, where message bodies are stored, and logs for troubleshooting."
         },
         "remote": {
           "title": "Remote access",
@@ -1748,10 +1748,6 @@
         "inboxName": {
           "label": "Inbox name",
           "helper": "Must match the name shown in Mail.app."
-        },
-        "sentName": {
-          "label": "Sent name",
-          "helper": "Must match the name shown in Mail.app."
         }
       },
       "source": {
@@ -1769,8 +1765,6 @@
           "helper": "The account you're signed in to in Outlook on this computer."
         },
         "notice": "Reads and writes mail directly in classic Outlook on this computer, with no connection to set up. Install and sign in to classic Outlook first (the new Outlook isn't supported). On first run Outlook shows “A program is trying to access…”: allow it and choose the longest duration. Keep Outlook running while mail syncs."
-      },
-      "mailSync": {
       },
       "davmail": {
         "userEmail": {
@@ -1904,11 +1898,7 @@
       },
       "calendar": {
         "helperDavmail": "Change the CalDAV port in Mail account & connection, under External DavMail connection.",
-        "helperApplescript": "Reads events from the Calendar app on this Mac. Choose how below.",
-        "reminderLead": {
-          "label": "Remind me before meetings",
-          "helper": "Turn on calendar sync above first. Each meeting is reminded once. After you change any setting in Notifications & Resident → Channels by scenario, the reminder lead time there is used instead."
-        },
+        "needsDavmail": "The calendar syncs through DavMail. To use calendar sync, switch the mail source to DavMail in Mail account & connection.",
         "caldav": {
           "enabled": {
             "label": "Sync the Exchange calendar",
@@ -1940,29 +1930,10 @@
     },
     "sync": {
       "window": {
-        "title": "Sync range"
-      },
-      "cadence": {
-        "title": "Check intervals"
+        "title": "Writing and syncing back"
       },
       "calendar": {
-        "title": "Calendar sync",
-        "syncMode": {
-          "label": "Read method",
-          "helper": "Reading through the Calendar app is the most compatible but slower; reading the system calendar directly is faster and asks for calendar access the first time.",
-          "options": {
-            "applescript": "Through the Calendar app (compatible, slower)",
-            "eventkit": "System calendar directly (faster, asks for access once)"
-          }
-        },
-        "pastDays": {
-          "label": "Past days",
-          "helper": "How many days back from today to sync events."
-        },
-        "futureDays": {
-          "label": "Future days",
-          "helper": "How many days ahead of today to sync events."
-        }
+        "title": "Calendar sync"
       },
       "dateMode": {
         "label": "Mode",
@@ -2319,7 +2290,7 @@
         "mailActionsLabel": "Include email action buttons",
         "mailActionsHelper": "Notifications get 'AI draft' and 'Follow up', plus one-click 'Remind in 1 hour'.",
         "meetingTitle": "Meeting reminders & Meeting Prep preset",
-        "meetingHelper": "Alert before scheduled meetings with join links, calendar detail deep-link, and AI sidebar.",
+        "meetingHelper": "Alerts you once before each meeting starts. Join in one click, or open the event with the AI sidebar. Turn on calendar sync in Accounts & Sync → Sync first.",
         "meetingLeadLabel": "Reminder lead time",
         "meetingLeadMinutes": "{count} min before",
         "meetingActionsLabel": "Include meeting action buttons (Join / AI Follow-up)",
@@ -2533,7 +2504,7 @@
     },
     "keepAlive": {
       "title": "Sleep prevention",
-      "helper": "New mail is not synced while this Mac sleeps or its lid is closed. The settings below only matter when mail arrives through Mail.app.",
+      "helper": "New mail is not synced while this Mac sleeps or its lid is closed.",
       "enabled": {
         "label": "Keep the Mac awake",
         "helper": "Keeps this Mac from sleeping automatically while sync is running."
@@ -2917,16 +2888,6 @@
           "label": "Write-back tasks at once"
         }
       },
-      "sse": {
-        "host": {
-          "label": "Live updates address",
-          "helper": "Fixed to 127.0.0.1. Changing it in the settings file stops live updates in the app."
-        },
-        "port": {
-          "label": "Live updates port",
-          "helper": "Fixed to 9200. Changing it in the settings file stops live updates in the app."
-        }
-      },
       "dbPath": {
         "label": "Local data location",
         "helper": "The database file that holds your mail, events and sync records. Your Library and agent settings are stored in the same folder.",
@@ -2956,6 +2917,7 @@
       "moreKeys": " and {count} more",
       "names": {
         "preprocess": "AI email preprocessing",
+        "notionRange": "Mail written to Notion",
         "projectProgress": "Project progress sync",
         "other": "Other settings"
       },

@@ -3,13 +3,14 @@
 import { describe, expect, test } from 'vitest'
 
 import i18n from '@shared/i18n'
-import { clampSettingsTab, legacyAnchorForTab } from '@shared/lib/settingsTabs'
+import { clampSettingsTab, legacyAnchorForTab, SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import {
   searchSettingsItems,
   SETTINGS_SEARCH_ITEMS,
   settingsEntryPlace,
   type SettingsSearchEntry
 } from '@shared/components/settings/settingsSearchIndex'
+import type { VisibleSettingsPages } from '@shared/components/settings/useSettingsPages'
 import {
   ALL_SETTINGS_PAGES,
   SETTINGS_ANCHOR_PAGE,
@@ -19,11 +20,11 @@ import {
 
 await i18n.changeLanguage('zh-CN')
 
-const ALL = new Set(ALL_SETTINGS_PAGES)
+const ALL: VisibleSettingsPages = new Set([...ALL_SETTINGS_PAGES, SETTINGS_ANCHORS.keepAlive])
 const WITHOUT_MATTERS = new Set(
   ALL_SETTINGS_PAGES.filter((page) => splitSettingsPageId(page).tab !== 'matters')
 )
-const find = (query: string, visible: ReadonlySet<SettingsPageId> = ALL): SettingsSearchEntry[] =>
+const find = (query: string, visible: VisibleSettingsPages = ALL): SettingsSearchEntry[] =>
   searchSettingsItems(query, visible, i18n.t)
 
 describe('Phase 2 — Settings tabs legacy redirects', () => {
@@ -89,6 +90,7 @@ describe('设置搜索的索引', () => {
     expect(pagesFor('matters')).toContain('matters/shared')
     expect(find('matters', WITHOUT_MATTERS)).toEqual([])
     expect(find('服务商', new Set(['ai/models']))).toEqual([])
+    expect(find('防休眠', new Set(ALL_SETTINGS_PAGES))).toEqual([])
   })
 
   test('第二行：页面写大类，设置项写「大类 · 子页」', () => {
@@ -138,6 +140,7 @@ describe('搜索设置', () => {
     ['字太小', 'general/body'],
     ['老是问我', 'ai/rules'],
     ['漏邮件', 'accounts-sync-window'],
+    ['回溯天数', 'accounts-notion'],
     ['免打扰', 'matters/proactive']
   ])('搜「%s」回车就到对应设置', (query, id) => {
     expect(find(query)[0]?.id).toBe(id)

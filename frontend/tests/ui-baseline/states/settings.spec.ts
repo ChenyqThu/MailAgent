@@ -88,8 +88,6 @@ test('accounts-mailapp', async ({ app }) => {
   await fx.env(app.page, { MAILAGENT_BACKEND: 'applescript', MAIL_ACCOUNT_NAME: 'Work' })
   await openPage(app, 'accounts/mail')
   await app.capture('accounts-mailapp', { tall: true })
-  await openPage(app, 'accounts/folders')
-  await app.capture('accounts-mailapp-folders', { tall: true })
   await openPage(app, 'accounts/sync')
   await app.capture('accounts-mailapp-sync', { tall: true })
 })
