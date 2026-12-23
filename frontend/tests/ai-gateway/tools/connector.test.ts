@@ -1005,10 +1005,9 @@ describe('connector invoke errors — readable code + actionable follow-up (PR5)
     const m = await messageOf('E_CONNECTOR_DISABLED', 'flag off')
     expect(m).toContain('E_CONNECTOR_DISABLED')
     expect(m).toContain('turned off')
-    // 🔴 这一条**故意不说 Settings** —— MCP connector 总闸是 env flag，设置页里没有这个开关。
-    // 指一个不存在的按钮比不指更糟（模型会照着编一句用户照做不了的话）。
-    expect(m).toContain('enable them')
-    expect(m).not.toContain('Settings')
+    // 功能关着时，连接器页给出总开关；开关在启动时读，改完要退出重开。
+    expect(m).toContain('设置 → 工具与 MCP → 连接器')
+    expect(m).toContain('quit and reopen')
   })
 
   test('every failure names the connector; an unlisted code still carries its code (no invented advice)', async () => {

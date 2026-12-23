@@ -192,6 +192,9 @@ export const GATEWAY_TOOL_CLASSES: Record<string, GatewayToolClass> = {
   // buildGatewayTools (interactive UI supply — the class matrix's "reads register everywhere"
   // does not apply to it; see the registration comment + policy.test.ts carve-out).
   suggest_followups: 'read',
+  // Where a setting is and what its page is for; never a current value. Like suggest_followups it
+  // is ADDITIONALLY venue-gated to manual_chat in buildGatewayTools.
+  settings_search: 'read',
   plan_update: 'read',
   skill_draft_create: 'capability_change',
   skill_draft_write_file: 'capability_change',

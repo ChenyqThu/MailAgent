@@ -619,7 +619,8 @@ const CONNECTOR_ERROR_HINTS: Readonly<Record<string, string>> = {
     '设置 → 工具与 MCP → 连接器. Retrying will not help.',
   E_CONNECTOR_DISABLED:
     'MCP connectors are turned off on this machine. Retrying will not help — tell the user to ' +
-    'enable them before asking for this again.'
+    'turn them on in 设置 → 工具与 MCP → 连接器, then quit and reopen the app before asking for ' +
+    'this again.'
 }
 
 /** Normalize an invoke failure into a model-readable error: connector name + an actionable

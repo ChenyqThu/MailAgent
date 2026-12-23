@@ -85,6 +85,8 @@ export const CORE_UNGATED_GATEWAY_TOOLS: ReadonlySet<string> = new Set([
   // W6 — suggest_followups 是交互 UI 供给（助手消息尾部追问 chips 的回合内产出），无 skill 归属，
   // 永不 skill-gated；它的唯一门 = manual_chat 场地门（tools/index.ts 注册时判 contextMode）。
   'suggest_followups',
+  // 设置位置查询：无 skill 归属，唯一的门同样是 tools/index.ts 的场地门。
+  'settings_search',
   // P0 — local plan artifact. It has no skill owner and is visible in every context mode.
   'plan_update',
   // M4b/M4c self-mount meta 工具（behind MAILAGENT_SKILL_SELF_MOUNT）—— 无 skill 归属，永不 skill-gated。

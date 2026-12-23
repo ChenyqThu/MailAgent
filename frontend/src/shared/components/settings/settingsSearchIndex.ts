@@ -7,12 +7,14 @@ import type { TFunction } from 'i18next'
 import {
   ALL_SETTINGS_PAGES,
   SETTINGS_ANCHOR_PAGE,
+  settingsPageIntroKey,
+  settingsPageTitleKey,
+  settingsTabLabelKey,
   splitSettingsPageId,
   type SettingsPageId
 } from '@shared/lib/settingsPages'
 import { AI_TAB_ANCHOR_IDS, SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
-import { settingsPageIntroKey, settingsPageTitleKey, settingsTabLabelKey } from './settingsTabMeta'
 import type { VisibleSettingsPages } from './useSettingsPages'
 
 type AnchorId = keyof typeof SETTINGS_ANCHOR_PAGE
@@ -173,7 +175,8 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         '漏邮件',
         '间隔',
         'CalDAV 日历同步',
-        '轮询间隔'
+        '轮询间隔',
+        '同步间隔'
       ]
     },
     'accounts/teams': {
@@ -297,6 +300,7 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
         'approval',
         'standing rules',
         '老是问我',
+        '别老问我',
         '免审批',
         '授权',
         '允许',

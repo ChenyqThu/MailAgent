@@ -107,6 +107,20 @@ export function splitSettingsPageId(id: SettingsPageId): {
   }
 }
 
+/** i18n key 约定统一为 `settings.tabs.<tab>`（抽成函数防三处消费方手拼漂移）。 */
+export function settingsTabLabelKey(tab: SettingsTab): string {
+  return `settings.tabs.${tab}`
+}
+
+/** 子页名称和一句说明，左列、页头、搜索和历史菜单共用。 */
+export function settingsPageTitleKey(page: SettingsPageId): string {
+  return `settings.pages.${page.replace('/', '.')}.title`
+}
+
+export function settingsPageIntroKey(page: SettingsPageId): string {
+  return `settings.pages.${page.replace('/', '.')}.intro`
+}
+
 /** 全部子页，按左列的顺序。 */
 export const ALL_SETTINGS_PAGES: readonly SettingsPageId[] = SETTINGS_TABS.flatMap((tab) =>
   SETTINGS_PAGES[tab].map((section) => settingsPageId(tab, section))
