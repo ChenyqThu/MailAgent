@@ -31,7 +31,7 @@ import { navigateToTeamRecord } from '@shared/components/agents/navigation'
 import { shortTime, ymd } from '@shared/components/calendar/lib/format'
 import { isMatterScopedAgentId } from '@shared/components/agents/team/teamTimeline'
 import i18n from '@shared/i18n'
-import { clampSettingsTab } from '@shared/lib/settingsTabs'
+import { resolveSettingsLocation } from '@shared/lib/settingsPages'
 import { openNewChatTab } from '@shared/state/active-chat'
 import { useActiveEmail } from '@shared/state/active-email'
 import {
@@ -214,7 +214,7 @@ export function navigateNotificationRoute(
       void navigate({ to: '/admin/kanban' })
       return
     case '/settings':
-      void navigate({ to: '/settings', search: { tab: clampSettingsTab(link.search?.tab) } })
+      void navigate({ to: '/settings', search: resolveSettingsLocation(link.search ?? {}) })
       return
     case '/teams': {
       const cid = typeof link.search?.conversationId === 'string' ? link.search.conversationId.trim() : ''

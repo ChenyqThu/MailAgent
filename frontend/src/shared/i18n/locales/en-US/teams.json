@@ -290,7 +290,7 @@
     },
     "disabled": {
       "title": "Microsoft Teams is not enabled or connected",
-      "hint": "Teams integration is opt-in. Enable and sign in from Settings → Accounts.",
+      "hint": "Teams integration is opt-in. Enable and sign in from Settings → Accounts & Sync → Microsoft Teams.",
       "openSettings": "Open Teams settings"
     },
     "emptySelection": {
