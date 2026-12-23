@@ -1,14 +1,11 @@
-// L4 群聊 — 发送框 @ 提及解析契约（验收 ⑤）。
+// L4 群聊 — @ 提及解析契约（验收 ⑤）。
 //
 // 钉三件事：无 @ → []（调用方按「全员各回一轮」）；@显示名 → 点名成员（输出恒按成员序，
 // 与 members_json 序一致 = 回复顺序）；未知名 / 名字被字母数字续接（@agent1x ≠ @agent1）不算。
 
 import { describe, expect, test } from 'vitest'
 
-import {
-  detectMentionDraft,
-  parseGroupMentions
-} from '../../src/shared/components/agents/groups/mentions'
+import { parseGroupMentions } from '../../src/ai-gateway/groupChat'
 
 const MEMBERS = [
   { agentId: 'a', title: '调研员' },
@@ -35,14 +32,5 @@ describe('parseGroupMentions', () => {
     expect(parseGroupMentions('@agent1 你好', MEMBERS)).toEqual(['c'])
     // 中文名后直接跟正文/标点是边界（合法提及）。
     expect(parseGroupMentions('@调研员，麻烦看下', MEMBERS)).toEqual(['a'])
-  })
-})
-
-describe('detectMentionDraft（补全弹层触发）', () => {
-  test('光标前未完成的 @ 片段 → {query, start}；片段含空白 → null', () => {
-    expect(detectMentionDraft('hello @跟', 8)).toEqual({ query: '跟', start: 6 })
-    expect(detectMentionDraft('hello @', 7)).toEqual({ query: '', start: 6 })
-    expect(detectMentionDraft('hello @跟进官 done', 12)).toBeNull()
-    expect(detectMentionDraft('no mention', 5)).toBeNull()
   })
 })

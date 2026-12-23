@@ -250,8 +250,6 @@ interface TurnPresenceRowProps {
   imageSrc?: string
   /** 主 agent 名字（0813）：进「{{name}} 思考中…」文案；缺省 'AI'（= 改动前文案逐字）。 */
   assistantName?: string
-  /** 把名字写在这一行最前面。群聊用：好几个成员轮流说话，头像在查看中时又会变成三个点。 */
-  showName?: boolean
   /** `error` 时的原因全文（消息 status.error 转成的文本）。行内只显示首行前段，全文进 title。 */
   errorReason?: string
   /** Optional live 3-layer narration override computed by `TurnPresence`. */
@@ -269,7 +267,6 @@ export function TurnPresenceRow({
   config,
   imageSrc,
   assistantName,
-  showName = false,
   errorReason,
   liveLabel,
   className
@@ -395,7 +392,6 @@ export function TurnPresenceRow({
         className
       )}
     >
-      {showName && <span className="max-w-[40%] shrink-0 truncate">{assistantName}</span>}
       {/* 窄容器（320px 侧栏）里文案可收缩截断，秒表恒不缩 —— 「跑了多久」是最不该丢的那一格；
           词表外的裸工具名（mcp__x__y）超长时也在这里被截住。
           有动效时换句的壳整回合常驻（旧句要有地方离场）；沉默的阶段（awaiting-approval /

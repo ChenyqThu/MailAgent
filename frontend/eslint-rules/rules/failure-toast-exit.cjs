@@ -9,7 +9,6 @@ const EXEMPT_FILES = ['shared/state/toast.ts', 'shared/lib/toastFailure.ts']
 const ERROR_HELPERS = new Set([
   'describeError',
   'describeToolError',
-  'gatewayErrorText',
   'errorMessage',
   'readableIpcError',
   'hintOf'

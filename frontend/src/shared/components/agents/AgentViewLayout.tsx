@@ -2,8 +2,7 @@
 // AgentThreadList (session history, collapsible), RIGHT = one ChatTabHost (the live general-agent
 // thread; ai-sdk gateway with a legacy degrade fallback).
 //
-// 09-02 对话域拆分 — 「AI｜群聊」分段没有了：群聊升一级域（`/groups` + GroupsLayout），
-// 本组件只剩主 agent 会话这一半；一个会话 = 一个顶栏标签：
+// 一个会话 = 一个顶栏标签：
 //   - 点左列某行 / 「新会话」= 开（或激活）一个 chat 标签（active-chat 的 openChatTab /
 //     openNewChatTab；⌘O 与原生菜单走同一个入口）；没停在任何标签上时是一张新对话，发出第一条
 //     才有标签；

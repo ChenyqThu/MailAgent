@@ -26,7 +26,6 @@
       "chat": "AI 对话",
       "approval": "待批准操作",
       "sessions": "对话列表",
-      "groups": "群聊列表",
       "library": "资料库",
       "librarySelection": "资料库多选",
       "reports": "报告",
@@ -45,7 +44,6 @@
       "shortcutHelp": "显示快捷键帮助",
       "composeNew": "写邮件",
       "generalAgent": "新建一个 AI 对话",
-      "groups": "去群聊",
       "systemNeedsMe": "呼出「需要我」（系统级）",
       "systemQuickAdd": "呼出快速添加（系统级）",
       "tabNew": "新标签页（搜索）",
@@ -111,12 +109,6 @@
       "sessionsArchive": "归档对话",
       "sessionsPin": "置顶 / 取消置顶对话",
       "sessionsSearch": "搜索对话",
-      "groupsNavDown": "下一个群聊",
-      "groupsNavUp": "上一个群聊",
-      "groupsRename": "重命名群聊",
-      "groupsDelete": "删除群聊",
-      "groupsSearch": "搜索群聊",
-      "groupStop": "停止本轮群聊回复",
       "newChat": "新建 AI 对话",
       "toggleLocale": "切换语言",
       "calViewDay": "日视图",
@@ -293,8 +285,6 @@
       "libraryFolder": "这个文件夹 · {name}",
       "agent": "这位成员 · {name}",
       "chat": "这个对话 · {title}",
-      "group": "这个群聊 · {title}",
-      "thread": "这个话题 · {title}",
       "report": "这份报告 · {title}",
       "compose": "正在写的邮件 · {subject}",
       "providers": "模型服务商",
@@ -383,7 +373,6 @@
       "agentRunNamed": "立即运行「{name}」",
       "agentOpenSettings": "打开「{name}」的设置",
       "openChat": "打开对话「{name}」",
-      "openGroup": "打开群聊「{name}」",
       "openReport": "打开报告「{name}」"
     },
     "settings": {
@@ -404,7 +393,6 @@
     "jump": {
       "generalAgent": "通用 Agent",
       "generalAgentMeta": "新建一个 AI 对话",
-      "groupsMeta": "多个 Agent 一起讨论",
       "adminMeta": "同步队列与失败重试",
       "contacts": "打开通讯录",
       "contactsMeta": "人物档案",
@@ -540,7 +528,6 @@
       "matterAttention": "{count} 件事项需要关注",
       "agentUnread": "{count} 个 Agent 对话有新内容",
       "matterRunning": "有行动项正在执行",
-      "groupUnread": "群聊有未读消息",
       "teamsAttention": "{count} 条 Teams 消息需要回复",
       "decisionsWaiting": "{count} 件事等你决定"
     },
@@ -833,8 +820,7 @@
     "unknownValue": "未识别的值",
     "unknownAgent": "未知 Agent",
     "unlink": "解除关联",
-    "pauseInChat": "在这个对话里暂停",
-    "token": "{n} token"
+    "pauseInChat": "在这个对话里暂停"
   },
   "toast": {
     "dismiss": "关闭提示"

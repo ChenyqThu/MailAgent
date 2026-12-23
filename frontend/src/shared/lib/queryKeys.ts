@@ -74,9 +74,7 @@ export const qk = {
     agentOriginSessions: () => ['chat', 'allSessions', 'agent'] as const,
     // P4b 团队页 — origin='team' 会话清单（人以 agent 身份开的交互式会话；CHAT_DB v29）。
     teamOriginSessions: () => ['chat', 'allSessions', 'team'] as const,
-    // L4 群聊 — origin='group' 会话清单（custom agents 群聊；CHAT_DB v30）。
-    groupOriginSessions: () => ['chat', 'allSessions', 'group'] as const,
-    // 09-02 misc05 团队页 —「事项跟进」成员的会话（anchor_type='matter'）。尾段与上面三条
+    // 09-02 misc05 团队页 —「事项跟进」成员的会话（anchor_type='matter'）。尾段与上面两条
     // 并列但**不共享缓存**：查的是 origin='interactive' 全量再按 anchor 收窄（服务端无
     // anchorType 过滤参数），投影后的行集与主对话历史那份不是同一份。
     matterAnchoredSessions: () => ['chat', 'allSessions', 'matter-anchored'] as const,
@@ -88,21 +86,8 @@ export const qk = {
     queuedInput: (sessionId: number | null) => ['chat', 'queuedInput', sessionId] as const,
     kosAvailable: () => ['chat', 'kosAvailable'] as const,
     autoCompact: () => ['chat', 'autoCompact'] as const,
-    config: (flag: string) => ['chat', 'config', flag] as const,
-    // L4 群聊 g1 — 群设置 / 群成本指标（serve-api `/chat/sessions/{id}/group-config|metrics`）。
-    groupConfig: (sessionId: number) => ['chat', 'groupConfig', sessionId] as const,
-    groupMetrics: (sessionId: number) => ['chat', 'groupMetrics', sessionId] as const,
-    /** L4 群聊 UX 批 — 群唤醒台账（serve-api `/chat/sessions/{id}/group-turns`，非 spoke 的
-     *  turn 行还原成 meta 行）。since / limit 走 queryFn 参数不进 key：同群只留一份缓存。 */
-    groupTurns: (sessionId: number) => ['chat', 'groupTurns', sessionId] as const,
-    /** L4 群聊 g1 — 服务端编排下「这个群此刻有没有成员在发言」（gateway `/api/ai/run/active`
-     *  探针，30s 兜底轮询；真正的即时刷新走 `chat:turn-persisted` 广播）。 */
-    groupRunActive: (sessionId: number) => ['chat', 'groupRunActive', sessionId] as const
+    config: (flag: string) => ['chat', 'config', flag] as const
   },
-
-  /** L4 群聊 g1 — labs 实验开关（owner_settings，`GET/PUT /api/agent/labs`）。设置页与群聊
-   *  视图共读同一份缓存：在实验室里一开，切回群聊就是新模态。 */
-  labsFlags: () => ['agent', 'labs'] as const,
 
   folder: {
     all: () => ['folder'] as const,

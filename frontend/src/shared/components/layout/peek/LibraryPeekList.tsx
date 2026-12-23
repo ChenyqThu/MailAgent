@@ -1,4 +1,4 @@
-// 资料库域 peek —— 投影变体（体例同 GroupsPeekList：浮层只做「看 + 切」，`LibraryTreePanel`
+// 资料库域 peek —— 投影变体（体例同 ChatsPeekList：浮层只做「看 + 切」，`LibraryTreePanel`
 // 的右键菜单 / 新建 / 导入 / 在访达中显示那一整套写动作在浮层里没有落点）。
 // 行 = 树的摊平投影（按域内 `expanded` 记忆展开）+ 直属文件数角标。
 // 数据 = `useLibraryTreeQuery`（与工作区同一个 query key，访问过就零请求）。

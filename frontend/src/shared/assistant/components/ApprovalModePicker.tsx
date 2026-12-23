@@ -86,7 +86,7 @@ export function ApprovalModePicker(): React.JSX.Element {
   })
 
   // 🔴 confirm 步骤的复位放在**开**的那一侧（`toggleMenu`），不在关的那一侧 —— 与
-  // ComposerPlusMenu 的 view 复位同一条理由（WP-03 check 补）：接了退场动画之后，关闭时把
+  // ComposerToolsMenu 的 view 复位同一条理由（WP-03 check 补）：接了退场动画之后，关闭时把
   // confirmingBypass 拨回 false，会让确认面板在淡出的 120ms 里当场变回三行模式列表，而列表
   // **更高**，弹层于是边淡出边长高。契约「重开不得停在陈旧的确认步骤」由开的一侧守住，且守得
   // 更严：本组件唯一的打开入口就是触发器，必经 toggleMenu。

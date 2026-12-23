@@ -119,13 +119,12 @@ describe('删除动作表', () => {
   const hasCombo = (spec: string, combo: string): boolean => combos(spec).includes(combo)
   const CMD_BACKSPACE = combos('cmd+backspace')[0]!
 
-  test('事项、资料库、对话列表、群聊列表的删除 / 移入废纸篓都认 ⌘⌫', () => {
-    const scopes = new Set(['matters', 'library', 'sessions', 'groups'])
+  test('事项、资料库、对话列表的删除 / 移入废纸篓都认 ⌘⌫', () => {
+    const scopes = new Set(['matters', 'library', 'sessions'])
     const deletes = SHORTCUTS.filter(
       (def) => scopes.has(def.scope) && /(Delete|Trash)$/.test(def.id)
     )
     expect(deletes.map((def) => def.id).sort()).toEqual([
-      'groupsDelete',
       'libraryTrash',
       'mattersTrash',
       'sessionsDelete'
@@ -135,9 +134,7 @@ describe('删除动作表', () => {
       expect(def.display, def.id).toBe('⌘⌫')
     }
     // 列表里原有的单键 ⌫ 保留为同义键。
-    for (const id of ['sessionsDelete', 'groupsDelete']) {
-      expect(hasCombo(getShortcutById(id)!.spec, 'backspace'), id).toBe(true)
-    }
+    expect(hasCombo(getShortcutById('sessionsDelete')!.spec, 'backspace')).toBe(true)
   })
 
   test('⌘⌫ 只在有这个动作的对象上接线；邮件没有删除，不接线', () => {
@@ -147,7 +144,6 @@ describe('删除动作表', () => {
     expect(wiredOwners.sort()).toEqual([
       // 审批卡的「拒绝」和 ⌘K 的「移除最近搜索」是各自面板里的同一个手势，不是删除对象。
       'approvalReject',
-      'groupsDelete',
       'libraryTrash',
       'mattersTrash',
       'paletteRemoveRecent',
@@ -345,7 +341,7 @@ describe('wired matches the registration sites', () => {
 describe('每个接线的键位在界面上看得见', () => {
   /**
    * 接了线、不是纯键盘键（surface.visible !== 'keyboardOnly'）、但界面上还没有任何一处按规定的
-   * 写法显示它的键位。规定的写法只有：HoverTip / Kbd / KbdHint / MenuKbd / GhostBtn 的
+   * 写法显示它的键位。规定的写法只有：HoverTip / Kbd / KbdHint / GhostBtn 的
    * `shortcut` 属性、菜单项的 `shortcutId`、`shortcutDisplay(...)`。只出现在
    * useKeymapAction、useKeymapPresence、matchesKeymap 或 ⌘K 命令里的不算。
    * 只许删不许加：给它挂上提示后从这里删掉；确实没有按钮可挂的，在 keymap 里标 keyboardOnly。

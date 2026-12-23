@@ -31,7 +31,6 @@ export const VISIBLE_COMPONENTS: ReadonlySet<string> = new Set([
   'HoverTip',
   'Kbd',
   'KbdHint',
-  'MenuKbd',
   'GhostBtn',
   'FmtBtn',
   'SessionSearchBox'

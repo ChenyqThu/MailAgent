@@ -50,8 +50,6 @@ export type ShortcutScope =
   | 'approval'
   /** Active when the AI conversation list is mounted. */
   | 'sessions'
-  /** Active when the group chat list is mounted. */
-  | 'groups'
   /** Active when the today page is mounted. */
   | 'today'
   /** Active when a decision deck is on screen and owns the keyboard. */
@@ -203,16 +201,6 @@ const CATALOG = [
     scope: 'global',
     labelKey: 'shortcutHelp.binding.generalAgent',
     wired: true,
-    surface: MANUAL
-  },
-  {
-    // ⌘G — 群聊域已下线。
-    id: 'groups',
-    spec: 'cmd+g',
-    display: '⌘G',
-    scope: 'global',
-    labelKey: 'shortcutHelp.binding.groups',
-    wired: false,
     surface: MANUAL
   },
   {
@@ -971,55 +959,6 @@ const CATALOG = [
     display: '/',
     wired: true,
     surface: exempt('focus-search')
-  }),
-  binding({
-    id: 'groupsNavDown',
-    scope: 'groups',
-    spec: 'j down',
-    display: 'J / ↓',
-    wired: true,
-    surface: keysOnly('navigation')
-  }),
-  binding({
-    id: 'groupsNavUp',
-    scope: 'groups',
-    spec: 'k up',
-    display: 'K / ↑',
-    wired: true,
-    surface: keysOnly('navigation')
-  }),
-  binding({
-    id: 'groupsRename',
-    scope: 'groups',
-    spec: 'f2',
-    display: 'F2',
-    wired: true,
-    surface: MANUAL
-  }),
-  binding({
-    id: 'groupsDelete',
-    scope: 'groups',
-    spec: 'cmd+backspace backspace delete',
-    display: '⌘⌫',
-    wired: true,
-    surface: MANUAL
-  }),
-  binding({
-    id: 'groupsSearch',
-    scope: 'groups',
-    spec: '/',
-    display: '/',
-    wired: true,
-    surface: exempt('focus-search')
-  }),
-  // 群聊里成员在回复时停止本轮；@ 弹层开着时 Esc 归弹层。
-  binding({
-    id: 'groupStop',
-    scope: 'groups',
-    spec: 'esc',
-    display: 'Esc',
-    wired: true,
-    surface: MANUAL
   }),
   // ── Sprint 11 V1.4 — locale toggle ─────────────────────────────────
   // （同批的 `toggleNav`(⌥B) 已在 08-27 二级栏定宽时退役；09-01 侧栏批折叠回来后
@@ -1806,7 +1745,6 @@ export function groupByScope(): Record<ShortcutScope, ShortcutDef[]> {
     compose: [],
     approval: [],
     sessions: [],
-    groups: [],
     today: [],
     decisions: [],
     tasks: [],
@@ -1840,7 +1778,6 @@ export const SCOPE_ORDER: ReadonlyArray<ShortcutScope> = [
   'chat',
   'approval',
   'sessions',
-  'groups',
   'library',
   'librarySelection',
   'reports',

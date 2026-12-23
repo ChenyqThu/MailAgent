@@ -29,17 +29,6 @@ const IMPORT_RESTRICTIONS = {
       }
     ]
   },
-  // gatewayErrorText 只给真正打网关的调用（群聊发消息、停止）用。
-  gatewayErrorText: {
-    patterns: [
-      {
-        regex: '(^|/)groupPresentation$',
-        importNames: ['gatewayErrorText'],
-        message:
-          'gatewayErrorText is for gateway calls in GroupChatView only — other failures go through toastFailure / describeError.'
-      }
-    ]
-  },
   // 按键只走 keymap，组件不直接用总线。isEditableTarget 等工具函数照常可以引入。
   useShortcut: {
     patterns: [
@@ -191,10 +180,6 @@ export default defineConfig(
   {
     files: ['src/shared/lib/gsap.ts'],
     rules: { 'no-restricted-imports': restrictedImports('gsap') }
-  },
-  {
-    files: ['src/shared/components/agents/groups/GroupChatView.tsx'],
-    rules: { 'no-restricted-imports': restrictedImports('gatewayErrorText') }
   },
   {
     files: ['src/shared/hooks/useKeymapShortcut.ts'],

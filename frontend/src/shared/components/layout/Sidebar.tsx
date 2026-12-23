@@ -324,13 +324,8 @@ export function Sidebar(): React.ReactElement {
     .filter((m) => isInboxMailbox(m.mailbox))
     .reduce((sum, mb) => sum + mb.unread, 0)
 
-  // 09-01 侧栏批的两个无数字状态点：
-  //   · 事项「进行中」= 有排队中或执行中的行动项派发（等回答、挂了的派发不算，它们在
-  //     「需要我」和「助手正在做」里另有去处）；
-  //   · 群聊「有新消息」= 群聊会话（origin='group'）有未读，含底下有未读话题（T3，
-  //     `isGroupRowUnread` 与群列表行 / peek 同一判据）。30s 一拉，SSE 不推它；
-  //     没配群聊时 mock / 旧 serve-api 返回空数组或报错都只是「无点」。09-02 对话域拆分
-  //     前这颗点挂在对话格上（口径一直是群聊），拆域后随 registry 的 badge 落到群聊格。
+  // 事项格的无数字状态点：「进行中」= 有排队中或执行中的行动项派发（等回答、挂了的派发不算，它们在
+  // 「需要我」和「助手正在做」里另有去处）。
   // query-optional: 只用来挂事项格的进行中圆点，读不到就不挂
   const runningDispatches = useRunningItemDispatches(mattersEnabled)
   const matterRunning = runningDispatches.data?.items.length ?? 0
@@ -346,7 +341,6 @@ export function Sidebar(): React.ReactElement {
     matterAttention: matterAttentionCount,
     agentUnread: agentUnreadTotal,
     matterRunning,
-    groupUnread: 0,
     teamsAttention,
     decisionsWaiting
   }

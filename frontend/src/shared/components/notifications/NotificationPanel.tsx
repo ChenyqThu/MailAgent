@@ -29,10 +29,6 @@ import { SegmentedControl } from '@shared/components/ui/segmented'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { navigateToReport, navigateToSettingsTab } from '@shared/navigation/registry'
-import {
-  navigateToGroupSession,
-  navigateToGroupThread
-} from '@shared/components/agents/groups/navigation'
 import { useContactNavigation } from '@shared/components/contacts/navigation'
 import { useCursorMenu } from '@shared/components/library/cursorMenu'
 import { navigateToLibraryFile } from '@shared/components/library/deeplink'
@@ -344,12 +340,9 @@ export function NotificationPanel({ onClose }: { onClose(): void }): React.React
         })
         return
       case 'group':
-        // 群会话不是主 agent 会话面：走群聊分段的落地单源（与系统通知点击共用那一处）。
-        navigateToGroupSession(navigate, link.sessionId)
-        return
       case 'thread':
-        // T3：话题回复不在群主时间线上，必须连话题面一起打开（落地单源同上）。
-        navigateToGroupThread(navigate, link.groupId, link.threadId)
+        // 群聊没有自己的页面，`/groups` 会重定向到「AI 对话」。
+        void navigate({ to: '/groups' })
         return
       case 'report':
         // 08-27 P3：报告有了自己的路由，深链直接落 `/reports/$reportId` —— 原来那条

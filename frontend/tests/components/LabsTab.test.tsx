@@ -11,17 +11,6 @@ vi.mock('@shared/components/agents/hooks', () => ({
   useOpennessFlags: () => ({ connectorToolsEnabled: false })
 }))
 
-// g1 — owner_settings 型实验行（群聊多 agent）的 serve-api 客户端。
-const mockGetLabs = vi.fn()
-const mockSetLabs = vi.fn()
-vi.mock('@shared/api/groupSettings', () => ({
-  getLabs: (...args: unknown[]) => mockGetLabs(...args),
-  setLabs: (...args: unknown[]) => mockSetLabs(...args),
-  getGroupConfig: vi.fn(),
-  setGroupConfig: vi.fn(),
-  getGroupMetrics: vi.fn()
-}))
-
 import i18n from '@shared/i18n'
 import { LabsTab } from '../../src/shared/components/settings/tabs/LabsTab'
 import { useEnvStore } from '@shared/state/env'
@@ -65,8 +54,6 @@ function renderTab(overrides: Record<string, string | undefined> = {}): void {
 }
 
 beforeEach(() => {
-  mockGetLabs.mockResolvedValue({ groupAgents: 'off' })
-  mockSetLabs.mockResolvedValue({ groupAgents: 'on' })
   envSet.mockImplementation(async (patch: Record<string, string>) => ({
     ok: true,
     path: '/tmp/.env',

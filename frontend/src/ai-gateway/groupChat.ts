@@ -7,8 +7,7 @@
 //
 //   • parseGroupMemberIds — the members_json → string[] read (tolerant: anything that isn't a
 //     non-empty string array collapses to []; a group with zero readable members admits no speaker).
-//   • parseGroupMentions — `@显示名` 点名解析（g1 从 shared/components/agents/groups/mentions.ts
-//     下沉到这里：调度器的候选集是服务端事实，renderer 经 mentions.ts 的 re-export 共用同一份）。
+//   • parseGroupMentions — `@显示名` 点名解析（调度器的候选集是服务端事实，所以解析也放在这里）。
 //   • assembleGroupHistory — the 多人历史装配约定 (task spec §2): the speaking agent's own
 //     persisted assistant rows become `assistant`-role history; every OTHER participant's row
 //     becomes `user`-role text prefixed with its speaker label (`[标题] …` for other agents,

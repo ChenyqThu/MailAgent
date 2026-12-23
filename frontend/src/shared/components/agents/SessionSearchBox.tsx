@@ -1,4 +1,4 @@
-// 对话 / 群聊列表顶部的搜索框。有内容时 Esc 清空，空着时 Esc 交还焦点。
+// 对话列表顶部的搜索框。有内容时 Esc 清空，空着时 Esc 交还焦点。
 
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'

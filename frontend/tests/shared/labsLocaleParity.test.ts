@@ -1,4 +1,4 @@
-// 实验室 i18n 闸（形态照 `groupChatLocaleParity`）。
+// 实验室 i18n 闸（形态照 `todayLocaleParity`）。
 //
 // `settings.labs.*` 此前没有任何闸：漏一边的表现是那个语言下渲染裸 key（`settings.labs.<x>.cta`
 // 这样一串字直接出现在按钮上），没有任何类型错误会拦住它。这里把整棵子树两侧钉住。

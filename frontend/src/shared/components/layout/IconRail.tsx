@@ -45,7 +45,6 @@ const BADGE_NOTE_KEY: Record<NavBadgeKind, string> = {
   matterAttention: 'nav.badge.matterAttention',
   agentUnread: 'nav.badge.agentUnread',
   matterRunning: 'nav.badge.matterRunning',
-  groupUnread: 'nav.badge.groupUnread',
   teamsAttention: 'nav.badge.teamsAttention',
   decisionsWaiting: 'nav.badge.decisionsWaiting'
 }

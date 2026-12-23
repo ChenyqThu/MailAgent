@@ -128,8 +128,8 @@ export interface ChatSession {
 /** L4 群聊 g1 — `ai_chat_sessions.group_config_json` 解析后的形状（父设计 §3.1）。
  *
  *  全部字段可缺：缺 = 取出厂默认。🔴 地板默认值不在这里（groupFloors.ts 是单源），本类型只
- *  描述「owner 改过的那些值长什么样」。**单一定义**：gateway（GroupSessionFacts.config）与
- *  renderer（群设置对话框）都 import 这一份，不另抄。 */
+ *  描述「owner 改过的那些值长什么样」。**单一定义**：gateway（GroupSessionFacts.config）
+ *  import 这一份，不另抄。 */
 export interface GroupConfig {
   v: 1
   judgeAgentId?: string | null
@@ -151,8 +151,7 @@ export interface GroupConfig {
 
 /** L4 群聊 g1 — `GET /chat/sessions/{id}/group-metrics` 的读面形状（design §6 两指标 + 两个
  *  滚动窗口）。🔴 `lastStopReason` 的值域是 groupFloors.ts 的 GROUP_STOP_REASONS，此处**有意**
- *  留 string：多一处字面量联合就是多一处无闸手抄，渲染侧按 i18n key `groupChat.stopped.<reason>`
- *  查表，查不到就显示原字符串。 */
+ *  留 string：多一处字面量联合就是多一处无闸手抄。 */
 export interface GroupMetrics {
   /** COUNT(outcome ∈ silent|held_dup|skipped) / COUNT(*)；无 turn 行 → null（未知，不是 0）。 */
   silentRunRate: number | null
@@ -187,12 +186,12 @@ export interface GroupMetricsWindow {
  *  「从没打开过」不算未读 —— 建话题时创建者的 `last_read_at` 由端点写成 now，否则别人回的
  *  第一条永远不亮。
  *
- *  与 `GroupConfig` / `GroupMetrics` 同例住在本文件（**单一定义**，客户端 `api/groupSettings.ts`
- *  与渲染侧都 import 这一份）；不抄进 `api/types/chat.ts`（那份文件的零 import 不变式）。 */
+ *  与 `GroupConfig` / `GroupMetrics` 同例住在本文件（**单一定义**）；不抄进
+ *  `api/types/chat.ts`（那份文件的零 import 不变式）。 */
 export interface GroupThreadSummary {
   /** 话题自己的会话 id（发言 / 停止 / 已读 / 改名 / 删除全用它，与群 id 同一个命名空间）。 */
   sessionId: number
-  /** 根消息 id（父群 `ai_chat_messages` 的行 id）。主时间线按它把话题卡挂到那条消息下面。 */
+  /** 根消息 id（父群 `ai_chat_messages` 的行 id）。话题从那条消息开出来。 */
   rootMessageId: number
   /** 服务端从根消息正文截出的摘要（上限 `group_limits.THREAD_TITLE_MAX_CHARS`）。 */
   title: string
@@ -266,9 +265,8 @@ export interface ChatSessionSummary extends ChatSession {
   message_count: number
   /** T3（v32）— 这个**群**行底下有没有未读话题（相关子查询派生，不是 ai_chat.db 的列，同
    *  first_user_message 的性质）。群行自己的未读判据不变（updated_at > last_read_at）：话题回复
-   *  只 bump 话题行的 updated_at，父群行一动不动，不派生这一列群列表就永远不亮。
-   *  🔴 缺省 / 旧后端 → undefined，读侧一律 `=== true` 判真（`isGroupRowUnread` 是唯一读点，
-   *  `isSessionUnread` 单源不动）。 */
+   *  只 bump 话题行的 updated_at，父群行一动不动。
+   *  🔴 缺省 / 旧后端 → undefined，读侧一律 `=== true` 判真。 */
   has_unread_threads?: boolean
 }
 

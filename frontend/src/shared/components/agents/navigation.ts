@@ -115,8 +115,8 @@ export function navigateToAgentSettingsField(
   void navigate({ to: '/agents' })
 }
 
-/** 记录直达的三段动作（点名成员 + 点名记录 + 进 `/agents`）的单源；体例同
- *  `groups/navigation.ts::navigateToGroupSession`：只引 router 的类型，实例由调用方传入。 */
+/** 记录直达的三段动作（点名成员 + 点名记录 + 进 `/agents`）的单源。
+ *  只引 router 的类型，实例由调用方传入。 */
 export function navigateToTeamRecord(
   navigate: ReturnType<typeof useNavigate>,
   agentId: string,

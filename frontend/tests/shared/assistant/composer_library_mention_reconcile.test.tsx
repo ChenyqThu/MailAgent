@@ -2,7 +2,7 @@
 //
 // P2-L8（资料库 epic）—— 🔴 隐私护栏：chip 被删 = 引用作废，资料库那一路必须接进**同一条**对账。
 //
-// 背景（ComposerPlusMenu 文件头 / AgentComposer 那条 effect 的注释）：agent 面的 @ 是 Lexical 的
+// 背景（AgentComposer 那条 effect 的注释）：agent 面的 @ 是 Lexical 的
 // 行内 directive chip，而 Lexical **不给**「directive 被删」的回调。所以 composer 每次文本变化都要
 // 重新解析正文里的 directive，把 controls 里没有对应 chip 的那些引用摘掉 —— 否则用户删掉了 chip、
 // 视觉上引用已经撤回，发送时却仍然把它注入给模型。

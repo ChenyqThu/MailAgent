@@ -32,7 +32,7 @@ import {
 import i18n from '../../src/shared/i18n'
 
 // 门控开关（gate 求值走这两个 hook + 平台判定）。默认全开，用例里按需关。
-// signals：09-01 侧栏批两个无数字状态点的数据源（事项进行中派发 / 群聊未读），用例里按需拨。
+// signals：事项格无数字状态点的数据源（进行中的派发），用例里按需拨。
 // spies：需要跨 render 稳定引用的那几枚（mock 工厂每次调用都新建对象，断言调用次数要用它）。
 const { gates, signals, spies } = vi.hoisted(() => ({
   gates: {
@@ -41,7 +41,7 @@ const { gates, signals, spies } = vi.hoisted(() => ({
     teams: true,
     platform: 'darwin' as 'darwin' | 'win32' | 'other'
   },
-  signals: { dispatches: 0, groupUnread: 0 },
+  signals: { dispatches: 0 },
   spies: {
     listEnriched: vi.fn().mockResolvedValue([]),
     adminHealth: vi.fn().mockResolvedValue({
@@ -120,24 +120,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
       }),
       getPrefs: vi.fn().mockResolvedValue({ prefs: [] })
     },
-    // 09-01 侧栏批：群聊格「有未读」dot 的数据源（origin='group'）；09-02 起群聊 peek
-    // 的清单也读它。群恒在，`signals.groupUnread` 只拨 last_read_at —— 未读判据是
-    // `updated_at > last_read_at`，读过的那份取 3_000（晚于 updated_at ⇒ 不未读）。
-    chat: {
-      listAllSessions: vi.fn().mockImplementation(async (opts: { origin?: string }) =>
-        opts.origin === 'group'
-          ? [
-              {
-                id: 900,
-                updated_at: 2_000,
-                last_read_at: signals.groupUnread > 0 ? 1_000 : 3_000,
-                archived: false,
-                title: '项目周会群'
-              }
-            ]
-          : []
-      )
-    },
+    chat: { listAllSessions: vi.fn().mockResolvedValue([]) },
     // 历史上供 TeamNavPanel（P1 过渡二级栏）消费；P4a 团队域转 'page' 后 shell 侧
     // 已无消费点，留着作无害兜底（避免未来 shell 侧新增 report 读面时 mock 缺腿）。
     report: {
@@ -229,7 +212,6 @@ import {
 } from '../../src/shared/navigation/domain-location'
 import { useEmailFilter } from '../../src/shared/state/email-filter'
 import { useEventsStatusStore } from '../../src/shared/state/eventsStatus'
-import { useGroupsView } from '../../src/shared/state/groups-view'
 import { SETTINGS_TABS } from '../../src/shared/lib/settingsTabs'
 import { useRestartStore } from '@shared/state/restart'
 import { useTabWorkspace } from '@shared/state/tab-workspace'
@@ -371,15 +353,12 @@ beforeEach(async () => {
   gates.teams = true
   gates.platform = 'darwin'
   signals.dispatches = 0
-  signals.groupUnread = 0
   // 每域落点记忆是模块级的；不清会让「回放」用例污染后面按缺省 entry 断言的用例。
   __resetDomainLocations()
   // 每域折叠 / 宽度记忆同理（localStorage + store）。
   __resetNavShellForTest()
   // 邮件 peek 的点行会写 view（模块级 store），复位免得污染后面的用例。
   useEmailFilter.setState({ view: 'inbox', customMailbox: null, customMailboxPath: [] })
-  // 群聊 peek 点行会写模块级 store，复位免得后面的用例读到上一条的选中群。
-  useGroupsView.setState({ activeGroupSessionId: null })
   spies.listEnriched.mockClear()
   await i18n.changeLanguage('zh-CN')
 })
@@ -468,8 +447,6 @@ describe('IconRail ↔ nav registry 投影', () => {
     }
   })
 
-  // 09-02 对话域拆分：/sessions 与 /groups 各高亮各的格 —— 拆域后仍共用一格的话，
-  // 在群聊里导轨会亮着 AI Chat（二级栏跟着切错域）。
   test('选中格恰 1 且 = 当前路由归属域（/sessions 归 AI Chat、/teams 归 Teams）', async () => {
     for (const [path, label] of [
       ['/', '邮件'],
@@ -657,7 +634,6 @@ describe('DomainPanel ↔ nav registry 投影', () => {
   // mail / chats P1 转 'page'（邮件列表 / 会话列表由页面自己出）；reports P3 转
   // 'page'（报告清单列就是它的二级栏）；team（agents）P4a 转 'page'
   // （TeamWorkspace 自管清单列，过渡的 TeamNavPanel 退役）。
-  // 09-02 对话域拆分：群聊的二级栏 = GroupChatWorkspace 自管的群清单列，同样落 'page'。
   test('page 域（邮件/Teams/事项/通讯录/AI Chat/团队/报告）：无 DomainPanel', async () => {
     for (const path of [
       '/',

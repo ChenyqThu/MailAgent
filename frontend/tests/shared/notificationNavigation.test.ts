@@ -7,7 +7,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ChatSession } from '@shared/api/types'
-import { navigateToGroupThread } from '@shared/components/agents/groups/navigation'
 import { useAgentsNavigation } from '@shared/components/agents/navigation'
 import {
   executeNotificationAction,
@@ -16,7 +15,6 @@ import {
   resolveNotificationLink
 } from '@shared/components/notifications/navigation'
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
-import { useGroupsView } from '@shared/state/groups-view'
 import i18n from '@shared/i18n'
 
 describe('resolveNotificationLink — 真实信源形状', () => {
@@ -399,29 +397,6 @@ describe('resolveNotificationLink — thread 型（T3）', () => {
     ['threadId 为负', { link: { type: 'thread', groupId: 7, threadId: -1 } }]
   ])('T2 %s → null', (_label, payload) => {
     expect(resolveNotificationLink(payload as Record<string, unknown>)).toBeNull()
-  })
-})
-
-// thread 型落地单源（groups/navigation）：点名话题 + 点名群 + 进 /groups，三件缺一件都是
-// 「跳过去看不见那条回复」（面板内点击与系统通知点击共用这一处）。
-describe('navigateToGroupThread — thread 型落地', () => {
-  beforeEach(() => {
-    useGroupsView.setState({ activeGroupSessionId: null, activeThreadBySession: {} })
-  })
-
-  it('点名群 + 点名话题 + navigate(/groups)', () => {
-    const navigate = vi.fn()
-    navigateToGroupThread(navigate as never, 7, 9)
-    expect(useGroupsView.getState().activeGroupSessionId).toBe(7)
-    expect(useGroupsView.getState().activeThreadBySession[7]).toBe(9)
-    expect(navigate).toHaveBeenCalledWith({ to: '/groups' })
-  })
-
-  it('换到另一个群的话题：旧群的话题键不动（按群记忆），新群被点名', () => {
-    useGroupsView.setState({ activeGroupSessionId: 7, activeThreadBySession: { 7: 9 } })
-    navigateToGroupThread(vi.fn() as never, 8, 10)
-    expect(useGroupsView.getState().activeGroupSessionId).toBe(8)
-    expect(useGroupsView.getState().activeThreadBySession).toEqual({ 7: 9, 8: 10 })
   })
 })
 

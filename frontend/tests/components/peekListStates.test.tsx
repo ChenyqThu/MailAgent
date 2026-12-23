@@ -74,7 +74,6 @@ vi.mock('@shared/components/matters/hooks', async (importOriginal) => {
 })
 
 import i18n from '../../src/shared/i18n'
-import GroupsPeekList from '../../src/shared/components/layout/peek/GroupsPeekList'
 import ChatsPeekList from '../../src/shared/components/layout/peek/ChatsPeekList'
 import ReportsPeekList from '../../src/shared/components/layout/peek/ReportsPeekList'
 import MattersPeekList from '../../src/shared/components/layout/peek/MattersPeekList'
@@ -138,24 +137,17 @@ afterEach(() => {
 })
 
 describe('速览列表读失败', () => {
-  test('群聊：失败显示「没加载出来」+ 重新加载，不显示空列表；重新加载成功后才落空态', async () => {
+  test('对话：失败显示「没加载出来」+ 重新加载，不显示空列表；重新加载成功后才落空态', async () => {
     listAllSessions.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'E_NETWORK' }))
     listAllSessions.mockResolvedValueOnce([])
-    renderInRouter(<GroupsPeekList onNavigate={noop} />)
-
-    await waitFor(() => expect(screen.getByText(i18n.t('nav.peekError'))).toBeTruthy())
-    expect(screen.queryByText(i18n.t('groupChat.emptyList'))).toBeNull()
-
-    fireEvent.click(screen.getByText(i18n.t('common.reload')))
-    await waitFor(() => expect(screen.getByText(i18n.t('groupChat.emptyList'))).toBeTruthy())
-    expect(listAllSessions).toHaveBeenCalledTimes(2)
-  })
-
-  test('对话：失败同样不伪装成空', async () => {
-    listAllSessions.mockRejectedValue(Object.assign(new Error('down'), { code: 'E_NETWORK' }))
     renderInRouter(<ChatsPeekList onNavigate={noop} />)
+
     await waitFor(() => expect(screen.getByText(i18n.t('nav.peekError'))).toBeTruthy())
     expect(screen.queryByText(i18n.t('agentView.emptyHistory'))).toBeNull()
+
+    fireEvent.click(screen.getByText(i18n.t('common.reload')))
+    await waitFor(() => expect(screen.getByText(i18n.t('agentView.emptyHistory'))).toBeTruthy())
+    expect(listAllSessions).toHaveBeenCalledTimes(2)
   })
 })
 

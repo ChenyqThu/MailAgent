@@ -14,8 +14,7 @@
 // ComposerTriggerPopover, inline directive chips) and an inline action row below (left: the "+" menu,
 // tools slider, model, effort, approval mode; right: context usage + send / cancel). 08-04 WP6: the
 // in-file AgentAttachmentButton (a "+" that opened the file picker directly) and the standalone
-// connector chip both moved into the shared ComposerPlusMenu — "+" is now a real menu, identical on
-// both composers. 08-04 W8: the
+// connector chip both moved into ComposerToolsMenu — "+" is now a real menu. 08-04 W8: the
 // former in-file AgentModelPicker + ModelVendorIcon + vendorOf were folded into
 // @shared/assistant/components/ModelPicker — one component, both composers. 08-05 WP-13+16b: the
 // external-capability entries (connector / skill) moved on again into ComposerToolsMenu (the slider),

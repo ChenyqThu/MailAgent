@@ -42,7 +42,7 @@ interface PanelProps {
 function Panel({ name, onStop, hidden, inert, displayNone }: PanelProps): React.ReactElement {
   const ref = useRef<HTMLDivElement>(null)
   useKeymapShortcut(
-    'groupStop',
+    'chatStop',
     (evt) => {
       onStop(name, keymapTarget(evt, ref.current))
       return true
@@ -51,7 +51,7 @@ function Panel({ name, onStop, hidden, inert, displayNone }: PanelProps): React.
   )
   useRegisterPaletteCommands(
     `panel-${name}`,
-    [{ id: 'stop', label: `stop ${name}`, shortcut: 'groupStop', run: () => {} }],
+    [{ id: 'stop', label: `stop ${name}`, shortcut: 'chatStop', run: () => {} }],
     { title: name, root: ref }
   )
   return (
@@ -282,7 +282,7 @@ describe('keymapTarget：单键动作作用于谁', () => {
     // right 的 handler 没在总线上挂 root，只靠 keymapTarget 判断；它后挂载，先拿到按键。
     function LooseRight({ onTarget }: { onTarget: (t: KeymapTarget | null) => void }) {
       const ref = useRef<HTMLDivElement>(null)
-      useKeymapShortcut('groupStop', (evt) => {
+      useKeymapShortcut('chatStop', (evt) => {
         const target = keymapTarget(evt, ref.current)
         onTarget(target)
         return target !== null

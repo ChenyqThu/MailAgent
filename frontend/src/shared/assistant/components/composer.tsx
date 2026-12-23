@@ -1,5 +1,5 @@
 // 对话输入框共用的外框：附件 chips 在最上、输入居中、工具条在最下，三层装在同一个圆角框里，
-// 框随 chips 行数长高。AgentComposer（AI 对话）和 GroupComposer（团队对话）都用它。
+// 框随 chips 行数长高。
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -202,7 +202,7 @@ function ComposerChipRow({
  *  输入区自己的 `max-h-32` 是文本溢出的老行为，与本层无关、原样保留。
  *
  *  这一层同时是**文件入口**：AttachmentDropzone 拥有 drag handlers + `data-dragging` 高亮属性
- *  （粘贴：团队对话由 ComposerPrimitive.Input 内置，AI 对话把 onPaste 挂在这个 dropzone 上）。 */
+ *  （粘贴：AgentComposer 把 onPaste 挂在这个 dropzone 上）。 */
 export function ComposerFrame({
   className,
   leadingChips,

@@ -1,7 +1,7 @@
 // T2 群附件 — `ai_chat_messages.metadata` 里 attachments 载体的编解码（落法 β 的单源）。
 //
 // 四个使用点共用这一份，不各抄一遍形状校验：
-//   • renderer 发送前把附件塞进 `POST /api/ai/group-chat` 的 body（groupChatClient）；
+//   • renderer 发送前把附件塞进 `POST /api/ai/group-chat` 的 body；
 //   • gateway 的 append 分支先 `validateAttachmentsInput` 再编码成 metadata 字符串；
 //   • lifecycle 的 listGroupHistory 投影把 metadata 解回 `GroupHistoryRow.attachments`；
 //   • `groupChat.ts::assembleGroupHistory` 用 `renderAttachmentBlock` 把围栏块前置进那条 user 行。

@@ -32,7 +32,7 @@
 // 资料库的 `chat-attachments/{YYYY-MM}/`，再在 content 里并列挂一个 `data-library` part
 // （气泡据此画 chip）。三条边界：
 //   · 入库能力是**注入**的（`archiveIo`）。不传 = 一个字节都不上传、content 与本 lane 之前
-//     逐字相同 —— 群聊 composer（GroupComposer，落法另有 lane）和既有单测走的就是这条。
+//     逐字相同 —— 既有单测走的就是这条。
 //   · 入库失败**不阻断发送**：data part 照挂但 `archived:false`，气泡画「未归档」，文本预置
 //     那条老路一点没动，模型看到的内容不变。
 //   · `data-library` 不塞进封闭的 `FileUIPart`，走 assistant-ui 的 `{type:'data', name}`

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 「＋」菜单：ComposerPlusMenu（团队对话）与 AgentComposer 那颗（ComposerToolsMenu）。
+// AgentComposer 工具条：「＋」菜单（ComposerToolsMenu）的附件通路，和三个弹层的布局与出入场。
 //
 // 覆盖的契约（每条都是「改错了用户会中招」的那种）：
 //   1. **「+」是菜单，不是伪装成菜单的按钮**。WP6 之前 agent 面的「+」点下去**直接**弹文件
@@ -10,7 +10,7 @@
 //      （issue #61 Lane 3 的 adapter 管线，与 paste/drop 同一条）。这里在**真 runtime** 上验
 //      到 composer state 收下附件为止，而不是只断言 input.click() 被调过。
 //   3. **agent 面的「＋」**还管外部连接、技能和去设置，附件通路是同一条。
-//   4. **关闭语义**：Escape / 点外都关。
+//   4. **关闭语义**：Escape 关，退场播完才卸载。
 //   5. **布局红线**：happy-dom 不排版（getBoundingClientRect 恒 0），所以抄 model_picker.test.tsx
 //      的分两半机械化验法 —— (a) 弹层锚定类 + 固定宽度；(b) 在**真的** composer 里断言控件次序
 //      （算式唯一会悄悄失效的前提就是有人往前面插钮）。🔴 红线场地改钉 **320px + chip**
@@ -29,7 +29,6 @@ import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProv
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import type { ComposerModelOption } from '@shared/hooks/useComposerModels'
-import { ComposerPlusMenu } from '@shared/assistant/components/ComposerPlusMenu'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 
 beforeAll(async () => {
@@ -117,110 +116,16 @@ function Harness({
 }
 
 const PLUS = (): string => i18n.t('chat.composer.plus')
-const ATTACH_ITEM = (): string => i18n.t('chat.attachment.add')
-
-function openMenu(): HTMLElement {
-  fireEvent.click(screen.getByLabelText(PLUS()))
-  return screen.getByRole('menu', { name: PLUS() })
-}
 
 function txtFile(name = 'notes.txt'): File {
   return new File(['hello'], name, { type: 'text/plain' })
 }
-
-describe('ComposerPlusMenu — 「+」是菜单不是直通钮', () => {
-  test('点「+」开出菜单，附件是其中一项（而不是点了就弹文件选择器）', () => {
-    render(
-      <Harness>
-        <ComposerPlusMenu />
-      </Harness>
-    )
-    const trigger = screen.getByLabelText(PLUS())
-    expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
-    expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('menu')).toBeNull()
-
-    const menu = openMenu()
-    expect(trigger.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('menuitem', { name: ATTACH_ITEM() })).toBeTruthy()
-    // 只有附件一项，但菜单**本身**仍在：它是「加东西进这轮对话」的固定落点。
-    expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(1)
-  })
-})
-
-describe('ComposerPlusMenu — 附件通路（真 runtime，管线没换）', () => {
-  test('点「附件」→ 触发隐藏 input → 选中的文件进 composer.addAttachment', async () => {
-    const { container } = render(
-      <Harness>
-        <ComposerPlusMenu />
-      </Harness>
-    )
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement
-    expect(input).toBeTruthy()
-    const clickSpy = vi.spyOn(input, 'click')
-
-    openMenu()
-    fireEvent.click(screen.getByRole('menuitem', { name: ATTACH_ITEM() }))
-    expect(clickSpy).toHaveBeenCalledTimes(1)
-    // 点完即收：文件选择器接管之后还挂着一层菜单是纯遮挡。
-    expect(screen.queryByRole('menu')).toBeNull()
-
-    // 选文件（浏览器会在 input 上派 change）→ adapter 管线收下（第 2 条契约的落点）。
-    await act(async () => {
-      fireEvent.change(input, { target: { files: [txtFile()] } })
-    })
-    await waitFor(() => expect(capturedAui!.composer().getState().attachments).toHaveLength(1))
-    expect(capturedAui!.composer().getState().attachments[0]).toMatchObject({
-      name: 'notes.txt'
-    })
-    // input 复位（同一个文件连选两次也要能再触发 change）。
-    expect(input.value).toBe('')
-  })
-})
-
-describe('ComposerPlusMenu — 关闭语义', () => {
-  test('Escape 关菜单', () => {
-    render(
-      <Harness>
-        <ComposerPlusMenu />
-      </Harness>
-    )
-    openMenu()
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('menu')).toBeNull()
-  })
-
-  test('点外面关菜单', () => {
-    render(
-      <Harness>
-        <div data-testid="outside">outside</div>
-        <ComposerPlusMenu />
-      </Harness>
-    )
-    openMenu()
-    fireEvent.mouseDown(screen.getByTestId('outside'))
-    expect(screen.queryByRole('menu')).toBeNull()
-  })
-})
 
 // 🔴 08-05 WP-13：红线场地从「邮件面 360px」改钉 **320px + chip**。理由：AiChatPanel 的
 // `w-[360px]` 分支已无消费者，真实最窄的是浮窗/侧栏的 chip 面（AssistantChatModal 的
 // SIDEBAR_WIDTH_MIN，0903 起 350）。算式里的可用宽按 composer 卡内边距折算 ≈ 288。
 // 场地仍钉 320：比现在能拖到的最窄还窄一档，红线更严，过了就一定也过 350。
 describe('composer 工具条 — 320px 窄面布局红线', () => {
-  test('「+」一级菜单 left-0 + 196px：320px 侧栏也不越界', () => {
-    render(
-      <Harness>
-        <ComposerPlusMenu />
-      </Harness>
-    )
-    const menu = openMenu()
-    expect(menu.className).toContain('left-0')
-    expect(menu.className).toContain('w-[196px]')
-    // chip 面「+」是左组第 1 个控件，x ≈ 10（p-2 + px-0.5）→ 右缘 206 ≤ ~288。
-    expect(10 + 196).toBeLessThanOrEqual(288)
-  })
-
   test('🔴 授权模式弹层 left-0：左组第 2 个控件的 248px 弹层不越界', async () => {
     render(
       <Harness>
@@ -290,7 +195,7 @@ describe('composer 三个弹层 — 出入场（退场播完才卸载）', () =>
 
   // 🔴 check 补：接了退场之后，「关闭时顺手复位内部步骤」这种以前无害的写法会变成**淡出途中
   // 当场换内容**。ApprovalModePicker 的 bypass 确认步骤是这一类里唯一还剩的（另一处是
-  // ComposerPlusMenu 的 view，闸在 ConnectorQuickPanel.test.tsx）。复位改到「开」的那一侧，
+  // ComposerToolsMenu 的 view，闸在 ConnectorQuickPanel.test.tsx）。复位改到「开」的那一侧，
   // 契约仍由触发器这唯一入口守住 —— 两条断言分别钉住「退场期间不换内容」与「重开必回列表」。
   test('授权模式：从 bypass 确认步骤 Escape，退场期间仍是确认面板；重开回模式列表', async () => {
     render(

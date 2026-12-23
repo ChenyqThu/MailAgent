@@ -300,7 +300,7 @@ export function ComposerToolsMenu(): React.JSX.Element {
   }
 
   // 🔴 view 复位放在**开**的那一侧（不在 close()）：接了退场动画之后，关闭时把 view 拨回
-  // 'root' 会让二级面板在淡出的 120ms 里当场变回一级菜单（ComposerPlusMenu 的同款教训，
+  // 'root' 会让二级面板在淡出的 120ms 里当场变回一级菜单（ApprovalModePicker 的同款教训，
   // ConnectorQuickPanel.test.tsx 有专门的时序闸钉它）。
   const close = React.useCallback((): void => setOpen(false), [])
   const toggle = React.useCallback((): void => {

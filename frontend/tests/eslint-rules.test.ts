@@ -602,7 +602,7 @@ const cases: Case[] = [
         errors: [{ messageId: 'toastErrorWithError' }]
       },
       {
-        code: "toastError(t('x.failed'), hintOf(err) ?? gatewayErrorText(err, t))",
+        code: "toastError(t('x.failed'), hintOf(err) ?? t('x.hint'))",
         filename: NEW_TSX,
         errors: [{ messageId: 'toastErrorWithError' }]
       },
@@ -1542,7 +1542,6 @@ describe('no-restricted-imports 的限定导入', () => {
   }
 
   const useShortcut = "import { useShortcut } from '@shared/hooks/useShortcut'\nuseShortcut()\n"
-  const gatewayText = "import { gatewayErrorText } from './groupPresentation'\ngatewayErrorText()\n"
   const tabScroll =
     "import { getObjectTabScroll, saveObjectTabScroll } from '@shared/state/tab-workspace-bridge'\ngetObjectTabScroll()\nsaveObjectTabScroll()\n"
 
@@ -1563,25 +1562,6 @@ describe('no-restricted-imports 的限定导入', () => {
     ).toBe(0)
   })
 
-  test('gatewayErrorText 只给 GroupChatView 用', async () => {
-    expect(await restricted(gatewayText, 'src/shared/components/agents/groups/Other.tsx')).toBe(1)
-    expect(
-      await restricted(
-        "import { gatewayErrorText } from '@shared/components/agents/groups/groupPresentation'\ngatewayErrorText()\n",
-        'src/shared/components/x/Panel.tsx'
-      )
-    ).toBe(1)
-    expect(
-      await restricted(gatewayText, 'src/shared/components/agents/groups/GroupChatView.tsx')
-    ).toBe(0)
-    expect(
-      await restricted(
-        "import { groupTitle } from './groupPresentation'\ngroupTitle()\n",
-        'src/shared/components/agents/groups/Other.tsx'
-      )
-    ).toBe(0)
-  })
-
   test('对象标签的滚动位置只经 useViewMemory 存取', async () => {
     expect(await restricted(tabScroll, 'src/shared/components/x/Panel.tsx')).toBe(2)
     expect(await restricted(tabScroll, 'src/shared/hooks/useViewMemory.ts')).toBe(0)
@@ -1597,9 +1577,6 @@ describe('no-restricted-imports 的限定导入', () => {
     const gsap = "import gsap from 'gsap'\ngsap.to()\n"
     expect(await restricted(gsap, 'src/shared/hooks/useKeymapShortcut.ts')).toBe(1)
     expect(await restricted(gsap, 'src/shared/hooks/useViewMemory.ts')).toBe(1)
-    expect(
-      await restricted(gsap, 'src/shared/components/agents/groups/GroupChatView.tsx')
-    ).toBe(1)
     expect(await restricted(gsap, 'src/shared/lib/gsap.ts')).toBe(0)
     expect(await restricted(useShortcut, 'src/shared/lib/gsap.ts')).toBe(1)
   })

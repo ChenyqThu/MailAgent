@@ -257,7 +257,7 @@ const PALETTE_SURFACES: readonly PaletteSurface[] = [
     scope: 'calendar-event',
     mustInclude: ['join', 'followUp', 'prep']
   },
-  // ── 团队、群聊、报告 ──
+  // ── 团队、报告 ──
   {
     workspace: 'team',
     level: 'object',
@@ -271,13 +271,6 @@ const PALETTE_SURFACES: readonly PaletteSurface[] = [
       'agentExport:*',
       'agentAddTrigger:*'
     ]
-  },
-  {
-    workspace: 'groups',
-    level: 'page',
-    file: `${C}/agents/groups/GroupList.tsx`,
-    scope: 'groups',
-    mustInclude: ['groupNew']
   },
   {
     workspace: 'reports',

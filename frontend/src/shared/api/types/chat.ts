@@ -335,8 +335,8 @@ export type ChatAnchorType = 'email' | 'general' | 'matter'
 // serve-api's Literal query param 422s). A new filter must land in ALL FOUR mirrors at once:
 // both TS unions, the two listing clauses, src/api/routers/chat.py's Literal and
 // src/chat/db.py's validator tuple. v30 (L4 群聊) adds 'group' — multi-agent group chats; the
-// default 'interactive' clause excludes 'agent' + 'team' + 'group' (group rows belong to the
-// sessions domain's 群聊 tab, which filters by this value).
+// default 'interactive' clause excludes 'agent' + 'team' + 'group' (group rows are
+// listed only by filtering on this value).
 export type ChatSessionOriginFilter = 'interactive' | 'agent' | 'im' | 'team' | 'group' | 'all'
 export type ChatSessionTriggerKind =
   | 'manual'
@@ -394,10 +394,10 @@ export interface ChatSession {
   // happened, it does NOT carry resume capability — the stash stays gateway process memory.
   paused_marker_json?: string | null
   // v30 (L4 群聊) — the GROUP session's member agent-id array as JSON (origin='group' rows only;
-  // NULL/undefined otherwise). The 群聊 tab parses it for the avatar stack + reply fan-out order.
+  // NULL/undefined otherwise). Array order = reply fan-out order.
   members_json?: string | null
   // v31 (L4 群聊 g1) — 群设置 JSON（响应模式以外的那部分：法官位 / 链上限 / 小时预算 / 预设）。
-  // 解析后的形状 = shared/chat_model.ts 的 GroupConfig（单一定义，群设置对话框直接 import 它）。
+  // 解析后的形状 = shared/chat_model.ts 的 GroupConfig（单一定义）。
   // NULL/undefined = 全取出厂默认。🔴 写者只有 serve-api 的 PUT /chat/sessions/{id}/group-config。
   group_config_json?: string | null
   /** v25 列（子群 → 父群互链）。origin='group' 的子群才非空；两条读路径都带它上 wire。 */
@@ -462,9 +462,8 @@ export interface ChatSessionListItem extends ChatSession {
   } | null
   // T3（v32）— 这个**群**行底下有没有未读话题。同 last_message：相关子查询派生的投影，不是
   // ai_chat.db 的列。群行自己的未读判据不变（updated_at > last_read_at）—— 话题回复只 bump
-  // 话题行的 updated_at，父群行一动不动，不派生这一列群列表就永远不亮。
-  // 🔴 缺省 / 旧 serve-api → undefined，读侧一律 `=== true` 判真（唯一读点是
-  // shared/lib/groupUnread.ts 的 isGroupRowUnread，`isSessionUnread` 单源不动）。
+  // 话题行的 updated_at，父群行一动不动。
+  // 🔴 缺省 / 旧 serve-api → undefined，读侧一律 `=== true` 判真。
   has_unread_threads?: boolean
 }
 
@@ -1274,8 +1273,8 @@ export interface ChatApi {
    * (`GroupTurnEvent`); this signature is an INLINE structural supertype of it because this
    * file must stay import-free (test_boundary_invariant_api_types_chat_has_no_imports) —
    * ElectronApi narrows with `narrowGroupTurnEvent` before handing the event over.
-   * Electron-only; optional — web (HttpApi) omits it and the group view falls back to
-   * `onTurnPersisted` + the /run/active probe.
+   * Electron-only; optional — web (HttpApi) omits it (`onTurnPersisted` + the
+   * /run/active probe are the fallback there).
    */
   onGroupTurn?(
     handler: (event: {

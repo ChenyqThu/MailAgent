@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 对话和群聊列表的键盘操作：移动的是焦点，不会打开任何东西；单键动作只认拿着焦点的那一行。
+// 对话列表的键盘操作：移动的是焦点，不会打开任何东西；单键动作只认拿着焦点的那一行。
 
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -13,7 +13,6 @@ vi.mock('../../../src/shared/components/agents/AgentAvatar', () => ({
 import i18n from '@shared/i18n'
 import type { ChatSessionListItem } from '@shared/api/types'
 import { AgentThreadList } from '../../../src/shared/components/agents/AgentThreadList'
-import { GroupList } from '../../../src/shared/components/agents/groups/GroupList'
 import { useCommandContext } from '../../../src/shared/state/command-context'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 
@@ -215,133 +214,5 @@ describe('对话列表的「…」菜单', () => {
       const item = screen.getByRole('menuitem', { name: new RegExp(`^${i18n.t(key)}`) })
       expect(item.textContent).toContain(shortcutDisplay(id))
     }
-  })
-})
-
-describe('群聊列表', () => {
-  const onDelete = vi.fn()
-  const show = (): void =>
-    void render(
-      <GroupList
-        items={[1, 2].map((id) => ({
-          id,
-          title: `群${id}`,
-          members_json: '["a1"]',
-          updated_at: NOW
-        }))}
-        status="ready"
-        onRetry={vi.fn()}
-        memberMeta={new Map()}
-        activeId={1}
-        liveBySession={new Map()}
-        sendingGroupIds={[]}
-        canCreate
-        unreadOf={() => false}
-        narrow={false}
-        navHidden={false}
-        onSelect={spies.onSelect}
-        onNew={vi.fn()}
-        onRename={spies.onRename}
-        onDelete={onDelete}
-      />
-    )
-
-  test('移动焦点后按删除键直接删除（能撤销，不再弹确认框）', () => {
-    show()
-    press('ArrowDown')
-    expect(focusedRow()).toBe('2')
-    press('Delete')
-    expect(onDelete).toHaveBeenCalledWith(2)
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-  })
-
-  test('改名：按 Enter 结束时焦点回到这一行，点别处结束时不回', () => {
-    show()
-    const rename = (): HTMLElement => {
-      ;(document.querySelector('[data-list-row="2"]') as HTMLElement).focus()
-      press('F2')
-      return screen.getByLabelText(i18n.t('groupChat.rename'))
-    }
-    rename()
-    press('Enter')
-    expect(focusedRow()).toBe('2')
-    const input = rename()
-    act(() => input.blur())
-    expect(focusedRow()).toBeNull()
-  })
-
-  test('输入法组词时的回车和 Esc 不结束改名', () => {
-    show()
-    ;(document.querySelector('[data-list-row="2"]') as HTMLElement).focus()
-    press('F2')
-    const input = screen.getByLabelText(i18n.t('groupChat.rename'))
-    fireEvent.change(input, { target: { value: 'xin ming zi' } })
-    press('Enter', { isComposing: true, keyCode: 229 })
-    press('Escape', { isComposing: true, keyCode: 229 })
-    expect(document.activeElement).toBe(input)
-    expect(spies.onRename).not.toHaveBeenCalled()
-    press('Enter')
-    expect(spies.onRename).toHaveBeenCalledWith(2, 'xin ming zi')
-  })
-
-  test('删掉的群先收起再离开，不让下面的行直接跳上来', () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: false,
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {}
-    }))
-    const props = {
-      status: 'ready' as const,
-      onRetry: vi.fn(),
-      memberMeta: new Map(),
-      activeId: 1,
-      liveBySession: new Map(),
-      sendingGroupIds: [],
-      canCreate: true,
-      unreadOf: () => false,
-      narrow: false,
-      navHidden: false,
-      onSelect: vi.fn(),
-      onNew: vi.fn(),
-      onRename: vi.fn(),
-      onDelete: vi.fn()
-    }
-    const row = (id: number) => ({ id, title: `群${id}`, members_json: '["a1"]', updated_at: NOW })
-    const { rerender } = render(<GroupList items={[1, 2, 3].map(row)} {...props} />)
-    rerender(<GroupList items={[1, 3].map(row)} {...props} />)
-    const leaving = document.querySelector('[data-list-row="2"]')
-    expect(leaving).not.toBeNull()
-    expect(leaving?.closest('[inert]')).not.toBeNull()
-    // 离开的行留在原来的位置（第 1、3 行之间）。
-    const order = [...document.querySelectorAll('[data-list-row]')].map((el) =>
-      el.getAttribute('data-list-row')
-    )
-    expect(order).toEqual(['1', '2', '3'])
-    vi.unstubAllGlobals()
-  })
-
-  test('「…」菜单里列出改名和删除的键位', () => {
-    show()
-    fireEvent.click(
-      screen.getAllByRole('button', { name: i18n.t('agentView.more') })[0] as HTMLElement
-    )
-    const rename = screen.getByRole('button', { name: i18n.t('groupChat.rename') })
-    const del = screen.getByRole('button', { name: i18n.t('groupChat.delete') })
-    expect(rename.querySelector('kbd')?.textContent).toBe(shortcutDisplay('groupsRename'))
-    expect(del.querySelector('kbd')?.textContent).toBe(shortcutDisplay('groupsDelete'))
-  })
-
-  test('打开着的群在 ⌘K 里可以改名和删除', () => {
-    show()
-    const registration = useCommandContext
-      .getState()
-      .registrations.find((r) => r.title === '这个群聊 · 群1')!
-    expect(registration.commands.map((c) => c.label)).toEqual([
-      i18n.t('groupChat.rename'),
-      i18n.t('groupChat.delete')
-    ])
-    act(() => void registration.commands[0].run())
-    expect(document.activeElement).toBe(screen.getByLabelText(i18n.t('groupChat.rename')))
   })
 })

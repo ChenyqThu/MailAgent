@@ -1,8 +1,8 @@
 // 08-03 dogfood — composer 里的「外部连接」快捷面板（owner: 参考 lobechat，把外部工具放到
 // 对话框底部随时开关）。
 //
-// 🔴 08-04 WP6 起本文件只剩**面板内容**（行 + 审批提示），不再自带触发器：入口统一收编进两个
-// composer 的「+」菜单（`ComposerPlusMenu`），由它拿 `useConnectorQuickRows()` 的判据决定菜单
+// 🔴 08-04 WP6 起本文件只剩**面板内容**（行 + 审批提示），不再自带触发器：入口统一收编进
+// composer 的「+」菜单（`ComposerToolsMenu`），由它拿 `useConnectorQuickRows()` 的判据决定菜单
 // 里出不出「外部连接」项，点进去才挂载这里的内容。原来的 icon/chip 双触发器变体随之删除 ——
 // 一个功能两个入口（独立圆钮 + 「+」菜单）只会让人猜哪个是真的。
 // 远程 web 渲染同一棵树：开关走 serve-api，远程可用；**发起 OAuth 连接**不在这里（回调走本机
@@ -177,7 +177,7 @@ function ConnectorQuickRow({
   )
 }
 
-/** 面板内容：connector 行 + 会话级临时屏蔽 + 审批提示。定位/材质由宿主（`ComposerPlusMenu` 的二级弹层）提供，
+/** 面板内容：connector 行 + 会话级临时屏蔽 + 审批提示。定位/材质由宿主（`ComposerToolsMenu` 的二级弹层）提供，
  *  本组件只画内容 —— 挂载即代表「用户点开了」，`useNavigate` 就关在这一层（见文件头）。
  *  `onClose` = 收起整个弹层（点「管理」跳走时用）。 */
 export function ConnectorQuickContent({

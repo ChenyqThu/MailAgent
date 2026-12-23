@@ -135,8 +135,7 @@ describe('nav registry — deeplink 通道', () => {
 })
 
 describe('nav registry — 通知深链白名单', () => {
-  // 09-02 对话域拆分：群聊拿到 `/groups` 后**没有**跟着进白名单 —— 群聊通知落的是
-  // link 型（`navigateToGroupSession` 要先点名群会话再进域），路由目标白名单帮不上忙。
+  // `/groups` 不在白名单里：群聊通知是 link 型（`group` / `thread`），不走路由目标。
   test('现状五条（含 M5 接入的 /teams）', () => {
     expect([...NOTIFICATION_ROUTE_TARGETS].sort()).toEqual([
       '/admin/calendar',

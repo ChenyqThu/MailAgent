@@ -26,7 +26,6 @@
       "chat": "AI chat",
       "approval": "Pending approvals",
       "sessions": "Chat list",
-      "groups": "Group list",
       "library": "Library",
       "librarySelection": "Library selection",
       "reports": "Reports",
@@ -45,7 +44,6 @@
       "shortcutHelp": "Show keyboard help",
       "composeNew": "Compose",
       "generalAgent": "Start a new AI chat",
-      "groups": "Go to Groups",
       "systemNeedsMe": "Open Needs me (system-wide)",
       "systemQuickAdd": "Open Quick add (system-wide)",
       "tabNew": "New tab (search)",
@@ -111,12 +109,6 @@
       "sessionsArchive": "Archive chat",
       "sessionsPin": "Pin / unpin chat",
       "sessionsSearch": "Search chats",
-      "groupsNavDown": "Next group",
-      "groupsNavUp": "Previous group",
-      "groupsRename": "Rename group",
-      "groupsDelete": "Delete group",
-      "groupsSearch": "Search groups",
-      "groupStop": "Stop this round of group replies",
       "newChat": "New AI conversation",
       "toggleLocale": "Toggle language",
       "calViewDay": "Day view",
@@ -293,8 +285,6 @@
       "libraryFolder": "This folder · {name}",
       "agent": "This member · {name}",
       "chat": "This chat · {title}",
-      "group": "This group · {title}",
-      "thread": "This thread · {title}",
       "report": "This report · {title}",
       "compose": "Message you're writing · {subject}",
       "providers": "Model providers",
@@ -383,7 +373,6 @@
       "agentRunNamed": "Run “{name}” now",
       "agentOpenSettings": "Open settings for “{name}”",
       "openChat": "Open chat “{name}”",
-      "openGroup": "Open group “{name}”",
       "openReport": "Open report “{name}”"
     },
     "settings": {
@@ -404,7 +393,6 @@
     "jump": {
       "generalAgent": "General Agent",
       "generalAgentMeta": "Start a new AI chat",
-      "groupsMeta": "Several agents in one chat",
       "adminMeta": "Sync queue and failed retries",
       "contacts": "Open Contacts",
       "contactsMeta": "People profiles",
@@ -540,7 +528,6 @@
       "matterAttention": "{count, plural, one {# matter needs attention} other {# matters need attention}}",
       "agentUnread": "{count, plural, one {# Agent chat has updates} other {# Agent chats have updates}}",
       "matterRunning": "Action items are running",
-      "groupUnread": "Unread group messages",
       "teamsAttention": "{count, plural, one {# Teams message needs reply} other {# Teams messages need reply}}",
       "decisionsWaiting": "{count, plural, one {# item waiting for your decision} other {# items waiting for your decision}}"
     },
@@ -833,8 +820,7 @@
     "unknownValue": "Unrecognized",
     "unknownAgent": "Unknown agent",
     "unlink": "Unlink",
-    "pauseInChat": "Pause in this chat",
-    "token": "{n, plural, one {# token} other {# tokens}}"
+    "pauseInChat": "Pause in this chat"
   },
   "toast": {
     "dismiss": "Dismiss"

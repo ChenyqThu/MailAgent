@@ -352,7 +352,6 @@
     },
     "mention": {
       "group": "Library",
-      "groupShort": "Library",
       "recent": "Recent files"
     },
     "notify": {

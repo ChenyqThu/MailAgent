@@ -1,4 +1,4 @@
-// ⌘K 里按标题打开对话、群聊和报告。数据和三个页面共用缓存。
+// ⌘K 里按标题打开对话和报告。数据和两个页面共用缓存。
 
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'

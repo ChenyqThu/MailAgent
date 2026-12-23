@@ -243,8 +243,7 @@ export async function handleGroupChat(
     const text = await prepared.run.result.text
     if (!controller.signal.aborted) {
       // 沉默契约的 v30 半边：按契约回 [沉默] 的 turn 不落行（落了会被 renderer 下一次 refetch
-      // 当成一条发言显示，还会喂进其他成员的历史）。done 帧 messageId=null，groupChatClient
-      // 本就按 number 判型。
+      // 当成一条发言显示，还会喂进其他成员的历史）。done 帧的 messageId 为 null。
       const messageId = isSilence(text)
         ? null
         : appendGroupMessage(sessionId, {

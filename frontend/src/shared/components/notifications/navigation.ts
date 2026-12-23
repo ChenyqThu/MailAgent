@@ -63,13 +63,12 @@ export type NotificationLink =
    *  `contact_governance` 两类 job 一起发 —— 有它就直达团队页那位成员的那条记录；缺席的
    *  （生产库里的老行、matter 系 job）由 `openNotificationSession` 回查会话再判归宿。 */
   | { type: 'session'; sessionId: number; agentId?: string }
-  /** 群聊回复（electron main `appendGroupMessage` 的通知投影）→ 对话域「群聊」分段的那个群。
-   *  与 `session` 分开：那一型的落点是 AI 分段的主 agent 会话面或团队页记录档，塞个群 id
-   *  进去两边都落空白。 */
+  /** 群聊回复（electron main `appendGroupMessage` 的通知投影）→ `/groups`（重定向到「AI 对话」）。
+   *  与 `session` 分开：那一型的落点是主 agent 会话面或团队页记录档，塞个群 id 进去两边都落
+   *  空白。 */
   | { type: 'group'; sessionId: number }
-  /** 群里某个**话题**的回复（T3）→ 那个群 + 打开那个话题面。与 `group` 分开：只带群 id 会落到
-   *  主时间线，而话题回复不在主时间线上（它们在另一条会话里），用户点了通知等于什么都没看到。
-   *  两个 id 都是会话 id（话题也是一行 `ai_chat_sessions`），命名空间同一个。 */
+  /** 群里某个**话题**的回复（T3），落点同 `group`。两个 id 都是会话 id（话题也是一行
+   *  `ai_chat_sessions`），命名空间同一个。 */
   | { type: 'thread'; groupId: number; threadId: number }
   | { type: 'route'; to: NotificationRouteTarget; search: Record<string, unknown> | null }
   /** 报告完成（`reports/worker.py`）→ `/reports/$reportId`（08-27 P3 前是
@@ -138,8 +137,7 @@ export function resolveNotificationLink(
   }
 
   if (link.type === 'thread') {
-    // 🔴 两个 id 都要在：只有群 id 落地会打开主时间线，而话题回复根本不在主时间线上 ——
-    // 与其跳到一个看不见那条回复的地方，不如返 null（只标已读、不跳）。
+    // 两个 id 都要在，缺一个就是坏数据：返 null（只标已读、不跳）。
     const groupId = positiveInt(link.groupId)
     const threadId = positiveInt(link.threadId)
     if (groupId === null || threadId === null) return null

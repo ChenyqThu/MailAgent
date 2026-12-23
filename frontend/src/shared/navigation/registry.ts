@@ -123,11 +123,9 @@ export type NavBadgeKind =
   | 'inboxUnread'
   | 'matterAttention'
   | 'agentUnread'
-  /** 09-01 侧栏批：无数字状态点的两个来源（值仍是 number：>0 = 亮点）。
-   *  matterRunning = 有进行中的行动项派发；groupUnread = 群聊会话有未读
-   *  （09-02 对话域拆分前叫 chatUnread，口径一直是群聊，改名对齐它挂的那一格）。 */
+  /** 09-01 侧栏批：无数字状态点的来源（值仍是 number：>0 = 亮点）。
+   *  matterRunning = 有进行中的行动项派发。 */
   | 'matterRunning'
-  | 'groupUnread'
   | 'teamsAttention'
   /** 等用户决定的事（决策队列里 waiting 桶的张数），和「今日」页的数字同一份查询。 */
   | 'decisionsWaiting'
@@ -548,7 +546,7 @@ export const NAV_DOMAINS: Record<NavDomain, NavDomainMeta> = {
     icon: () => createElement(MessageSquareIcon),
     second: 'page'
   },
-  // 群聊域的二级栏 = 页面自管的群清单列（GroupList），同 chats 的形态。
+  // 群聊域没有页面（`/groups` 重定向到 `/sessions`），这里只是补齐 NavDomain 的键。
   groups: {
     label: { i18nKey: 'nav.domain.groups' },
     icon: () => createElement(UsersRoundIcon),
@@ -569,7 +567,7 @@ export const NAV_DOMAINS: Record<NavDomain, NavDomainMeta> = {
     icon: () => createElement(FileChartLineIcon),
     second: 'page'
   },
-  // 资料库域的二级栏 = 页面自管的文件夹树列（LibraryTreePanel），同 reports / groups 的形态。
+  // 资料库域的二级栏 = 页面自管的文件夹树列（LibraryTreePanel），同 reports 的形态。
   library: {
     label: { i18nKey: 'nav.domain.library' },
     icon: () => createElement(FolderTreeIcon),
