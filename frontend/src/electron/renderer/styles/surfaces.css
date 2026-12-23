@@ -221,6 +221,13 @@ mark {
 .mail-body li {
   margin-bottom: 4px;
 }
+.mail-body li > :is(ul, ol) {
+  margin: 4px 0 0;
+}
+/* Streamdown 给每个列表项另加了上下内边距，和上面的行距叠起来会太松。 */
+.mail-body [data-streamdown='list-item'] {
+  padding-block: 0;
+}
 .mail-body img {
   max-width: 100%;
   height: auto;
