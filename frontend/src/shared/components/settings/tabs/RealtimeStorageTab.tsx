@@ -1,23 +1,18 @@
-// Sprint 18 §PR D — Realtime & Storage tab.
-//
 // SSE 连接状态从 useEventsStatusStore (Sprint 16) 读, 主进程 events_bridge
 // 持有 9200 SSE 长连接, 这里只展示 + 提供 reconnect CTA. Redis 事件源 + body
-// 双写 + SSE server 开关都走 .env. 此 Tab 不含 Tier 2 Advanced (LOG_LEVEL /
-// Outbox 4 项 / SSE host/port / 本地数据位置 等); PR F 在本 Tab
-// 底部追加 AdvancedDisclosure 折叠.
+// 双写 + SSE server 开关都走 .env。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, RefreshCw } from 'lucide-react'
-
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { Loader2, RefreshCwIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { redactSecrets } from '@shared/lib/redactSecrets'
 import { useEventsStatusStore } from '@shared/state/eventsStatus'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
-import { cn } from '@shared/lib/cn'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { useEnvStore } from '@shared/state/env'
 
@@ -31,61 +26,16 @@ import { AdvancedDisclosure } from '../parts/AdvancedDisclosure'
 import { DbLocationRow } from '../parts/DbLocationRow'
 import { settingsTabLabelKey } from '../settingsTabMeta'
 
-function StatusChip({
-  status
-}: {
-  status: ReturnType<typeof useEventsStatusStore.getState>['status']
-}): React.ReactElement {
-  const { t } = useTranslation()
-  const map: Record<
-    typeof status.state,
-    { chipClass: string; dotClass: string; labelKey: string }
-  > = {
-    connected: {
-      chipClass: 'bg-ok/15 text-ok',
-      dotClass: 'bg-ok',
-      labelKey: 'settings.realtime.connected'
-    },
-    connecting: {
-      chipClass: 'bg-coral/15 text-coral',
-      dotClass: 'bg-coral/100 animate-pulse motion-reduce:animate-none',
-      labelKey: 'settings.realtime.connecting'
-    },
-    reconnecting: {
-      chipClass: 'bg-coral/15 text-coral',
-      dotClass: 'bg-coral/100 animate-pulse motion-reduce:animate-none',
-      labelKey: 'settings.realtime.reconnecting'
-    },
-    disconnected: {
-      chipClass: 'bg-fail/15 text-fail',
-      dotClass: 'bg-fail',
-      labelKey: 'settings.realtime.disconnected'
-    },
-    disabled: {
-      chipClass: 'bg-ink-3 text-ink-fg-2',
-      dotClass: 'bg-ink-fg-3',
-      labelKey: 'settings.realtime.disabled'
-    },
-    idle: {
-      chipClass: 'bg-ink-3 text-ink-fg-2',
-      dotClass: 'bg-ink-fg-3',
-      labelKey: 'settings.realtime.idle'
-    }
-  }
-  const entry = map[status.state]
-  const sizeClass = useCjkMonoSwap('text-meta font-mono')
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full',
-        sizeClass,
-        entry.chipClass
-      )}
-    >
-      <span className={cn('w-1.5 h-1.5 rounded-full', entry.dotClass)} />
-      {t(entry.labelKey)}
-    </span>
-  )
+const SSE_STATUS: Record<
+  ReturnType<typeof useEventsStatusStore.getState>['status']['state'],
+  { tone: StatusTextTone; busy?: boolean; labelKey: string }
+> = {
+  connected: { tone: 'neutral', labelKey: 'settings.realtime.connected' },
+  connecting: { tone: 'neutral', busy: true, labelKey: 'settings.realtime.connecting' },
+  reconnecting: { tone: 'warn', labelKey: 'settings.realtime.reconnecting' },
+  disconnected: { tone: 'fail', labelKey: 'settings.realtime.disconnected' },
+  disabled: { tone: 'neutral', labelKey: 'settings.realtime.disabled' },
+  idle: { tone: 'neutral', labelKey: 'settings.realtime.idle' }
 }
 
 export function RealtimeStorageTab(): React.ReactElement {
@@ -108,6 +58,7 @@ export function RealtimeStorageTab(): React.ReactElement {
     }
   }
 
+  const sse = SSE_STATUS[status.state]
   const showReconnect = status.state !== 'connected' && status.state !== 'disabled'
 
   return (
@@ -119,26 +70,26 @@ export function RealtimeStorageTab(): React.ReactElement {
       <Section title={t('settings.realtime.sse.title')} helper={t('settings.realtime.sse.helper')}>
         <Row label={t('settings.realtime.label')} helper={t('settings.realtime.hint')}>
           <div className="flex items-center gap-2 flex-wrap">
-            <StatusChip status={status} />
+            <StatusText
+              tone={sse.tone}
+              icon={
+                sse.busy ? (
+                  <Loader2 className="animate-spin motion-reduce:animate-none" />
+                ) : undefined
+              }
+            >
+              {t(sse.labelKey)}
+            </StatusText>
             {showReconnect && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => void handleReconnect()}
-                disabled={reconnecting}
-                className={cn(
-                  'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-aux',
-                  'text-coral border border-coral/30 bg-coral/10 hover:bg-coral/15',
-                  'transition-colors duration-fast',
-                  'disabled:opacity-60 disabled:cursor-not-allowed'
-                )}
+                pending={reconnecting}
               >
-                {reconnecting ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3" />
-                )}
+                <RefreshCwIcon size={14} />
                 {t('settings.realtime.reconnect')}
-              </button>
+              </Button>
             )}
             {status.lastError ? (
               <CopyDetailsButton details={redactSecrets(status.lastError)} />

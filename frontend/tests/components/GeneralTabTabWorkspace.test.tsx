@@ -16,10 +16,10 @@ import { MAX_TABS_MAX, MAX_TABS_MIN, useTabWorkspace } from '@shared/state/tab-w
 
 await i18n.changeLanguage('zh-CN')
 
-/** Stepper 那一行：label 文字 → 包着它的行容器（label 在 `.flex-1` 里，行是它的父）。 */
+/** Stepper 那一行：label 文字 → 包着它的设置行。 */
 function limitRow(): HTMLElement {
   const label = screen.getByText('每个主菜单的标签上限')
-  const row = label.parentElement?.parentElement
+  const row = label.closest<HTMLElement>('[data-settings-row]')
   if (!row) throw new Error('标签上限 Stepper 行结构变了')
   return row
 }

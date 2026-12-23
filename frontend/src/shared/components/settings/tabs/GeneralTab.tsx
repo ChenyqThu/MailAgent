@@ -1,31 +1,7 @@
-// Sprint 18 §PR D — General tab.
-// Sprint 18 review — 完整按 mockup-settings.html §appearance 复刻三块:
-//
-//   1. 强调色 (Accent)
-//      - `tile rounded-[var(--r-card)] p-5 border border-ink-border-soft`（主题 v3 批 4 起卡片档 12px，原 rounded-lg）
-//      - grid-cols-6 swatch grid, 每列 `flex flex-col items-center gap-1.5`
-//      - 44px swatch (mockup `.swatch-grid .swatch`) + 本地化名字 label
-//        (`text-aux text-ink-fg-1` 选中 / `text-ink-fg-2` 非选)
-//      - 选中态: 双层 ring (2px ink-2 + 4px accent) + Check icon
-//        (mockup `.swatch[aria-checked="true"]` 完整还原)
-//      - 底部 helper note `text-meta text-ink-fg-2 leading-relaxed`
-//
-//   2. 语言 (Language) + 3. 主题 (Theme)
-//      - `tile rounded-[var(--r-card)] border + divide-y`（同上，主题 v3 卡片档）
-//      - 每 row `flex items-center gap-3 px-4 py-3 cursor-pointer`
-//      - 左 14px 自定义 radio (`.rad` / `.rad-on` from index.css)
-//      - 中 label + meta 两行
-//      - 右 ISO code (zh-CN/en) 或 hint (recommended) mono
-//
-// 三块共用 mockup §appearance §header (PageHeader), Section.tsx 的 title
-// row 已经用 `text-lead font-medium` + `meta font-mono`, 跟 mockup 一致.
-// 但 Section.tsx 默认 children 走 `divide-y tile`, accent block 需要 `tile
-// rounded-lg p-5` 单一容器, 所以 accent 跳过 Section, 直接组装 mb-7 块.
+// 设置 · 通用与外观。外观类偏好只存在本机，改了立即生效。
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, Loader2 } from 'lucide-react'
-
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { exportDiagnostics } from '@shared/components/command/appActions'
 import {
@@ -41,10 +17,11 @@ import {
 } from '@shared/state/appearance'
 import { MAX_TABS_MAX, MAX_TABS_MIN, useTabWorkspace } from '@shared/state/tab-workspace'
 import { SUPPORTED_LOCALES, type Locale } from '@shared/i18n'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { caps } from '@shared/lib/caps'
 import { cn } from '@shared/lib/cn'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
+import { Check, DownloadIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { Switch } from '@shared/components/ui/switch'
 import { useFeedbackStore } from '@shared/state/feedback'
@@ -52,6 +29,8 @@ import { useFeedbackStore } from '@shared/state/feedback'
 import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
 import { AppIconPicker } from '../parts/AppIconPicker'
 import { PageHeader } from '../parts/PageHeader'
+import { Row } from '../parts/Row'
+import { Section } from '../parts/Section'
 import { settingsTabLabelKey } from '../settingsTabMeta'
 
 /** 色板圆点。和 tokens.css 里各强调色的 --c-accent 同值：那边每次只有一个强调色生效，
@@ -69,6 +48,8 @@ const ACCENT_SWATCHES: readonly { id: AccentId; dark: string; light: string }[] 
   { id: 'violet', dark: '#BB99F6', light: '#714CA6' }
 ]
 /* eslint-enable mailagent/no-raw-hex */
+
+const ROW_LINES = 'divide-y divide-[var(--hairline)]'
 
 interface ThemeRow {
   value: ThemeMode
@@ -161,8 +142,7 @@ const BODY_FONT_ROWS: BodyFontRow[] = [
   }
 ]
 
-/** 紧凑 +/− stepper — 给正文字号 / 行高用 (连续可调, 比 radio 档位更细)。
- *  左栏 label+meta 复用 RadioRow 节奏, 右侧 [− value +]。 */
+/** 字号、行距、标签上限的 − 值 + 控件。 */
 function Stepper({
   label,
   meta,
@@ -181,54 +161,40 @@ function Stepper({
   canInc: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
-  const btn = cn(
-    'relative inline-flex size-7 items-center justify-center rounded-md border border-ink-border-soft',
-    // #16: 视觉保持 28px，伪元素把命中域扩到 40×40（28+12）；下方 gap 提到
-    // gap-3(12px) 让相邻 +/− 两按钮的扩展区刚好相接而不重叠。
-    'after:absolute after:-inset-1.5 after:content-[""]',
-    'text-ink-fg-1 hover:bg-ink-fg/[0.06] transition-colors duration-fast',
-    'disabled:opacity-40 disabled:pointer-events-none',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
-  )
+  // 视觉 28px，伪元素把点击范围扩到 40px；两个按钮间的 gap-3 让扩展区刚好相接。
+  const btn = 'relative size-7 px-0 after:absolute after:-inset-1.5 after:content-[""]'
   return (
-    <div className="flex w-full items-center gap-3 px-4 py-3">
-      <div className="flex-1 min-w-0">
-        <div className="text-aux font-medium text-ink-fg">{label}</div>
-        <div className="text-aux text-ink-fg-2 mt-0.5">{meta}</div>
-      </div>
-      <div className="inline-flex items-center gap-3 shrink-0">
-        <button
-          type="button"
+    <Row label={label} helper={meta}>
+      <div className="inline-flex items-center gap-3">
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label={t('settings.general.stepper.decreaseNamed', { label })}
           onClick={onDec}
           disabled={!canDec}
           className={btn}
         >
           −
-        </button>
-        <span
-          aria-live="polite"
-          className="w-14 text-center text-aux font-mono tabular-nums text-ink-fg"
-        >
+        </Button>
+        <span aria-live="polite" className="w-14 text-center text-aux tabular-nums text-ink-fg">
           {display}
         </span>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           aria-label={t('settings.general.stepper.increaseNamed', { label })}
           onClick={onInc}
           disabled={!canInc}
           className={btn}
         >
           +
-        </button>
+        </Button>
       </div>
-    </div>
+    </Row>
   )
 }
 
-/** 14px 自定义 radio — mockup `.rad` / `.rad-on` 还原, 用 inline 样式
- *  避免依赖未定义的 utility class. selected 态外环 + 中心实心都用
- *  --c-accent. */
+/** 单选圆点，尺寸同 ui/radio-group。 */
 function Rad({ selected }: { selected: boolean }): React.ReactElement {
   return (
     <span
@@ -244,11 +210,7 @@ function Rad({ selected }: { selected: boolean }): React.ReactElement {
   )
 }
 
-/** mockup `.swatch-grid .swatch` (44px). aria-checked 时双层 ring +
- *  中心 white check svg + drop-shadow. 颜色来自 `ACCENT_SWATCHES`
- *  inline, 跟 mockup line 642-647 同源. 选中态 ring 用 ink-2 (与
- *  swatch grid 父容器 `.tile` = ink-2 同色) 做"挖空环", 再叠一层
- *  accent ring 形成 mockup 经典的 ring-in-ring 选中视觉. */
+/** 强调色色块。选中时外面描一圈同色，中间打勾；用 outline 是为了让焦点框还能显示。 */
 function Swatch({
   hex,
   selected,
@@ -269,41 +231,23 @@ function Swatch({
       tabIndex={selected ? 0 : -1}
       onClick={onSelect}
       className={cn(
-        'size-11 rounded-full relative cursor-pointer',
+        'relative size-7 cursor-pointer rounded-full',
         'transition-transform duration-fast ease-standard hover:scale-105',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
       )}
       style={{
         backgroundColor: hex,
-        // mockup `.swatch` 默认 1px black ring; selected 改 2px ink-2 +
-        // 4px accent 双层 ring (mockup line 307). 用 box-shadow 直接组合.
-        // selected ring 用当前 swatch 自己的 hex (不是 --c-accent), 这样
-        // 用户切到任意 swatch 都立刻看到它自己的 hex 在 ring 里, 而不是
-        // 等 setAccent 改 --c-accent 后 ring 才追上.
-        boxShadow: selected
-          ? `0 0 0 2px rgb(var(--ink-2)), 0 0 0 4px ${hex}, 0 1px 2px rgba(0,0,0,0.2)`
-          : '0 0 0 1px rgba(0,0,0,0.25), 0 1px 2px rgba(0,0,0,0.2)'
+        // 用色块自己的颜色而不是 --c-accent：点下去的当帧就是对的颜色。
+        ...(selected ? { outline: `2px solid ${hex}`, outlineOffset: 2 } : null)
       }}
     >
       {selected ? (
-        // mockup-settings.html line 308-312 — 14px white check svg, drop
-        // shadow 让它在所有 accent (含浅色 olive) 上都可读.
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="white"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="absolute inset-0 m-auto"
-          style={{ filter: 'drop-shadow(0 1px 1px rgba(0,0,0,0.4))' }}
+        <Check
+          size={14}
+          strokeWidth={3}
+          className="absolute inset-0 m-auto text-accent-fg"
           aria-hidden="true"
-        >
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
+        />
       ) : null}
     </button>
   )
@@ -317,8 +261,7 @@ interface RadioRowProps {
   onSelect: () => void
 }
 
-/** mockup `<label class="flex items-center gap-3 px-4 py-3 cursor-pointer">`
- *  的 React 版. 用 button (a11y) 包 radio + label + meta + right code. */
+/** 整行可点的单选项。悬停和焦点底色用伪元素向两侧探出 8px，文字仍和小节标题左对齐。 */
 function RadioRow({ selected, label, meta, right, onSelect }: RadioRowProps): React.ReactElement {
   return (
     <button
@@ -328,39 +271,25 @@ function RadioRow({ selected, label, meta, right, onSelect }: RadioRowProps): Re
       tabIndex={selected ? 0 : -1}
       onClick={onSelect}
       className={cn(
-        'flex w-full items-center gap-3 px-4 py-3 text-left cursor-pointer',
-        'transition-colors duration-fast ease-standard',
-        'hover:bg-ink-fg/[0.04]',
-        'focus-visible:outline-none focus-visible:bg-ink-fg/[0.04]'
+        'relative isolate flex w-full cursor-pointer items-center gap-3 py-2.5 text-left',
+        'before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:rounded-[var(--r-ctl)]',
+        'before:transition-colors before:duration-fast hover:before:bg-ink-fg/[0.04]',
+        'focus-visible:outline-none focus-visible:before:ring-2 focus-visible:before:ring-coral/70'
       )}
     >
       <Rad selected={selected} />
-      <div className="flex-1 min-w-0">
-        <div className="text-aux font-medium text-ink-fg">{label}</div>
-        <div className="text-aux text-ink-fg-2 mt-0.5">{meta}</div>
+      <div className="min-w-0 flex-1">
+        <div className="text-body text-ink-fg">{label}</div>
+        <div className="text-aux text-ink-fg-2">{meta}</div>
       </div>
-      {right ? <span className="text-meta font-mono text-ink-fg-2 shrink-0">{right}</span> : null}
+      {right ? <span className="shrink-0 text-aux text-ink-fg-2">{right}</span> : null}
     </button>
   )
 }
 
-/** mockup §appearance 的二级 block 标题行: `text-lead font-medium` (左) +
- *  `text-meta font-mono text-ink-fg-2` (右 meta). 跟 Section.tsx 的 title
- *  row 节奏一致, 但 children 不走 divide-y tile, 由调用方控制. */
-function BlockHeader({
-  title,
-  meta
-}: {
-  title: React.ReactNode
-  meta?: React.ReactNode
-}): React.ReactElement {
-  const metaCls = useCjkMonoSwap('text-meta font-mono')
-  return (
-    <div className="flex items-end justify-between mb-2.5">
-      <h2 className="text-lead font-medium text-ink-fg">{title}</h2>
-      {meta ? <span className={cn(metaCls, 'text-ink-fg-2')}>{meta}</span> : null}
-    </div>
-  )
+/** 一组设置下面的说明。和上面的行放在同一个容器里，中间不画分隔线。 */
+function Note({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <p className="pt-2 text-aux text-ink-fg-2">{children}</p>
 }
 
 /** Roving-tabindex 方向键导航 (WAI-ARIA radiogroup 键盘模式)。返回挂到
@@ -468,94 +397,87 @@ export function GeneralTab(): React.ReactElement {
         description={t('settings.general.page.intro')}
       />
 
-      {/* ── 1. Accent color block ─────────────────────────────────── */}
-      <section className="mb-[var(--settings-block-gap,1.75rem)]">
-        <BlockHeader
-          title={t('settings.accent', { defaultValue: '强调色' })}
-          meta={t('settings.general.accent.meta', { defaultValue: '9 prebuilt' })}
-        />
-        <div className="tile rounded-[var(--r-card)] p-5 border border-ink-border-soft">
+      <Section
+        title={t('settings.accent', { defaultValue: '强调色' })}
+        meta={t('settings.general.accent.meta', { defaultValue: '9 prebuilt' })}
+      >
+        <div className="py-2.5">
           <div
             role="radiogroup"
             aria-label={t('settings.accent', { defaultValue: '强调色' })}
             onKeyDown={makeRovingKeyDown(accentValues, accent, setAccent)}
-            className="grid grid-cols-6 gap-x-2 gap-y-3 place-items-center mb-3"
+            className="flex flex-wrap gap-x-1 gap-y-3 pt-1"
           >
             {ACCENT_SWATCHES.map(({ id, [resolvedTheme]: hex }) => {
               const selected = id === accent
               const label = t(`settings.general.accent.names.${id}`)
               return (
-                <div key={id} className="flex flex-col items-center gap-1.5">
+                <div key={id} className="flex min-w-12 flex-col items-center gap-2">
                   <Swatch
                     hex={hex}
                     selected={selected}
                     label={label}
                     onSelect={() => setAccent(id)}
                   />
-                  <span
-                    className={cn('text-aux', selected ? 'text-ink-fg-1' : 'text-ink-fg-2')}
-                  >
+                  <span className={cn('text-aux', selected ? 'text-ink-fg' : 'text-ink-fg-2')}>
                     {label}
                   </span>
                 </div>
               )
             })}
           </div>
-          <p className="text-aux text-ink-fg-2 leading-relaxed">
+          <Note>
             {t('settings.general.accent.note', {
               defaultValue:
                 '同步至灵动岛通知边框、收件列表选中条、AI 起草按钮、批量栏徽章。每次切换都会广播到 ping-island 桥接。'
             })}
-          </p>
+          </Note>
         </div>
-      </section>
+      </Section>
 
       {caps.appIcon ? (
-        <section className="mb-[var(--settings-block-gap,1.75rem)]">
-          <BlockHeader title={t('settings.general.appIcon.title')} />
+        <Section title={t('settings.general.appIcon.title')}>
           <AppIconPicker />
-        </section>
+        </Section>
       ) : null}
 
-      {/* ── 2. Language block ─────────────────────────────────────── */}
-      <section className="mb-[var(--settings-block-gap,1.75rem)]">
-        <BlockHeader
-          title={t('settings.general.language.title', { defaultValue: '语言' })}
-          meta={<Kbd shortcut="toggleLocale" />}
-        />
-        <div
-          role="radiogroup"
-          aria-label={t('settings.general.language.title', { defaultValue: '语言' })}
-          onKeyDown={makeRovingKeyDown(localeValues, currentLocale, handleLocaleChange)}
-          className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft"
-        >
-          {LOCALE_ROWS.map(({ value, labelKey, metaKey, code }) => (
-            <RadioRow
-              key={value}
-              selected={value === currentLocale}
-              label={t(labelKey, { defaultValue: value })}
-              meta={t(metaKey, { defaultValue: '' })}
-              right={code}
-              onSelect={() => handleLocaleChange(value)}
-            />
-          ))}
+      <Section
+        title={t('settings.general.language.title', { defaultValue: '语言' })}
+        meta={<Kbd shortcut="toggleLocale" />}
+      >
+        <div>
+          <div
+            role="radiogroup"
+            aria-label={t('settings.general.language.title', { defaultValue: '语言' })}
+            onKeyDown={makeRovingKeyDown(localeValues, currentLocale, handleLocaleChange)}
+            className={ROW_LINES}
+          >
+            {LOCALE_ROWS.map(({ value, labelKey, metaKey, code }) => (
+              <RadioRow
+                key={value}
+                selected={value === currentLocale}
+                label={t(labelKey, { defaultValue: value })}
+                meta={t(metaKey, { defaultValue: '' })}
+                right={<span className="font-mono text-meta">{code}</span>}
+                onSelect={() => handleLocaleChange(value)}
+              />
+            ))}
+          </div>
+          <Note>
+            {t('settings.general.language.note', {
+              defaultValue:
+                '列表头 (MAILBOXES · AI FIELDS · ATTACHMENTS) 保持英文等宽体,与正文字号/密度无关。'
+            })}
+          </Note>
         </div>
-        <p className="text-aux text-ink-fg-2 mt-2.5 leading-relaxed">
-          {t('settings.general.language.note', {
-            defaultValue:
-              '列表头 (MAILBOXES · AI FIELDS · ATTACHMENTS) 保持英文等宽体,与正文字号/密度无关。'
-          })}
-        </p>
-      </section>
+      </Section>
 
-      {/* ── 3. Theme block ────────────────────────────────────────── */}
-      <section className="mb-[var(--settings-block-gap,1.75rem)]">
-        <BlockHeader title={t('settings.general.theme.title', { defaultValue: '主题' })} />
+      <Section title={t('settings.general.theme.title', { defaultValue: '主题' })}>
         <div
           role="radiogroup"
           aria-label={t('settings.general.theme.title', { defaultValue: '主题' })}
           onKeyDown={makeRovingKeyDown(themeValues, themeMode, setThemeMode)}
-          className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft"
+          className={ROW_LINES}
         >
           {THEME_ROWS.map(({ value, labelKey, metaKey, rightKey }) => (
             <RadioRow
@@ -568,19 +490,17 @@ export function GeneralTab(): React.ReactElement {
             />
           ))}
         </div>
-      </section>
+      </Section>
 
-      {/* ── 4. Surface block (mockup 没有, 但我们有 surface 系统) ─── */}
-      <section className="mb-[var(--settings-block-gap,1.75rem)]">
-        <BlockHeader
-          title={t('settings.general.surface.title', { defaultValue: '界面材质' })}
-          meta={t('settings.general.surface.meta', { defaultValue: '3 styles' })}
-        />
+      <Section
+        title={t('settings.general.surface.title', { defaultValue: '界面材质' })}
+        meta={t('settings.general.surface.meta', { defaultValue: '3 styles' })}
+      >
         <div
           role="radiogroup"
           aria-label={t('settings.general.surface.title', { defaultValue: '界面材质' })}
           onKeyDown={makeRovingKeyDown(surfaceValues, surface, setSurface)}
-          className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft"
+          className={ROW_LINES}
         >
           {SURFACE_ROWS.map(({ value, labelKey, metaKey }) => (
             <RadioRow
@@ -592,188 +512,151 @@ export function GeneralTab(): React.ReactElement {
             />
           ))}
         </div>
-      </section>
+      </Section>
 
-      {/* ── 5. Body text — 正文外观 (字体 / 字号 / 行高 / 撰写行距) ──────
-          字体/字号/行间距作用于 EmailBodyFrame iframe 正文, 通过 appearance store
-          注入 BODY_CSS 的 --ma-body-* 变量 (行高默认 1.15); 撰写行距作用于 composer
-          编辑区 (--ma-compose-lh) 并内联进出站 HTML 随邮件发出 (默认 1.5)。 */}
-      <section className="mb-[var(--settings-block-gap,1.75rem)]">
-        <BlockHeader
-          title={t('settings.general.bodyText.title', { defaultValue: '正文外观' })}
-          meta={t('settings.general.bodyText.meta', { defaultValue: '仅邮件正文' })}
-        />
-        <div className="tile rounded-[var(--r-card)] border border-ink-border-soft divide-y divide-ink-border-soft">
-          {/* radiogroup 只包字体选项 — 不把下面的 Stepper 混进 radiogroup (a11y, codex Low)。 */}
-          <div
-            role="radiogroup"
-            aria-label={t('settings.general.bodyText.font.label')}
-            onKeyDown={makeRovingKeyDown(bodyFontValues, bodyFont, setBodyFont)}
-            className="divide-y divide-ink-border-soft"
-          >
-            {BODY_FONT_ROWS.map(({ value, labelKey, metaKey }) => (
-              <RadioRow
-                key={value}
-                selected={value === bodyFont}
-                label={t(labelKey, { defaultValue: value })}
-                meta={t(metaKey, { defaultValue: '' })}
-                onSelect={() => setBodyFont(value)}
-              />
-            ))}
-          </div>
-          <Stepper
-            label={t('settings.general.bodyText.size.label', { defaultValue: '字号' })}
-            meta={t('settings.general.bodyText.size.meta', { defaultValue: '正文文字大小' })}
-            display={`${bodyFontSize}px`}
-            onDec={() => setBodyFontSize(bodyFontSize - 1)}
-            onInc={() => setBodyFontSize(bodyFontSize + 1)}
-            canDec={bodyFontSize > BODY_FONT_SIZE_MIN}
-            canInc={bodyFontSize < BODY_FONT_SIZE_MAX}
-          />
-          <Stepper
-            label={t('settings.general.bodyText.lineHeight.label', { defaultValue: '行间距' })}
-            meta={t('settings.general.bodyText.lineHeight.meta', {
-              defaultValue: '行与行的垂直间距'
-            })}
-            display={bodyLineHeight.toFixed(2)}
-            onDec={() => setBodyLineHeight(Math.round((bodyLineHeight - 0.05) * 100) / 100)}
-            onInc={() => setBodyLineHeight(Math.round((bodyLineHeight + 0.05) * 100) / 100)}
-            canDec={bodyLineHeight > BODY_LINE_HEIGHT_MIN + 1e-6}
-            canInc={bodyLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
-          />
-          {/* 撰写行距 —— 与上面的阅读行间距是两个独立维度: 这一档同时决定撰写框的
-              行距和发出去的邮件里内联的 line-height (收件人看到的就是它)。 */}
-          <Stepper
-            label={t('settings.general.bodyText.composeLineHeight.label', {
-              defaultValue: '撰写行距'
-            })}
-            meta={t('settings.general.bodyText.composeLineHeight.meta', {
-              defaultValue: '撰写框与发出邮件的行距'
-            })}
-            display={composeLineHeight.toFixed(2)}
-            onDec={() => setComposeLineHeight(Math.round((composeLineHeight - 0.05) * 100) / 100)}
-            onInc={() => setComposeLineHeight(Math.round((composeLineHeight + 0.05) * 100) / 100)}
-            canDec={composeLineHeight > BODY_LINE_HEIGHT_MIN + 1e-6}
-            canInc={composeLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
-          />
-        </div>
-        <p className="text-aux text-ink-fg-2 mt-2.5 leading-relaxed">
-          {t('settings.general.bodyText.note', {
-            defaultValue:
-              '字体、字号与行间距作用于邮件正文阅读区；撰写行距作用于撰写框，并随邮件一起发出（收件人看到的行距与你写时一致）。默认：阅读 1.15、撰写 1.5。列表、AI 字段与界面其它文字不受影响。'
-          })}
-        </p>
-      </section>
-
-      {/* ── 6. 标签工作区 — 每个有标签的主菜单能同时开几个。
-          与上面几块一样是「只存本机的界面偏好」，控件沿用同一枚 Stepper。上限只影响
-          下一次新开标签（store 的 setMaxTabs 有意不追溯关闭已开的）。 */}
-      <section
-        id={SETTINGS_ANCHORS.tabWorkspace}
-        className={cn('mb-[var(--settings-block-gap,1.75rem)]', AI_TAB_ANCHOR_SCROLL_MT)}
+      {/* 字体、字号、行间距注入邮件正文的 iframe（--ma-body-*）；撰写行距作用于撰写框，
+          并内联进发出的 HTML。 */}
+      <Section
+        title={t('settings.general.bodyText.title', { defaultValue: '正文外观' })}
+        meta={t('settings.general.bodyText.meta', { defaultValue: '仅邮件正文' })}
       >
-        <BlockHeader
-          title={t('settings.general.tabWorkspace.title', { defaultValue: '标签工作区' })}
-          meta={t('settings.general.tabWorkspace.meta', {
-            min: MAX_TABS_MIN,
-            max: MAX_TABS_MAX,
-            defaultValue: `${MAX_TABS_MIN}-${MAX_TABS_MAX}`
-          })}
-        />
-        <div className="tile rounded-[var(--r-card)] border border-ink-border-soft">
-          <div className="flex items-center justify-between gap-4 p-4">
-            <div>
-              <div className="text-aux font-medium">{t('tabs.openEveryEmail')}</div>
-              <p className="text-aux text-ink-fg-2">{t('tabs.browseHint')}</p>
+        <div>
+          <div className={ROW_LINES}>
+            {/* radiogroup 只包字体选项，下面的 Stepper 不在里面。 */}
+            <div
+              role="radiogroup"
+              aria-label={t('settings.general.bodyText.font.label')}
+              onKeyDown={makeRovingKeyDown(bodyFontValues, bodyFont, setBodyFont)}
+              className={ROW_LINES}
+            >
+              {BODY_FONT_ROWS.map(({ value, labelKey, metaKey }) => (
+                <RadioRow
+                  key={value}
+                  selected={value === bodyFont}
+                  label={t(labelKey, { defaultValue: value })}
+                  meta={t(metaKey, { defaultValue: '' })}
+                  onSelect={() => setBodyFont(value)}
+                />
+              ))}
             </div>
-            <Switch
-              checked={emailOpenInNewTab}
-              onCheckedChange={setEmailOpenInNewTab}
-              aria-label={t('tabs.openEveryEmail')}
+            <Stepper
+              label={t('settings.general.bodyText.size.label', { defaultValue: '字号' })}
+              meta={t('settings.general.bodyText.size.meta', { defaultValue: '正文文字大小' })}
+              display={`${bodyFontSize}px`}
+              onDec={() => setBodyFontSize(bodyFontSize - 1)}
+              onInc={() => setBodyFontSize(bodyFontSize + 1)}
+              canDec={bodyFontSize > BODY_FONT_SIZE_MIN}
+              canInc={bodyFontSize < BODY_FONT_SIZE_MAX}
+            />
+            <Stepper
+              label={t('settings.general.bodyText.lineHeight.label', { defaultValue: '行间距' })}
+              meta={t('settings.general.bodyText.lineHeight.meta', {
+                defaultValue: '行与行的垂直间距'
+              })}
+              display={bodyLineHeight.toFixed(2)}
+              onDec={() => setBodyLineHeight(Math.round((bodyLineHeight - 0.05) * 100) / 100)}
+              onInc={() => setBodyLineHeight(Math.round((bodyLineHeight + 0.05) * 100) / 100)}
+              canDec={bodyLineHeight > BODY_LINE_HEIGHT_MIN + 1e-6}
+              canInc={bodyLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
+            />
+            {/* 撰写行距 —— 与上面的阅读行间距是两个独立维度: 这一档同时决定撰写框的
+              行距和发出去的邮件里内联的 line-height (收件人看到的就是它)。 */}
+            <Stepper
+              label={t('settings.general.bodyText.composeLineHeight.label', {
+                defaultValue: '撰写行距'
+              })}
+              meta={t('settings.general.bodyText.composeLineHeight.meta', {
+                defaultValue: '撰写框与发出邮件的行距'
+              })}
+              display={composeLineHeight.toFixed(2)}
+              onDec={() => setComposeLineHeight(Math.round((composeLineHeight - 0.05) * 100) / 100)}
+              onInc={() => setComposeLineHeight(Math.round((composeLineHeight + 0.05) * 100) / 100)}
+              canDec={composeLineHeight > BODY_LINE_HEIGHT_MIN + 1e-6}
+              canInc={composeLineHeight < BODY_LINE_HEIGHT_MAX - 1e-6}
             />
           </div>
-          <Stepper
-            label={t('settings.general.tabWorkspace.limit.label', {
-              defaultValue: '每个主菜单的标签上限'
+          <Note>
+            {t('settings.general.bodyText.note', {
+              defaultValue:
+                '字体、字号与行间距作用于邮件正文阅读区；撰写行距作用于撰写框，并随邮件一起发出（收件人看到的行距与你写时一致）。默认：阅读 1.15、撰写 1.5。列表、AI 字段与界面其它文字不受影响。'
             })}
-            meta={t('settings.general.tabWorkspace.limit.meta', {
-              defaultValue: '邮件、事项、AI 对话、资料库分开算，每个最多同时开这么多个标签'
-            })}
-            display={String(maxTabs)}
-            onDec={() => setMaxTabs(maxTabs - 1)}
-            onInc={() => setMaxTabs(maxTabs + 1)}
-            canDec={maxTabs > MAX_TABS_MIN}
-            canInc={maxTabs < MAX_TABS_MAX}
-          />
+          </Note>
         </div>
-        <p className="text-aux text-ink-fg-2 mt-2.5 leading-relaxed">
-          {t('settings.general.tabWorkspace.note', { defaultValue: '' })}
-        </p>
-      </section>
+      </Section>
 
-      {/* ── 7. Diagnostics — 诊断包导出 (E4 §4.2; 仅 Electron 环境, 远程 web 不渲染) ── */}
-      {canExportDiagnostics ? (
-        <section className="mb-[var(--settings-block-gap,1.75rem)]">
-          <BlockHeader title={t('settings.general.diagnostics.title', { defaultValue: '诊断' })} />
-          {/* 主题 v3 C8: tile 卡片档 --r-card / 按钮控件档 --r-ctl（此 tile 随 E4§4.2
-              在批 4 圆角收口后合入 main，merge 时补对齐） */}
-          <div className="tile rounded-[var(--r-card)] border border-ink-border-soft p-5">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex-1 min-w-0">
-                <div className="text-aux font-medium text-ink-fg">
-                  {t('settings.general.diagnostics.export.label', { defaultValue: '导出诊断包' })}
-                </div>
-                <p className="text-aux text-ink-fg-2 mt-1 leading-relaxed">
-                  {t('settings.general.diagnostics.export.helper', {
-                    defaultValue:
-                      '打包近 7 天运行日志与脱敏配置快照，用于排查问题。生成可能需要约 1 分钟。'
-                  })}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleExportDiagnostics()}
-                disabled={exportingDiagnostics}
-                className={cn(
-                  'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--r-ctl)] text-aux shrink-0',
-                  'text-coral border border-coral/30 bg-coral/10 hover:bg-coral/15',
-                  'transition-colors duration-fast',
-                  'disabled:opacity-60 disabled:cursor-not-allowed'
-                )}
-              >
-                {exportingDiagnostics ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Download className="size-3.5" />
-                )}
-                {exportingDiagnostics
-                  ? t('settings.general.diagnostics.export.busy', {
-                      defaultValue: '导出中…（约 1 分钟）'
-                    })
-                  : t('settings.general.diagnostics.export.cta', { defaultValue: '导出诊断包' })}
-              </button>
-            </div>
-
-            {/* task 08-27 P4a — 「发送反馈时附上诊断包」。🔴 这一行只决定反馈弹窗里那一项的
-                **默认值**，包本身与上面导出的是同一个（复用 admin export-diagnostics），
-                不做两套。 */}
-            <div className="mt-4 flex items-start justify-between gap-4 border-t border-ink-border-soft pt-4">
-              <div className="min-w-0 flex-1">
-                <div className="text-aux font-medium text-ink-fg">
-                  {t('settings.general.diagnostics.attachToFeedback.label')}
-                </div>
-                <p className="text-aux text-ink-fg-2 mt-1 leading-relaxed">
-                  {t('settings.general.diagnostics.attachToFeedback.helper')}
-                </p>
-              </div>
+      {/* 上限只影响下一次新开标签，setMaxTabs 不追溯关闭已开的。 */}
+      <Section
+        id={SETTINGS_ANCHORS.tabWorkspace}
+        className={AI_TAB_ANCHOR_SCROLL_MT}
+        title={t('settings.general.tabWorkspace.title', { defaultValue: '标签工作区' })}
+        meta={t('settings.general.tabWorkspace.meta', {
+          min: MAX_TABS_MIN,
+          max: MAX_TABS_MAX,
+          defaultValue: `${MAX_TABS_MIN}-${MAX_TABS_MAX}`
+        })}
+      >
+        <div>
+          <div className={ROW_LINES}>
+            <Row label={t('tabs.openEveryEmail')} helper={t('tabs.browseHint')}>
               <Switch
-                checked={attachDiagnosticsDefault}
-                onCheckedChange={setAttachDiagnosticsDefault}
-                aria-label={t('settings.general.diagnostics.attachToFeedback.label')}
+                checked={emailOpenInNewTab}
+                onCheckedChange={setEmailOpenInNewTab}
+                aria-label={t('tabs.openEveryEmail')}
               />
-            </div>
+            </Row>
+            <Stepper
+              label={t('settings.general.tabWorkspace.limit.label', {
+                defaultValue: '每个主菜单的标签上限'
+              })}
+              meta={t('settings.general.tabWorkspace.limit.meta', {
+                defaultValue: '邮件、事项、AI 对话、资料库分开算，每个最多同时开这么多个标签'
+              })}
+              display={String(maxTabs)}
+              onDec={() => setMaxTabs(maxTabs - 1)}
+              onInc={() => setMaxTabs(maxTabs + 1)}
+              canDec={maxTabs > MAX_TABS_MIN}
+              canInc={maxTabs < MAX_TABS_MAX}
+            />
           </div>
-        </section>
+          <Note>{t('settings.general.tabWorkspace.note', { defaultValue: '' })}</Note>
+        </div>
+      </Section>
+
+      {/* 诊断包导出只有 Electron 有，远程 web 不渲染。 */}
+      {canExportDiagnostics ? (
+        <Section title={t('settings.general.diagnostics.title', { defaultValue: '诊断' })}>
+          <Row
+            label={t('settings.general.diagnostics.export.label', { defaultValue: '导出诊断包' })}
+            helper={t('settings.general.diagnostics.export.helper', {
+              defaultValue:
+                '打包近 7 天运行日志与脱敏配置快照，用于排查问题。生成可能需要约 1 分钟。'
+            })}
+          >
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleExportDiagnostics()}
+              pending={exportingDiagnostics}
+              pendingLabel={t('settings.general.diagnostics.export.busy', {
+                defaultValue: '导出中…（约 1 分钟）'
+              })}
+            >
+              <DownloadIcon size={14} />
+              {t('settings.general.diagnostics.export.cta', { defaultValue: '导出诊断包' })}
+            </Button>
+          </Row>
+          {/* 只决定反馈弹窗里「附上诊断包」那一项的默认值，包和上面导出的是同一个。 */}
+          <Row
+            label={t('settings.general.diagnostics.attachToFeedback.label')}
+            helper={t('settings.general.diagnostics.attachToFeedback.helper')}
+          >
+            <Switch
+              checked={attachDiagnosticsDefault}
+              onCheckedChange={setAttachDiagnosticsDefault}
+              aria-label={t('settings.general.diagnostics.attachToFeedback.label')}
+            />
+          </Row>
+        </Section>
       ) : null}
     </>
   )

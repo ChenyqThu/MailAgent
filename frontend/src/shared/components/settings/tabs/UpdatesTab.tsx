@@ -2,17 +2,16 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, RefreshCw, Download, RotateCcw } from 'lucide-react'
 
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useMailApi } from '@shared/hooks/useMailApi'
-import { cn } from '@shared/lib/cn'
 import { describeError } from '@shared/lib/describeError'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { updaterStateLabelKey, useUpdaterStore } from '@shared/state/updater'
 import { RELEASE_DOWNLOAD_URL } from '@shared/lib/appReleases'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
+import { DownloadIcon, RefreshCwIcon, RotateCcwIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { Switch } from '@shared/components/ui/switch'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
@@ -43,7 +42,6 @@ export function UpdatesTab(): React.ReactElement {
     }
   }, [api, setStatus])
 
-  const stateClass = useCjkMonoSwap('text-meta font-mono')
   const [busy, setBusy] = React.useState<'check' | 'download' | 'install' | null>(null)
 
   // Auto-update §7 (gap A UI) — settings.json autoDownloadUpdates 的 toggle.
@@ -127,34 +125,32 @@ export function UpdatesTab(): React.ReactElement {
   return (
     <Section title={t('settings.update.heading')}>
       <Row label={t('settings.update.currentVersion')}>
-        <span className="text-aux font-mono text-ink-fg">v{status.currentVersion}</span>
+        <span className="text-aux tabular-nums text-ink-fg">v{status.currentVersion}</span>
       </Row>
       <Row label={t('settings.update.statusLabel')} helper={t('settings.update.channel')}>
         <div className="flex items-center gap-2 flex-wrap">
-          <span className={cn(stateClass, 'text-ink-fg-2')}>{stateLabel}</span>
+          <StatusText>{stateLabel}</StatusText>
           {status.state === 'idle' ||
           status.state === 'not-available' ||
           status.state === 'error' ? (
             <Button
               onClick={() => void handleCheck()}
-              disabled={busy !== null}
-              variant="outline"
+              disabled={busy !== null && busy !== 'check'}
+              pending={busy === 'check'}
+              pendingLabel={t('settings.update.checking')}
+              variant="secondary"
               size="sm"
             >
-              {busy === 'check' ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3" />
-              )}
-              {busy === 'check' ? t('settings.update.checking') : t('settings.update.checkNow')}
+              <RefreshCwIcon size={14} />
+              {t('settings.update.checkNow')}
             </Button>
           ) : null}
           {/* available + 未签名 (ad-hoc, enabled=false): 应用内装不上 → 跳转下载页手动
               覆盖安装。<a target=_blank> 由 main 拦截 → 系统浏览器。 */}
           {status.state === 'available' && !status.enabled ? (
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="secondary" size="sm">
               <a href={RELEASE_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
-                <Download className="size-3" />
+                <DownloadIcon size={14} />
                 {t('settings.update.openDownloadCta')}
               </a>
             </Button>
@@ -163,18 +159,16 @@ export function UpdatesTab(): React.ReactElement {
           {status.state === 'available' && status.enabled ? (
             <Button
               onClick={() => void handleDownload()}
-              disabled={busy !== null}
-              variant="outline"
+              disabled={busy !== null && busy !== 'download'}
+              pending={busy === 'download'}
+              pendingLabel={t('settings.update.downloading', {
+                percent: status.downloadPercent ?? 0
+              })}
+              variant="secondary"
               size="sm"
             >
-              {busy === 'download' ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Download className="size-3" />
-              )}
-              {busy === 'download'
-                ? t('settings.update.downloading', { percent: status.downloadPercent ?? 0 })
-                : t('settings.update.downloadCta')}
+              <DownloadIcon size={14} />
+              {t('settings.update.downloadCta')}
             </Button>
           ) : null}
           {status.state === 'downloaded' ? (
@@ -184,7 +178,7 @@ export function UpdatesTab(): React.ReactElement {
               variant="default"
               size="sm"
             >
-              <RotateCcw className="size-3" />
+              <RotateCcwIcon size={14} />
               {t('settings.update.restartCta')}
             </Button>
           ) : null}
@@ -193,7 +187,7 @@ export function UpdatesTab(): React.ReactElement {
       {failure ? (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 px-4 py-3 text-aux text-fail"
+          className="flex items-center justify-between gap-3 py-2.5 text-aux text-fail"
         >
           <span>{failure.message}</span>
           {failure.details ? <CopyDetailsButton details={failure.details} /> : null}
@@ -233,9 +227,7 @@ export function UpdatesTab(): React.ReactElement {
           a subtle note so users aren't silently misled (acceptance criterion).
           status.enabled === false covers dev-disabled, flag-off, and unbound. */}
       {!status.enabled ? (
-        <div className="px-4 py-3 text-aux text-ink-fg-2 leading-relaxed">
-          {t('settings.update.unsignedNotice')}
-        </div>
+        <div className="py-2.5 text-aux text-ink-fg-2">{t('settings.update.unsignedNotice')}</div>
       ) : null}
     </Section>
   )

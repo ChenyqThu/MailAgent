@@ -12,13 +12,13 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { AlertTriangle, Check, Loader2, X } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { useKosGate } from '@shared/hooks/useLlmModels'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
+import { Check, TriangleAlert, X } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { useEnvStore } from '@shared/state/env'
@@ -56,8 +56,8 @@ function KosRequireLabeledDeadlockWarning(): React.ReactElement | null {
   )
   if (!requireLabeledOn || llmAgentEnabled) return null
   return (
-    <div className="flex items-start gap-2 px-4 py-3 text-meta">
-      <AlertTriangle className="size-3.5 shrink-0 mt-0.5 text-warn" aria-hidden="true" />
+    <div className="flex items-start gap-2 py-2.5 text-aux">
+      <TriangleAlert className="size-3.5 shrink-0 mt-0.5 text-warn" aria-hidden="true" />
       <span className="text-warn">
         {t('settings.integrations.kos.requireLabeled.deadlockWarning', {
           defaultValue:
@@ -122,7 +122,7 @@ export function IntegrationsTab(): React.ReactElement {
               href="https://github.com/garrytan/gbrain"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-coral hover:underline"
+              className="text-ink-fg underline underline-offset-2"
             >
               garrytan/gbrain
             </a>
@@ -176,8 +176,8 @@ export function IntegrationsTab(): React.ReactElement {
             不满足时对话不注入 KOS 使用指南、且工具一调即失败。这里把脱节显式化，不再静默。
             （issue #57 更正：工具本身恒注册，gate 的是指南块 —— 见 chat.py chat_config。） */}
         {kosGate.consumerEnabled && !kosGate.configured ? (
-          <div className="flex items-start gap-2 px-4 py-3 text-meta">
-            <AlertTriangle className="size-3.5 shrink-0 mt-0.5 text-warn" aria-hidden="true" />
+          <div className="flex items-start gap-2 py-2.5 text-aux">
+            <TriangleAlert className="size-3.5 shrink-0 mt-0.5 text-warn" aria-hidden="true" />
             <span className="text-warn">
               {t('settings.integrations.kos.gateWarning', {
                 defaultValue:
@@ -194,29 +194,23 @@ export function IntegrationsTab(): React.ReactElement {
         >
           <Button
             onClick={handleKosDoctor}
-            disabled={kosDoctorRunning}
+            pending={kosDoctorRunning}
+            pendingLabel={t('settings.integrations.kos.doctor.running', { defaultValue: '检查中' })}
             variant="secondary"
             size="sm"
           >
-            {kosDoctorRunning ? (
-              <>
-                <Loader2 className="size-3.5 animate-spin" />
-                {t('settings.integrations.kos.doctor.running', { defaultValue: '检查中' })}
-              </>
-            ) : (
-              t('settings.integrations.kos.doctor.button', { defaultValue: '检查' })
-            )}
+            {t('settings.integrations.kos.doctor.button', { defaultValue: '检查' })}
           </Button>
         </Row>
         {kosChecks && kosChecks.length > 0 && (
-          <div className="px-4 py-3 space-y-1.5">
+          <div className="space-y-1.5 py-2.5">
             {kosChecks.map((c, i) => {
               const ok = c.status === 'ok'
               const note = kosCheckNote(c, t)
               return (
                 <div key={`${c.check}-${i}`} className="flex items-start gap-2 text-aux">
                   {ok ? (
-                    <Check className="size-3.5 shrink-0 mt-0.5 text-ok" />
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-ink-fg-2" />
                   ) : (
                     <X className="size-3.5 shrink-0 mt-0.5 text-fail" />
                   )}

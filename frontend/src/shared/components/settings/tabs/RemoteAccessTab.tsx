@@ -13,18 +13,17 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, Copy, ExternalLink, Globe, Loader2, RefreshCw } from 'lucide-react'
-
 import { useEnvStore } from '@shared/state/env'
+import { Check, Copy, ExternalLink, Loader2, RefreshCwIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { ConfirmDialog } from '@shared/components/ui/ConfirmDialog'
 import { caps } from '@shared/lib/caps'
 import { resolveApiBaseUrl } from '@shared/lib/apiBaseUrl'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { restartBackendServices, useRestartStore } from '@shared/state/restart'
-import { cn } from '@shared/lib/cn'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { Section } from '../parts/Section'
@@ -69,59 +68,34 @@ async function probeLocalApi(): Promise<ProbeState> {
   }
 }
 
-function StatusChip({ state }: { state: ProbeState }): React.ReactElement {
+const PROBE_STATUS: Record<ProbeState, { tone: StatusTextTone; labelKey: string }> = {
+  idle: { tone: 'neutral', labelKey: 'settings.remote.status.idle' },
+  loading: { tone: 'neutral', labelKey: 'settings.remote.status.loading' },
+  online: { tone: 'neutral', labelKey: 'settings.remote.status.online' },
+  stopped: { tone: 'neutral', labelKey: 'settings.remote.status.stopped' },
+  errored: { tone: 'fail', labelKey: 'settings.remote.status.errored' },
+  unknown: { tone: 'neutral', labelKey: 'settings.remote.status.unknown' }
+}
+
+function ProbeStatus({ state }: { state: ProbeState }): React.ReactElement {
   const { t } = useTranslation()
-  const map: Record<ProbeState, { chipClass: string; dotClass: string; labelKey: string }> = {
-    idle: {
-      chipClass: 'bg-ink-3 text-ink-fg-2',
-      dotClass: 'bg-ink-fg-3',
-      labelKey: 'settings.remote.status.idle'
-    },
-    loading: {
-      chipClass: 'bg-coral/15 text-coral',
-      dotClass: 'bg-coral/100 animate-pulse motion-reduce:animate-none',
-      labelKey: 'settings.remote.status.loading'
-    },
-    online: {
-      chipClass: 'bg-ok/15 text-ok',
-      dotClass: 'bg-ok',
-      labelKey: 'settings.remote.status.online'
-    },
-    stopped: {
-      chipClass: 'bg-ink-3 text-ink-fg-2',
-      dotClass: 'bg-ink-fg-3',
-      labelKey: 'settings.remote.status.stopped'
-    },
-    errored: {
-      chipClass: 'bg-fail/15 text-fail',
-      dotClass: 'bg-fail',
-      labelKey: 'settings.remote.status.errored'
-    },
-    unknown: {
-      chipClass: 'bg-ink-3 text-ink-fg-2',
-      dotClass: 'bg-ink-fg-3',
-      labelKey: 'settings.remote.status.unknown'
-    }
-  }
-  const entry = map[state]
-  const sizeClass = useCjkMonoSwap('text-meta font-mono')
+  const { tone, labelKey } = PROBE_STATUS[state]
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full',
-        sizeClass,
-        entry.chipClass
-      )}
+    <StatusText
+      tone={tone}
+      icon={
+        state === 'loading' ? (
+          <Loader2 className="animate-spin motion-reduce:animate-none" />
+        ) : undefined
+      }
     >
-      <span className={cn('w-1.5 h-1.5 rounded-full', entry.dotClass)} />
-      {t(entry.labelKey)}
-    </span>
+      {t(labelKey)}
+    </StatusText>
   )
 }
 
 export function RemoteAccessTab(): React.ReactElement {
   const { t } = useTranslation()
-  const tagClass = useCjkMonoSwap('text-meta font-mono')
   const api = useMailApi()
 
   const enabledRaw = useEnvValue('MAILAGENT_REMOTE_ACCESS_ENABLED')
@@ -202,10 +176,8 @@ export function RemoteAccessTab(): React.ReactElement {
     <>
       {/* 接在「存储与远程」页下面，那一页已经有 h1。 */}
       <header className="mb-[var(--settings-block-gap,1.75rem)]">
-        <h2 className="text-subj font-semibold tracking-tight text-ink-fg">
-          {t('settings.remote.page.title')}
-        </h2>
-        <p className="text-aux text-ink-fg-1 mt-1.5">{t('settings.remote.page.intro')}</p>
+        <h2 className="text-lead font-semibold text-ink-fg">{t('settings.remote.page.title')}</h2>
+        <p className="mt-1 text-aux text-ink-fg-2">{t('settings.remote.page.intro')}</p>
       </header>
 
       <Section title={t('settings.remote.gate.title')} helper={t('settings.remote.gate.helper')}>
@@ -278,7 +250,7 @@ export function RemoteAccessTab(): React.ReactElement {
             label={t('settings.remote.warnAudience.label')}
             helper={t('settings.remote.warnAudience.hint')}
           >
-            <span className="text-meta text-ink-fg-2">{t('settings.remote.warnAudience.tag')}</span>
+            <span className="text-aux text-ink-fg-2">{t('settings.remote.warnAudience.tag')}</span>
           </Row>
         ) : null}
 
@@ -286,46 +258,34 @@ export function RemoteAccessTab(): React.ReactElement {
         <Row label={t('settings.remote.status.label')} helper={t('settings.remote.status.hint')}>
           <div className="flex items-center gap-2 flex-wrap">
             {/* 关掉开关、还没重启时，服务仍在运行。 */}
-            <StatusChip state={remoteEnabled || probe === 'online' ? probe : 'idle'} />
+            <ProbeStatus state={remoteEnabled || probe === 'online' ? probe : 'idle'} />
             <HoverTip asChild text={t('settings.remote.status.refresh')}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => void refreshStatus()}
-                disabled={probe === 'loading'}
+                pending={probe === 'loading'}
                 aria-label={t('settings.remote.status.refresh')}
-                className={cn(
-                  'inline-flex h-7 w-7 items-center justify-center rounded-md',
-                  'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-                  'transition-colors duration-fast ease-standard',
-                  'disabled:opacity-40 disabled:pointer-events-none'
-                )}
+                className="size-7 px-0 text-ink-fg-2"
               >
-                <RefreshCw className={cn('size-3.5', probe === 'loading' && 'animate-spin')} />
-              </button>
+                <RefreshCwIcon size={14} />
+              </Button>
             </HoverTip>
           </div>
         </Row>
 
         {/* 重启 serve-api */}
         <Row label={t('settings.remote.restart.label')} helper={t('settings.remote.restart.hint')}>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => void handleRestart()}
-            disabled={restarting}
-            className={cn(
-              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-aux',
-              'text-coral border border-coral/30 bg-coral/10 hover:bg-coral/15',
-              'transition-colors duration-fast',
-              'disabled:opacity-60 disabled:cursor-not-allowed'
-            )}
+            pending={restarting}
+            pendingLabel={t('settings.remote.restart.busy')}
           >
-            {restarting ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3.5" />
-            )}
-            {restarting ? t('settings.remote.restart.busy') : t('settings.remote.restart.cta')}
-          </button>
+            <RefreshCwIcon size={14} />
+            {t('settings.remote.restart.cta')}
+          </Button>
         </Row>
 
         {/* 本地访问地址 */}
@@ -361,27 +321,17 @@ export function RemoteAccessTab(): React.ReactElement {
           label={t('settings.remote.url.emailLabel')}
           helper={t('settings.remote.url.emailHint')}
         >
-          <span className="text-aux font-mono text-ink-fg-1 break-all">
+          <span className="break-all text-aux text-ink-fg-1">
             {effectiveEmail || <span className="text-ink-fg-3">—</span>}
             {!allowedEmail.trim() && userEmail.trim() ? (
-              <span className="ml-1 text-meta text-ink-fg-3">
-                {t('settings.remote.url.emailFallback')}
-              </span>
+              <span className="ml-1 text-ink-fg-2">{t('settings.remote.url.emailFallback')}</span>
             ) : null}
           </span>
         </Row>
 
         {/* public 隧道 + cloudflared 托管 runbook 提示 */}
-        <Row
-          label={
-            <span className="inline-flex items-center gap-1.5">
-              <Globe className="size-3.5 text-ink-fg-2" />
-              {t('settings.remote.runbook.label')}
-            </span>
-          }
-          helper={t('settings.remote.runbook.hint')}
-        >
-          <span className={cn(tagClass, 'text-ink-fg-3')}>{t('settings.remote.runbook.tag')}</span>
+        <Row label={t('settings.remote.runbook.label')} helper={t('settings.remote.runbook.hint')}>
+          <span className="text-aux text-ink-fg-2">{t('settings.remote.runbook.tag')}</span>
         </Row>
       </Section>
       <ConfirmDialog
@@ -401,8 +351,7 @@ export function RemoteAccessTab(): React.ReactElement {
   )
 }
 
-/** Small copy-to-clipboard + open-external URL pill reused for local / team
- *  URLs. Kept inline (single-file scope) rather than promoted to parts/. */
+/** 地址，后面跟打开和复制。 */
 function UrlPill({
   url,
   copied,
@@ -421,43 +370,41 @@ function UrlPill({
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-aux font-mono text-coral hover:underline truncate"
+          className="truncate font-mono text-aux text-ink-fg-1 hover:text-ink-fg hover:underline"
         >
           {url.replace(/^https?:\/\//, '')}
         </a>
       </HoverTip>
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={t('settings.remote.url.open')}
-        className={cn(
-          'shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md',
-          'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-          'transition-colors duration-fast ease-standard'
-        )}
-      >
-        <ExternalLink className="size-3.5" />
-      </a>
-      <button
-        type="button"
-        onClick={onCopy}
-        aria-label={t('settings.remote.url.copy')}
-        className={cn(
-          'shrink-0 inline-flex h-6 w-6 items-center justify-center rounded-md',
-          'text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg',
-          'transition-colors duration-fast ease-standard'
-        )}
-      >
-        <span className="icon-swap">
-          <span className="icon-swap-item" data-active={copied ? 'true' : 'false'}>
-            <CheckCircle2 className="size-3.5 text-ok" />
+      <HoverTip asChild text={t('settings.remote.url.open')}>
+        <Button asChild variant="ghost" size="sm" className="size-7 px-0 text-ink-fg-2">
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('settings.remote.url.open')}
+          >
+            <ExternalLink className="size-3.5" />
+          </a>
+        </Button>
+      </HoverTip>
+      <HoverTip asChild text={t('settings.remote.url.copy')}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onCopy}
+          aria-label={t('settings.remote.url.copy')}
+          className="size-7 px-0 text-ink-fg-2 [&_svg]:size-3.5"
+        >
+          <span className="icon-swap">
+            <span className="icon-swap-item" data-active={copied ? 'true' : 'false'}>
+              <Check />
+            </span>
+            <span className="icon-swap-item" data-active={copied ? 'false' : 'true'}>
+              <Copy />
+            </span>
           </span>
-          <span className="icon-swap-item" data-active={copied ? 'false' : 'true'}>
-            <Copy className="size-3.5" />
-          </span>
-        </span>
-      </button>
+        </Button>
+      </HoverTip>
     </div>
   )
 }

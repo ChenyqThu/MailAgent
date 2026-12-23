@@ -97,7 +97,6 @@
   "src/shared/components/matters/MatterUpdateReview.tsx": 1,
   "src/shared/components/matters/ResourceDrawer.tsx": 11,
   "src/shared/components/matters/useMatterConversation.tsx": 1,
-  "src/shared/components/settings/LibrarySection.tsx": 2,
   "src/shared/components/settings/custom-ai/ConnectorsSection.tsx": 1,
   "src/shared/components/settings/custom-ai/ImFeishuSection.tsx": 27,
   "src/shared/components/settings/custom-ai/SkillDraftsSection.tsx": 3,
@@ -109,8 +108,6 @@
   "src/shared/components/settings/parts/FolderSyncedOrderSection.tsx": 6,
   "src/shared/components/settings/parts/FolderTreeRows.tsx": 3,
   "src/shared/components/settings/parts/NotionDbSelectDialog.tsx": 2,
-  "src/shared/components/settings/tabs/IntegrationsTab.tsx": 3,
-  "src/shared/components/settings/tabs/RemoteAccessTab.tsx": 2,
   "src/shared/components/settings/tabs/mcp-service/McpConnectionSection.tsx": 1,
   "src/shared/components/settings/tabs/mcp-service/McpToolsAndAudit.tsx": 1
 }

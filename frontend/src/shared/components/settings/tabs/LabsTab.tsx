@@ -11,13 +11,12 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle } from 'lucide-react'
-
+import { TriangleAlert } from '@shared/components/icons'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
 import { Switch } from '@shared/components/ui/switch'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { useClipboardCopy } from '@shared/hooks/useClipboardCopy'
 import { caps } from '@shared/lib/caps'
-import { cn } from '@shared/lib/cn'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
@@ -66,7 +65,6 @@ function ExperimentalFlagRow({
   onToggle
 }: ExperimentalFlagRowProps): React.ReactElement {
   const { t } = useTranslation()
-  const badgeClass = useCjkMonoSwap('text-micro font-mono')
   const isWeb = !caps.envWrite
   const { copied, failed, copy } = useClipboardCopy()
 
@@ -77,13 +75,13 @@ function ExperimentalFlagRow({
       helper={
         <span className="flex flex-col gap-0.5">
           <span>{helper}</span>
-          <span className="text-ink-fg-3">{restartHint}</span>
+          <span>{restartHint}</span>
           {/* 配置名只给要手改配置文件的人用，不平铺在页面上。 */}
           <button
             type="button"
             onClick={() => copy(envKey, envKey)}
             aria-label={t('settings.labs.copyConfigNameAria', { name: label })}
-            className="self-start text-ink-fg-3 underline-offset-2 hover:text-ink-fg-1 hover:underline"
+            className="min-h-6 self-start text-ink-fg-1 underline-offset-2 hover:text-ink-fg hover:underline"
           >
             {copied === envKey
               ? t('settings.labs.configNameCopied')
@@ -95,14 +93,7 @@ function ExperimentalFlagRow({
       }
       trailing={
         waitingForReopen ? (
-          <span
-            className={cn(
-              badgeClass,
-              'inline-flex items-center rounded-full border border-warn/30 bg-warn/10 px-1.5 py-0.5 text-warn'
-            )}
-          >
-            {t('settings.labs.waitingForReopen')}
-          </span>
+          <StatusText tone="warn">{t('settings.labs.waitingForReopen')}</StatusText>
         ) : undefined
       }
     >
@@ -172,13 +163,10 @@ export function LabsTab(): React.ReactElement {
         description={t('settings.labs.page.intro')}
       />
 
-      <div
-        role="status"
-        className="mb-[var(--settings-block-gap,1.75rem)] flex items-start gap-2.5 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2.5"
-      >
-        <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
-        <p className="text-aux leading-relaxed text-ink-fg-1">{t('settings.labs.warning')}</p>
-      </div>
+      <Surface role="status" className="mb-[var(--settings-block-gap)] flex items-start gap-2.5">
+        <TriangleAlert size={14} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+        <p className="text-aux text-ink-fg-1">{t('settings.labs.warning')}</p>
+      </Surface>
 
       <Section title={t('settings.labs.section')}>
         <ExperimentalFlagRow
@@ -218,7 +206,6 @@ export function LabsTab(): React.ReactElement {
         <AdvancedDisclosure
           label={t('settings.labs.advanced.label')}
           helper={t('settings.labs.advanced.helper')}
-          className="rounded-none border-0"
         >
           <ExperimentalFlagRow
             envKey="MAILAGENT_AG_UI_MIRROR"
