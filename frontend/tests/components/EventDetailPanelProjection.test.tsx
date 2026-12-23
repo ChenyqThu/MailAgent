@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// task 08-27 P4d — 日历详情抽屉按源分形态（共用外壳）:
+// task 08-27 P4d — 日历详情侧栏按源分形态（共用外壳）:
 //   ① matter 形态四样字段全部从事项详情端点就地算 —— 🔴「下一步」必须走
 //      `matterDerive.nextAction()` 从 items 派生，读 `matter.next_action`（清单端点才有的
 //      投影）在详情端点上恒空，fixture 里放了一条**诱饵**来钉死这一点；
@@ -9,7 +9,7 @@
 //      只测一向是恒绿装饰）。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import type { AgendaEntry, CalendarEventOccurrence } from '../../src/shared/api/types'
@@ -96,7 +96,8 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 
 vi.mock('@shared/state/toast', () => ({ toastSuccess: vi.fn(), toastError: vi.fn() }))
 
-import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
+import { EventDetailPanel } from '../../src/shared/components/calendar/EventDetailPanel'
+import { useAgendaEntryClick } from '../../src/shared/components/calendar/hooks/useAgendaEntryClick'
 import { useAgendaDetail } from '../../src/shared/state/calendar-agenda-detail'
 import { navEntry } from '../../src/shared/navigation/registry'
 import { useCommandContext } from '../../src/shared/state/command-context'
@@ -261,7 +262,7 @@ function matterDetail(over: Partial<MatterDetailResponse> = {}): MatterDetailRes
   }
 }
 
-function renderDrawer(
+function renderPanel(
   entry: AgendaEntry | null,
   occ: CalendarEventOccurrence | null = null,
   onClose: () => void = () => {}
@@ -272,7 +273,7 @@ function renderDrawer(
   })
   render(
     <QueryClientProvider client={qc}>
-      <EventDetailDrawer occurrence={occ} onClose={onClose} />
+      <EventDetailPanel occurrence={occ} onClose={onClose} />
     </QueryClientProvider>
   )
 }
@@ -293,9 +294,9 @@ afterEach(() => {
   useAgendaDetail.getState().close()
 })
 
-describe('EventDetailDrawer — matter 投影形态', () => {
+describe('EventDetailPanel — matter 投影形态', () => {
   test('四样字段: 下一步走 items 派生 (不是清单投影) · 负责人 · 阻塞点 · 最近进展', async () => {
-    renderDrawer(matterEntry())
+    renderPanel(matterEntry())
 
     await waitFor(() => expect(screen.getByText(/把终稿发给法务/)).toBeTruthy())
     // 🔴 派生来源钉死: 读 matter.next_action 的实现会在这里露出诱饵
@@ -311,21 +312,21 @@ describe('EventDetailDrawer — matter 投影形态', () => {
   })
 
   test('行动项条目在头部点名是哪一条', async () => {
-    renderDrawer(matterEntry({ id: 'matter-item:11', itemId: '11', title: '把终稿发给法务' }))
+    renderPanel(matterEntry({ id: 'matter-item:11', itemId: '11', title: '把终稿发给法务' }))
     await waitFor(() => expect(screen.getByText('行动项')).toBeTruthy())
     expect(screen.getAllByText('把终稿发给法务').length).toBeGreaterThan(0)
   })
 
   test('取不到详情 → 说清没取到 + 重新加载, 不留空壳', async () => {
     matterGet.mockRejectedValue(new Error('boom'))
-    renderDrawer(matterEntry())
+    renderPanel(matterEntry())
     await waitFor(() => expect(screen.getByText('没取到这件事的详情')).toBeTruthy())
     expect(screen.getByRole('button', { name: '重新加载' })).toBeTruthy()
   })
 
-  test('「去事项」跳转 + 关抽屉清槽位', async () => {
+  test('「去事项」跳转 + 关侧栏清槽位', async () => {
     const onClose = vi.fn()
-    renderDrawer(matterEntry(), null, onClose)
+    renderPanel(matterEntry(), null, onClose)
     await waitFor(() => expect(screen.getByRole('button', { name: /去事项/ })).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: /去事项/ }))
     expect(matterOpen).toHaveBeenCalledWith('MAT-3')
@@ -335,12 +336,12 @@ describe('EventDetailDrawer — matter 投影形态', () => {
   })
 })
 
-describe('EventDetailDrawer — 投影不给编辑与删除', () => {
+describe('EventDetailPanel — 投影不给编辑与删除', () => {
   // 🔴 同时有 occurrence（刚看过一场会）与投影时**投影在前**：mail 专属的编辑 / 删除 /
   // RSVP / 关联邮件一个都不许漏到投影形态上。少了这条前置，「没有编辑按钮」在
   // occurrence=null 的用例里是恒绿的（那时候本来就什么都不渲染）。
   test('matter 形态: 无编辑 / 删除 / RSVP, 说明要去哪里改', async () => {
-    renderDrawer(matterEntry(), occurrence())
+    renderPanel(matterEntry(), occurrence())
     await waitFor(() => expect(screen.getByText('事项排期')).toBeTruthy())
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull()
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull()
@@ -354,7 +355,7 @@ describe('EventDetailDrawer — 投影不给编辑与删除', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
     const ui = (occ: CalendarEventOccurrence | null): React.ReactElement => (
       <QueryClientProvider client={qc}>
-        <EventDetailDrawer occurrence={occ} onClose={() => {}} />
+        <EventDetailPanel occurrence={occ} onClose={() => {}} />
       </QueryClientProvider>
     )
     const { rerender } = render(ui(null))
@@ -370,14 +371,14 @@ describe('EventDetailDrawer — 投影不给编辑与删除', () => {
     })
     const { rerender } = render(
       <QueryClientProvider client={qc}>
-        <EventDetailDrawer occurrence={occurrence()} onClose={() => {}} />
+        <EventDetailPanel occurrence={occurrence()} onClose={() => {}} />
       </QueryClientProvider>
     )
     await waitFor(() => expect(screen.getByText('事项排期')).toBeTruthy())
 
     rerender(
       <QueryClientProvider client={qc}>
-        <EventDetailDrawer
+        <EventDetailPanel
           occurrence={{ ...occurrence(), ical_uid: 'uid-proj-43', summary: '另一场会' }}
           onClose={() => {}}
         />
@@ -389,7 +390,7 @@ describe('EventDetailDrawer — 投影不给编辑与删除', () => {
 
   test('agent 形态: 无编辑 / 删除, 说明要去哪里改', async () => {
     configState.agents = [reportAgent()]
-    renderDrawer(agentEntry(), occurrence())
+    renderPanel(agentEntry(), occurrence())
     await waitFor(() => expect(screen.getByText('Agent 排程')).toBeTruthy())
     expect(screen.queryByRole('button', { name: '编辑' })).toBeNull()
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull()
@@ -427,10 +428,10 @@ function reportAgent(over: Record<string, unknown> = {}): Record<string, unknown
   }
 }
 
-describe('EventDetailDrawer — agent 投影形态', () => {
+describe('EventDetailPanel — agent 投影形态', () => {
   test('这次要跑什么 + 触发规则 (排程句子)', async () => {
     configState.agents = [reportAgent()]
-    renderDrawer(agentEntry())
+    renderPanel(agentEntry())
     await waitFor(() => expect(screen.getByText('这次要跑什么')).toBeTruthy())
     expect(screen.getByText('每天早上把昨天的邮件收成一份日报')).toBeTruthy()
     expect(screen.getByText('触发规则')).toBeTruthy()
@@ -458,7 +459,7 @@ describe('EventDetailDrawer — agent 投影形态', () => {
         }
       })
     ]
-    renderDrawer(agentEntry({ agentId: 'custom-1' }))
+    renderPanel(agentEntry({ agentId: 'custom-1' }))
     await waitFor(() => expect(screen.getByText('触发规则')).toBeTruthy())
     expect(screen.getByText(/agents\.custom\.card\.triggerSchedule/)).toBeTruthy()
     expect(screen.getByText(/agents\.custom\.card\.triggerEmail.*已停用/)).toBeTruthy()
@@ -466,13 +467,13 @@ describe('EventDetailDrawer — agent 投影形态', () => {
 
   test('配置没取到 → 说清楚, 不渲染触发规则区', async () => {
     configState.agents = []
-    renderDrawer(agentEntry())
+    renderPanel(agentEntry())
     await waitFor(() => expect(screen.getByText('这个 Agent 的配置没取到')).toBeTruthy())
     expect(screen.queryByText('触发规则')).toBeNull()
   })
 })
 
-describe('EventDetailDrawer — 「上次跑的结果」是可缺省块', () => {
+describe('EventDetailPanel — 「上次跑的结果」是可缺省块', () => {
   test('自定义 agent 有 run → 渲染状态与摘要', async () => {
     configState.agents = [reportAgent({ id: 'custom-1', type: 'custom' })]
     runsState.runs = [
@@ -487,7 +488,7 @@ describe('EventDetailDrawer — 「上次跑的结果」是可缺省块', () => 
         durationSeconds: 61
       }
     ]
-    renderDrawer(agentEntry({ agentId: 'custom-1' }))
+    renderPanel(agentEntry({ agentId: 'custom-1' }))
     await waitFor(() => expect(screen.getByText('上次跑的结果')).toBeTruthy())
     expect(screen.getByText('扫了 34 封, 标了 6 封要回')).toBeTruthy()
   })
@@ -495,7 +496,7 @@ describe('EventDetailDrawer — 「上次跑的结果」是可缺省块', () => 
   test('自定义 agent 没有 run → 整段不渲染 (不写「暂无记录」)', async () => {
     configState.agents = [reportAgent({ id: 'custom-1', type: 'custom' })]
     runsState.runs = []
-    renderDrawer(agentEntry({ agentId: 'custom-1' }))
+    renderPanel(agentEntry({ agentId: 'custom-1' }))
     await waitFor(() => expect(screen.getByText('触发规则')).toBeTruthy())
     expect(screen.queryByText('上次跑的结果')).toBeNull()
   })
@@ -520,7 +521,7 @@ describe('EventDetailDrawer — 「上次跑的结果」是可缺省块', () => 
       created_at: null,
       generated_at: 1_756_700_000_000
     }
-    renderDrawer(agentEntry())
+    renderPanel(agentEntry())
     await waitFor(() => expect(screen.getByText('上次跑的结果')).toBeTruthy())
     expect(screen.getByText('昨天 12 封, 3 封等你回')).toBeTruthy()
     expect(screen.getByText(/已生成/)).toBeTruthy()
@@ -528,13 +529,13 @@ describe('EventDetailDrawer — 「上次跑的结果」是可缺省块', () => 
     cleanup()
     useAgendaDetail.getState().close()
     reportState.report = null
-    renderDrawer(agentEntry())
+    renderPanel(agentEntry())
     await waitFor(() => expect(screen.getByText('触发规则')).toBeTruthy())
     expect(screen.queryByText('上次跑的结果')).toBeNull()
   })
 
   test('⌘K 里只有「去事项」，没有编辑、删除和回复', async () => {
-    renderDrawer(matterEntry(), occurrence())
+    renderPanel(matterEntry(), occurrence())
     await waitFor(() => expect(screen.getByText('事项排期')).toBeTruthy())
     const groups = useCommandContext
       .getState()
@@ -546,10 +547,20 @@ describe('EventDetailDrawer — 「上次跑的结果」是可缺省块', () => 
 
   test('「去 Agent」跳团队域', async () => {
     configState.agents = [reportAgent()]
-    renderDrawer(agentEntry())
+    renderPanel(agentEntry())
     await waitFor(() => expect(screen.getByRole('button', { name: /去 Agent/ })).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: /去 Agent/ }))
     expect(navSpy).toHaveBeenLastCalledWith(expect.anything(), navEntry('agents'))
     expect(useAgendaDetail.getState().entry).toBeNull()
   })
+})
+
+test('在日历上点事项或 Agent 时刻：点别的换内容，再点同一个收起', () => {
+  const click = renderHook(() => useAgendaEntryClick(vi.fn(), [])).result.current
+  click(matterEntry())
+  click(agentEntry())
+  expect(useAgendaDetail.getState().entry?.source).toBe('agent')
+  // 后台重读之后是另一个对象，按 id 认。
+  click(agentEntry())
+  expect(useAgendaDetail.getState().entry).toBeNull()
 })

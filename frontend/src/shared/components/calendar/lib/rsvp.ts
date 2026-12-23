@@ -1,5 +1,5 @@
 // task 07-15 (v1.11.0 前修) — RSVP 渲染门控单源。
-// EventDetailDrawer 与 MeetingInviteCard 此前各持一份 normalizeEmail 副本
+// EventDetailPanel 与 MeetingInviteCard 此前各持一份 normalizeEmail 副本
 // (invite card 顶部原有「待收敛」注记); 空 organizer 时两处都按 attendee
 // 渲染 RSVP 三键, 点击必失败 (后端无收件人)。抽到这里两组件 import 同一实现。
 

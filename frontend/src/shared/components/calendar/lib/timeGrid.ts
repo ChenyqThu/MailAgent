@@ -10,7 +10,7 @@
 
 export const HOUR_PX = 48
 export const SNAP_MINUTES = 15
-/** 指针纵向位移超过它才算真拖拽 (以下都当点击, 照常开抽屉)。 */
+/** 指针纵向位移超过它才算真拖拽 (以下都当点击, 照常开详情)。 */
 export const DRAG_THRESHOLD_PX = 4
 /** 拖拽能把事件压到的最短时长。 */
 export const MIN_EVENT_MINUTES = 15

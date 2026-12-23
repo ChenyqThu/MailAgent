@@ -401,7 +401,6 @@
       "linkAction": "关联",
       "linkedToast": "已关联会议聊天",
       "linkFailed": "关联 Teams 聊天失败",
-      "notLinked": "暂未关联 Teams 会议聊天",
       "externalForbidden": "无权访问此外部租户会议记录或聊天",
       "linkSource": {
         "ics_xprop": "日程链接自动匹配",

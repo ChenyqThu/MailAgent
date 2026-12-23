@@ -1,53 +1,38 @@
-// 视觉复刻 mockup-calendar.html (2026-05-23) +
-// Phase 2.5 §11.5 (mockup-calendar-ops.html) — 副 status bar 重做.
+// 日历页：左边一列是工具栏加视图区，右边是日程详情侧栏 (EventDetailPanel)。侧栏从白板顶部
+// 开始，和工具栏并排；放不下时浮在视图区上面。
 //
-// 结构: toolbar + 视图区 (撑满剩余, 内含视图 + 内部
-// .statusbar 用户向 metric + ℹ️ 点开的同步详情).
-//
-// PageFrame 已经提供 TitleBar + Sidebar + StatusBar 三段; main override
-// 成 flex-col overflow-hidden 让视图区 own scroll, 避免双滚动条.
+// main 用 overflow-hidden，视图区自己滚动，避免双滚动条。
 
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 
 import { CalendarErrorBoundary } from '../calendar/CalendarErrorBoundary'
 import { qk } from '@shared/lib/queryKeys'
 import { CalendarPage } from '../calendar/CalendarPage'
 import { CalendarToolbar, type CalendarView } from '../calendar/CalendarToolbar'
-import { EventDetailDrawer } from '../calendar/EventDetailDrawer'
+import { EventDetailPanel } from '../calendar/EventDetailPanel'
 import { useCalendarShortcuts } from '../calendar/hooks/useCalendarShortcuts'
 import { useNudgeShortcuts } from '../calendar/hooks/useNudgeShortcuts'
 import { useEventReschedule } from '../calendar/hooks/useEventReschedule'
 import { useCalendarAgenda } from '../calendar/hooks/useCalendarAgenda'
 import {
-  pickSyncHead,
-  relativeTime,
   stepViewDate,
   useCalendarEventsInWindow,
   useCalendarNames,
-  useCalendarSyncStatus,
   useCalendarSyncTrigger,
   useNowTick
 } from '../calendar/hooks/useCalendarEvents'
 import { resolveMailOccurrence } from '../calendar/lib/agendaLayout'
 import { isPendingCreateUid } from '../calendar/lib/pendingWrites'
-import {
-  calendarSyncErrorKind,
-  calendarSyncErrorText,
-  openAccountSettings
-} from '../calendar/lib/calendarErrorText'
 import { calendarCapabilities } from '../calendar/lib/capabilities'
 import { eventDay, eventDays } from '../calendar/lib/eventDays'
-import { shortTime, ymd } from '../calendar/lib/format'
 import { nextJoinableMeeting, openMeetingLink } from '../calendar/lib/meeting-link'
-import { newEventDefaults, type NewEventDefaults } from '../calendar/lib/newEventDefaults'
+import { newEventDefaults } from '../calendar/lib/newEventDefaults'
 import { findLiveOccurrence } from '../calendar/lib/occurrence-key'
 import { canRsvpFor } from '../calendar/lib/rsvp'
 import { selectionFromExclusions } from '../calendar/lib/sourceTree'
-import { countInWindow, viewCountWindow, type ViewCountRange } from '../calendar/lib/viewCount'
 
 const caps = calendarCapabilities()
 import {
@@ -57,22 +42,15 @@ import {
   occurrenceKey,
   stepAnchor
 } from '../calendar/lib/key-nav'
-import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import {
   CalendarDaysIcon,
   ChevronLeft,
   ChevronRight,
-  Info,
   PlusIcon,
   RefreshCwIcon,
   RepeatIcon,
   Video
 } from '@shared/components/icons'
-import { Button } from '@shared/components/ui/button'
-import { Disclosure } from '@shared/components/ui/Disclosure'
-import { HoverTip } from '@shared/components/ui/HoverTip'
-import { Popover, PopoverContent, PopoverTrigger } from '@shared/components/ui/popover'
-import { StatusText } from '@shared/components/ui/StatusText'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
 import { useAgendaDetail } from '@shared/state/calendar-agenda-detail'
 import { useCalendarFocus, type CalendarFocusTarget } from '@shared/state/calendar-focus'
@@ -80,7 +58,7 @@ import { useCalendarTimeOverrides } from '@shared/state/calendar-time-override'
 import { useCalendarView } from '@shared/state/calendar-view'
 import { useMainBreadcrumb } from '@shared/state/main-breadcrumb'
 import { openNewEvent } from '@shared/state/new-event'
-import { AgendaView } from '../calendar/views/AgendaView'
+import { AgendaView, type AgendaViewHandle } from '../calendar/views/AgendaView'
 import { DayView } from '../calendar/views/DayView'
 import { MonthView } from '../calendar/views/MonthView'
 import { WeekView } from '../calendar/views/WeekView'
@@ -92,41 +70,6 @@ import { CALENDAR_VIEWS } from '@shared/router-instance'
 
 import { PageFrame } from './PageFrame'
 import { AssistantChatDock } from '@shared/assistant/modal/AssistantChatDock'
-
-// Lane D — 视图切换 cue: fade + x:±16 方向位移 (subtle, 非 parallax).
-// 方向按 CALENDAR_VIEWS 索引差符号推导: 前进 (索引增大) dir=+1 (新视图从右
-// x:+16 进), 后退 dir=-1 (从左). 切 view 时内部 view 分支整段 remount, 外层
-// 包裹 div (持 ref) key 不变 → 对包裹做新内容入场 fromTo (旧 DOM 已被 React
-// 同步替换, 无法退场动画; 入场淡入替换符合 §4.5 内容区瞬切语义).
-
-/** 状态栏「本周 N 个日程」：按视图说清数的是哪段时间。 */
-function eventCountText(t: TFunction, range: ViewCountRange, n: number): string {
-  switch (range) {
-    case 'today':
-      return t('calendar.statusbar.rangeCount.today', '今天 {n} 个日程', { n })
-    case 'day':
-      return t('calendar.statusbar.rangeCount.day', '这一天 {n} 个日程', { n })
-    case 'thisWeek':
-      return t('calendar.statusbar.rangeCount.thisWeek', '本周 {n} 个日程', { n })
-    case 'week':
-      return t('calendar.statusbar.rangeCount.week', '这一周 {n} 个日程', { n })
-    case 'thisMonth':
-      return t('calendar.statusbar.rangeCount.thisMonth', '本月 {n} 个日程', { n })
-    case 'month':
-      return t('calendar.statusbar.rangeCount.month', '这个月 {n} 个日程', { n })
-    case 'agenda':
-      return t('calendar.statusbar.rangeCount.agenda', '未来 14 天 {n} 个日程', { n })
-  }
-}
-
-function isoDateOnly(daysFromToday: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() + daysFromToday)
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
 
 /** 这一场在日历上显示在哪一天（刚改过期、还没同步回来的按新时间算）。 */
 function shownDay(occ: CalendarEventOccurrence): Date {
@@ -167,48 +110,58 @@ export function CalendarLayout(): React.ReactElement {
       m: currentDate.getMonth() + 1
     })
   )
-  // Phase 4·#1 —「按日历筛选」多选 (空 = 全部). client-side filter 不重 fetch.
-  //
-  // dogfood 轮 2 收敛: 权威状态迁到 calendar-view store 的**邮箱组排除集** ——
-  // 二级栏日历源树的邮箱组和这个下拉动的是同一份数据, 两处不许各存一套选中态.
-  // 这里只做「排除集 ⇄ 选中集」的换算: 三源视图 (月/日/周/日程) 直接读 store,
-  // 下拉与走老 events 端点的 j-k 巡航收这个投影.
+  // 选哪些日历：权威状态是 calendar-view store 的**邮箱组排除集**, 由来源栏写。三源视图
+  // (月/日/周/日程) 直接读 store; 走老 events 端点的 j-k 巡航收下面换算出来的选中集。
   const sources = useCalendarView((s) => s.sources)
   const excluded = useCalendarView((s) => s.excluded)
   const excludedMail = excluded.mail
-  // query-optional: 读不到时不显示「按日历筛选」；读取失败由二级栏的日历源面板说明并给「重新加载」。
+  // query-optional: 读取失败由来源栏说明并给「重新加载」。
   const { data: calendarNames } = useCalendarNames()
   const calendars = useMemo(() => calendarNames ?? [], [calendarNames])
   const selectedCalendars = useMemo(
     () => selectionFromExclusions(calendars, excludedMail),
     [calendars, excludedMail]
   )
-  const setSelectedCalendars = useCallback(
-    (next: string[]): void => {
-      useCalendarView.getState().setSelectedMembers('mail', calendars, next)
-    },
-    [calendars]
-  )
-  // F5 — 单一 active selected event, 4 view 通过 onSelect callback 上提.
-  // Drawer 跟着挂在 Layout 层 (单 mount), 切 view 不丢, deleteMut hook 不
-  // unmount → 修 Critical #4 deleteMut stale closure + 撤销可 reopen drawer.
+  // F5 — 单一 active selected event, 4 view 通过 onSelect callback 上提。详情侧栏挂在
+  // Layout 层 (单 mount), 切 view 不丢, 删除撤销后还能重新打开。
   const [active, setActive] = useState<CalendarEventOccurrence | null>(null)
-  // 2.7 (F18/UX-P0④) — j/k 巡航锚点, 与 active (drawer) 解耦: j/k 只动锚点
-  // 不开抽屉, Enter 才把锚点提升为 active. 点击事件两者同落 (j/k 从点击处续航).
+  // 2.7 (F18/UX-P0④) — j/k 巡航锚点, 与 active (详情) 解耦: 详情收着时 j/k 只动锚点,
+  // Enter 才把锚点提升为 active. 点击事件两者同落 (j/k 从点击处续航).
   const [anchor, setAnchor] = useState<CalendarEventOccurrence | null>(null)
   // 锚点在当前视图里的最新样子, 看不见 (翻走了 / 日历被关掉) 时为空。
   const anchorRef = useRef<CalendarEventOccurrence | null>(null)
 
-  const handleSelect = useCallback((occ: CalendarEventOccurrence): void => {
+  // 详情里现在是哪一场。投影条目 (事项 / Agent 排程) 开着时, j/k 也要换到日程上。
+  const activeRef = useRef<CalendarEventOccurrence | null>(null)
+
+  const openDetail = useCallback((occ: CalendarEventOccurrence): void => {
     setAnchor(occ)
     setActive(occ)
   }, [])
+  // 点日历上的日程：正在看的就是它时收起，否则换成它。
+  const handleSelect = useCallback((occ: CalendarEventOccurrence): void => {
+    const cur = activeRef.current
+    setAnchor(occ)
+    setActive(cur && occurrenceKey(cur) === occurrenceKey(occ) ? null : occ)
+  }, [])
+  // 打开事项或 Agent 时刻时, 原来选中的日程让位, 高亮和 ⌥ 方向键不再指着它。
+  useEffect(() => {
+    const unsubscribe = useAgendaDetail.subscribe((state) => {
+      if (state.entry === null) return
+      setActive(null)
+      setAnchor(null)
+    })
+    return () => {
+      unsubscribe()
+      useAgendaDetail.getState().close()
+    }
+  }, [])
 
   // 新建日程 (全局表单 NewEventHost), 先填的开始时间跟着正在看的日期。工具栏按钮、N 键、空态
-  // 按钮、双击共用。
+  // 按钮共用。
   const openCreate = useCallback(
-    (at?: NewEventDefaults): void =>
-      openNewEvent(at ?? newEventDefaults(view, useCalendarView.getState().currentDate, new Date())),
+    (): void =>
+      openNewEvent(newEventDefaults(view, useCalendarView.getState().currentDate, new Date())),
     [view]
   )
 
@@ -219,8 +172,9 @@ export function CalendarLayout(): React.ReactElement {
         // 周期会议表没有时间轴, 选中的那一场在这里无处显示。
         setActive(null)
         setAnchor(null)
+        useAgendaDetail.getState().close()
       } else if (anchorRef.current) {
-        // 选中和抽屉都留着, 新视图翻到那一场所在的日期。
+        // 选中和详情都留着, 新视图翻到那一场所在的日期。
         setCurrentDate(shownDay(anchorRef.current))
       }
       void navigate({ search: { view: v } })
@@ -228,9 +182,11 @@ export function CalendarLayout(): React.ReactElement {
     [navigate, view, setCurrentDate]
   )
 
-  // Lane D — 视图切换入场动画. 包裹 view 区的稳定容器 (key 不变, 内部 view
-  // remount), prevView 记上一视图算方向. reduced-motion 整段短路 (无 set/无 tween).
+  // 换视图时新视图原地淡入，不左右移动：日、周、月是同一段时间的不同画法，没有前后方向。
+  // 翻页的滑动在各视图里 (usePageTurn)。
   const viewScopeRef = useRef<HTMLDivElement>(null)
+  const agendaRef = useRef<AgendaViewHandle>(null)
+  const firstClickRef = useRef<EventTarget | null>(null)
   const prevViewRef = useRef<CalendarView>(view)
   const reduceMotion = useReducedMotion()
   useGSAP(
@@ -240,32 +196,17 @@ export function CalendarLayout(): React.ReactElement {
       const prev = prevViewRef.current
       prevViewRef.current = view
       if (reduceMotion || prev === view) return
-      const dir = Math.sign(CALENDAR_VIEWS.indexOf(view) - CALENDAR_VIEWS.indexOf(prev)) || 1
-      gsap.fromTo(
-        el,
-        { autoAlpha: 0, x: dir * 16 },
-        { autoAlpha: 1, x: 0, duration: DUR.base, overwrite: 'auto' }
-      )
+      gsap.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: DUR.fast, overwrite: 'auto' })
     },
     { dependencies: [view, reduceMotion], scope: viewScopeRef }
   )
 
   const { trigger: triggerSync, isPending: syncing } = useCalendarSyncTrigger()
-  const { data: syncStatus } = useCalendarSyncStatus()
   const now = useNowTick()
 
-  // §11.5 — 副 status bar 数据. recurring count: 90d 内 RRULE-bearing series (5min cache, mount auto fetch)
   const mailApi = useMailApi()
-  const recurringSince = useMemo(() => isoDateOnly(-90), [])
-  const { data: recurringList } = useQuery({
-    queryKey: qk.calendar.recurringStatus90d(recurringSince),
-    queryFn: () => mailApi.calendar.recurringDiscover({ since: recurringSince }),
-    staleTime: 5 * 60_000
-  })
-  const recurringCount = recurringList?.length ?? null
-
   // Lane C (#5) — 拖拽改期: mutation 挂在 Layout (撤销窗口内切视图不丢);
-  // userEmail 判组织者 (与 drawer 编辑门控同判据), 与 drawer 共用 settings 缓存.
+  // userEmail 判组织者 (与详情的编辑门控同判据), 与详情共用 settings 缓存.
   const reschedule = useEventReschedule()
   const { data: settings } = useQuery({
     queryKey: qk.settings.all(),
@@ -275,40 +216,21 @@ export function CalendarLayout(): React.ReactElement {
   const userEmail = settings?.userEmail ?? null
   const onReschedule = caps.write ? reschedule : undefined
 
-  // F19/Q6 — 健康优先选行统一走 pickSyncHead (与 CalendarViewEmpty 同源,
-  // 孤儿行场景不再上绿下红同屏矛盾; 工具条那处 sync-pill 08-27 P3 已退役).
-  const head = pickSyncHead(syncStatus)
-  const ctag = head?.ctag ?? null
-  const lastIso = head?.last_incremental_sync_at_iso ?? head?.last_full_sync_at_iso ?? null
-  const lastDate = lastIso ? new Date(lastIso) : null
-  const lastSyncLabel = lastDate
-    ? relativeTime(lastDate)
-    : t('calendar.statusbar.noSync', '尚未同步')
-  const lastError = head?.last_error ?? null
-  const calendarsLabel = head?.calendar_name ?? t('calendar.statusbar.calendarFallback', '日历')
-
   // 2.7 — j/k 巡航序列: Layout 用与当前视图相同的窗口参数跑同一
   // useCalendarEventsInWindow (同 queryKey → react-query 缓存命中, 零额外
   // IPC); recurring 无时间轴, enabled=false 不发查询也不参与巡航.
   const navWindow = useMemo(() => keyNavWindow(view, currentDate), [view, currentDate])
   const navRange = { fromIso: navWindow?.fromIso ?? '', toIso: navWindow?.toIso ?? '' }
-  // query-optional: 只给键盘巡航、抽屉跟新和定位用；读取失败由视图自己显示。
+  // query-optional: 只给键盘巡航、详情跟新和定位用；读取失败由视图自己显示。
   const { data: navEvents, isFetching: navFetching } = useCalendarEventsInWindow(
     navRange,
     selectedCalendars,
     navWindow !== null
   )
   // 视图实际画出来的同一份数据 (组开关和日历筛选都已生效)。
-  const agenda = useCalendarAgenda(navRange, sources, navWindow !== null, excluded)
-  const navEntries = agenda.data
-  // 状态栏只数这段时间里看得见的条数; 还在读、或显示的还是上一段时间的数据时不显示。
-  const countWindow = viewCountWindow(view, currentDate, new Date(now))
-  const eventCount =
-    countWindow && navEntries && !agenda.isPlaceholderData
-      ? { range: countWindow.range, n: countInWindow(navEntries, countWindow) }
-      : null
-  // 抽屉和高亮跟着最新数据走: 编辑、回复、改期同步回来之后, 点开时的快照已经过时 (例外场次
-  // 连 id 都会换)。抽屉里的日程不在当前窗口时沿用快照; 锚点不沿用, 否则按 Enter 会打开刚删掉的
+  const { data: navEntries } = useCalendarAgenda(navRange, sources, navWindow !== null, excluded)
+  // 详情和高亮跟着最新数据走: 编辑、回复、改期同步回来之后, 点开时的快照已经过时 (例外场次
+  // 连 id 都会换)。详情里的日程不在当前窗口时沿用快照; 锚点不沿用, 否则按 Enter 会打开刚删掉的
   // 日程。
   const liveActive = useMemo(
     () => active && ((navEvents && findLiveOccurrence(navEvents, active)) ?? active),
@@ -345,8 +267,6 @@ export function CalendarLayout(): React.ReactElement {
     anchorRef.current = liveAnchor
   }, [liveAnchor])
 
-  // 抽屉里现在是哪一场。投影条目 (事项 / Agent 排程) 开着时, j/k 也要换到日程上。
-  const activeRef = useRef<CalendarEventOccurrence | null>(null)
   useEffect(() => {
     activeRef.current = liveActive
   }, [liveActive])
@@ -416,11 +336,16 @@ export function CalendarLayout(): React.ReactElement {
   // useCallback 包 callback — 让 useCalendarShortcuts 的 keydown listener 不会
   // 每次 CalendarLayout re-render 都 unbind+re-bind (闭包问题 §4.5)
   // 2.7 — 日期步进/跳今天清巡航锚点 (窗口变了, 旧锚点大概率不在序列);
-  // active (drawer) 沿用现语义不动.
+  // active (详情) 沿用现语义不动.
   const handleToday = useCallback(() => {
+    if (view === 'agenda') {
+      // 列表从今天起往后排, 回到最上面就是今天。
+      agendaRef.current?.scrollToTop()
+      return
+    }
     setAnchor(null)
     setCurrentDate(new Date())
-  }, [setCurrentDate])
+  }, [view, setCurrentDate])
   const handlePrev = useCallback(() => {
     setAnchor(null)
     // store setter 无 updater 形态 — 从 store 现读再步进 (getState 不入 deps)。
@@ -443,7 +368,7 @@ export function CalendarLayout(): React.ReactElement {
     const next = stepAnchor(navSeqRef.current, cur ? occurrenceKey(cur) : null, dir, Date.now())
     if (!next) return
     setAnchor(next)
-    // 抽屉开着: 内容跟着换, 高亮和抽屉里始终是同一场。
+    // 详情开着: 内容跟着换, 高亮和详情里始终是同一场。
     if (activeRef.current || useAgendaDetail.getState().entry) setActive(next)
   }, [])
   const handleNextEvent = useCallback(() => stepEvent(1), [stepEvent])
@@ -465,7 +390,7 @@ export function CalendarLayout(): React.ReactElement {
     onNew: caps.write ? openCreate : undefined,
     onNextEvent: handleNextEvent,
     onPrevEvent: handlePrevEvent,
-    // 抽屉开着时 ↩ 是编辑，归抽屉。
+    // 详情开着时 ↩ 是编辑，归详情侧栏。
     onOpenSelected: active ? undefined : handleOpenSelected,
     hasDateNav
   })
@@ -480,12 +405,6 @@ export function CalendarLayout(): React.ReactElement {
         ? selected
         : null,
     onReschedule
-  )
-
-  // 抽屉关掉后焦点回到选中的日程。
-  const getReturnFocus = useCallback(
-    () => viewScopeRef.current?.querySelector<HTMLElement>('.is-selected') ?? null,
-    []
   )
 
   // ⌘K 里的日历命令。「加入会议」看的是此刻, 与正在看哪一周无关; 窗口取本周, 与周视图共用缓存。
@@ -519,7 +438,7 @@ export function CalendarLayout(): React.ReactElement {
         icon: PlusIcon,
         shortcut: 'calNewEvent',
         enabled: caps.write,
-        run: () => openCreate()
+        run: openCreate
       },
       // 与工具栏一致：列表从今天起、周期会议表没有时间轴，跳到今天、上一段、下一段在那里都没有意义。
       {
@@ -615,226 +534,112 @@ export function CalendarLayout(): React.ReactElement {
   )
 
   return (
-      <PageFrame
-        labelKey="nav.calendar"
-        mainClassName="flex-1 min-w-0 flex flex-col overflow-hidden"
-        rightDock={<AssistantChatDock />}
-      >
-        <CalendarToolbar
-          view={view}
-          onViewChange={setView}
-          currentDate={currentDate}
-          onDateChange={handleDateChange}
-          calendars={calendars}
-          selectedCalendars={selectedCalendars}
-          onSelectedCalendarsChange={setSelectedCalendars}
-          onCreate={() => openCreate()}
-          datePickerOpen={datePickerOpen}
-          onDatePickerOpenChange={setDatePickerOpen}
-        />
-      <div className="flex-1 min-h-0 border-t border-[var(--hairline)]">
-        <div className="h-full overflow-hidden flex flex-col">
-          <div ref={viewScopeRef} className="flex-1 min-h-0 overflow-hidden">
-            {/* F7 — 每个 view 套 CalendarErrorBoundary, 任一 view crash
-                (rrule 解析 / Date.parse NaN / IPC reject) 不冒到 PageFrame
-                黑屏整页. 切 view 时 view + Boundary 都 unmount 自动 reset. */}
-            {view === 'today' && (
-              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewDay', '日')}>
-                <DayView
-                  date={currentDate}
-                  onSelect={handleSelect}
-                  selectedKey={selectedKey}
-                  onReschedule={onReschedule}
-                  userEmail={userEmail}
-                  onCreate={onCreate}
-                />
-              </CalendarErrorBoundary>
-            )}
-            {view === 'week' && (
-              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewWeek', '周')}>
-                <WeekView
-                  date={currentDate}
-                  onSelect={handleSelect}
-                  selectedKey={selectedKey}
-                  onReschedule={onReschedule}
-                  userEmail={userEmail}
-                  onCreate={onCreate}
-                />
-              </CalendarErrorBoundary>
-            )}
-            {view === 'month' && (
-              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewMonth', '月')}>
-                <MonthView
-                  date={currentDate}
-                  onSelect={handleSelect}
-                  selectedKey={selectedKey}
-                  onCreate={onCreate}
-                />
-              </CalendarErrorBoundary>
-            )}
-            {view === 'agenda' && (
-              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewAgenda', '列表')}>
-                <AgendaView onSelect={handleSelect} selectedKey={selectedKey} onCreate={onCreate} />
-              </CalendarErrorBoundary>
-            )}
-            {view === 'recurring' && (
-              <CalendarErrorBoundary viewName={t('calendar.toolbar.viewRecurring', '周期会议')}>
-                <CalendarPage />
-              </CalendarErrorBoundary>
-            )}
-          </div>
-
-          {/* §11.5 — 副 status bar: 用户向 metric + ml-auto ℹ️ 点开的同步详情 */}
-          <div className="statusbar">
-            <div className="sb-metric">
-              {eventCount !== null && (
-                <>
-                  <span>{eventCountText(t, eventCount.range, eventCount.n)}</span>
-                  <span className="sb-sep">·</span>
-                </>
+    <PageFrame
+      labelKey="nav.calendar"
+      mainClassName="flex-1 min-w-0 overflow-hidden"
+      rightDock={<AssistantChatDock />}
+    >
+      <div className="relative flex h-full">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <CalendarToolbar
+            view={view}
+            onViewChange={setView}
+            currentDate={currentDate}
+            onDateChange={handleDateChange}
+            onToday={handleToday}
+            onSync={handleSync}
+            syncing={syncing}
+            onCreate={openCreate}
+            datePickerOpen={datePickerOpen}
+            onDatePickerOpenChange={setDatePickerOpen}
+          />
+          <div className="min-h-0 flex-1">
+            <div
+              ref={viewScopeRef}
+              className="h-full overflow-hidden"
+              onClickCapture={(evt) => {
+                if (evt.detail <= 1) {
+                  firstClickRef.current = evt.target
+                  return
+                }
+                // 双击一个日程只算点开它，第二下不再当成「再点一次收起」。
+                const shown = activeRef.current ?? useAgendaDetail.getState().entry
+                if (shown) evt.stopPropagation()
+              }}
+              onDoubleClickCapture={(evt) => {
+                // 点开侧栏后网格变窄，第二下可能落到别的格子上，不能当成在那里双击新建。
+                if (evt.target !== firstClickRef.current) evt.stopPropagation()
+              }}
+            >
+              {/* F7 — 每个 view 套 CalendarErrorBoundary, 任一 view crash
+                  (rrule 解析 / Date.parse NaN / IPC reject) 不冒到 PageFrame
+                  黑屏整页. 切 view 时 view + Boundary 都 unmount 自动 reset. */}
+              {view === 'today' && (
+                <CalendarErrorBoundary viewName={t('calendar.toolbar.viewDay', '日')}>
+                  <DayView
+                    date={currentDate}
+                    onSelect={handleSelect}
+                    selectedKey={selectedKey}
+                    onReschedule={onReschedule}
+                    userEmail={userEmail}
+                    onCreate={onCreate}
+                  />
+                </CalendarErrorBoundary>
               )}
-              {recurringCount !== null && (
-                <>
-                  <span>
-                    {t('calendar.statusbar.recurringCount', '{n} 个周期会议', {
-                      n: recurringCount
-                    })}
-                  </span>
-                  <span className="sb-sep">·</span>
-                </>
+              {view === 'week' && (
+                <CalendarErrorBoundary viewName={t('calendar.toolbar.viewWeek', '周')}>
+                  <WeekView
+                    date={currentDate}
+                    onSelect={handleSelect}
+                    selectedKey={selectedKey}
+                    onReschedule={onReschedule}
+                    userEmail={userEmail}
+                    onCreate={onCreate}
+                  />
+                </CalendarErrorBoundary>
               )}
-              {lastError ? (
-                <>
-                  <StatusText tone="fail">
-                    {t('calendar.statusbar.syncFailed', '同步失败：{cause}', {
-                      cause: calendarSyncErrorText(lastError, t)
-                    })}
-                  </StatusText>
-                  {calendarSyncErrorKind(lastError) === 'auth' ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 shrink-0 px-2"
-                      onClick={() => openAccountSettings(navigate)}
-                    >
-                      {t('calendar.error.reauth', '去重新登录')}
-                    </Button>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 shrink-0 px-2"
-                      disabled={syncing}
-                      onClick={handleSync}
-                    >
-                      {syncing
-                        ? t('calendar.empty.syncing', '同步中…')
-                        : t('calendar.error.retry', '重试')}
-                    </Button>
-                  )}
-                </>
-              ) : (
-                <span>
-                  {t('calendar.statusbar.autoSync', '自动同步')}{' '}
-                  <span className="sb-num">{lastSyncLabel}</span>
-                </span>
+              {view === 'month' && (
+                <CalendarErrorBoundary viewName={t('calendar.toolbar.viewMonth', '月')}>
+                  <MonthView
+                    date={currentDate}
+                    onSelect={handleSelect}
+                    selectedKey={selectedKey}
+                    onCreate={onCreate}
+                  />
+                </CalendarErrorBoundary>
+              )}
+              {view === 'agenda' && (
+                <CalendarErrorBoundary viewName={t('calendar.toolbar.viewAgenda', '列表')}>
+                  <AgendaView
+                    ref={agendaRef}
+                    onSelect={handleSelect}
+                    selectedKey={selectedKey}
+                    onCreate={onCreate}
+                  />
+                </CalendarErrorBoundary>
+              )}
+              {view === 'recurring' && (
+                <CalendarErrorBoundary viewName={t('calendar.toolbar.viewRecurring', '周期会议')}>
+                  <CalendarPage />
+                </CalendarErrorBoundary>
               )}
             </div>
-            <Popover>
-              <HoverTip asChild text={t('calendar.statusbar.popoverTitle', '同步详情')}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto h-6 w-6 shrink-0 px-0 text-ink-fg-2 data-[state=open]:bg-ink-fg/[0.08] data-[state=open]:text-ink-fg"
-                    aria-label={t('calendar.statusbar.popoverTitle', '同步详情')}
-                  >
-                    <Info strokeWidth={2} className="!size-3.5" />
-                  </Button>
-                </PopoverTrigger>
-              </HoverTip>
-              <PopoverContent
-                align="end"
-                side="top"
-                className="sb-pop"
-                aria-label={t('calendar.statusbar.popoverTitle', '同步详情')}
-              >
-                <div className="sb-pop-h">{t('calendar.statusbar.popoverTitle', '同步详情')}</div>
-                <div className="sb-pop-main">
-                  <div className="sb-pop-row">
-                    <span className="k">{t('calendar.statusbar.lastSync', '上次同步')}</span>
-                    <span className="v">
-                      {lastDate
-                        ? `${ymd(lastDate)} ${shortTime(lastDate.toISOString())}`
-                        : t('calendar.statusbar.noSync', '尚未同步')}
-                    </span>
-                  </div>
-                  <div className="sb-pop-row">
-                    <span className="k">{t('calendar.statusbar.syncRange', '同步范围')}</span>
-                    <span className="v">
-                      {t('calendar.statusbar.syncRangeValue', '过去 30 天到未来 180 天')}
-                    </span>
-                  </div>
-                  <div className="sb-pop-row">
-                    <span className="k">{t('calendar.statusbar.calendars', '日历')}</span>
-                    <span className="v">{calendarsLabel}</span>
-                  </div>
-                </div>
-                <Disclosure
-                  className="mt-2"
-                  title={t('calendar.drawer.techDetails', '技术详情')}
-                >
-                  <div className="sb-pop-row is-raw">
-                    <span className="k">bridge</span>
-                    <span className="v">DavMail · :1080</span>
-                  </div>
-                  <div className="sb-pop-row is-raw">
-                    <span className="k">last_full_sync</span>
-                    <span className="v">
-                      {head?.last_full_sync_at_iso
-                        ? head.last_full_sync_at_iso.replace('T', ' ').slice(0, 19)
-                        : '—'}
-                    </span>
-                  </div>
-                  <div className="sb-pop-row is-raw">
-                    <span className="k">ctag</span>
-                    <span className="v">{ctag ? ctag.slice(0, 8) : '—'}</span>
-                  </div>
-                  <div className="sb-pop-row is-raw">
-                    <span className="k">schema</span>
-                    <span className="v">calendar_event v15</span>
-                  </div>
-                  {lastError && (
-                    <div className="sb-pop-row is-raw">
-                      <span className="k">error</span>
-                      <span className="v">
-                        <CopyDetailsButton details={lastError} />
-                      </span>
-                    </div>
-                  )}
-                </Disclosure>
-              </PopoverContent>
-            </Popover>
           </div>
         </div>
-      </div>
 
-      {/* F5 — Drawer 单挂在 Layout 层, view 切换不卸载; undo 撤销可通过 onReopen
-          复活选中事件 */}
-      <EventDetailDrawer
-        occurrence={liveActive}
-        onClose={() => setActive(null)}
-        onReopen={(occ) => handleSelect(occ)}
-        getReturnFocus={getReturnFocus}
-        onReplaced={(occ) => {
-          // 保存期间抽屉可能已经被关掉 (切视图), 不把它重新打开。
-          setActive((cur) => cur && occ)
-          setAnchor((cur) => cur && occ)
-        }}
-      />
+        {/* F5 — 详情单挂在 Layout 层, view 切换不卸载; 撤销删除通过 onReopen 重新打开 */}
+        <EventDetailPanel
+          occurrence={liveActive}
+          onClose={() => setActive(null)}
+          onReopen={openDetail}
+          viewRef={viewScopeRef}
+          onReplaced={(occ) => {
+            // 保存期间详情可能已经收起 (切视图), 不把它重新打开。
+            setActive((cur) => cur && occ)
+            setAnchor((cur) => cur && occ)
+          }}
+        />
+      </div>
     </PageFrame>
   )
 }

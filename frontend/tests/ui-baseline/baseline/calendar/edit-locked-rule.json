@@ -1,15 +1,12 @@
 {
-  "日历": [
-    "button「关闭」"
-  ],
-  "日历 / 〈日程〉": [
+  "日历 / 日程详情": [
     "button「关闭」 快捷键 Escape",
-    "button「关联 Teams 聊天」",
-    "button「〈邮件主题行〉」",
+    "button「会前准备」",
+    "button「AI 跟进这场会」",
     "button「编辑」 快捷键 Meta+E",
     "button「删除…」 快捷键 Backspace",
-    "button「AI 跟进这场会」",
-    "button「会前准备」",
+    "button「〈邮件主题行〉」",
+    "button「关联 Teams 聊天」",
     "button「技术详情」"
   ],
   "日历 / 编辑日程": [

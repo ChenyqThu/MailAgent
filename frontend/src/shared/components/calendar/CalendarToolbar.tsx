@@ -1,38 +1,41 @@
-// task 08-27 P3 —— 工具条压成单行 (r2 calbar): 今天 · 视图▾ · ‹ › · 期间标题
-// … 源色点 (月视图) · 日历筛选 · 同步 · 新建日程。
+// 单行工具条：左边 今天 · ‹ › · 期间标题，右边 视图▾ · 同步 · 图例和同步详情 · 新建日程。
 //
 // - 没有大标题「日历」—— 导轨上已经高亮着, 工具条只留期间标题。
-// - view chips + GSAP 滑动 indicator → 下拉 (「月 ▾」), 单行放得下。
-// - sync-pill (上次同步 N 秒前 hover tip) 退役 —— 同一信息在 cal-card 底部
-//   statusbar 常驻, 工具条只留急刷按钮。
+// - 选哪些日历在来源栏 (CalendarSourcePanel), 这里不再放一份。来源栏收起时, 导轨上的
+//   「日历」悬停或按 → 能打开它的浮层。
+// - 同步失败写在同步按钮旁边: 来源栏收起时也要看得见, 而且只在这一处给「重试」。
 //
-// 接口不变 (view / onViewChange / currentDate / onDateChange …)。
 // CalendarView 类型从 router-instance 复用 (单一来源, 避免 enum 漂移)。
 
 import { useRef, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 
 import { MatterDatePicker } from '@shared/components/matters/MatterDatePicker'
 import { startOfLocalDay } from '@shared/components/matters/matterDatePresets'
-import { CalendarStatusLegend } from './CalendarStatusLegend'
+import { CalendarInfoPopover } from './CalendarInfoPopover'
 import { useBlockCalendarKeys } from './hooks/useCalendarShortcuts'
+import {
+  calendarSyncErrorKind,
+  calendarSyncErrorText,
+  openAccountSettings
+} from './lib/calendarErrorText'
 import { calendarCapabilities } from './lib/capabilities'
 
 const caps = calendarCapabilities()
-import { weekdayLong } from './lib/weekdays'
+import { dayAndWeekdayText, dayText } from './lib/format'
 import {
-  useCalendarSyncTrigger,
+  pickSyncHead,
+  useCalendarSyncStatus,
   startOfWeek,
   stepViewDate,
   addDays
 } from './hooks/useCalendarEvents'
-import type { AgendaSource } from '@shared/api/types'
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ListFilterIcon,
   Loader2,
   PlusIcon,
   RefreshCwIcon
@@ -40,22 +43,25 @@ import {
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useNowTick } from '@shared/hooks/useNowTick'
-import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { StatusText } from '@shared/components/ui/StatusText'
 import { cn } from '@shared/lib/cn'
+import type { ShortcutId } from '@shared/keymap'
 import { type CalendarView } from '@shared/router-instance'
-import { useCalendarView } from '@shared/state/calendar-view'
 
 // 兼容旧 import — 历史代码 `import { type CalendarView } from './CalendarToolbar'`
 export type { CalendarView }
 
-// F26 (阶段1·1.7) — 硬编码中文 t() 化; 周几走 weekdayLong 单源 (lib/weekdays)。
 function fmtRangeLabel(t: TFunction, view: CalendarView, d: Date): string {
-  if (view === 'today') return `${d.getMonth() + 1}/${d.getDate()} ${weekdayLong(t, d.getDay())}`
+  if (view === 'today') return dayAndWeekdayText(t, d)
   if (view === 'week') {
     const start = startOfWeek(d)
     const end = addDays(start, 6)
-    return `${start.getMonth() + 1}/${start.getDate()} – ${end.getMonth() + 1}/${end.getDate()}`
+    const endText =
+      start.getMonth() === end.getMonth()
+        ? t('calendar.shared.dayOfMonth', '{d} 日', { d: end.getDate() })
+        : dayText(t, end, false)
+    return `${dayText(t, start)} – ${endText}`
   }
   if (view === 'month')
     return t('calendar.shared.yearMonth', '{y} 年 {m} 月', {
@@ -66,15 +72,14 @@ function fmtRangeLabel(t: TFunction, view: CalendarView, d: Date): string {
   return t('calendar.toolbar.range.recurring', '全部周期会议')
 }
 
-const SOURCE_ORDER: readonly AgendaSource[] = ['mail', 'matter', 'agent']
-
 const VIEW_SHORTCUTS = {
   today: 'calViewDay',
   week: 'calViewWeek',
   month: 'calViewMonth',
-  agenda: 'calViewAgenda'
-} as const
-const MENU_VIEWS = Object.keys(VIEW_SHORTCUTS) as Array<keyof typeof VIEW_SHORTCUTS>
+  agenda: 'calViewAgenda',
+  recurring: 'calViewRecurring'
+} as const satisfies Record<CalendarView, ShortcutId>
+const MENU_VIEWS = Object.keys(VIEW_SHORTCUTS) as CalendarView[]
 
 const ICON_BUTTON = 'w-7 shrink-0 px-0 text-ink-fg-2'
 const BUTTON_ACTIVE = 'bg-ink-fg/[0.08] text-ink-fg'
@@ -84,12 +89,10 @@ interface Props {
   onViewChange: (v: CalendarView) => void
   currentDate: Date
   onDateChange: (d: Date) => void
-  /** Phase 4·#1 — 全部 calendar 名 (来自 useCalendarNames)。 */
-  calendars: string[]
-  /** Phase 4·#1 — 当前选中的 calendar (空 = 全部)。 */
-  selectedCalendars: string[]
-  /** Phase 4·#1 — 选择变化回调。 */
-  onSelectedCalendarsChange: (next: string[]) => void
+  /** 「今天」：翻到今天，列表视图里滚回最上面。 */
+  onToday: () => void
+  onSync: () => void
+  syncing: boolean
   /** 打开新建弹窗 (挂在 Layout, 与 N 键、空态按钮共用)。 */
   onCreate: () => void
   /** 「跳到某一天」的日期选择：点期间标题或 ⌘K「跳到日期…」打开。 */
@@ -102,18 +105,18 @@ export function CalendarToolbar({
   onViewChange,
   currentDate,
   onDateChange,
-  calendars,
-  selectedCalendars,
-  onSelectedCalendarsChange,
+  onToday,
+  onSync,
+  syncing,
   onCreate,
   datePickerOpen,
   onDatePickerOpenChange
 }: Props): React.ReactElement {
   const { t } = useTranslation()
-  const { trigger, isPending } = useCalendarSyncTrigger()
-  // P3 — 三源开关 (calendar-view store): 月视图工具条右簇的源色点与月网格同步变。
-  const sources = useCalendarView((s) => s.sources)
-  const setGroupAll = useCalendarView((s) => s.setGroupAll)
+  const navigate = useNavigate()
+  const { data: syncStatus } = useCalendarSyncStatus()
+  const head = pickSyncHead(syncStatus)
+  const syncError = head?.last_error ?? null
 
   const VIEW_LABELS: Record<CalendarView, string> = {
     today: t('calendar.toolbar.viewDay', '日'),
@@ -122,136 +125,54 @@ export function CalendarToolbar({
     agenda: t('calendar.toolbar.viewAgenda', '列表'),
     recurring: t('calendar.toolbar.viewRecurring', '周期会议')
   }
-  const SOURCE_LABELS: Record<AgendaSource, string> = {
-    mail: t('calendar.sources.mail', '邮箱日历'),
-    matter: t('calendar.sources.matter', '事项日历'),
-    agent: t('calendar.sources.agent', 'Agent 日历')
-  }
 
   const [viewMenuOpen, setViewMenuOpen] = useState(false)
   const viewTriggerRef = useRef<HTMLButtonElement>(null)
-  const viewItems: PopmenuItem[] = MENU_VIEWS.map((v) => ({
-    kind: 'radio',
-    id: v,
-    label: VIEW_LABELS[v],
-    checked: v === view,
-    shortcutId: VIEW_SHORTCUTS[v],
-    closeOnSelect: true,
-    onSelect: () => onViewChange(v)
-  }))
-
-  // 「周期会议」是排查同步到 Notion 用的表, 不和日 / 周 / 月 / 列表放在一起。
-  const moreItems: PopmenuItem[] = [
-    {
+  const viewItems: PopmenuItem[] = MENU_VIEWS.flatMap((v): PopmenuItem[] => {
+    const item: PopmenuItem = {
       kind: 'radio',
-      id: 'recurring',
-      label: VIEW_LABELS.recurring,
-      checked: view === 'recurring',
-      shortcutId: 'calViewRecurring',
+      id: v,
+      label: VIEW_LABELS[v],
+      checked: v === view,
+      shortcutId: VIEW_SHORTCUTS[v],
       closeOnSelect: true,
-      onSelect: () => onViewChange('recurring')
+      onSelect: () => onViewChange(v)
     }
-  ]
-
-  // Phase 4·#1 — calendar 多选筛选 dropdown (仅 >1 calendar 时显示)。
-  const [calFilterOpen, setCalFilterOpen] = useState(false)
-  const filterTriggerRef = useRef<HTMLButtonElement>(null)
-  const toggleCalendar = (name: string): void => {
-    const set = new Set(selectedCalendars)
-    if (set.has(name)) set.delete(name)
-    else set.add(name)
-    onSelectedCalendarsChange(Array.from(set))
-  }
-  const allSelected = sources.mail && selectedCalendars.length === 0
-  const filterItems: PopmenuItem[] = [
-    ...(sources.mail
-      ? []
-      : [
-          {
-            kind: 'action' as const,
-            id: 'show-mail',
-            label: t('calendar.toolbar.calendarFilter.showMail', '显示邮箱日历'),
-            onSelect: () => setGroupAll('mail', true)
-          },
-          { kind: 'separator' as const, id: 'show-mail-sep' }
-        ]),
-    {
-      kind: 'checkbox',
-      id: 'all',
-      label: t('calendar.toolbar.calendarFilter.all', '全部日历'),
-      checked: allSelected,
-      onToggle: () => onSelectedCalendarsChange([])
-    },
-    ...calendars.map((name) => ({
-      kind: 'checkbox' as const,
-      id: `cal:${name}`,
-      label: name,
-      checked: selectedCalendars.includes(name),
-      onToggle: () => toggleCalendar(name)
-    }))
-  ]
+    // 「周期会议」是排查同步到 Notion 用的表, 和按日期看的四个视图隔开。
+    return v === 'recurring' ? [{ kind: 'separator', id: 'recurring-sep' }, item] : [item]
+  })
 
   const showDateNav = view === 'today' || view === 'week' || view === 'month'
   const titleRef = useRef<HTMLButtonElement>(null)
   const now = useNowTick(60_000)
   const pickerOpen = datePickerOpen && showDateNav
   useBlockCalendarKeys(pickerOpen)
-  // P5 — 三源聚合接完日/周后, 源色点覆盖月/周/日三个网格视图 (agenda/recurring
-  // 仍是单源列表, 不画)。
-  const showSourceDots = view === 'today' || view === 'week' || view === 'month'
   const rangeLabel = fmtRangeLabel(t, view, currentDate)
-  const enabledSources = SOURCE_ORDER.filter((s) => sources[s])
 
   return (
-    // 工具栏窄于 620px 时收起来源色点和筛选按钮的文字，给期间标题让出位置。
-    // z-30：按宽度查询会让这一条自成一层，状态图例展开时要盖住下面的网格。
-    <div className="relative z-30 flex min-w-0 shrink-0 items-center gap-1 px-3 py-2 [container-type:inline-size]">
-      {/* 列表、周期会议视图里 T 不响应（没有日期可翻），这里也就不提示键位。 */}
-      <HoverTip
-        asChild
-        text={t('calendar.toolbar.todayTitle', '跳到今天')}
-        shortcut={showDateNav ? 'calToday' : undefined}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="shrink-0"
-          onClick={() => onDateChange(new Date())}
+    <div className="flex min-w-0 shrink-0 items-center gap-1 px-3 py-2 [container-type:inline-size]">
+      {view !== 'recurring' && (
+        // 列表视图里 T 不响应（没有日期可翻），这里也就不提示键位。
+        <HoverTip
+          asChild
+          text={t('calendar.toolbar.todayTitle', '跳到今天')}
+          shortcut={showDateNav ? 'calToday' : undefined}
         >
-          {t('calendar.toolbar.today', '今天')}
-        </Button>
-      </HoverTip>
-
-      {/* 视图下拉 — 「月 ▾」 */}
-      <HoverTip asChild text={t('calendar.toolbar.viewAria', '视图切换')}>
-        <Button
-          ref={viewTriggerRef}
-          type="button"
-          variant="ghost"
-          size="sm"
-          className={cn('shrink-0', viewMenuOpen && BUTTON_ACTIVE)}
-          onClick={() => setViewMenuOpen((v) => !v)}
-          aria-haspopup="menu"
-          aria-expanded={viewMenuOpen}
-        >
-          <span>{VIEW_LABELS[view]}</span>
-          <ChevronDown strokeWidth={2} className="!size-3.5 text-ink-fg-2" />
-        </Button>
-      </HoverTip>
-      <Popmenu
-        open={viewMenuOpen}
-        onClose={() => setViewMenuOpen(false)}
-        ariaLabel={t('calendar.toolbar.viewAria', '视图切换')}
-        items={viewItems}
-        triggerRef={viewTriggerRef}
-        width={200}
-        portal
-      />
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="shrink-0"
+            onClick={onToday}
+          >
+            {t('calendar.toolbar.today', '今天')}
+          </Button>
+        </HoverTip>
+      )}
 
       {/* date nav — agenda/recurring 隐藏 */}
       {showDateNav && (
-        <div className="flex shrink-0 items-center">
+        <div className="ml-1 flex shrink-0 items-center">
           <HoverTip
             asChild
             text={t('calendar.toolbar.prevTitle', '上一段时间')}
@@ -330,57 +251,33 @@ export function CalendarToolbar({
 
       {/* 右簇 */}
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        {/* 源色点 — 月/周/日网格视图; 关掉一组这里同步消失 */}
-        {showSourceDots && enabledSources.length > 0 && (
-          <span className="cal-src-dots [@container_(max-width:620px)]:hidden" aria-hidden>
-            {enabledSources.map((s) => (
-              <span key={s} className="cal-src-dot" data-src={s} title={SOURCE_LABELS[s]} />
-            ))}
-          </span>
-        )}
+        {/* 视图下拉 — 「月 ▾」 */}
+        <HoverTip asChild text={t('calendar.toolbar.viewAria', '视图切换')}>
+          <Button
+            ref={viewTriggerRef}
+            type="button"
+            variant="secondary"
+            size="sm"
+            className={cn('shrink-0', viewMenuOpen && BUTTON_ACTIVE)}
+            onClick={() => setViewMenuOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={viewMenuOpen}
+          >
+            <span>{VIEW_LABELS[view]}</span>
+            <ChevronDown strokeWidth={2} className="!size-3.5 text-ink-fg-2" />
+          </Button>
+        </HoverTip>
+        <Popmenu
+          open={viewMenuOpen}
+          onClose={() => setViewMenuOpen(false)}
+          ariaLabel={t('calendar.toolbar.viewAria', '视图切换')}
+          items={viewItems}
+          triggerRef={viewTriggerRef}
+          align="end"
+          width={200}
+          portal
+        />
 
-        {/* Phase 4·#1 — calendar 多选筛选 (仅多 calendar 用户显示)。P5 起 agenda
-            mail 条目带 calendarName, 筛选对三源数据同样生效 (只滤 mail;
-            matter/agent 恒显示), 控件恢复全视图常驻。 */}
-        {calendars.length > 1 && (
-          <>
-            <HoverTip asChild text={t('calendar.toolbar.calendarFilter.title', '按日历筛选')}>
-              <Button
-                ref={filterTriggerRef}
-                type="button"
-                variant="ghost"
-                size="sm"
-                className={cn((calFilterOpen || !allSelected) && BUTTON_ACTIVE)}
-                onClick={() => setCalFilterOpen((v) => !v)}
-                aria-haspopup="menu"
-                aria-expanded={calFilterOpen}
-              >
-                <ListFilterIcon />
-                <span className="[@container_(max-width:620px)]:sr-only">
-                  {!sources.mail
-                    ? t('calendar.toolbar.calendarFilter.hidden', '邮箱日历已隐藏')
-                    : allSelected
-                      ? t('calendar.toolbar.calendarFilter.all', '全部日历')
-                      : t('calendar.toolbar.calendarFilter.selected', '{n} 个日历', {
-                          n: selectedCalendars.length
-                        })}
-                </span>
-              </Button>
-            </HoverTip>
-            <Popmenu
-              open={calFilterOpen}
-              onClose={() => setCalFilterOpen(false)}
-              ariaLabel={t('calendar.toolbar.calendarFilter.ariaLabel', '日历筛选')}
-              items={filterItems}
-              triggerRef={filterTriggerRef}
-              align="end"
-              width={240}
-              portal
-            />
-          </>
-        )}
-
-        {/* sync — icon-only 急刷; 上次同步/错误态常驻在底部 statusbar */}
         <HoverTip
           asChild
           text={t('calendar.toolbar.syncTitle', '立即同步日历（平时每分钟自动同步一次）')}
@@ -392,20 +289,40 @@ export function CalendarToolbar({
             size="sm"
             className={ICON_BUTTON}
             onClick={() => {
-              if (!isPending) trigger({ full: true })
+              if (!syncing) onSync()
             }}
-            aria-disabled={isPending || undefined}
-            aria-busy={isPending || undefined}
+            aria-disabled={syncing || undefined}
+            aria-busy={syncing || undefined}
             aria-label={t('calendar.toolbar.syncBtn', '同步')}
           >
-            {isPending ? <Loader2 className="animate-spin" /> : <RefreshCwIcon />}
+            {syncing ? <Loader2 className="animate-spin" /> : <RefreshCwIcon />}
           </Button>
         </HoverTip>
+        {syncError !== null && (
+          <div className="flex shrink-0 items-center">
+            <HoverTip asChild text={calendarSyncErrorText(syncError, t)}>
+              <StatusText tone="fail">{t('calendar.statusbar.syncFailed', '同步失败')}</StatusText>
+            </HoverTip>
+            {calendarSyncErrorKind(syncError) === 'auth' ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => openAccountSettings(navigate)}
+              >
+                {t('calendar.error.reauth', '去重新登录')}
+              </Button>
+            ) : (
+              <Button type="button" variant="ghost" size="sm" disabled={syncing} onClick={onSync}>
+                {syncing
+                  ? t('calendar.empty.syncing', '同步中…')
+                  : t('calendar.error.retry', '重试')}
+              </Button>
+            )}
+          </div>
+        )}
 
-        {/* F3 (阶段2·2.6) — 状态形态图例入口 (hover/focus 显示 tip) */}
-        <CalendarStatusLegend />
-
-        <OverflowMenu items={moreItems} label={t('common.more', '更多')} />
+        <CalendarInfoPopover head={head} />
 
         {/* 阶段 3 (#11) — caps.write 门控 (serve-api 写端点就绪后两端可用)。 */}
         {caps.write && (
@@ -416,7 +333,16 @@ export function CalendarToolbar({
           >
             <Button type="button" size="sm" className="ml-1 shrink-0" onClick={onCreate}>
               <PlusIcon className="!size-3.5" />
-              <span>{t('calendar.toolbar.newBtn', '新建日程')}</span>
+              {/* 放不下时先收起这几个字，把地方留给期间标题。 */}
+              <span
+                className={
+                  syncError === null
+                    ? '[@container_(max-width:510px)]:sr-only'
+                    : '[@container_(max-width:680px)]:sr-only'
+                }
+              >
+                {t('calendar.toolbar.newBtn', '新建日程')}
+              </span>
             </Button>
           </HoverTip>
         )}

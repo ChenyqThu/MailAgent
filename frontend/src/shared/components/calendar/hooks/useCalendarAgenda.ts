@@ -48,7 +48,7 @@ export function useCalendarAgenda(
   opts: { fromIso: string; toIso: string },
   sources?: Readonly<Record<AgendaSource, boolean>>,
   enabled = true,
-  /** 成员级排除集 (二级栏日历源树 / 「按日历筛选」下拉的同一份状态)。 */
+  /** 成员级排除集 (二级栏日历源树的勾选)。 */
   excluded?: CalendarMemberExclusions
 ): {
   data: AgendaEntry[] | undefined

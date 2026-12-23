@@ -99,9 +99,7 @@ export function AgendaPop({
       if (e.key === 'Escape') onClose()
     }
     const onMouseDown = (e: MouseEvent): void => {
-      const target = e.target
-      if (!(target instanceof Element)) return
-      if (popRef.current?.contains(target) || target.closest('[data-ui-drawer]')) return
+      if (!(e.target instanceof Element) || popRef.current?.contains(e.target)) return
       onClose()
     }
     window.addEventListener('keydown', onKeyDown)

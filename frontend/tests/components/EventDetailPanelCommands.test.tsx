@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 详情抽屉开着时：⌘K 里有这场日程的对象命令（按角色给编辑、删除或接受、暂定、拒绝，周期会议写明
+// 详情侧栏开着时：⌘K 里有这场日程的对象命令（按角色给编辑、删除或接受、暂定、拒绝，周期会议写明
 // 「仅这一场」）；编辑键是 ↩ 和 ⌘E；详情读不到时说清楚并给重试。用真实文案跑。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -40,7 +40,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import i18n from '../../src/shared/i18n'
-import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
+import { EventDetailPanel } from '../../src/shared/components/calendar/EventDetailPanel'
 import { __resetPendingRsvps } from '../../src/shared/components/calendar/hooks/useEventRsvp'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { usesCommandKey } from '../../src/shared/lib/formatShortcut'
@@ -77,12 +77,12 @@ function occ(over: Partial<CalendarEventOccurrence> = {}): CalendarEventOccurren
   }
 }
 
-function renderDrawer(o: CalendarEventOccurrence): void {
+function renderPanel(o: CalendarEventOccurrence): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   qc.setQueryData(['settings'], { userEmail: ME })
   render(
     <QueryClientProvider client={qc}>
-      <EventDetailDrawer occurrence={o} onClose={() => {}} />
+      <EventDetailPanel occurrence={o} onClose={() => {}} />
     </QueryClientProvider>
   )
 }
@@ -119,7 +119,7 @@ afterEach(() => {
 
 describe('⌘K 里的对象命令', () => {
   test('组织者: 编辑、AI、删除，组标题写这场日程', async () => {
-    renderDrawer(occ({ url: 'https://zoom.us/j/1' }))
+    renderPanel(occ({ url: 'https://zoom.us/j/1' }))
     await ready('编辑')
     const g = group()!
     expect(g.title).toBe('这场日程 · 架构评审会')
@@ -140,7 +140,7 @@ describe('⌘K 里的对象命令', () => {
 
   test('组织者: 「推后 15 分钟」和 ⌥↓ 走同一条改期，进撤销窗口', async () => {
     const start = Date.now() + 2 * 3_600_000
-    renderDrawer(
+    renderPanel(
       occ({
         occurrence_start_iso: new Date(start).toISOString(),
         occurrence_end_iso: new Date(start + 3_600_000).toISOString()
@@ -154,13 +154,13 @@ describe('⌘K 里的对象命令', () => {
   })
 
   test('全天日程没有改期命令', async () => {
-    renderDrawer(occ({ is_all_day: true }))
+    renderPanel(occ({ is_all_day: true }))
     await ready('编辑')
     expect(group()!.labels).not.toContain('推后 15 分钟')
   })
 
   test('与会者: 接受 / 暂定 / 拒绝，周期会议写明仅这一场；没有编辑和删除', async () => {
-    renderDrawer(
+    renderPanel(
       occ({ organizer: BOSS, response_status: 'NEEDS-ACTION', is_recurrence_instance: true })
     )
     await waitFor(() => expect(group()?.labels).toContain('接受（仅这一场）'))
@@ -177,7 +177,7 @@ describe('⌘K 里的对象命令', () => {
   })
 
   test('会已经开始: 不给「会前准备」', async () => {
-    renderDrawer(
+    renderPanel(
       occ({
         occurrence_start_iso: new Date(Date.now() - 60_000).toISOString(),
         occurrence_end_iso: new Date(Date.now() + 3_600_000).toISOString()
@@ -190,15 +190,15 @@ describe('⌘K 里的对象命令', () => {
 
 describe('编辑键', () => {
   test('⌘E 打开编辑', async () => {
-    renderDrawer(occ())
+    renderPanel(occ())
     await ready('编辑')
     const mod = usesCommandKey() ? { metaKey: true } : { ctrlKey: true }
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'e', ...mod })
     expect(await screen.findByText('编辑日程')).toBeTruthy()
   })
 
-  test('焦点在抽屉里按 ↩ 打开编辑；单按 E 不再编辑', async () => {
-    renderDrawer(occ())
+  test('焦点在侧栏里按 ↩ 打开编辑；单按 E 不再编辑', async () => {
+    renderPanel(occ())
     await ready('编辑')
     await waitFor(() => expect(document.activeElement?.textContent).toBe('架构评审会'))
     fireEvent.keyDown(document.activeElement!, { key: 'e' })
@@ -212,7 +212,7 @@ describe('详情读不到', () => {
   test('描述那一行说没读到，并给「重新加载」', async () => {
     detailState.data = undefined
     detailState.isError = true
-    renderDrawer(occ())
+    renderPanel(occ())
     expect(await screen.findByText('没读到描述和重复规则')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
     expect(detailRefetch).toHaveBeenCalledTimes(1)
@@ -232,7 +232,7 @@ describe('刚改过、还没同步回来', () => {
         { email: 'bob@x.test', name: 'Bob' }
       ]
     })
-    renderDrawer(o)
+    renderPanel(o)
     expect(await screen.findByText('新议程')).toBeTruthy()
     expect(screen.queryByText('旧议程')).toBeNull()
     expect(screen.getByText(/Bob/)).toBeTruthy()

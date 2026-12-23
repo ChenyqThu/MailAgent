@@ -425,7 +425,7 @@ export function EventFormModal({
           ]
         })
 
-  /** 编辑已经保存（或进了撤销窗口）：同步回来之前，日历和抽屉先按新值显示。这一场换了身份
+  /** 编辑已经保存（或进了撤销窗口）：同步回来之前，日历和侧栏先按新值显示。这一场换了身份
    *  （整个系列改了时间、从这一场起拆成新系列）时返回换上去的那一场，由调用方交给 onReplaced。 */
   const showSaved = (
     occ: CalendarEventOccurrence,
@@ -727,7 +727,7 @@ export function EventFormModal({
   }
 
   /** 有与会者的日程：Exchange 一收到修改就会通知与会者，所以先按新值显示、给撤销窗口，到点才真正
-   *  保存。撤销 = 请求从未发出。改动生效期间抽屉和日历显示新值，撤销或失败时退回。 */
+   *  保存。撤销 = 请求从未发出。改动生效期间侧栏和日历显示新值，撤销或失败时退回。 */
   const scheduleUpdate = (scope: RecurrenceScope | null): void => {
     if (!occurrence) return
     const occ = occurrence
@@ -893,7 +893,7 @@ export function EventFormModal({
     { allowInEditable: true, enabled: open && !scopeDialogOpen }
   )
 
-  // Esc 在 capture 阶段处理，只关这一层，不连带关掉下面的抽屉。
+  // Esc 在 capture 阶段处理，只关这一层，不连带关掉下面的侧栏。
   useEffect(() => {
     // 范围选择开着时 Esc 归它。
     if (!open || scopeDialogOpen) return
@@ -906,8 +906,7 @@ export function EventFormModal({
       if (target?.closest('[role="combobox"][aria-expanded="true"]')) return
       // 焦点在叠在上面的弹层（如 ⌘K）里：归它。
       const layer = target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')
-      const below = layer?.parentElement?.hasAttribute('data-ui-drawer')
-      if (layer && layer !== modalRef.current && !below) return
+      if (layer && layer !== modalRef.current) return
       e.preventDefault()
       e.stopPropagation()
       requestClose()

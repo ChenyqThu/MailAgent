@@ -7,7 +7,7 @@
 //   4. 回复立即生效, 撤销窗口结束才调 eventRsvp; 周期会议按场次回复;
 //   5. in_calendar=false → 三键禁用 + 「尚未同步到日历」提示;
 //   6. 无重叠 → 「无冲突」chip。
-// mock 模式照 CalendarViewsError.test.tsx / EventDetailDrawerRsvp.test.tsx。
+// mock 模式照 CalendarViewsError.test.tsx / EventDetailPanelRsvp.test.tsx。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'

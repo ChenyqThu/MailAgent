@@ -1,8 +1,5 @@
 {
-  "日历": [
-    "button「关闭」"
-  ],
-  "日历 / Release helper": [
+  "日历 / 日程详情": [
     "button「关闭」 快捷键 Escape",
     "button「去 Agent」",
     "button「技术详情」"

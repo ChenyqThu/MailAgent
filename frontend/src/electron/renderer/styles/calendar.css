@@ -479,9 +479,8 @@
   font-weight: 600;
 }
 
-/* 来源色画成实心时（圆点、勾选框、色条）往灰里收一些，浅底上的不用。 */
+/* 来源色画成实心时（勾选框、色条）往灰里收一些，浅底上的不用。 */
 .m-evt-bar,
-.cal-src-dot,
 .cal-src-check {
   --src-solid: color-mix(in oklab, rgb(var(--src)) 68%, rgb(var(--ink-fg-3)));
 }
@@ -581,25 +580,9 @@
   border-radius: var(--r-tag);
 }
 
-/* 工具条右簇源色点 (月视图) — 关掉一组同步消失。 */
-.cal-src-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 2px;
-}
-.cal-src-dot {
-  --src: var(--cal-src-mail);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--src-solid);
-}
-.cal-src-dot[data-src='matter'] { --src: var(--cal-src-matter); }
-.cal-src-dot[data-src='agent'] { --src: var(--cal-src-agent); }
-
-/* 日历域二级栏 = 分组日历树 (CalendarSourcePanel, dogfood 轮 2 起小月历退役)。
- * 组头一行 + 组内成员各一行 (邮箱日历名 / 事项 / 智能体), 都是 role=checkbox。 */
+/* 日历域二级栏 = 分组日历树 (CalendarSourcePanel)。组头两行：组名加粗，说明在下面一行；
+ * 组内成员各一行 (邮箱日历名 / 事项 / 智能体), 都是 role=checkbox。勾选框的颜色就是日历上
+ * 这一组日程的颜色。 */
 .cal-srctree {
   display: flex;
   flex-direction: column;
@@ -614,6 +597,7 @@
 .cal-src-row {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   height: 28px;
   padding: 0 8px;
@@ -651,17 +635,24 @@
   flex-shrink: 0;
 }
 .cal-src-row.is-off .cal-src-label { color: rgb(var(--ink-fg-3)); }
-.cal-src-row.is-group .cal-src-label { font-weight: 600; }
+.cal-src-row.is-group {
+  align-items: flex-start;
+  height: auto;
+  padding-block: 4px;
+  line-height: 18px;
+}
+.cal-src-row.is-group .cal-src-check { margin-top: 1px; }
+.cal-src-row.is-group .cal-src-label { display: block; font-weight: 600; color: rgb(var(--ink-fg)); }
+.cal-src-row.is-group.is-off .cal-src-label { color: rgb(var(--ink-fg-3)); }
 .cal-src-hint {
-  margin-left: auto;
+  display: block;
   font-size: 13px;
-  color: rgb(var(--ink-fg-3));
+  color: rgb(var(--ink-fg-2));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 成员行 —— 缩进到组头文字下方; 事项/日历名可以很长, 这里的 label 要能截断
- * (组头那侧是定长文案 + 右对齐 hint, 两者的伸缩规则不同)。 */
+/* 成员行 —— 缩进到组头文字下方; 事项/日历名可以很长, 要能截断。 */
 .cal-src-row.is-member { padding-left: 32px; }
 .cal-src-row.is-member .cal-src-label {
   flex: 1;
@@ -908,30 +899,37 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
     filter: blur(0);
   }
 }
-/* F3 (阶段2·2.6) — 事件状态图例: toolbar info 入口, CSS-only hover tip
- * 模式 (加 :focus-within 键盘可达)。swatch 用与消费面同款形态配方,
- * 图例即样本。 */
-.cal-legend { position: relative; }
-.cal-legend-tip {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 240px;
-  z-index: 70;
+/* 工具栏的「图例和同步详情」(CalendarInfoPopover)：上面图例，下面同步详情。图例的
+ * swatch 用与消费面同款形态配方, 图例即样本。 */
+.cal-info {
+  width: 288px;
   border-radius: var(--r-pop);
   padding: 11px 13px;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-4px);
-  transition:
-    opacity 120ms cubic-bezier(0.4, 0, 0.2, 1),
-    transform 120ms cubic-bezier(0.4, 0, 0.2, 1);
-  text-align: left;
 }
-.cal-legend:hover .cal-legend-tip,
-.cal-legend:focus-within .cal-legend-tip {
-  opacity: 1;
-  transform: translateY(0);
+.cal-info-h {
+  font-size: 13px;
+  color: rgb(var(--ink-fg));
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.cal-info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13px;
+  padding: 3px 0;
+  color: rgb(var(--ink-fg-2));
+}
+.cal-info-row .k { flex-shrink: 0; }
+.cal-info-row.is-raw {
+  font-family: ui-monospace, 'SF Mono', monospace;
+  font-size: 11px;
+}
+.cal-info-row .v {
+  color: rgb(var(--ink-fg-1));
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 .cal-legend-row {
   display: flex;
@@ -946,35 +944,29 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
   flex-shrink: 0;
   box-sizing: border-box;
 }
+/* 色块和网格里的卡片同一套画法。 */
 .cal-legend-swatch[data-kind='tentative'] {
   background: repeating-linear-gradient(
-    135deg,
-    rgb(var(--cal-src-mail) / 0.26) 0 3px,
-    rgb(var(--cal-src-mail) / 0.1) 3px 7px
+    -45deg,
+    rgb(var(--cal-src-mail) / 0.22) 0 6px,
+    rgb(var(--ink-1)) 6px 10px
   );
 }
 .cal-legend-swatch[data-kind='needs-action'] {
-  background: rgb(var(--cal-src-mail) / 0.15);
-  box-shadow: inset 0 0 0 1px rgb(var(--cal-src-mail));
+  background: rgb(var(--ink-1));
+  box-shadow: inset 0 0 0 1px rgb(var(--ink-fg-3));
 }
-.cal-legend-swatch[data-kind='declined'] {
-  background: rgb(var(--c-norm) / 0.12);
-}
-.cal-legend-swatch[data-kind='cancelled'] {
-  background: rgb(var(--c-low) / 0.07);
+.cal-legend-swatch:is([data-kind='declined'], [data-kind='cancelled']) {
+  background: rgb(var(--cal-src-mail) / 0.22);
+  opacity: 0.55;
 }
 .cal-legend-label {
   font-size: 13px;
   color: rgb(var(--ink-fg));
   white-space: nowrap;
 }
-.cal-legend-label[data-kind='declined'] {
+.cal-legend-label:is([data-kind='declined'], [data-kind='cancelled']) {
   text-decoration: line-through;
-  color: rgb(var(--c-norm));
-}
-.cal-legend-label[data-kind='cancelled'] {
-  text-decoration: line-through;
-  color: rgb(var(--c-low));
 }
 .cal-legend-shape {
   font-size: 13px;
@@ -1036,57 +1028,3 @@ html[data-theme-vt='circle-blur']::view-transition-new(root) {
 .btn-primary:hover:not(:disabled) { background: rgb(var(--c-accent-hi)); }
 .btn-primary:active { transform: scale(0.985); }
 .btn-primary:disabled { opacity: 0.6; cursor: wait; }
-
-/* ── 底部状态条 (用户向 metric + ℹ️ 点开的同步详情) ── */
-.statusbar {
-  height: 32px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  gap: 8px;
-  border-top: 1px solid var(--hairline);
-}
-.sb-metric {
-  min-width: 0;
-  font-size: 13px;
-  color: rgb(var(--ink-fg-2));
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.sb-metric > :not(.text-fail) { flex-shrink: 0; white-space: nowrap; }
-.sb-num {
-  font-variant-numeric: tabular-nums;
-}
-.sb-sep { color: rgb(var(--ink-fg-3)); }
-.sb-pop {
-  width: 288px;
-  border-radius: var(--r-pop);
-  padding: 11px 13px;
-}
-.sb-pop-h {
-  font-size: 13px;
-  color: rgb(var(--ink-fg));
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-.sb-pop-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 14px;
-  font-size: 13px;
-  padding: 3px 0;
-  color: rgb(var(--ink-fg-2));
-}
-.sb-pop-row .k { flex-shrink: 0; color: rgb(var(--ink-fg-3)); }
-.sb-pop-row.is-raw {
-  font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 11px;
-}
-.sb-pop-row .v {
-  color: rgb(var(--ink-fg-1));
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  overflow-wrap: anywhere;
-}

@@ -19,10 +19,8 @@
   "日历": [
     "button「今天」",
     "button「列表」",
-    "button「全部日历」",
     "button「同步」 快捷键 Meta+R",
-    "button「日程状态图例」",
-    "button「更多」",
+    "button「图例和同步详情」",
     "button「新建日程」 快捷键 N",
     "button「全天 〈日程〉」",
     "button「09:00 Release helper Agent」",
@@ -30,7 +28,6 @@
     "button「〈任务行〉」",
     "button「全天 〈日程〉 暂定」",
     "button「〈事项内容行〉」",
-    "button「〈事项行〉」",
-    "button「同步详情」"
+    "button「〈事项行〉」"
   ]
 }

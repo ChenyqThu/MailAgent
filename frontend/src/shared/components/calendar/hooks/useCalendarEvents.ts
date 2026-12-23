@@ -136,7 +136,7 @@ export function useCalendarEvent(opts: EventGetOpts | null): {
     enabled: !!opts && !!opts.icalUid,
     staleTime: 60_000,
     // 切换选中事件 (queryKey 含 icalUid/recurrenceId) 时旧详情留屏直到新详情
-    // ready, 配合 drawer 骨架: isLoading 仅首次为 true, 后续切换走 isFetching.
+    // ready, 配合详情骨架: isLoading 仅首次为 true, 后续切换走 isFetching.
     placeholderData: keepPreviousData
   })
   return {
@@ -147,7 +147,8 @@ export function useCalendarEvent(opts: EventGetOpts | null): {
   }
 }
 
-export function useCalendarSyncStatus(): {
+/** `poll: false` 只在缓存过期时取一次，之后跟着别处的轮询更新。 */
+export function useCalendarSyncStatus({ poll = true }: { poll?: boolean } = {}): {
   data: CalendarSyncStateItem[] | undefined
   isLoading: boolean
   refetch: () => void
@@ -159,7 +160,7 @@ export function useCalendarSyncStatus(): {
     queryKey: CALENDAR_SYNC_STATUS_KEY,
     queryFn: () => mailApi.calendar.syncStatus(),
     staleTime: 30_000,
-    refetchInterval: refetchIntervalMs
+    refetchInterval: poll && refetchIntervalMs
   })
   return {
     data: q.data,
@@ -172,12 +173,18 @@ export function useCalendarSyncStatus(): {
  *  选它, 避免后端残留的孤儿行 (端口配错期间用 fallback 假名 'calendar' 建的行带
  *  旧错, 字母序排在真实 '日历' 前) 被盲取 [0] → 指示灯误报常红. 后端
  *  clear_stale_errors 清孤儿根治; 此处兜底, 新孤儿出现也不误报.
- *  Layout 副 status bar / CalendarViewEmpty 两处消费必须同源 (F19: 曾各写一遍,
- *  孤儿行场景两处一绿一红同屏矛盾; 08-27 P3 起工具条的 sync-pill 已退役). */
+ *  工具栏、来源栏底部和 CalendarViewEmpty 三处消费必须同源 (F19: 各写一遍时,
+ *  孤儿行场景会一绿一红同屏矛盾). */
 export function pickSyncHead(
   syncStatus: CalendarSyncStateItem[] | undefined
 ): CalendarSyncStateItem | undefined {
   return syncStatus?.find((s) => !s.last_error) ?? syncStatus?.[0]
+}
+
+/** 上次同步的时刻，没同步过时为 null。 */
+export function lastSyncDate(head: CalendarSyncStateItem | undefined): Date | null {
+  const iso = head?.last_incremental_sync_at_iso ?? head?.last_full_sync_at_iso
+  return iso ? new Date(iso) : null
 }
 
 export function useCalendarNames(): UseQueryResult<string[]> {

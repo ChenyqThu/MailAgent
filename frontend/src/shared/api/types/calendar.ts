@@ -169,7 +169,7 @@ export interface AgendaEntry {
   allDay: boolean
   /** 月视图跨天色带直接判定, 前端不自己算。 */
   multiDay: boolean
-  // source=mail 时的回查锚点 (点击 → EventDetailDrawer)。
+  // source=mail 时的回查锚点 (点击 → EventDetailPanel)。
   eventId?: number
   icalUid?: string
   recurrenceId?: string | null

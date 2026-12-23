@@ -1,24 +1,20 @@
 {
-  "日历": [
-    "button「关闭」"
-  ],
-  "日历 / 〈日程〉": [
-    "button「关闭」 快捷键 Escape",
-    "button「加入会议」",
-    "link「https://teams.microsoft.com/l/meetup-join/sample」",
-    "button「关联 Teams 聊天」",
-    "button「〈邮件主题行〉」",
-    "button「编辑」 快捷键 Meta+E",
-    "button「删除…」 快捷键 Backspace",
-    "button「AI 跟进这场会」",
-    "button「会前准备」",
-    "button「技术详情」"
-  ],
   "日历 / 保存对「〈日程〉」的修改": [
     "button「只改 3月18日 这一场」",
     "button「改这一场及以后」",
     "button「改整个系列」",
     "button「取消」"
+  ],
+  "日历 / 日程详情": [
+    "button「关闭」 快捷键 Escape",
+    "button「加入会议」",
+    "button「会前准备」",
+    "button「AI 跟进这场会」",
+    "button「编辑」 快捷键 Meta+E",
+    "button「删除…」 快捷键 Backspace",
+    "button「〈邮件主题行〉」",
+    "button「关联 Teams 聊天」",
+    "button「技术详情」"
   ],
   "日历 / 编辑日程": [
     "button「关闭」 快捷键 Escape",

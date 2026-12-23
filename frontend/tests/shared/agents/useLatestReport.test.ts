@@ -6,7 +6,7 @@
 // 它的卡片会假装「还没有报告」（codex MEDIUM-2 的原始现场）。
 //
 // 消费侧的两态渲染（有最近一篇 → 渲染状态与标题行；没有 → 整段不渲染）已由
-// tests/components/EventDetailDrawerProjection.test.tsx 的「上次跑的结果是可缺省块」钉住，
+// tests/components/EventDetailPanelProjection.test.tsx 的「上次跑的结果是可缺省块」钉住，
 // 那里把本 hook 打了桩；这条补的是 hook 自己发出去的查询长什么样。
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, renderHook, waitFor } from '@testing-library/react'

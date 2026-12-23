@@ -67,6 +67,20 @@
         "sat": "周六"
       }
     },
+    "month": {
+      "1": "1 月",
+      "2": "2 月",
+      "3": "3 月",
+      "4": "4 月",
+      "5": "5 月",
+      "6": "6 月",
+      "7": "7 月",
+      "8": "8 月",
+      "9": "9 月",
+      "10": "10 月",
+      "11": "11 月",
+      "12": "12 月"
+    },
     "shared": {
       "untitled": "未命名日程",
       "customRepeat": "自定义重复",
@@ -76,7 +90,11 @@
       "cancel": "取消",
       "close": "关闭",
       "closeAria": "关闭",
-      "yearMonth": "{y} 年 {m} 月"
+      "yearMonth": "{y} 年 {m} 月",
+      "day": "{month} {d} 日",
+      "dayWithYear": "{y} 年 {month} {d} 日",
+      "dayOfMonth": "{d} 日",
+      "dayAndWeekday": "{day} {weekday}"
     },
     "toolbar": {
       "prevAria": "上一段",
@@ -100,30 +118,22 @@
         "agenda": "未来 14 天",
         "recurring": "全部周期会议"
       },
-      "calendarFilter": {
-        "title": "按日历筛选",
-        "all": "全部日历",
-        "selected": "{n} 个日历",
-        "hidden": "邮箱日历已隐藏",
-        "showMail": "显示邮箱日历",
-        "ariaLabel": "日历筛选"
-      },
       "legend": {
-        "aria": "日程状态图例",
         "title": "日程状态图例",
         "tentative": "暂定",
-        "tentativeShape": "斜纹填充",
+        "tentativeShape": "斜纹",
         "needsAction": "待回复",
-        "needsActionShape": "空心描边",
+        "needsActionShape": "空心加描边",
         "declined": "已拒绝",
-        "declinedShape": "删除线 + 灰",
+        "declinedShape": "变淡加删除线",
         "cancelled": "已取消",
-        "cancelledShape": "删除线 + 深灰"
-      }
+        "cancelledShape": "变淡加删除线"
+      },
+      "info": "图例和同步详情"
     },
     "statusbar": {
       "autoSync": "自动同步",
-      "syncFailed": "同步失败：{cause}",
+      "syncFailed": "同步失败",
       "rangeCount": {
         "today": "今天 {n} 个日程",
         "day": "这一天 {n} 个日程",
@@ -184,15 +194,16 @@
     },
     "drawer": {
       "closeTitle": "关闭",
-      "noRelatedEmail": "无关联邮件",
       "sourceEmail": {
         "openTitle": "在收件箱中定位该邮件",
         "noSubject": "(无主题)",
         "linkedCount": "共 {n} 封"
       },
       "teamsMeeting": "Teams 会议",
+      "providerMeeting": "{p} 会议",
       "me": "(我)",
       "attendeeCount": "{n} 人",
+      "attendeesTitle": "与会者 · {n} 人",
       "moreAttendees": "… 还有 {n} 位",
       "techDetails": "技术详情",
       "rruleInstance": "周期会议中的一场",
@@ -225,8 +236,6 @@
         "calendar": "日历",
         "location": "地点",
         "organizer": "组织者",
-        "attendees": "与会者",
-        "myResponse": "我的回复",
         "meetingLink": "会议链接",
         "relatedEmail": "关联邮件",
         "rrule": "重复规则",
@@ -472,8 +481,7 @@
       "month": {
         "moreItems": "还有 {n} 项",
         "today": "今天",
-        "popEventCount": "{n} 个日程",
-        "popDayLabel": "{m} 月 {d} 日"
+        "popEventCount": "{n} 个日程"
       },
       "agenda": {
         "today": "今天",

@@ -16,25 +16,15 @@ import { useCreateEvent } from '../hooks/useCreateEvent'
 import { useCalendarNames } from '../hooks/useCalendarEvents'
 import { eventDraftKey } from '../lib/eventFormDrafts'
 import { newEventValues } from '../lib/eventFormValues'
-import { clockRangeText, isSameDay } from '../lib/format'
+import { clockRangeText, dayAndWeekdayText, isSameDay } from '../lib/format'
 import { keepEventDraft } from '../lib/keepEventDraft'
 import type { NewEventRange } from '../lib/newEventDefaults'
-import { weekdayLong } from '../lib/weekdays'
-
-function dayText(d: Date, t: TFunction): string {
-  const day = t('calendar.view.month.popDayLabel', '{m} 月 {d} 日', {
-    m: d.getMonth() + 1,
-    d: d.getDate()
-  })
-  return `${day} ${weekdayLong(t, d.getDay())}`
-}
 
 function whenText(range: NewEventRange, t: TFunction): string {
-  if (!range.allDay) return `${dayText(range.start, t)} ${clockRangeText(range.start, range.end)}`
-  if (isSameDay(range.start, range.end)) {
-    return `${dayText(range.start, t)} ${t('calendar.shared.allDay', '全天')}`
-  }
-  return `${dayText(range.start, t)} – ${dayText(range.end, t)}`
+  const first = dayAndWeekdayText(t, range.start)
+  if (!range.allDay) return `${first} ${clockRangeText(range.start, range.end)}`
+  if (isSameDay(range.start, range.end)) return `${first} ${t('calendar.shared.allDay', '全天')}`
+  return `${first} – ${dayAndWeekdayText(t, range.end)}`
 }
 
 interface Props {

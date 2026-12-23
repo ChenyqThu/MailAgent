@@ -1,7 +1,7 @@
 // 周期会议的范围选择：编辑、删除共用。只负责选，选完由调用方决定怎么提交。
 //
-// 叠在抽屉和表单之上（z-110，表单遮罩是 100）。Esc 在 capture 阶段拦下，只关这一层，不连带
-// 关掉下面的抽屉或表单。
+// 叠在侧栏和表单之上（z-110，表单遮罩是 100）。Esc 在 capture 阶段拦下，只关这一层，不连带
+// 关掉下面的侧栏或表单。
 
 import { useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -74,7 +74,7 @@ export function RecurrenceScopeDialog({
   const day = date.toLocaleDateString(i18n?.language, { month: 'short', day: 'numeric' })
 
   return (
-    // 点击不往上冒：下面表单的遮罩、抽屉所在的页面都不该收到这次点击。
+    // 点击不往上冒：下面表单的遮罩、侧栏所在的页面都不该收到这次点击。
     <div className="contents" role="presentation" onClick={(e) => e.stopPropagation()}>
       <OverlayScrim
         ref={scopeRef}

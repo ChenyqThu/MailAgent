@@ -42,10 +42,8 @@ test('toolbar', async ({ app }) => {
   const main = page.getByRole('main')
   await week(app)
   await app.menu('view-menu', main.getByRole('button', { name: '周', exact: true }))
-  await app.menu('calendar-filter', main.getByRole('button', { name: '全部日历' }))
-  await app.menu('more-menu', main.getByRole('button', { name: '更多', exact: true }))
-  await app.menu('date-picker', main.getByRole('button', { name: /\d\/\d+ – \d\/\d+/ }))
-  await app.menu('sync-details', main.getByRole('button', { name: '同步详情' }))
+  await app.menu('date-picker', main.getByRole('button', { name: /\d 日 – / }))
+  await app.menu('info', main.getByRole('button', { name: '图例和同步详情' }))
 })
 
 test('new', async ({ app }) => {
@@ -160,7 +158,7 @@ test('crowd-more', async ({ app }) => {
   // 点一条：浮层收起，详情打开。
   await app.click(page.locator('.more-pop').getByRole('button', { name: /Support rota/ }))
   await expect(page.locator('.more-pop')).toHaveCount(0)
-  await expect(page.getByRole('dialog', { name: 'Support rota' })).toBeVisible()
+  await expect(detail(app, 'Support rota')).toBeVisible()
 })
 
 const NARROW = { width: 940, height: 900 }
@@ -202,6 +200,11 @@ const dragCard = async (app: App, name: string, days: number, hours: number): Pr
 
 const isEvents = (url: string): boolean => new URL(url).pathname === '/api/calendar/events'
 
+/** 右边的日程详情。 */
+const detail = (app: App, title?: string): Locator => {
+  const panel = app.page.getByRole('complementary', { name: '日程详情' })
+  return title ? panel.filter({ has: app.page.getByRole('heading', { name: title }) }) : panel
+}
 const quickCreate = (app: App): Locator => app.page.getByRole('dialog', { name: '新建日程' })
 const toast = (app: App, text: string | RegExp): Locator =>
   app.page.locator('[data-toast-id]').filter({ hasText: text })
@@ -382,7 +385,7 @@ test('拖动中按 Esc 什么都不变', async ({ app }) => {
   await expect(page.locator('.evt.is-moving')).toHaveCount(0)
   expect(await event(app, 'Roadmap draft').boundingBox()).toEqual(before)
   await expect(page.locator('[data-toast-id]')).toHaveCount(0)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(detail(app)).toHaveCount(0)
 })
 
 test('改期后可以撤销', async ({ app }) => {
@@ -398,7 +401,7 @@ test('改期后可以撤销', async ({ app }) => {
   await expect(card).toHaveAccessibleName(/12:15/)
   await undo.getByRole('button', { name: /撤销/ }).click()
   await expect.poll(() => card.boundingBox()).toEqual(before)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(detail(app)).toHaveCount(0)
 })
 
 test('拖到另一天改期', async ({ app }) => {
@@ -433,21 +436,10 @@ test('别人组织的日程拖不动，说明原因', async ({ app }) => {
   await expect(toast(app, '只能由组织者修改')).toBeVisible()
   await expect(toast(app, '已改期')).toHaveCount(0)
   expect(await event(app, 'Vendor demo').boundingBox()).toEqual(before)
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(detail(app)).toHaveCount(0)
   // 单纯点一下照常打开详情。
   await event(app, 'Vendor demo').click()
-  await expect(page.getByRole('dialog', { name: 'Vendor demo' })).toBeVisible()
-})
-
-test('legend', async ({ app }) => {
-  await week(app)
-  await app.page.getByRole('button', { name: '日程状态图例' }).focus()
-  // 基准环境藏起了所有悬停提示，图例单独放出来。
-  await app.page
-    .locator('[role="tooltip"]')
-    .filter({ hasText: '空心描边' })
-    .evaluate((tip: HTMLElement) => tip.style.setProperty('display', 'block', 'important'))
-  await app.capture('legend')
+  await expect(detail(app, 'Vendor demo')).toBeVisible()
 })
 
 test('hidden', async ({ app }) => {
@@ -476,7 +468,7 @@ for (const [name, error] of [
     await withSync(app.page, error)
     await week(app)
     await app.capture(name, { narrow: true })
-    await app.click(app.page.getByRole('button', { name: '同步详情' }))
+    await app.click(app.page.getByRole('button', { name: '图例和同步详情' }))
     await app.capture(`${name}-details`)
   })
 }
@@ -559,7 +551,7 @@ test('event-needs-reply', async ({ app }) => {
   await openEvent(app, 'Launch sync', 'event-needs-reply')
   await app.sub(
     'event-details',
-    app.page.getByRole('dialog').getByRole('button', { name: '技术详情' })
+    app.page.getByTestId('event-detail-panel').getByRole('button', { name: '技术详情' })
   )
 })
 

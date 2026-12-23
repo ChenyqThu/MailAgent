@@ -14,6 +14,7 @@
 
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 
 import type { AgendaEntry, ReportAgentConfig, ReportStatus } from '@shared/api/types'
 import { useAgentRuns, useLatestReport, useReportConfig } from '@shared/components/agents/hooks'
@@ -24,6 +25,7 @@ import { runErrorText } from '@shared/lib/runErrorText'
 import { sentenceText } from '@shared/components/agents/schedule/sentence'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 
+import { momentText } from '../lib/format'
 import { MetaRow } from './MetaRow'
 import { ProjectionShell } from './ProjectionShell'
 
@@ -110,10 +112,10 @@ function fmtDuration(seconds: number): string {
   return rest > 0 ? `${minutes}m ${rest}s` : `${minutes}m`
 }
 
-function fmtTime(ts: number | null | undefined): string {
+function fmtTime(t: TFunction, ts: number | null | undefined): string {
   if (ts == null) return ''
   const ms = ts < 1e12 ? ts * 1000 : ts
-  return new Date(ms).toLocaleString()
+  return momentText(t, new Date(ms).toISOString())
 }
 
 /** 自定义 agent 的最近一次 run（`GET /api/agent-runs` 第一行）。没有 run → 不渲染。 */
@@ -128,7 +130,7 @@ function LastCustomRun({ agentId }: { agentId: string }): React.ReactElement | n
         <div className="flex items-center gap-2">
           <RunStateBadge state={run.state} />
           <span className="tabular-nums text-ink-fg-2">
-            {fmtTime(run.finishedAt ?? run.createdAt)}
+            {fmtTime(t, run.finishedAt ?? run.createdAt)}
             {typeof run.durationSeconds === 'number'
               ? ` · ${fmtDuration(run.durationSeconds)}`
               : ''}
@@ -153,7 +155,7 @@ function LastReport({ agentId }: { agentId: string }): React.ReactElement | null
       <div>
         <div className="tabular-nums text-ink-fg-2">
           {t(...REPORT_STATUS_LABELS[report.status])}
-          {report.generated_at ? ` · ${fmtTime(report.generated_at)}` : ''}
+          {report.generated_at ? ` · ${fmtTime(t, report.generated_at)}` : ''}
         </div>
         {(report.headline || report.error) && (
           <div>{report.headline || t('agents.reports.failedHint')}</div>

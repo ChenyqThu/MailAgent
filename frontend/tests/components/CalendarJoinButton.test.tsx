@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 //
 // 阶段2·2.5 — Join 入口三处中的两处 (EventBlock hover 小钮 / AgendaView 行尾):
-// 有可识别会议链接才渲染; 点击 stopPropagation 不触发开抽屉 onClick, 且在无
+// 有可识别会议链接才渲染; 点击 stopPropagation 不触发开侧栏 onClick, 且在无
 // electron 环境 (happy-dom = web 语义) 走 window.open(https)。drawer Join 在
-// EventDetailDrawerSourceEmail.test.tsx 一并盖。
+// EventDetailPanelSourceEmail.test.tsx 一并盖。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
@@ -147,7 +147,7 @@ function mkEntry(occ: CalendarEventOccurrence): AgendaEntry {
 }
 
 describe('EventBlock — hover Join 小钮', () => {
-  test('有 Teams url → .evt-join 渲染; 点击 window.open(https) 且不触发开抽屉', () => {
+  test('有 Teams url → .evt-join 渲染; 点击 window.open(https) 且不触发开侧栏', () => {
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null)
     const onClick = vi.fn()
     const { container } = render(
@@ -163,7 +163,7 @@ describe('EventBlock — hover Join 小钮', () => {
     fireEvent.click(join!)
     expect(openSpy).toHaveBeenCalledWith(TEAMS_URL, '_blank', 'noopener')
     expect(onClick).not.toHaveBeenCalled()
-    // 块本体点击仍开抽屉
+    // 块本体点击仍开侧栏
     fireEvent.click(container.querySelector('.evt')!)
     expect(onClick).toHaveBeenCalledTimes(1)
   })
@@ -196,7 +196,7 @@ describe('AgendaView — 行尾 Join', () => {
     fireEvent.click(joins[0])
     expect(openSpy).toHaveBeenCalledWith(TEAMS_URL, '_blank', 'noopener')
     expect(onSelect).not.toHaveBeenCalled()
-    // 行本体点击仍上抛选中 (开抽屉)
+    // 行本体点击仍上抛选中 (开侧栏)
     const rows = container.querySelectorAll('.ag-row')
     fireEvent.click(rows[0])
     expect(onSelect).toHaveBeenCalledTimes(1)

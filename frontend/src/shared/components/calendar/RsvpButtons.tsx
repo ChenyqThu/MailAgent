@@ -1,5 +1,5 @@
 // 接受 / 暂定 / 拒绝三键，周期会议多一个「仅这一场 / 整个系列」切换（默认仅这一场）。
-// 详情抽屉和邮件里的邀请卡共用；撤销和发送见 hooks/useEventRsvp.ts。
+// 详情侧栏和邮件里的邀请卡共用；撤销和发送见 hooks/useEventRsvp.ts。
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -41,7 +41,7 @@ interface Props {
   scope: 'choose' | RsvpScope | null
   disabled?: boolean
   rowClassName: string
-  /** 接上 Y / U / X 三个单键。只给日历的详情抽屉用：邮件页的 U 和 X 另有用途。 */
+  /** 接上 Y / U / X 三个单键。只给日历的详情侧栏用：邮件页的 U 和 X 另有用途。 */
   shortcuts?: boolean
 }
 

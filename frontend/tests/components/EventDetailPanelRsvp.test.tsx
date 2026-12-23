@@ -42,7 +42,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   })
 }))
 
-import { EventDetailDrawer } from '../../src/shared/components/calendar/EventDetailDrawer'
+import { EventDetailPanel } from '../../src/shared/components/calendar/EventDetailPanel'
 import { __resetPendingRsvps } from '../../src/shared/components/calendar/hooks/useEventRsvp'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { __resetToastStore, undoLatestToast, useToastStore } from '../../src/shared/state/toast'
@@ -73,7 +73,7 @@ function makeOccurrence(over: Partial<CalendarEventOccurrence> = {}): CalendarEv
   }
 }
 
-function renderDrawer(
+function renderPanel(
   onClose: () => void = () => {},
   occurrence: CalendarEventOccurrence = makeOccurrence()
 ): { container: HTMLElement } {
@@ -85,7 +85,7 @@ function renderDrawer(
   })
   return render(
     <QueryClientProvider client={qc}>
-      <EventDetailDrawer occurrence={occurrence} onClose={onClose} />
+      <EventDetailPanel occurrence={occurrence} onClose={onClose} />
     </QueryClientProvider>
   )
 }
@@ -115,13 +115,13 @@ const wait = (ms: number): Promise<void> =>
     await vi.advanceTimersByTimeAsync(ms)
   })
 
-describe('EventDetailDrawer — 回复邀请', () => {
+describe('EventDetailPanel — 回复邀请', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
 
   test('点「接受」：按钮立即选中，8 秒内不发请求，到点才发', async () => {
-    renderDrawer()
+    renderPanel()
     click('接受')
     expect(pressed('接受')).toBe('true')
     const checked = ['接受', '暂定', '拒绝'].filter(
@@ -143,7 +143,7 @@ describe('EventDetailDrawer — 回复邀请', () => {
   })
 
   test('8 秒内撤销（⌘Z 同一路径）：回到原来的状态，什么都没发', async () => {
-    renderDrawer()
+    renderPanel()
     click('拒绝')
     expect(pressed('拒绝')).toBe('true')
     act(() => void undoLatestToast())
@@ -154,7 +154,7 @@ describe('EventDetailDrawer — 回复邀请', () => {
   })
 
   test('窗口内改口：只剩一条提示，只发最后一次', async () => {
-    renderDrawer()
+    renderPanel()
     click('接受')
     click('拒绝')
     expect(pressed('拒绝')).toBe('true')
@@ -165,12 +165,12 @@ describe('EventDetailDrawer — 回复邀请', () => {
   })
 
   test('改口又点回原来的状态：等于撤销，不发请求', async () => {
-    // 日历会把待发的回复合进传下来的行里，抽屉拿到的 response_status 已经是新值
+    // 日历会把待发的回复合进传下来的行里，侧栏拿到的 response_status 已经是新值
     const accepted = makeOccurrence({ response_status: 'ACCEPTED' })
     const qc = new QueryClient()
     const ui = (occ: CalendarEventOccurrence): React.ReactElement => (
       <QueryClientProvider client={qc}>
-        <EventDetailDrawer occurrence={occ} onClose={() => {}} />
+        <EventDetailPanel occurrence={occ} onClose={() => {}} />
       </QueryClientProvider>
     )
     const { rerender } = render(ui(accepted))
@@ -183,7 +183,7 @@ describe('EventDetailDrawer — 回复邀请', () => {
   })
 
   test('再点一次已经选中的状态：不重复发', async () => {
-    renderDrawer(() => {}, makeOccurrence({ response_status: 'ACCEPTED' }))
+    renderPanel(() => {}, makeOccurrence({ response_status: 'ACCEPTED' }))
     click('接受')
     expect(titles()).toEqual([])
   })
@@ -191,7 +191,7 @@ describe('EventDetailDrawer — 回复邀请', () => {
   test('发送失败：状态放回，提示说明原因，重试直接再发', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     eventRsvp.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'E_CALDAV' }))
-    renderDrawer()
+    renderPanel()
     click('接受')
     await wait(8_000)
     expect(pressed('接受')).toBe('false')
@@ -206,7 +206,7 @@ describe('EventDetailDrawer — 回复邀请', () => {
   test('失败后改点别的、又点重试：只发重试的那个，待发的作废', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     eventRsvp.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'E_UPSTREAM' }))
-    renderDrawer()
+    renderPanel()
     click('接受')
     await wait(8_000)
     const failed = useToastStore.getState().items[0]
@@ -218,7 +218,7 @@ describe('EventDetailDrawer — 回复邀请', () => {
   })
 
   test('周期会议默认只回复这一场，带上它的原始起点', async () => {
-    renderDrawer(() => {}, makeOccurrence({ is_recurrence_instance: true }))
+    renderPanel(() => {}, makeOccurrence({ is_recurrence_instance: true }))
     click('接受')
     expect(titles()).toEqual(['{state}「{title}」（仅这一场）'])
     await wait(8_000)
@@ -230,7 +230,7 @@ describe('EventDetailDrawer — 回复邀请', () => {
   })
 
   test('切到「整个系列」：按整个系列回复，同一个会议待发的单场回复作废', async () => {
-    renderDrawer(() => {}, makeOccurrence({ is_recurrence_instance: true }))
+    renderPanel(() => {}, makeOccurrence({ is_recurrence_instance: true }))
     click('接受')
     fireEvent.click(screen.getByRole('tab', { name: '整个系列' }))
     click('拒绝')
@@ -245,13 +245,13 @@ describe('EventDetailDrawer — 回复邀请', () => {
 // task 07-15 问题2 — RSVP 门控三态 (canRsvpFor 单源): 空 organizer 按 owner
 // 渲染 (自建事件经 Exchange 回读 organizer 为空的形态), organizer=自己 owner,
 // organizer=他人才有 RSVP 三键。
-describe('EventDetailDrawer — RSVP 门控 (空/自身 organizer)', () => {
+describe('EventDetailPanel — RSVP 门控 (空/自身 organizer)', () => {
   /** 标题上面写的身份。 */
   const roleText = (): string | null | undefined =>
     screen.getByRole('heading', { level: 2 }).previousElementSibling?.textContent
 
   test('organizer 为空 → 按 owner 渲染: 没有回复三键, 编辑/删除可用', async () => {
-    renderDrawer(() => {}, makeOccurrence({ organizer: '' }))
+    renderPanel(() => {}, makeOccurrence({ organizer: '' }))
     await screen.findByRole('heading', { level: 2 })
     expect(roleText()).toBe('组织者')
     expect(screen.queryByRole('button', { name: '接受' })).toBeNull()
@@ -262,14 +262,14 @@ describe('EventDetailDrawer — RSVP 门控 (空/自身 organizer)', () => {
   })
 
   test('organizer = 自己 → owner, 无 RSVP 三键', async () => {
-    renderDrawer(() => {}, makeOccurrence({ organizer: 'mailto:ME@example.test' }))
+    renderPanel(() => {}, makeOccurrence({ organizer: 'mailto:ME@example.test' }))
     // settings 异步返回 me@example.test 后翻 owner (未加载完的瞬时 attendee 态豁免)
     await waitFor(() => expect(screen.queryByRole('button', { name: '接受' })).toBeNull())
     expect(roleText()).toBe('组织者')
   })
 
   test('organizer = 他人 → attendee, RSVP 三键在 (行为不变红线)', async () => {
-    renderDrawer() // 默认 fixture organizer=boss@example.test
+    renderPanel() // 默认 fixture organizer=boss@example.test
     for (const name of ['接受', '暂定', '拒绝']) {
       expect(await screen.findByRole('button', { name })).toBeTruthy()
     }

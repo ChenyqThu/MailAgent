@@ -8,9 +8,9 @@
 // overlap 展开到覆盖的每一天, 时间列显当日实际覆盖段 (首日 `10:00 →` / 中间
 // 「全天」/ 末日 `→ 16:00`); 连续空日折叠成一行。分组与排序在 lib/agendaList。
 //
-// 点击分流复用 useAgendaEntryClick, 三源都开 EventDetailDrawer: mail → 同窗口
+// 点击分流复用 useAgendaEntryClick, 三源都开 EventDetailPanel: mail → 同窗口
 // events 缓存解析回 occurrence 上抛给 Layout (回复状态 / 地点 / 入会链接也取自
-// 这条解析链); matter / agent → 投影槽位, 抽屉里渲染投影形态并在那儿给「去源头」。
+// 这条解析链); matter / agent → 投影槽位, 侧栏里渲染投影形态并在那儿给「去源头」。
 
 import { useImperativeHandle, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,7 +28,7 @@ import { buildAgendaSections, type AgendaRow } from '../lib/agendaList'
 import { ConflictMark } from '../ConflictMark'
 import { respStateOf, respStateText } from '../lib/respState'
 import { candidateFromEntry, detectConflicts } from '../lib/conflict'
-import { shortTime } from '../lib/format'
+import { dayText, shortTime } from '../lib/format'
 import { weekdayLong } from '../lib/weekdays'
 import { SkeletonRow } from '@shared/components/feedback/LoadingSkeleton'
 import { Button } from '@shared/components/ui/button'
@@ -53,13 +53,6 @@ interface Props {
   selectedKey?: string | null
   /** 打开新建弹窗。不传 = 不能新建。 */
   onCreate?: () => void
-}
-
-function dayLabel(t: TFunction, d: Date): string {
-  return t('calendar.view.month.popDayLabel', '{m} 月 {d} 日', {
-    m: d.getMonth() + 1,
-    d: d.getDate()
-  })
 }
 
 /** 组头第一段: 今天 / 明天 / 周几。 */
@@ -156,7 +149,7 @@ export function AgendaView({
 
   const sections = buildAgendaSections(entries, start, rangeDays)
   const occs = windowEvents ?? []
-  // P5 — 时间冲突标识, 判据单源 lib/conflict.ts (与日/周事件块、详情抽屉同一把
+  // P5 — 时间冲突标识, 判据单源 lib/conflict.ts (与日/周事件块、详情侧栏同一把
   // 尺子)。用未展开的 entries 算: 跨天条目本来就不参与, 展开出来的日行只是同一
   // 条目的分身, 拿它们两两比会自己跟自己冲突。
   const conflicts = detectConflicts(
@@ -190,10 +183,10 @@ export function AgendaView({
           return (
             <div key={section.key} className="ag-gap">
               {section.days === 1
-                ? t('calendar.view.agenda.gapDay', '{d} 无日程', { d: dayLabel(t, section.from) })
+                ? t('calendar.view.agenda.gapDay', '{d} 无日程', { d: dayText(t, section.from) })
                 : t('calendar.view.agenda.gapRange', '{from} – {to} 无日程', {
-                    from: dayLabel(t, section.from),
-                    to: dayLabel(t, section.to)
+                    from: dayText(t, section.from),
+                    to: dayText(t, section.to)
                   })}
             </div>
           )
@@ -202,7 +195,7 @@ export function AgendaView({
           <section key={section.key} className="ag-group">
             <div className="ag-head">
               <span>{headDay(t, section.date, start)}</span>
-              <span>{dayLabel(t, section.date)}</span>
+              <span>{dayText(t, section.date)}</span>
             </div>
             {section.rows.map((row) => {
               const entry = row.entry

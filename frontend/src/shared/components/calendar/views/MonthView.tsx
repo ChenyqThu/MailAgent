@@ -6,9 +6,9 @@
 // (来源色竖条 + 时间 + 标题), 全天和跨天是横跨列的色带; 每格放几行按量到的格子
 // 高度算, 放不下的写「还有 N 项」, 点开 AgendaPop。
 //
-// 点击一律开 EventDetailDrawer (P4d 起三源同此, 见 useAgendaEntryClick):
+// 点击一律开 EventDetailPanel (P4d 起三源同此, 见 useAgendaEntryClick):
 // mail 从同窗口 events 缓存解析成 occurrence (未命中兜底合成); matter / agent 走
-// 投影槽位, 在抽屉里渲染投影形态, 「去事项」「去 Agent」在抽屉内。
+// 投影槽位, 在侧栏里渲染投影形态, 「去事项」「去 Agent」在侧栏内。
 
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { CalendarQueryError } from '../CalendarQueryError'
 import { agendaSrc, resolveMailOccurrence } from '../lib/agendaLayout'
 import { agendaPopAt, type AgendaPopState } from '../lib/agendaPop'
-import { isTodayLocal, ymd } from '../lib/format'
+import { dayText, isTodayLocal, ymd } from '../lib/format'
 import { respStateOf, respStateText } from '../lib/respState'
 import { MONTH_COLUMN_DAYS, weekdayShort } from '../lib/weekdays'
 import {
@@ -302,10 +302,7 @@ export function MonthView({
                           agendaPopAt(
                             ev.currentTarget,
                             cell.items,
-                            t('calendar.view.month.popDayLabel', '{m} 月 {d} 日', {
-                              m: cell.date.getMonth() + 1,
-                              d: cell.date.getDate()
-                            })
+                            dayText(t, cell.date)
                           )
                         )
                       }}

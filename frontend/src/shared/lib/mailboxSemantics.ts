@@ -74,7 +74,7 @@ export const DRAFTS_EXCLUDE_SQL = `(mailbox IS NULL OR mailbox NOT IN (${DRAFT_M
   (l) => `'${l}'`
 ).join(', ')}))`
 
-// ---- view ↔ mailbox 双向映射 (Sidebar / CommandPalette / EventDetailDrawer /
+// ---- view ↔ mailbox 双向映射 (Sidebar / CommandPalette / EventDetailPanel /
 // useEmailListRows 共用; flagged/all 是跨邮箱虚拟视图无具体 mailbox) ----------
 
 export function mailboxForView(view: EmailView): string | null {

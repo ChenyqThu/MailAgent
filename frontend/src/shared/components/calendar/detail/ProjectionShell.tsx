@@ -1,9 +1,9 @@
-// task 08-27 P4d —— matter / agent 两个投影形态共用的抽屉外壳。
+// task 08-27 P4d —— matter / agent 两个投影形态共用的详情外壳。
 //
-// 与 mail 形态共用 Drawer 本体、DetailHeader 和 MetaRow，差三处：
+// 与 mail 形态共用侧栏、DetailHeader 和 MetaRow，差三处：
 //   ① 标题上面那行带一个来源色的圆点（--cal-src-matter / --cal-src-agent），与月/周/日
 //      视图里的圆点同色；
-//   ② 脚上只有一条「去源头」按钮 —— 投影**不给编辑与删除**，为什么写在按钮下面那行，
+//   ② 操作只有一个「去源头」按钮 —— 投影**不给编辑与删除**，为什么写在按钮下面那行，
 //      否则用户找不到删除会当成 bug；
 //   ③ 时间行的标签随源变（截止时间 / 计划时刻），值恒是一个时间点（投影没有跨度）。
 // 「去源头」同时登记到 ⌘K。
@@ -19,13 +19,7 @@ import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { DetailHeader } from './DetailHeader'
 import { MetaGroup, MetaRow } from './MetaRow'
-import { pad, ymd } from '../lib/format'
-
-/** 投影条目恒是时间点（endIso 为 null）—— `YYYY-MM-DD  HH:MM`，与 mail 形态同排版。 */
-function formatMoment(iso: string): string {
-  const d = new Date(iso)
-  return `${ymd(d)}  ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+import { momentText } from '../lib/format'
 
 function sourceVar(entry: AgendaEntry): string {
   return entry.source === 'agent' ? '--cal-src-agent' : '--cal-src-matter'
@@ -94,23 +88,22 @@ export function ProjectionShell({
         onClose={onClose}
       />
 
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-5">
+      <div data-detail-body className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         <MetaGroup>
           <MetaRow label={timeLabel}>
-            <span className="tabular-nums text-ink-fg">{formatMoment(entry.startIso)}</span>
+            <span className="tabular-nums text-ink-fg">{momentText(t, entry.startIso)}</span>
           </MetaRow>
           {children}
         </MetaGroup>
-      </div>
 
-      <div className="shrink-0 space-y-2 border-t border-[var(--hairline)] px-5 py-3">
         <HoverTip asChild text={jumpTitle}>
-          <Button type="button" className="w-full" onClick={onJump}>
+          <Button type="button" variant="secondary" size="sm" onClick={onJump}>
             <ArrowUpRight />
             {jumpLabel}
           </Button>
         </HoverTip>
-        <div className="text-aux text-ink-fg-2">{note}</div>
+        <p className="mb-5 mt-2 text-aux text-ink-fg-2">{note}</p>
+
         <Disclosure title={t('calendar.drawer.techDetails', '技术详情')}>
           <div className="break-all text-aux text-ink-fg-2">
             {t('calendar.drawer.sourceLabel', '来源')}: {entry.source}

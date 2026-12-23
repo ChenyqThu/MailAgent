@@ -17,7 +17,6 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 
 import { CalendarQueryError } from '../CalendarQueryError'
 import { Button } from '@shared/components/ui/button'
@@ -35,7 +34,7 @@ import { agendaPopAt, type AgendaPopState } from '../lib/agendaPop'
 import { columnCapacity, drawnBox, layoutDayColumns, placeStyle } from '../lib/dayColumns'
 import { respStateOf, respStateText } from '../lib/respState'
 import { candidateFromEntry, detectConflicts } from '../lib/conflict'
-import { clockRangeText, isSameDay, isTodayLocal, ymd } from '../lib/format'
+import { clockRangeText, dayText, isSameDay, isTodayLocal, ymd } from '../lib/format'
 import { occurrenceKey } from '../lib/key-nav'
 import { newEventAtOffset, newEventBetween } from '../lib/newEventDefaults'
 import { canRsvpFor } from '../lib/rsvp'
@@ -71,14 +70,6 @@ const MAX_BAND_ROWS = 3
 const PAGE_CONTENT = '.day-cards, .wk-bandarea > *'
 /** 小卡片从草稿块左端这一段旁边展开：日视图里草稿块有一整屏宽。 */
 const DRAFT_ANCHOR: React.CSSProperties = { left: 0, width: 'min(100%, 160px)' }
-
-/** 浮层标题里的「3 月 18 日」。 */
-function dayLabel(d: Date, t: TFunction): string {
-  return t('calendar.view.month.popDayLabel', '{m} 月 {d} 日', {
-    m: d.getMonth() + 1,
-    d: d.getDate()
-  })
-}
 
 const msToPx = (ms: number): number => minutesToPx(ms / 60_000)
 const widthOf = (el: HTMLElement): number => el.clientWidth
@@ -385,7 +376,7 @@ export function TimelineView({
               return { entry, occ: own, key, override, topPx, heightPx }
             })
             // P5 — 时间冲突只在同一天的定时块之间成立 (跨天条目走置顶色带,
-            // 不参与); 判据单源 lib/conflict.ts, 与议程行 / 抽屉同一把尺子。
+            // 不参与); 判据单源 lib/conflict.ts, 与议程行 / 详情同一把尺子。
             const conflicts = detectConflicts(
               items
                 .map((it) => candidateFromEntry(it.entry, it.occ))
@@ -433,7 +424,7 @@ export function TimelineView({
                               agendaPopAt(
                                 anchor,
                                 group.map((it) => it.entry),
-                                dayLabel(d, t)
+                                dayText(t, d)
                               )
                             )
                           }

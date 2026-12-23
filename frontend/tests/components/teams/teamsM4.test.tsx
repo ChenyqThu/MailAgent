@@ -13,7 +13,7 @@ import type {
   TeamsTranscriptDetailResponse
 } from '@shared/api/teams'
 import type { CalendarEventOccurrence } from '@shared/api/types'
-import { EventDetailDrawer } from '@shared/components/calendar/EventDetailDrawer'
+import { EventDetailPanel } from '@shared/components/calendar/EventDetailPanel'
 
 const navigateMock = vi.fn()
 const settingsGet = vi.fn()
@@ -251,7 +251,7 @@ function Wrapper({ children }: { children: React.ReactNode }): React.ReactElemen
   )
 }
 
-describe('EventDetailDrawer M4 Teams link, shared drawer & structured transcript viewer', () => {
+describe('EventDetailPanel M4 Teams link, shared drawer & structured transcript viewer', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('en-US')
     vi.clearAllMocks()
@@ -312,7 +312,7 @@ describe('EventDetailDrawer M4 Teams link, shared drawer & structured transcript
 
     render(
       <Wrapper>
-        <EventDetailDrawer occurrence={mockOccurrence} onClose={vi.fn()} />
+        <EventDetailPanel occurrence={mockOccurrence} onClose={vi.fn()} />
       </Wrapper>
     )
 
@@ -366,7 +366,7 @@ describe('EventDetailDrawer M4 Teams link, shared drawer & structured transcript
     const onClose = vi.fn()
     render(
       <Wrapper>
-        <EventDetailDrawer occurrence={mockOccurrence} onClose={onClose} />
+        <EventDetailPanel occurrence={mockOccurrence} onClose={onClose} />
       </Wrapper>
     )
 
@@ -439,7 +439,7 @@ describe('EventDetailDrawer M4 Teams link, shared drawer & structured transcript
 
     render(
       <Wrapper>
-        <EventDetailDrawer occurrence={mockOccurrence} onClose={vi.fn()} />
+        <EventDetailPanel occurrence={mockOccurrence} onClose={vi.fn()} />
       </Wrapper>
     )
 

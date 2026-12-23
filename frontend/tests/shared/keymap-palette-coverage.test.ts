@@ -253,7 +253,7 @@ const PALETTE_SURFACES: readonly PaletteSurface[] = [
   {
     workspace: 'calendar',
     level: 'object',
-    file: `${C}/calendar/EventDetailDrawer.tsx`,
+    file: `${C}/calendar/EventDetailPanel.tsx`,
     scope: 'calendar-event',
     mustInclude: ['join', 'followUp', 'prep']
   },
