@@ -512,7 +512,7 @@
     },
     "search": {
       "newAgent": "Add “Mail search” back",
-      "newAgentHint": "Built-in member with the default prompt and model. You can change them afterwards.",
+      "newAgentHint": "Built-in member, starts with the default prompt and model",
       "defaultTitle": "Mail search",
       "titlePlaceholder": "e.g. Mail search assistant",
       "promptLabel": "Search prompt",

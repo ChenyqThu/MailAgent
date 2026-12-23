@@ -24,6 +24,15 @@ test('team', async ({ app }) => {
   await app.menu('create-menu', page.getByRole('button', { name: '新建 Agent' }))
 })
 
+test('create-menu-search', async ({ app }) => {
+  const { page } = app
+  await patch(page, '/api/report-agents', (agents: { type: string }[]) => {
+    agents.splice(0, agents.length, ...agents.filter((agent) => agent.type !== 'search'))
+  })
+  await app.open('agents')
+  await app.menu('create-menu-search', page.getByRole('button', { name: '新建 Agent' }))
+})
+
 test('new-agent', async ({ app }) => {
   const { page } = app
   await app.open('agents')

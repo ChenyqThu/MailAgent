@@ -512,7 +512,7 @@
     },
     "search": {
       "newAgent": "加回「邮件搜索」",
-      "newAgentHint": "内置成员，用默认的提示词和模型，加回后可以再改",
+      "newAgentHint": "内置成员，先用默认的提示词和模型",
       "defaultTitle": "邮件搜索",
       "titlePlaceholder": "如 邮件搜索助手",
       "promptLabel": "搜索提示词",
