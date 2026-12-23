@@ -172,6 +172,28 @@ function StatusDot({ status }: { status: ConnectorSummary['status'] }): React.Re
   return <span aria-hidden="true" className="mx-1 size-1.5 shrink-0 rounded-full bg-ink-fg-3" />
 }
 
+/** 左清单里带标题的一组。 */
+function MasterGroup({
+  title,
+  show,
+  children
+}: {
+  title: string
+  show: boolean
+  children: React.ReactNode
+}): React.ReactElement | null {
+  const titleId = React.useId()
+  if (!show) return null
+  return (
+    <div role="group" aria-labelledby={titleId} className="space-y-px">
+      <div id={titleId} className="px-2 pb-1 text-meta text-ink-fg-2">
+        {title}
+      </div>
+      {children}
+    </div>
+  )
+}
+
 export type ConnectorsConsoleView = 'connectors' | 'tools'
 
 export function ConnectorsConsolePage({
@@ -561,80 +583,89 @@ export function ConnectorsConsolePage({
       ) : null}
       <div
         role="listbox"
-        className="space-y-px px-2"
+        className="space-y-3 px-2"
         aria-label={t('connectorsConsole.sectionExternal')}
       >
-        {connectors.map((c) => (
-          <MasterRow
-            key={c.connector_id}
-            {...rowProps({ kind: 'connector', id: c.connector_id })}
-            right={
-              c.is_custom === true ? (
-                <HoverTip
-                  text={c.transport === 'stdio' ? 'stdio' : c.transport === 'sse' ? 'SSE' : 'HTTP'}
-                  side="left"
-                  portal
-                >
+        <MasterGroup title={t('connectorsConsole.groupAdded')} show={connectors.length > 0}>
+          {connectors.map((c) => (
+            <MasterRow
+              key={c.connector_id}
+              {...rowProps({ kind: 'connector', id: c.connector_id })}
+              right={
+                c.is_custom === true ? (
+                  <HoverTip
+                    text={
+                      c.transport === 'stdio' ? 'stdio' : c.transport === 'sse' ? 'SSE' : 'HTTP'
+                    }
+                    side="left"
+                    portal
+                  >
+                    <span className="text-aux text-ink-fg-2">
+                      {t(
+                        c.transport === 'stdio'
+                          ? 'settings.connectors.custom.rowLocal'
+                          : 'settings.connectors.custom.rowRemote'
+                      )}
+                    </span>
+                  </HoverTip>
+                ) : (
                   <span className="text-aux text-ink-fg-2">
-                    {t(
-                      c.transport === 'stdio'
-                        ? 'settings.connectors.custom.rowLocal'
-                        : 'settings.connectors.custom.rowRemote'
-                    )}
+                    {c.source === 'composio'
+                      ? t('settings.connectors.viaComposio')
+                      : c.source === 'managed_local'
+                        ? t('settings.connectors.viaManagedLocal')
+                        : t('settings.connectors.viaDirect')}
                   </span>
+                )
+              }
+            >
+              <StatusDot status={c.status} />
+              <span className="min-w-0 flex-1 truncate">{c.display_name}</span>
+              {updateById.get(c.connector_id)?.updateAvailable ? (
+                <HoverTip text={t('connectorsConsole.updates.badge')} portal className="shrink-0">
+                  <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warn" />
+                  <span className="sr-only">{t('connectorsConsole.updates.badge')}</span>
                 </HoverTip>
-              ) : (
-                <span className="text-aux text-ink-fg-2">
-                  {c.source === 'composio'
-                    ? t('settings.connectors.viaComposio')
-                    : c.source === 'managed_local'
-                      ? t('settings.connectors.viaManagedLocal')
-                      : t('settings.connectors.viaDirect')}
-                </span>
-              )
-            }
-          >
-            <StatusDot status={c.status} />
-            <span className="min-w-0 flex-1 truncate">{c.display_name}</span>
-            {updateById.get(c.connector_id)?.updateAvailable ? (
-              <HoverTip text={t('connectorsConsole.updates.badge')} portal className="shrink-0">
-                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warn" />
-                <span className="sr-only">{t('connectorsConsole.updates.badge')}</span>
-              </HoverTip>
-            ) : null}
-          </MasterRow>
-        ))}
-        {unconfiguredEntries.map((entry) => (
-          <MasterRow
-            key={entry.connector_id}
-            {...rowProps({ kind: 'catalog', id: entry.connector_id })}
-            right={
-              <span className="text-aux text-ink-fg-2">{t('settings.connectors.connect')}</span>
-            }
-          >
-            <CatalogLogo entry={entry} size="sm" />
-            <span className="min-w-0 flex-1 truncate">{entry.display_name}</span>
-            <span className="sr-only">
-              {resolveCatalogTrack(entry) === 'composio'
-                ? t('settings.connectors.viaComposio')
-                : resolveCatalogTrack(entry) === 'managed_local'
-                  ? t('settings.connectors.viaManagedLocal')
-                  : t('settings.connectors.viaDirect')}
-            </span>
-          </MasterRow>
-        ))}
-        {unconfiguredPresets.map((preset) => (
-          <MasterRow
-            key={preset.connector_id}
-            {...rowProps({ kind: 'preset', id: preset.connector_id })}
-            right={
-              <span className="text-aux text-ink-fg-2">{t('settings.connectors.connect')}</span>
-            }
-          >
-            <CatalogLogo entry={preset} size="sm" />
-            <span className="min-w-0 flex-1 truncate">{preset.display_name}</span>
-          </MasterRow>
-        ))}
+              ) : null}
+            </MasterRow>
+          ))}
+        </MasterGroup>
+        <MasterGroup
+          title={t('connectorsConsole.groupAvailable')}
+          show={unconfiguredEntries.length + unconfiguredPresets.length > 0}
+        >
+          {unconfiguredEntries.map((entry) => (
+            <MasterRow
+              key={entry.connector_id}
+              {...rowProps({ kind: 'catalog', id: entry.connector_id })}
+              right={
+                <span className="text-aux text-ink-fg-2">{t('settings.connectors.connect')}</span>
+              }
+            >
+              <CatalogLogo entry={entry} size="sm" />
+              <span className="min-w-0 flex-1 truncate">{entry.display_name}</span>
+              <span className="sr-only">
+                {resolveCatalogTrack(entry) === 'composio'
+                  ? t('settings.connectors.viaComposio')
+                  : resolveCatalogTrack(entry) === 'managed_local'
+                    ? t('settings.connectors.viaManagedLocal')
+                    : t('settings.connectors.viaDirect')}
+              </span>
+            </MasterRow>
+          ))}
+          {unconfiguredPresets.map((preset) => (
+            <MasterRow
+              key={preset.connector_id}
+              {...rowProps({ kind: 'preset', id: preset.connector_id })}
+              right={
+                <span className="text-aux text-ink-fg-2">{t('settings.connectors.connect')}</span>
+              }
+            >
+              <CatalogLogo entry={preset} size="sm" />
+              <span className="min-w-0 flex-1 truncate">{preset.display_name}</span>
+            </MasterRow>
+          ))}
+        </MasterGroup>
         <MasterRow
           {...rowProps({ kind: 'composio' })}
           right={

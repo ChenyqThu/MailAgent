@@ -2,6 +2,8 @@
   "connectorsConsole": {
     "sectionBuiltin": "Built-in tools",
     "sectionExternal": "Connectors",
+    "groupAdded": "Added",
+    "groupAvailable": "Available to add",
     "externalOff": {
       "body": "Connectors are turned off, so the AI can't use outside services such as Notion or GitHub.",
       "toggle": "Turn on connectors",

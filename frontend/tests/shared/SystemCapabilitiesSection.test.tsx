@@ -3,12 +3,12 @@
 // SystemCapabilitiesSection — R4 (task 07-05) 内置系统能力只读区 · task 07-22 能力可见性全景.
 //
 // Covers (07-22 恒渲染 + 全景):
-//   1. 恒可用核心族（核心邮件操作 / KOS 查询）恒渲染为锁定态（checked + disabled switch）。
-//   2. env-flag 锁定族恒渲染：flag on → 锁定态；flag=false → 禁用态（未启用 pill + 未选 disabled
-//      switch）。session/config 经 mocked openness flags，calendar/self-mount 经 mocked env store。
+//   1. 恒可用核心族（核心邮件操作 / KOS 查询）恒渲染，写「始终开启」。
+//   2. env-flag 族恒渲染，写「已开启 / 未启用 / 状态未知」。session/config 经 mocked openness
+//      flags，calendar/self-mount 经 mocked env store。
 //   3. 交叉引用行（exec / skillPacks / customAgents）恒渲染：on → 可点跳转；off → 置灰 + 未启用 pill。
 //   4. 联网真开关恒渲染（764f7aa8）。
-//   5. 锁定 switch 不可交互（disabled）—— 点击无副作用。
+//   5. 只有「联网」是开关，其余能力只有状态文字。
 //
 // Pure UI test — no better-sqlite3, no Electron IPC → plain vitest with happy-dom.
 // Openness flag hooks + env store are module-mocked; skill install / custom agents go through the real
@@ -131,7 +131,7 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('SystemCapabilitiesSection — always-rendered core families', () => {
-  test('core email + KOS render as locked (checked + disabled) regardless of flags', async () => {
+  test('core email + KOS 不论开关都写「始终开启」', async () => {
     setFlags({ flags: {}, customAgents: false, skillInstall: false })
     renderUi()
 
@@ -140,14 +140,10 @@ describe('SystemCapabilitiesSection — always-rendered core families', () => {
     )
     expect(screen.getByText('settings.systemCapabilities.kos.title')).toBeTruthy()
 
-    // Each core row's switch is checked + disabled (locked, never interactive).
     for (const title of [
       'settings.systemCapabilities.coreEmail.title',
       'settings.systemCapabilities.kos.title'
     ]) {
-      const sw = within(rowFor(title)).getByRole('switch') as HTMLButtonElement
-      expect(sw.disabled).toBe(true)
-      expect(sw.getAttribute('data-state')).toBe('checked')
       expect(
         within(rowFor(title)).getByText('settings.systemCapabilities.alwaysOnBadge')
       ).toBeTruthy()
@@ -156,7 +152,7 @@ describe('SystemCapabilitiesSection — always-rendered core families', () => {
 })
 
 describe('SystemCapabilitiesSection — env-flag families on/off', () => {
-  test('session/config/calendar/self-mount all render; on → locked, off → disabled state', async () => {
+  test('session/config/calendar/self-mount 恒渲染，如实写已开启或未启用', async () => {
     // session on (true), config off (false); calendar off via env, self-mount on via env default.
     setFlags({
       flags: { sessionToolsEnabled: true, configToolsEnabled: false },
@@ -173,33 +169,19 @@ describe('SystemCapabilitiesSection — env-flag families on/off', () => {
     expect(screen.getByText('settings.systemCapabilities.calendar.title')).toBeTruthy()
     expect(screen.getByText('settings.systemCapabilities.selfMount.title')).toBeTruthy()
 
-    // session ON → locked (checked); config OFF → disabled (unchecked); calendar OFF → unchecked;
-    // self-mount ON (env default) → checked. All switches disabled (never interactive here).
-    const state = (title: string): string | null =>
-      (within(rowFor(title)).getByRole('switch') as HTMLButtonElement).getAttribute('data-state')
-    expect(state('settings.systemCapabilities.session.title')).toBe('checked')
-    expect(state('settings.systemCapabilities.config.title')).toBe('unchecked')
-    expect(state('settings.systemCapabilities.calendar.title')).toBe('unchecked')
-    expect(state('settings.systemCapabilities.selfMount.title')).toBe('checked')
-
     // 由环境变量打开的能力可以关掉，不能写成「始终开启」。
-    expect(
-      within(rowFor('settings.systemCapabilities.session.title')).getByText(
-        'settings.systemCapabilities.enabledBadge'
-      )
-    ).toBeTruthy()
-
-    // The two OFF rows carry the 未启用 (disabledBadge) pill; the disabled tip is present.
-    expect(
-      within(rowFor('settings.systemCapabilities.config.title')).getByText(
-        'settings.systemCapabilities.disabledBadge'
-      )
-    ).toBeTruthy()
-    expect(
-      within(rowFor('settings.systemCapabilities.calendar.title')).getByText(
-        'settings.systemCapabilities.disabledBadge'
-      )
-    ).toBeTruthy()
+    for (const [key, badge] of [
+      ['session', 'enabledBadge'],
+      ['selfMount', 'enabledBadge'],
+      ['config', 'disabledBadge'],
+      ['calendar', 'disabledBadge']
+    ]) {
+      expect(
+        within(rowFor(`settings.systemCapabilities.${key}.title`)).getByText(
+          `settings.systemCapabilities.${badge}`
+        )
+      ).toBeTruthy()
+    }
   })
 
   test('undefined openness flag (unreachable/old backend) → 状态未知，不当成开着', async () => {
@@ -209,10 +191,6 @@ describe('SystemCapabilitiesSection — env-flag families on/off', () => {
     await waitFor(() =>
       expect(screen.getByText('settings.systemCapabilities.session.title')).toBeTruthy()
     )
-    const sw = within(rowFor('settings.systemCapabilities.session.title')).getByRole(
-      'switch'
-    ) as HTMLButtonElement
-    expect(sw.getAttribute('data-state')).toBe('unchecked')
     expect(
       within(rowFor('settings.systemCapabilities.session.title')).getByText(
         'settings.systemCapabilities.unknownBadge'
@@ -220,17 +198,16 @@ describe('SystemCapabilitiesSection — env-flag families on/off', () => {
     ).toBeTruthy()
   })
 
-  test('clicking a locked switch does not navigate or throw (not interactive)', async () => {
+  test('整页只有「联网」一个开关，不放点不动的开关', async () => {
     setFlags({ flags: { sessionToolsEnabled: true } })
     renderUi()
 
     await waitFor(() =>
       expect(screen.getByText('settings.systemCapabilities.session.title')).toBeTruthy()
     )
-    const sw = within(rowFor('settings.systemCapabilities.session.title')).getByRole('switch')
-    fireEvent.click(sw)
-    expect(mockNavigate).not.toHaveBeenCalled()
-    expect(sw.getAttribute('data-state')).toBe('checked')
+    expect(screen.getAllByRole('switch')).toEqual([
+      within(rowFor('settings.systemCapabilities.web.title')).getByRole('switch')
+    ])
   })
 })
 

@@ -31,7 +31,8 @@
   "设置 / 高级": [
     "switch「把邮件存进知识大脑」",
     "combobox「只存这一档及以上的邮件」",
-    "switch「跳过没有分类过的邮件」",
+    "switch「跳过没有分类过的邮件」 [已选]",
+    "button「去团队打开」",
     "textbox「存邮件用的 Client ID」",
     "textbox「存邮件用的 Client Secret」",
     "button「显示」 [不可用]",

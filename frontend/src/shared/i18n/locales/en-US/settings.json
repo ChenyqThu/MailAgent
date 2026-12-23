@@ -806,7 +806,7 @@
       },
       "apiKey": {
         "label": "API key",
-        "set": "Set (····{last4}) — enter a new value and save to rotate",
+        "set": "Set (····{last4}) — enter a new value to replace it",
         "unset": "Not set",
         "clear": "Clear",
         "clearAria": "Clear API key",
@@ -814,7 +814,6 @@
         "clearFailed": "Couldn't clear the API key for “{name}”. Restored it.",
         "localClearFailed": "A copy of the API key is still on this computer",
         "localSaveFailed": "Saved the API key, but AI email preprocessing can't use it yet",
-        "save": "Save API key",
         "showAria": "Show API key",
         "hideAria": "Hide API key"
       },
@@ -975,6 +974,7 @@
       "hitsTotal": "{count, plural, one {# item masked} other {# items masked}}",
       "hitsCleared": "Hit counters cleared",
       "hitsClearFailed": "Failed to clear hit counters",
+      "builtinOffDetail": "This kind of information is no longer replaced with placeholders in what is sent to providers.",
       "builtin": {
         "secret": {
           "label": "API keys & tokens",
@@ -2416,8 +2416,8 @@
         "requireLabeled": {
           "label": "Skip mail that was never sorted",
           "helper": "Needs AI email preprocessing to be running, otherwise no mail is saved. Skipped mail is saved once it has been sorted.",
-          "deadlockWarning": "AI email preprocessing is off, so no mail gets sorted and none is saved, without any error. Turn it on from the Team page, or turn this switch off.",
-          "goToAgents": "Open the Team page →"
+          "deadlockWarning": "AI email preprocessing is off, so no mail gets sorted and none is saved, without any error. Turn it on, or turn this switch off.",
+          "goToAgents": "Open Team"
         },
         "bulkClientId": {
           "label": "Client ID for saving mail",

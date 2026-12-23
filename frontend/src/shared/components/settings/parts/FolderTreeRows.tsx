@@ -203,7 +203,7 @@ export function FolderRow({
     <>
       <div
         className={cn(
-          'group/frow relative flex items-center gap-2 py-2',
+          'relative flex items-center gap-2 py-2',
           // 悬停底色用伪元素向两侧探出 8px，文字仍和小节标题左对齐。
           !node.is_system && [
             'isolate before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10',
@@ -348,7 +348,7 @@ export function FolderRow({
                 ? 'cursor-not-allowed text-ink-fg-3 opacity-40 hover:bg-transparent hover:text-ink-fg-3'
                 : menuOpen
                   ? 'bg-ink-3 text-ink-fg'
-                  : 'text-ink-fg-2 opacity-0 focus-visible:opacity-100 group-hover/frow:opacity-100'
+                  : 'text-ink-fg-2'
             )}
           >
             <EllipsisIcon />

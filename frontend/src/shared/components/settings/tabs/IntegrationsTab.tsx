@@ -35,7 +35,7 @@ import { AI_TAB_ANCHOR_SCROLL_MT } from '../aiTabAnchors'
  *  来源是 AI 邮件预处理 (LLM_AGENT_ENABLED)。两者一开一关 = 入库开着、凭据齐、看板
  *  显示 active, 但一封都推不进去、零报错。静态 helper 用户不会读 —— 这里按两个 env
  *  值条件渲染 (读 useEnvStore snapshot, 走 shared.ts 的 envFlagOn),
- *  并给跳转 Agents 页的链接 (AI 分类的开关在那边)。 */
+ *  并给跳转团队页的按钮 (AI 分类的开关在那边)。 */
 function KosRequireLabeledDeadlockWarning(): React.ReactElement | null {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -53,21 +53,21 @@ function KosRequireLabeledDeadlockWarning(): React.ReactElement | null {
   return (
     <div className="flex items-start gap-2 py-2.5 text-aux">
       <TriangleAlert className="size-3.5 shrink-0 mt-0.5 text-warn" aria-hidden="true" />
-      <span className="text-warn">
+      <span className="min-w-0 flex-1 text-warn">
         {t('settings.integrations.kos.requireLabeled.deadlockWarning', {
           defaultValue:
             '「AI 邮件预处理」现在是关闭的，没有邮件会被分类，所以不会存入任何邮件，也不会报错。先到团队页打开它，或关闭这个开关。'
-        })}{' '}
-        <button
-          type="button"
-          onClick={() => void navigate({ to: '/agents' })}
-          className="underline underline-offset-2 hover:text-ink-fg cursor-pointer"
-        >
-          {t('settings.integrations.kos.requireLabeled.goToAgents', {
-            defaultValue: '前往 Agents 页开启 →'
-          })}
-        </button>
+        })}
       </span>
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        className="shrink-0"
+        onClick={() => void navigate({ to: '/agents' })}
+      >
+        {t('settings.integrations.kos.requireLabeled.goToAgents')}
+      </Button>
     </div>
   )
 }

@@ -54,6 +54,7 @@ import { StatusText } from '@shared/components/ui/StatusText'
 import { Surface } from '@shared/components/ui/Surface'
 import { cn } from '@shared/lib/cn'
 
+import { useSettingsDraft } from '../parts/pageDraft'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
 import { Section } from '../parts/Section'
@@ -482,7 +483,7 @@ function SkillInstallDialog({
   )
 }
 
-/** config.json 简单 JSON 文本编辑器（挂载时以 initial 一次性初始化，免同步 effect）。 */
+/** config.json 简单 JSON 文本编辑器。 */
 function SkillConfigEditor({
   name,
   initial,
@@ -490,11 +491,13 @@ function SkillConfigEditor({
 }: {
   name: string
   initial: string
-  onSaved: () => void
+  onSaved: (config: Record<string, unknown>) => void
 }): React.ReactElement {
   const { t } = useTranslation()
   const api = useMailApi()
-  const [draft, setDraft] = React.useState(initial)
+  // null = 没改过，显示已保存的配置。
+  const [edited, setDraft] = useSettingsDraft<string | null>(`skill-config/${name}`, null)
+  const draft = edited ?? initial
   const [jsonError, setJsonError] = React.useState<string | null>(null)
   // 解析器原文（含出错位置）只进「复制详情」。
   const [jsonErrorDetail, setJsonErrorDetail] = React.useState('')
@@ -521,7 +524,8 @@ function SkillConfigEditor({
     try {
       await api.chat.putSkillConfig(name, parsed as Record<string, unknown>)
       setSaveStatus('saved')
-      onSaved()
+      onSaved(parsed as Record<string, unknown>)
+      setDraft(null)
     } catch (err) {
       setSaveStatus('failed')
       toastFailure({ title: t('settings.skillPacks.config.saveFailed', { name }), error: err, t })
@@ -587,7 +591,10 @@ function SkillSecretRow({
   const { t } = useTranslation()
   const api = useMailApi()
   const qc = useQueryClient()
-  const [value, setValue] = React.useState('')
+  const [value, setValue] = useSettingsDraft(
+    `skill-secret/${skillSecretHideId(skillName, secret.name)}`,
+    ''
+  )
   const [busy, setBusy] = React.useState(false)
   const [saveStatus, setSaveStatus] = useSaveStatus()
 
@@ -690,9 +697,15 @@ function PackRow({
   const api = useMailApi()
   const qc = useQueryClient()
 
-  const [panel, setPanel] = React.useState<'none' | 'config' | 'uninstall'>('none')
-  const [newName, setNewName] = React.useState('')
-  const [newValue, setNewValue] = React.useState('')
+  const [configOpen, setConfigOpen] = useSettingsDraft(`skill-config-open/${skill.name}`, false)
+  const [confirmingUninstall, setConfirmingUninstall] = React.useState(false)
+  const panel = confirmingUninstall ? 'uninstall' : configOpen ? 'config' : 'none'
+  function setPanel(next: 'none' | 'config' | 'uninstall'): void {
+    setConfirmingUninstall(next === 'uninstall')
+    setConfigOpen(next === 'config')
+  }
+  const [newName, setNewName] = useSettingsDraft(`skill-new-secret-name/${skill.name}`, '')
+  const [newValue, setNewValue] = useSettingsDraft(`skill-new-secret-value/${skill.name}`, '')
   const [addingSecret, setAddingSecret] = React.useState(false)
   const [addStatus, setAddStatus] = useSaveStatus()
   const [uninstalling, setUninstalling] = React.useState(false)
@@ -991,7 +1004,10 @@ function PackRow({
                 <SkillConfigEditor
                   name={skill.name}
                   initial={JSON.stringify(configQ.data, null, 2)}
-                  onSaved={() => void qc.invalidateQueries({ queryKey: qk.skillConfig(skill.name) })}
+                  onSaved={(config) => {
+                    qc.setQueryData(qk.skillConfig(skill.name), config)
+                    void qc.invalidateQueries({ queryKey: qk.skillConfig(skill.name) })
+                  }}
                 />
               </>
             )}

@@ -32,6 +32,7 @@ import {
   FOCUS_ANCHOR_EVENT,
   scrollToAnchorWhenReady
 } from './aiTabAnchors'
+import { clearSettingsDrafts } from './parts/pageDraft'
 import { PageHeader } from './parts/PageHeader'
 import { RestartBanner } from './RestartBanner'
 import { SettingsPageContent } from './SettingsPageContent'
@@ -58,6 +59,7 @@ export function SettingsShell(): React.ReactElement {
   React.useEffect(() => {
     void refresh()
   }, [refresh])
+  React.useEffect(() => clearSettingsDrafts, [])
 
   const { tab, section, anchor } = resolveSettingsLocation(search)
   const requestedPage = settingsPageId(tab, section)

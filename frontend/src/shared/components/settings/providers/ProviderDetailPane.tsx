@@ -45,6 +45,7 @@ import { isOpencodeBaseUrl } from '@shared/lib/opencodeSession'
 import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 
+import { useSettingsDraft } from '../parts/pageDraft'
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
 import type { CreatedProviderOutcome } from './AddProviderDialog'
@@ -71,14 +72,18 @@ function FieldRow({
   )
 }
 
+const NO_HEADER_DRAFTS: Readonly<Record<string, string>> = {}
+
 /** 增量式 Header 编辑器：底层走 PATCH headerPatch，增删改单键绝不动未改动的高敏 Header。 */
 function IncrementalHeadersEditor({
+  providerId,
   headerNames,
   readOnly,
   busy,
   onPatch,
   onRemove
 }: {
+  providerId: string
   headerNames: readonly string[]
   readOnly: boolean
   /** 保存中：输入框只读、动作不重复提交，但这一行留在原处，焦点不丢。 */
@@ -87,9 +92,12 @@ function IncrementalHeadersEditor({
   onRemove: (name: string) => void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const [draftValues, setDraftValues] = React.useState<Record<string, string>>({})
-  const [newKey, setNewKey] = React.useState('')
-  const [newValue, setNewValue] = React.useState('')
+  const [draftValues, setDraftValues] = useSettingsDraft(
+    `provider-headers/${providerId}`,
+    NO_HEADER_DRAFTS
+  )
+  const [newKey, setNewKey] = useSettingsDraft(`provider-new-header-name/${providerId}`, '')
+  const [newValue, setNewValue] = useSettingsDraft(`provider-new-header-value/${providerId}`, '')
   const [saveStatus, setSaveStatus] = useSaveStatus()
 
   async function saveExisting(name: string): Promise<void> {
@@ -247,8 +255,13 @@ export function ProviderDetailPane({
   const [iconOpen, setIconOpen] = React.useState(false)
   const [customIconDraft, setCustomIconDraft] = React.useState(provider.customIcon ?? '')
 
-  const [poolOpen, setPoolOpen] = React.useState((provider.extraKeyLast4s?.length ?? 0) > 0)
-  const [extraKeysText, setExtraKeysText] = React.useState('')
+  const [extraKeysText, setExtraKeysText] = useSettingsDraft(
+    `provider-extra-keys/${provider.id}`,
+    ''
+  )
+  const [poolOpen, setPoolOpen] = React.useState(
+    (provider.extraKeyLast4s?.length ?? 0) > 0 || extraKeysText !== ''
+  )
   const [headersOpen, setHeadersOpen] = React.useState(provider.headerNames.length > 0)
   const keyReadyOnMount = provider.hasKey || isLocalNoKeyProvider(provider.id)
   const [activeTab, setActiveTab] = React.useState<PaneTab>(() =>
@@ -748,17 +761,6 @@ export function ProviderDetailPane({
                     </Button>
                   </HoverTip>
                 </div>
-                {!readOnly && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy || keyDraft.trim().length === 0}
-                    onClick={() => void submitPrimaryKey()}
-                  >
-                    {t('settings.providers.apiKey.save')}
-                  </Button>
-                )}
                 {provider.hasKey && !readOnly && (
                   <Button
                     type="button"
@@ -862,6 +864,7 @@ export function ProviderDetailPane({
               {headersOpen && (
                 <div className="mt-2 pl-1">
                   <IncrementalHeadersEditor
+                    providerId={provider.id}
                     headerNames={provider.headerNames}
                     readOnly={readOnly}
                     busy={busy}

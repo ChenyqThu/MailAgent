@@ -60,14 +60,11 @@ type CapabilitySource =
   | { kind: 'flag'; flagName: string }
   | { kind: 'always'; note: React.ReactNode }
 
-/** 右侧状态：状态文字加一个不可操作的开关。这里没有可切换的能力，文字的提示说明它归谁管。
- *  `enabled` 为 undefined = 开关的值没取到，不当成开着。 */
-function CapabilityStateControl({
-  title,
+/** 右侧状态文字，悬停说明它归谁管。`enabled` 为 undefined = 开关的值没取到，不当成开着。 */
+function CapabilityState({
   source,
   enabled
 }: {
-  title: string
   source: CapabilitySource
   enabled: boolean | undefined
 }): React.ReactElement {
@@ -75,14 +72,12 @@ function CapabilityStateControl({
   const always = source.kind === 'always'
   const on = always || enabled === true
   const state = always ? 'alwaysOn' : on ? 'enabled' : enabled === false ? 'disabled' : 'unknown'
-  const label = t(`settings.systemCapabilities.${state}Badge`)
   return (
-    <div className="flex items-center gap-2">
-      <HoverTip text={t(`settings.systemCapabilities.${state}Tip`)} side="left" portal>
-        <StatusText icon={on ? <LockIcon active={false} /> : null}>{label}</StatusText>
-      </HoverTip>
-      <Switch checked={on} disabled aria-label={`${title} · ${label}`} />
-    </div>
+    <HoverTip text={t(`settings.systemCapabilities.${state}Tip`)} side="left" portal>
+      <StatusText icon={on ? <LockIcon active={false} /> : null}>
+        {t(`settings.systemCapabilities.${state}Badge`)}
+      </StatusText>
+    </HoverTip>
   )
 }
 
@@ -323,7 +318,7 @@ export function SystemCapabilitiesSection(): React.ReactElement {
             <CapabilityHelper desc={cap.desc} source={cap.source} toolCount={cap.toolCount} />
           }
         >
-          <CapabilityStateControl title={cap.title} source={cap.source} enabled={cap.enabled} />
+          <CapabilityState source={cap.source} enabled={cap.enabled} />
         </Row>
       ))}
 

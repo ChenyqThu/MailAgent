@@ -2,6 +2,8 @@
   "connectorsConsole": {
     "sectionBuiltin": "内置工具",
     "sectionExternal": "连接器",
+    "groupAdded": "已添加",
+    "groupAvailable": "可以添加",
     "externalOff": {
       "body": "连接器功能目前关着，AI 用不了 Notion、GitHub 等外部服务。",
       "toggle": "启用连接器",

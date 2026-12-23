@@ -19,6 +19,7 @@ import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/
 import { Button } from '@shared/components/ui/button'
 import { Input } from '@shared/components/ui/input'
 
+import { useSettingsDraft } from './pageDraft'
 import { Row } from './Row'
 import { Section } from './Section'
 
@@ -136,8 +137,8 @@ export function HistorySyncSection(): React.ReactElement {
   const job = data?.job ?? null
   const jobId = job?.job_id ?? null
 
-  const [sinceInput, setSinceInput] = React.useState<string | null>(null)
-  const [untilInput, setUntilInput] = React.useState<string | null>(null)
+  const [sinceInput, setSinceInput] = useSettingsDraft<string | null>('history-since', null)
+  const [untilInput, setUntilInput] = useSettingsDraft<string | null>('history-until', null)
   const [rangeError, setRangeError] = React.useState<RangeError | null>(null)
   const [starting, setStarting] = React.useState(false)
   const [cancelling, setCancelling] = React.useState(false)

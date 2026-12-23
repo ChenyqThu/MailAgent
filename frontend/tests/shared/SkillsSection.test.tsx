@@ -67,6 +67,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
 }))
 
 import { SkillsSection } from '../../src/shared/components/settings/custom-ai/SkillsSection'
+import { __resetPageDrafts } from '../../src/shared/components/settings/parts/pageDraft'
 import { __resetDeferredCommits } from '../../src/shared/lib/deferredCommit'
 import { __resetToastStore, useToastStore, type Toast } from '../../src/shared/state/toast'
 
@@ -116,6 +117,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetPageDrafts()
   __resetDeferredCommits()
   __resetToastStore()
   vi.clearAllMocks()
@@ -327,6 +329,35 @@ describe('SkillsSection — 信任与导出的反馈', () => {
     await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false))
     fireEvent.click(button)
     await waitFor(() => expect(lastToast().title).toBe('settings.skills.trustGranted'))
+  })
+
+  test('切到别的子页再回来，填到一半的授权范围还在，那一行仍展开', async () => {
+    await openPanel()
+    fireEvent.change(screen.getByLabelText('settings.skills.readScopes'), {
+      target: { value: '/data' }
+    })
+    cleanup()
+    renderUi()
+    const field = (await screen.findByLabelText('settings.skills.readScopes')) as HTMLInputElement
+    expect(field.value).toBe('/data')
+    expect(screen.getByRole('button', { name: /User Skill/ }).getAttribute('aria-expanded')).toBe(
+      'true'
+    )
+  })
+
+  test('有问题的技能：「复制详情」不在展开按钮里面', async () => {
+    listSkills.mockResolvedValue([
+      skill({
+        name: 'user-skill',
+        title: 'User Skill',
+        sourceType: 'user_created',
+        lastError: 'tampered:scripts/run.py'
+      })
+    ])
+    renderUi()
+    const copy = await screen.findByRole('button', { name: 'common.copyDetails' })
+    await waitFor(() => expect(document.querySelector('[aria-expanded]')).not.toBeNull())
+    expect(copy.closest('[aria-expanded]')).toBeNull()
   })
 
   test('取消信任立即生效；撤销按原来的授权范围重新信任', async () => {

@@ -35,6 +35,7 @@ vi.mock('@shared/components/settings/SettingsPageContent', async () => {
 import i18n from '@shared/i18n'
 import { scrollToAnchorWhenReady } from '@shared/components/settings/aiTabAnchors'
 import { SettingsShell } from '@shared/components/settings/SettingsShell'
+import { usePageDraft, useSettingsDraft } from '@shared/components/settings/parts/pageDraft'
 import { AI_TAB_ANCHOR_IDS } from '@shared/lib/settingsTabs'
 import { useEnvStore } from '@shared/state/env'
 import { useRestartStore } from '@shared/state/restart'
@@ -137,6 +138,36 @@ describe('打开哪一页', () => {
     render(<SettingsShell />)
     act(() => scrollToAnchorWhenReady(AI_TAB_ANCHOR_IDS.execPolicy))
     expect(navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('没保存的内容', () => {
+  function Drafts(): React.ReactElement {
+    const [kept, setKept] = usePageDraft('test-kept', '')
+    const [scoped, setScoped] = useSettingsDraft('test-scoped', '')
+    return (
+      <>
+        <input aria-label="kept" value={kept} onChange={(e) => setKept(e.target.value)} />
+        <input aria-label="scoped" value={scoped} onChange={(e) => setScoped(e.target.value)} />
+      </>
+    )
+  }
+  const values = (): string[] =>
+    ['kept', 'scoped'].map((label) => (screen.getByLabelText(label) as HTMLInputElement).value)
+
+  test('换子页时都留着，离开设置后清掉只留到离开设置的那一类', () => {
+    const shell = render(<SettingsShell />)
+    const drafts = render(<Drafts />)
+    for (const label of ['kept', 'scoped']) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: label } })
+    }
+    at({ tab: 'ai', section: 'rules' })
+    shell.rerender(<SettingsShell />)
+    expect(shownPage()).toBe('ai/rules')
+    expect(values()).toEqual(['kept', 'scoped'])
+    shell.unmount()
+    drafts.rerender(<Drafts />)
+    expect(values()).toEqual(['kept', ''])
   })
 })
 

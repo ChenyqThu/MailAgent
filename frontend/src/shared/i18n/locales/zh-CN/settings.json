@@ -806,7 +806,7 @@
       },
       "apiKey": {
         "label": "API Key",
-        "set": "已设置（····{last4}），输入新值保存以替换",
+        "set": "已设置（····{last4}），输入新值以替换",
         "unset": "未设置",
         "clear": "清除",
         "clearAria": "清除 API Key",
@@ -814,7 +814,6 @@
         "clearFailed": "未能清除「{name}」的 API Key，已恢复",
         "localClearFailed": "这台电脑上还留着一份 API Key",
         "localSaveFailed": "API Key 已保存，但「AI 邮件预处理」还用不了它",
-        "save": "保存 API Key",
         "showAria": "显示 API Key",
         "hideAria": "隐藏 API Key"
       },
@@ -975,6 +974,7 @@
       "hitsTotal": "已脱敏 {count} 处",
       "hitsCleared": "已清零本地脱敏统计",
       "hitsClearFailed": "清零统计失败",
+      "builtinOffDetail": "发给服务商的内容里，这类信息不再换成占位符。",
       "builtin": {
         "secret": {
           "label": "API 密钥与凭证",
@@ -2416,8 +2416,8 @@
         "requireLabeled": {
           "label": "跳过没有分类过的邮件",
           "helper": "需要「AI 邮件预处理」在运行，否则不会存入任何邮件。跳过的邮件分类后会再存入。",
-          "deadlockWarning": "「AI 邮件预处理」现在是关闭的，没有邮件会被分类，所以不会存入任何邮件，也不会报错。先到团队页打开它，或关闭这个开关。",
-          "goToAgents": "前往团队页开启 →"
+          "deadlockWarning": "「AI 邮件预处理」现在是关闭的，没有邮件会被分类，所以不会存入任何邮件，也不会报错。打开它，或关闭这个开关。",
+          "goToAgents": "去团队打开"
         },
         "bulkClientId": {
           "label": "存邮件用的 Client ID",

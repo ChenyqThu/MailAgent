@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
@@ -14,6 +13,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
+import { useSettingsDraft } from './parts/pageDraft'
 import { Row } from './parts/Row'
 import { Section } from './parts/Section'
 
@@ -43,7 +43,10 @@ export function TeamsSettingsSection(): React.ReactElement {
   const account = ipc?.account ?? status?.account ?? null
   const authDaysLeft = ipc?.authDaysLeft ?? status?.authDaysLeft ?? null
 
-  const [draftRetention, setDraftRetention] = useState<string | null>(null)
+  const [draftRetention, setDraftRetention] = useSettingsDraft<string | null>(
+    'teams-retention',
+    null
+  )
   const displayedRetention =
     draftRetention !== null ? draftRetention : retentionDays !== null ? String(retentionDays) : ''
 

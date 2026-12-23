@@ -32,6 +32,10 @@
   "设置 / 连接器": [
     "button「重新加载」",
     "button「复制详情」",
+    "option「Composio 账户」",
+    "button「添加自定义 MCP」"
+  ],
+  "连接器 / 可以添加": [
     "option「Asana 经 Composio 连接」",
     "option「Atlassian (Jira / Confluence) 直连 连接」",
     "option「Browser Use 本机托管 连接」",
@@ -50,8 +54,6 @@
     "option「Slack 经 Composio 连接」",
     "option「Stripe 经 Composio 连接」",
     "option「X (Twitter) 经 Composio 连接」",
-    "option「Artifact Server 连接」",
-    "option「Composio 账户」",
-    "button「添加自定义 MCP」"
+    "option「Artifact Server 连接」"
   ]
 }

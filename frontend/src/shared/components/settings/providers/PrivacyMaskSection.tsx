@@ -24,7 +24,7 @@ import {
 } from '@shared/hooks/useLlmProviders'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { caps } from '@shared/lib/caps'
-import { deferCommit, useDeferredHidden } from '@shared/lib/deferredCommit'
+import { deferCommit, offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { errorMessage } from '@shared/lib/ipcErrors'
 import { qk } from '@shared/lib/queryKeys'
@@ -59,6 +59,10 @@ const PRIVACY_RULE_HIDE_SCOPE = 'privacy-mask-rule'
 const PRIVACY_HITS_CLEAR_SCOPE = 'privacy-mask-hits'
 
 type ConfigUpdate = (config: PrivacyMaskConfigWire) => PrivacyMaskConfigWire
+
+function setBuiltinEnabled(cat: PrivacyBuiltinCategory, enabled: boolean): ConfigUpdate {
+  return (config) => ({ ...config, builtIn: { ...config.builtIn, [cat]: enabled } })
+}
 
 function setRuleEnabled(id: string, enabled: boolean): ConfigUpdate {
   return (config) => ({
@@ -345,7 +349,7 @@ export function PrivacyMaskSection(): React.ReactElement {
   )
 
   const toggle = useOptimisticMutation({
-    mutationFn: ({ update }: { name: string; update: ConfigUpdate }) =>
+    mutationFn: ({ update }: { name: string; update: ConfigUpdate; revert?: ConfigUpdate }) =>
       updatePrivacyMaskConfig(update),
     optimistic: ({ update }) => [
       patchCache<PrivacyMaskStateWire>(qk.llm.privacyConfig(), (current) => ({
@@ -353,13 +357,22 @@ export function PrivacyMaskSection(): React.ReactElement {
         config: update(current.config)
       }))
     ],
-    errorTitle: ({ name }) => t('settings.toggleFailed', { name })
+    errorTitle: ({ name }) => t('settings.toggleFailed', { name }),
+    onSuccess: (_result, { name, revert }, { undo }) => {
+      if (revert === undefined) return
+      offerUndo({
+        title: t('settings.toggledOff', { name }),
+        detail: t('settings.privacyMask.builtinOffDetail'),
+        undo: () => undo(() => updatePrivacyMaskConfig(revert))
+      })
+    }
   })
 
   function handleToggleBuiltin(cat: PrivacyBuiltinCategory, checked: boolean): void {
     toggle.mutate({
       name: t(`settings.privacyMask.builtin.${cat}.label`),
-      update: (current) => ({ ...current, builtIn: { ...current.builtIn, [cat]: checked } })
+      update: setBuiltinEnabled(cat, checked),
+      revert: checked ? undefined : setBuiltinEnabled(cat, true)
     })
   }
 

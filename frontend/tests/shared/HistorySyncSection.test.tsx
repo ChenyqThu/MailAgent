@@ -20,6 +20,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
 import type { HistorySyncJob, HistorySyncState, SseEvent } from '@shared/api/types'
+import { __resetPageDrafts } from '@shared/components/settings/parts/pageDraft'
 import { useToastStore } from '@shared/state/toast'
 
 const { fakeApi, getMock, startMock, cancelMock, unsubMock, sse } = vi.hoisted(() => {
@@ -128,6 +129,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  __resetPageDrafts()
   vi.useRealTimers()
 })
 
@@ -349,6 +351,18 @@ describe('HistorySyncSection — 开始与校验', () => {
       expect(startMock).toHaveBeenCalledWith({ since: '2026-08-28', until: '2026-09-11' })
     )
     await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2))
+  })
+
+  test('切到别的子页再回来，选好的日期还在', async () => {
+    getMock.mockResolvedValue(makeState())
+    const { unmount } = renderSection()
+    await setRange('2026-09-01', '2026-09-08')
+    unmount()
+    renderSection()
+    expect(((await screen.findByLabelText('起始日期')) as HTMLInputElement).value).toBe(
+      '2026-09-01'
+    )
+    expect((screen.getByLabelText('结束日期') as HTMLInputElement).value).toBe('2026-09-08')
   })
 
   test('开始失败：toast 报错', async () => {

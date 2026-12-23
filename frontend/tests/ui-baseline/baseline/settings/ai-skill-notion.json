@@ -48,6 +48,7 @@
     "switch「启用或停用技能「Artifact Studio」」 [已选]",
     "switch「启用或停用技能「Microsoft Teams」」 [已选]",
     "button「Release notes Draft release notes from recent messages. 1 个工具 第三方」",
+    "button「复制详情」",
     "switch「启用或停用技能「Release notes」」 [已选]",
     "button「导出技能」",
     "button「导出为 Agent 插件」",

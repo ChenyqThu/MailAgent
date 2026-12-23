@@ -198,6 +198,10 @@ test('ai-rules', async ({ app }) => {
   await app.capture('ai-rule-new')
   await openPage(app, 'ai/privacy')
   await app.capture('ai-privacy-rules', { tall: true })
+  // 写请求被拦下，读到的还是旧值，所以先换成关掉之后的样子。
+  await fx.privacyRules(page, { phone: false })
+  await app.click(page.getByRole('switch', { name: '手机号码' }))
+  await app.capture('ai-privacy-undo')
 })
 
 test('ai-abilities', async ({ app }) => {
@@ -336,7 +340,11 @@ test('matters-failed', async ({ app }) => {
 })
 
 test('integrations-expanded', async ({ app }) => {
-  await fx.env(app.page, { MAILAGENT_KOS_CONSUMER_ENABLED: 'true' })
+  await fx.env(app.page, {
+    MAILAGENT_KOS_CONSUMER_ENABLED: 'true',
+    KOS_REQUIRE_LABELED: 'true',
+    LLM_AGENT_ENABLED: 'false'
+  })
   await openPage(app, 'integrations/kos')
   await expand(app, /^高级/)
   await app.capture('integrations-expanded', { tall: true })
