@@ -17,6 +17,7 @@ import {
 export const SETTINGS_PAGES = {
   general: ['appearance', 'body', 'tabs', 'about'],
   accounts: ['mail', 'folders', 'sync', 'teams', 'notion', 'signature'],
+  phone: ['phone'],
   ai: ['models', 'providers', 'privacy', 'rules', 'skills', 'memory', 'capabilities', 'feishu'],
   connectors: ['connectors', 'tools', 'mcp'],
   matters: ['autonomy', 'proactive', 'routines', 'shared'],
@@ -52,6 +53,7 @@ export const SETTINGS_ANCHOR_PAGE: Readonly<Record<AnchorId, SettingsPageId>> = 
   [SETTINGS_ANCHORS.historySync]: 'accounts/sync',
   [SETTINGS_ANCHORS.notion]: 'accounts/notion',
   [SETTINGS_ANCHORS.teams]: 'accounts/teams',
+  [SETTINGS_ANCHORS.phoneRelay]: 'phone/phone',
   [SETTINGS_ANCHORS.notificationsDesktop]: 'notifications/system',
   [SETTINGS_ANCHORS.mailNotify]: 'notifications/scenarios',
   [SETTINGS_ANCHORS.meetingNotify]: 'notifications/scenarios',

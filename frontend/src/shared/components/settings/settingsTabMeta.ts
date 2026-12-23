@@ -11,6 +11,7 @@ import {
   ConnectIcon,
   FlaskConicalIcon,
   SlidersHorizontalIcon,
+  SmartphoneIcon,
   UserIcon,
   WifiIcon
 } from '@shared/components/icons'
@@ -31,6 +32,7 @@ export type SettingsTabIcon = ComponentType<{
 export const SETTINGS_TAB_ICON: Record<SettingsTab, SettingsTabIcon> = {
   general: BlocksIcon,
   accounts: UserIcon,
+  phone: SmartphoneIcon,
   ai: BotMessageSquareIcon,
   connectors: SlidersHorizontalIcon,
   matters: BriefcaseBusinessIcon,

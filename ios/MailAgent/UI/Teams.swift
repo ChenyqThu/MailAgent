@@ -7,10 +7,14 @@ final class TeamsController: PageController, UICollectionViewDelegate {
     private var filter = Filter.wait
     private var rows: [String: Conversation] = [:], order: [String] = []
     private var waiting: [String: Attention] = [:]
-    private var loaded = false, chosen = false
+    private var chosen = false
     private var source: UICollectionViewDiffableDataSource<Int, Item>!
 
-    override var isEmpty: Bool { !loaded }
+    override var isEmpty: Bool { source.snapshot().numberOfItems <= 1 }
+    override var emptyText: (icon: String, title: String, text: String) {
+        let title = switch filter { case .wait: "没有人在等你回"; case .all: "没有会话"; case .unread: "没有未读" }
+        return ("bubble.left", title, "")
+    }
 
     override func makeLayout() -> UICollectionViewLayout {
         var config = UICollectionLayoutListConfiguration(appearance: .plain)
@@ -46,7 +50,6 @@ final class TeamsController: PageController, UICollectionViewDelegate {
             order = list.items.map(\.conversationId)
             // 没有人在等你回时，默认就看全部，不留空白页
             if !chosen { filter = order.contains { waiting[$0] != nil } ? .wait : .all }
-            loaded = true
             apply()
         }
     }
@@ -64,11 +67,6 @@ final class TeamsController: PageController, UICollectionViewDelegate {
         shot.reconfigureItems(shot.itemIdentifiers.filter(had.contains))
         source.apply(shot, animatingDifferences: false)
         settle()
-        if shown.isEmpty {
-            var config = UIContentUnavailableConfiguration.empty()
-            config.text = filter == .wait ? "没有人在等你回" : filter == .unread ? "没有未读" : "没有会话"
-            contentUnavailableConfiguration = config
-        }
     }
 
     private func choose(_ next: Filter) {

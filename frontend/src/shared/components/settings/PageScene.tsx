@@ -82,6 +82,8 @@ const SCENES: Readonly<Record<SettingsPageId, Flow | (() => React.ReactElement)>
   'accounts/notion': [MailIcon, '>', hero(DatabaseIcon), '<', CalendarIcon],
   'accounts/signature': [hero(PenToolIcon), '>', MailIcon],
 
+  'phone/phone': [AppWindowIcon, '<>', hero(SmartphoneIcon)],
+
   'ai/models': [MessageSquareIcon, '>', hero(CpuIcon), '<', LanguagesIcon],
   'ai/providers': [KeyRoundIcon, '>', hero(ServerIcon), '>', CpuIcon],
   'ai/privacy': PrivacyArt,

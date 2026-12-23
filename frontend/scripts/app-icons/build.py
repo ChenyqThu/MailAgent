@@ -2,18 +2,20 @@
 
 所有风格共用一个结构：底板、助手、信封三层。配色风格在 STYLES 里加一组颜色即可；
 毛绒、剪纸、像素、刺绣是照母版画的位图，放在 textures/。
-新增或删除风格后，同步改 src/shared/lib/appIcons.ts 和两份语言文件。
+新增或删除风格后，同步改 src/shared/lib/appIcons.ts、两份语言文件，以及手机 App 的
+ios/MailAgent/Core/Look.swift 和 ios/App.xcconfig。
 
 用法（在 frontend/ 下）: ../venv/bin/python scripts/app-icons/build.py
 依赖 Pillow、本机 Chrome 和 iconutil（macOS）。
 """
+import json
 import math
 import pathlib
 import re
 import subprocess
 import tempfile
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = pathlib.Path(__file__).resolve().parent
 FRONTEND = HERE.parents[1]
@@ -82,13 +84,42 @@ def resize(image, size):
     return image.convert('RGBa').resize((size, size), Image.HAMMING).convert('RGBA')
 
 
+def square(image):
+    # 裁到底板的范围。圆角外面和投影用最近的底色补满，手机系统会自己裁圆角
+    image = image.crop((100, 100, 924, 924))
+    image.putalpha(image.getchannel('A').point(lambda a: 255 if a == 255 else 0).filter(ImageFilter.MinFilter(5)))
+    out = image
+    for radius in (4, 16, 64):
+        around = image.convert('RGBa').filter(ImageFilter.GaussianBlur(radius)).convert('RGBA')
+        around.putalpha(around.getchannel('A').point(lambda a: 255 if a > 8 else 0))
+        out = Image.alpha_composite(around, out)
+    return out.resize((1024, 1024), Image.LANCZOS).convert('RGB')
+
+
+def write_ios(icons):
+    """手机上的图标：每种一个 AppIcon 和一张设置页缩略图。"""
+    assets = FRONTEND.parent / 'ios/MailAgent/Assets.xcassets'
+    info = {'author': 'xcode', 'version': 1}
+    for name, image in icons.items():
+        image = square(image)
+        icon = assets / ('AppIcon.appiconset' if name == DEFAULT else f'AppIcon-{name}.appiconset')
+        thumb = assets / f'icon-{name}.imageset'
+        for folder, entry in ((icon, {'platform': 'ios', 'size': '1024x1024', 'filename': 'icon.png'}), (thumb, {'scale': '3x', 'filename': 'icon.jpg'})):
+            folder.mkdir(exist_ok=True)
+            contents = {'images': [{'idiom': 'universal', **entry}], 'info': info}
+            (folder / 'Contents.json').write_text(json.dumps(contents, separators=(',', ':')) + '\n')
+        image.quantize(256, dither=Image.Dither.FLOYDSTEINBERG).save(icon / 'icon.png', optimize=True)
+        image.resize((216, 216), Image.LANCZOS).save(thumb / 'icon.jpg', quality=90)
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         tmp = pathlib.Path(tmp)
         for name, style in STYLES.items():
             (tmp / f'{name}.svg').write_text(svg(style))
         (tmp / 'small.svg').write_text(svg(STYLES[DEFAULT], small=True))
-        (tmp / 'bleed.svg').write_text(svg(STYLES[DEFAULT], bleed=True))
+        for name, style in STYLES.items():
+            (tmp / f'{name}-bleed.svg').write_text(svg(style, bleed=True))
         subprocess.run(['node', str(HERE / 'render.cjs'), str(tmp)], check=True, timeout=60)
 
         def load(path):
@@ -96,7 +127,9 @@ def main():
 
         icons = {name: load(tmp / f'{name}.png') for name in STYLES}
         icons |= {p.stem: load(p) for p in sorted((HERE / 'textures').glob('*.webp'))}
-        small, bleed = load(tmp / 'small.png'), load(tmp / 'bleed.png')
+        bleeds = {name: load(tmp / f'{name}-bleed.png') for name in STYLES}
+        small, bleed = load(tmp / 'small.png'), bleeds[DEFAULT]
+        write_ios(icons | bleeds)
 
         # 可切换的图标：应用运行时和程序坞插件用 512，设置页缩略图用 160
         for name, image in icons.items():

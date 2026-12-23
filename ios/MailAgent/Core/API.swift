@@ -67,12 +67,21 @@ final class API {
         try await Self.decode(try await perform(makeRequest("POST", path, [:], body: body, headers: headers)))
     }
 
-    /// 事项类写接口要带一份变更说明和防重复编号。
-    func mutate(_ path: String, _ fields: [String: Any] = [:]) async throws {
+    func put<T: Decodable & Sendable>(_ path: String, _ body: [String: Any]) async throws -> T {
+        try await Self.decode(try await perform(makeRequest("PUT", path, [:], body: body)))
+    }
+
+    /// 事项类写接口要带一份变更说明和防重复编号，改事项里的内容还要带事项当前的版本号。
+    func mutate(_ path: String, _ fields: [String: Any] = [:], method: String = "POST", version: Int? = nil) async throws {
         let key = UUID().uuidString.lowercased()
         var body = fields
-        body["mutation"] = ["source": "desktop_ui", "idempotency_key": key, "expected_version": NSNull(), "reason": NSNull()] as [String: Any]
-        let _: Ignored = try await post(path, body, headers: ["Idempotency-Key": key])
+        body["mutation"] = ["source": "desktop_ui", "idempotency_key": key, "expected_version": version ?? NSNull(), "reason": NSNull()] as [String: Any]
+        let _: Ignored = try await Self.decode(try await perform(makeRequest(method, path, [:], body: body, headers: ["Idempotency-Key": key])))
+    }
+
+    /// 助手网关的回答不带外层包装，自己解析。
+    func gateway(_ method: String, _ path: String, _ query: [String: String] = [:], _ body: [String: Any]? = nil) async throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: await perform(makeRequest(method, path, query, body: body))) as? [String: Any] ?? [:]
     }
 
     func file(_ path: String) async throws -> (data: Data, type: String?) {
@@ -164,13 +173,16 @@ final class API {
 
     private func fail(_ error: Error) -> Error {
         guard let error = error as? URLError else { return error }
+        let failure: Failure
         switch error.code {
         case .cancelled: return CancellationError()
-        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: health = .noNetwork
-        case .userAuthenticationRequired: health = .unpaired
-        default: health = .macOffline
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: failure = .noNetwork
+        case .userAuthenticationRequired: failure = .unpaired
+        default: failure = .macOffline
         }
-        return health!
+        // 发现被断开时，这一句就会清空内容、回到首次使用的画面，health 随之复位，不能再读它
+        health = failure
+        return failure
     }
 
     private func refuse(_ http: HTTPURLResponse, _ data: Data) -> Failure {
@@ -184,6 +196,10 @@ final class API {
             if error.code == "E_UNPAIRED" { health = .unpaired; return .unpaired }
             if error.code == "E_BACKEND_DOWN" { health = .macOffline; return .macOffline }
             return .server(code: error.code, message: error.message ?? error.code)
+        }
+        // 助手网关的错误写法不同：{"error": "E_…", "hint": "…"}
+        if let body = try? JSONDecoder().decode([String: String].self, from: data), let code = body["error"] {
+            return .server(code: code, message: body["hint"] ?? code)
         }
         // 登录失效时 Cloudflare 会转到登录页；隧道断开时返回 5xx 的网页
         let failure: Failure = switch http.statusCode {

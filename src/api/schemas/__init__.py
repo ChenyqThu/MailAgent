@@ -205,6 +205,19 @@ from src.api.schemas.mcp_service import (
     McpWriteClientConfigData,
     McpWriteScopeOptionDto,
 )
+from src.api.schemas.phones import (
+    PhoneAnswerBody,
+    PhoneDto,
+    PhoneInviteCreatedData,
+    PhoneInviteDto,
+    PhoneQrDto,
+    PhoneRelayTestBody,
+    PhoneRelayTestData,
+    PhoneRenameBody,
+    PhonesData,
+    PhoneSettingsBody,
+    PhoneSettingsDto,
+)
 from src.api.schemas.llm_providers import (
     LlmClearedCountData,
     LlmDeletedItemData,
@@ -484,6 +497,9 @@ __all__ = [
     "ReportAgentConfigData", "ReportDeleteData", "ReportDetailData",
     "ReportListItemData", "ReportRunNowData",
     # mcp-service
+    "PhoneAnswerBody", "PhoneDto", "PhoneInviteCreatedData", "PhoneInviteDto", "PhoneQrDto",
+    "PhoneRelayTestBody", "PhoneRelayTestData", "PhoneRenameBody", "PhonesData",
+    "PhoneSettingsBody", "PhoneSettingsDto",
     "McpApiKeyDto", "McpAuditEntryDto", "McpAuditListData", "McpAvailableToolOptionDto",
     "McpExposedToolDto", "McpKeyDetailData", "McpKeyWithPlaintextData", "McpKeysListData",
     "McpProbeData", "McpScopeBaseOption", "McpScopeExtraOption", "McpScopeOptionsData",

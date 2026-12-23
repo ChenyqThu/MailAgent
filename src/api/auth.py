@@ -68,6 +68,10 @@ ALLOWED_EMAIL_OVERRIDE = os.environ.get("MAILAGENT_API_ALLOWED_EMAIL", "").strip
 LOCAL_TOKEN_HEADER = "X-MailAgent-Local-Token"  # 🔴 必须与 src/sse_server.py + local_token.ts 一致
 _LOCAL_API_TOKEN = os.environ.get("MAILAGENT_LOCAL_API_TOKEN", "").strip()
 
+# 手机直连: src/phone/dispatch.py 在同一个进程里直接调用 app, 把已配对手机的公钥写进 ASGI scope。
+# 外面的请求只能带 header 和 query, 写不了 scope, 所以有这一项就说明手机的身份已经验证过。
+PHONE_SCOPE_KEY = "mailagent.phone"
+
 # codex C2: auth-disable **仅 dev 允许**。设了 AUTH_DISABLED 却无明确 dev 上下文
 # (MAILAGENT_API_DEV != true) → 极可能是生产误配把整层鉴权敞开，启动即 RuntimeError
 # 拒绝起服务，逼操作者要么撤掉 bypass、要么显式声明这是 dev。
@@ -238,6 +242,11 @@ async def verify_cf_access(request: Request) -> None:
     if _LOCAL_API_TOKEN and local_tok and hmac.compare_digest(local_tok, _LOCAL_API_TOKEN):
         # 本地身份 = 配置的 allowed email (USER_EMAIL 优先); 解析不出则回落同机 sentinel。
         # 用 _resolve_allowed_email() 取有序第一个（config.user_email 优先于 override）。
+        request.state.user_email = _resolve_allowed_email() or "local@127.0.0.1"
+        return
+
+    # --- 已配对的手机 (能用哪些接口由 src/phone/dispatch.py 的 AREAS 限定) -------
+    if request.scope.get(PHONE_SCOPE_KEY):
         request.state.user_email = _resolve_allowed_email() or "local@127.0.0.1"
         return
 

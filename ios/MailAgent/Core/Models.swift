@@ -112,7 +112,107 @@ nonisolated struct Outbound: Decodable, Sendable { let outboundId: String; let s
 
 nonisolated struct Digest: Decodable, Sendable { let aiSummary: String? }
 
-nonisolated struct ChatSession: Decodable, Sendable { let id: Int }
+/// 一段和助手的对话。`backend_kind` 不是 ai-sdk 的是很早以前的格式，接不下去。
+nonisolated struct ChatSession: Decodable, Sendable, Hashable {
+    struct Last: Decodable, Sendable, Hashable { let role: String?; let content: String? }
+    let id: Int
+    let title: String?, first_user_message: String?, backend_kind: String?, updated_at: Double?, last_message: Last?
+    let email_id: Int?, email_subject: String?, anchor_id: Int?, matter_public_id: String?, matter_title: String?
+
+    var name: String {
+        let text = [title, first_user_message].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+        return text ?? "新对话"
+    }
+    var date: Date { Dates.ms(updated_at ?? 0) }
+    /// 关于哪件事项或哪封邮件
+    var topic: String? { matter_title ?? email_subject }
+    var isUsable: Bool { backend_kind == nil || backend_kind == "ai-sdk" }
+}
+
+nonisolated struct ChatRow: Decodable, Sendable { let id: Int; let role: String; let content: String; let ui_message_json: String? }
+
+nonisolated struct ChatHit: Decodable, Sendable {
+    struct Snippet: Decodable, Sendable { let snippet: String }
+    let session: ChatSession, snippets: [Snippet]
+}
+
+nonisolated struct MatterList: Decodable, Sendable {
+    struct Inbox: Decodable, Sendable { let matter: Matter; let open_item_count: Int }
+    let items: [Lossy<Matter>], inbox: Inbox?
+}
+
+nonisolated struct Matter: Decodable, Sendable, Hashable {
+    let id: Int, public_id: String, title: String, status: String, version: Int
+    let builtin: String?, goal: String?, current_summary: String?, health: String?, due_at: Double?, last_activity_at: Double?
+
+    static let query = ["limit": "100", "archived": "false", "sort": "updated_at"]
+    /// 还没结束的，最近动过的在前。收集箱单独放。
+    static func running(_ all: [Matter]) -> [Matter] {
+        all.filter { !$0.isInbox && !$0.isEnded }.sorted { $0.last_activity_at ?? 0 > $1.last_activity_at ?? 0 }
+    }
+
+    var isInbox: Bool { builtin == "inbox" }
+    var name: String { isInbox ? "收集箱" : title }
+    var isEnded: Bool { status == "done" || status == "canceled" }
+    var state: String {
+        ["inbox": "刚收进来", "planned": "计划中", "active": "进行中", "waiting": "等待中", "blocked": "受阻", "monitoring": "留意中", "done": "已完成", "canceled": "已取消"][status] ?? status
+    }
+    var warning: String? { ["at_risk": "有风险", "off_track": "已偏离"][health ?? ""] }
+}
+
+nonisolated struct MatterDetail: Decodable, Sendable {
+    let matter: Matter
+    let items: [Lossy<MatterTask>]?, progress: [Lossy<Progress>]?, resources: [Lossy<Linked>]?
+}
+
+nonisolated struct TaskList: Decodable, Sendable { let items: [Lossy<MatterTask>] }
+
+/// 事项里的一条任务。后半段只有跨事项的任务列表才带。
+nonisolated struct MatterTask: Decodable, Sendable, Hashable {
+    struct Dispatch: Decodable, Sendable, Hashable { let state: String }
+    let id: Int, kind: String, title: String
+    var status: String
+    let description: String?, owner_kind: String?, waiting_on_stakeholder_id: Int?, due_at: Double?, deleted_at: Double?, created_at: Double?
+    var completed_at: Double?
+    let matter_public_id: String?, matter_title: String?, matter_builtin: String?, waiting_on_name: String?, latest_dispatch: Dispatch?, blocked: Bool?
+
+    var isEnded: Bool { status == "done" || status == "canceled" }
+    var isTask: Bool { deleted_at == nil && ["action", "blocker", "question"].contains(kind) }
+    var matterName: String? { matter_builtin == "inbox" ? "收集箱" : matter_title }
+
+    enum Group: String, CaseIterable, Sendable { case mine = "需要我", agent = "助手在做", next = "接下来", others = "等别人", done = "已完成" }
+
+    /// 归到哪一组，和桌面版 matterTasks.ts 的 taskGroupOf 同一套规则。
+    var group: Group {
+        if isEnded { return .done }
+        if kind != "action" { return .mine }
+        switch latest_dispatch?.state {
+        case "queued", "running": return .agent
+        case "done", "canceled", nil: break
+        case "failed": if owner_kind == "agent" { return .mine }
+        default: return .mine
+        }
+        if waiting_on_stakeholder_id != nil || status == "waiting" { return .others }
+        if blocked == true || status == "blocked" || owner_kind == "agent" { return .next }
+        return status == "in_progress" || isDueSoon ? .mine : .next
+    }
+
+    /// 七天内到期或者已经过期
+    var isDueSoon: Bool { due_at.map { Dates.ms($0) < .now.addingTimeInterval(7 * 86400) } ?? false }
+}
+
+nonisolated struct Progress: Decodable, Sendable, Hashable { let id: Int; let title: String; let body: String?; let happened_at: Double; let actor_kind: String? }
+
+/// 挂在事项上的邮件、会话、文件和链接。
+nonisolated struct Linked: Decodable, Sendable, Hashable {
+    struct Resource: Decodable, Sendable, Hashable { let id: Int; let kind: String; let provider: String; let external_key: String; let title: String?; let canonical_url: String? }
+    let resource: Resource
+}
+
+/// 助手怎么主动做事。和 Mac 上是同一份设置。
+nonisolated struct AssistantSettings: Decodable, Sendable, Equatable {
+    var paused: Bool, quiet_enabled: Bool, quiet_start: String, quiet_end: String, brief_time: String, autonomy: String?
+}
 
 nonisolated struct SearchPage: Decodable, Sendable { let items: [Lossy<SearchHit>]; let total: Int }
 
@@ -169,6 +269,11 @@ extension TimeZone {
 }
 
 extension String {
+    /// 列表里显示的一两行：去掉 Markdown 记号和换行。
+    nonisolated var plain: String {
+        prefix(300).replacing(/[*`#>|]+|\[([^\]]*)\]\([^)]*\)/) { $0.1 ?? "" }.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
     /// 用在地址里的一段，会话编号带冒号和 @，要转义。
     nonisolated var segment: String {
         addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? self

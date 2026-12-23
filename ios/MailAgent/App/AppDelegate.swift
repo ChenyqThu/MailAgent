@@ -15,6 +15,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let window = UIWindow(windowScene: scene)
         window.tintColor = Theme.accent
         window.backgroundColor = Theme.canvas
+        window.overrideUserInterfaceStyle = Look.style.trait
         self.window = window
         let defaults = UserDefaults.standard
         #if DEBUG
@@ -41,7 +42,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         return Account.load().map { .live(host: $0.host, cookie: $0.cookie) }
     }
 
-    func sceneDidEnterBackground(_ scene: UIScene) { Link.shared.suspend() }
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        remember()
+        Link.shared.suspend()
+    }
+
     func sceneWillEnterForeground(_ scene: UIScene) { Link.shared.resume(after: "回到前台") }
 
     /// 用系统相机扫码，或在别的 App 里点了配对链接。
@@ -65,10 +70,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func enter(_ mode: API.Mode) {
+        remember()
         API.shared.mode = mode
         Assistant.shared.reset()
-        swap(RootController())
+        swap(ShellController(Place.load()))
     }
+
+    private func remember() { (window?.rootViewController as? ShellController)?.root.place.save() }
 
     /// 断开：删掉当前的凭证和手机上的缓存。断开直连后如果网页登录还在，就回到网页登录，否则回到首次使用的画面。
     func leave() {
@@ -78,6 +86,8 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         case .demo: break
         }
         Task { await API.shared.cache.clear() }
+        window?.rootViewController = nil
+        Place.forget()
         if let saved { return enter(saved) }
         API.shared.mode = .demo
         swap(ConnectController())
@@ -85,7 +95,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func swap(_ next: UIViewController) {
         guard let window else { return }
-        let animated = window.rootViewController != nil
+        let animated = window.isKeyWindow
         window.rootViewController = next
         if animated { UIView.transition(with: window, duration: 0.25, options: .transitionCrossDissolve) {} }
     }

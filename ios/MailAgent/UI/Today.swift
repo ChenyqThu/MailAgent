@@ -32,10 +32,6 @@ final class TodayController: PageController, UICollectionViewDelegate {
         super.viewDidLoad()
         title = "今日"
         caption = Date.now.formatted(.dateTime.month().day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
-        navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "laptopcomputer.and.iphone"), primaryAction: UIAction { [weak self] _ in
-            self?.present(UINavigationController(rootViewController: SettingsController()), animated: true)
-        })
-        navigationItem.rightBarButtonItem?.accessibilityLabel = "连接"
         list.delegate = self
         // 换一张卡片，高度跟着变
         list.selfSizingInvalidation = .enabledIncludingConstraints
@@ -184,7 +180,9 @@ final class LineCell: UICollectionViewListCell {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func show(title: String, side: String, text: String, note: String?) {
+    func show(title: String, side: String, text: String, note: String?, lines: Int = 2) {
+        self.text.numberOfLines = lines
+        self.title.numberOfLines = min(lines, 1)
         self.title.text = title
         self.side.text = side
         self.text.text = text

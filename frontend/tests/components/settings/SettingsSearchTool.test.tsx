@@ -53,7 +53,10 @@ beforeEach(() => {
   gates.providers = true
   setBackend('davmail')
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllEnvs()
+})
 
 describe('显示条件和设置页一致', () => {
   test('条件都满足时没有藏起来的页', () => {
@@ -70,6 +73,12 @@ describe('显示条件和设置页一致', () => {
     gates.providers = false
     expect(hidden()).not.toEqual([])
     expect(await conditional('模型服务商')).toEqual(hidden())
+  })
+
+  test('网页版没有手机页', async () => {
+    vi.stubEnv('VITE_BUILD_TARGET', 'web')
+    expect(hidden()).not.toEqual([])
+    expect(await conditional('网页版')).toEqual(hidden())
   })
 
   test('用 Mail.app 收信：没有文件夹页，有防休眠', async () => {

@@ -42,6 +42,10 @@ api = [
     # fastapi<0.116 (starlette<0.47) 冲突; 3.0.3 无 starlette 硬约束。裸解析时 pip 能
     # backtrack 到位, 但显式钉住让解析确定 + 把"为什么"留在案 (升 fastapi 后可放开)。
     "sse-starlette>=3.0,<3.1",
+    # 手机直连 (src/phone/)。没有 Intel Mac 的安装包, 那种机器上不装, 界面写明不支持。
+    # 版本钉死: App 端用同一版本的 iroh, 两边一起升。
+    "iroh==2.0.0; sys_platform != 'darwin' or platform_machine == 'arm64'",
+    "segno>=1.6,<2",          # 配对二维码; 纯 Python, 无传递依赖
 ]
 # M1/M2 mem0 记忆引擎（auto-capture 写 + query 召回读）。重依赖（onnxruntime/faiss/fastembed
 # ~150MB+），仅 MAILAGENT_MEM0_CAPTURE / MAILAGENT_MEM0_RETRIEVAL 开时运行期 import；嵌入式打包

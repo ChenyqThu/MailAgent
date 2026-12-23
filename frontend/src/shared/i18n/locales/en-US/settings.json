@@ -1381,6 +1381,7 @@
     "tabs": {
       "general": "General & Appearance",
       "accounts": "Accounts & Sync",
+      "phone": "Phone",
       "sync": "Sync",
       "ai": "Models & AI",
       "connectors": "Tools & MCP",
@@ -1435,6 +1436,12 @@
         "signature": {
           "title": "Email signature",
           "intro": "The sign-off that “Signature” inserts at the cursor while you write. Plain text and HTML both work."
+        }
+      },
+      "phone": {
+        "phone": {
+          "title": "Phone",
+          "intro": "See your mail, calendar and Teams on an iPhone, reply, and keep the assistant working. The phone connects straight to this computer, encrypted all the way."
         }
       },
       "ai": {
@@ -1538,7 +1545,7 @@
         },
         "remote": {
           "title": "Remote access",
-          "intro": "Open MailAgent on this computer from a browser on your phone or another computer when you are out."
+          "intro": "Open MailAgent on this computer from a browser on another computer or an Android phone. For an iPhone, use the Phone page."
         }
       },
       "labs": {
@@ -1922,6 +1929,112 @@
         "loadFailed": "Couldn't load your signature. Editing is paused so it isn't overwritten.",
         "readonly": "View only. Edit it in the desktop app.",
         "saveHint": "Click elsewhere or press {keys} to save, Esc to revert"
+      }
+    },
+    "phone": {
+      "loadFailed": "Couldn't load your phones",
+      "saveFailed": "The setting wasn't saved",
+      "renameFailed": "The name wasn't changed",
+      "empty": {
+        "title": "No phone connected yet",
+        "hint": "Install MailAgent on your iPhone, then come back here to scan the code."
+      },
+      "unsupported": {
+        "title": "This Mac can't connect to a phone directly",
+        "hint": "Direct connection needs Apple silicon, and this Mac has an Intel chip. You can use a phone browser instead, after setting up Cloudflare yourself.",
+        "action": "Open Remote access"
+      },
+      "problem": {
+        "relay": {
+          "title": "Can't reach the relay server",
+          "hint": "Phones may not be able to connect to this computer. Check this computer's network, then reload."
+        },
+        "identity": {
+          "title": "Can't read this computer's connection key",
+          "hint": "Phones can't connect right now. Reopen MailAgent first. If that doesn't help, disconnect every phone below and add them again."
+        },
+        "notStarted": {
+          "title": "Direct connection didn't start",
+          "hint": "Phones can't connect right now. Reopen MailAgent and try again."
+        }
+      },
+      "list": "Connected phones",
+      "nameLabel": "Phone name",
+      "rename": "Rename",
+      "renameNamed": "Rename “{name}”",
+      "status": {
+        "direct": "Online, connected directly",
+        "relay": "Online, through the relay",
+        "lastSeen": "Last online: {time}",
+        "never": "Not connected yet"
+      },
+      "disconnect": {
+        "action": "Disconnect",
+        "named": "Disconnect “{name}”",
+        "title": "Disconnect “{name}”?",
+        "body": "This phone loses its connection right away. The next time it goes online, it deletes the mail and chats stored on it. To use it again, you have to scan a new code.",
+        "confirm": "Disconnect this phone",
+        "done": "Disconnected “{name}”",
+        "failed": "Couldn't disconnect this phone"
+      },
+      "keepAwake": {
+        "label": "Keep this Mac awake while plugged in",
+        "helper": "Phones can't connect while the Mac sleeps. The screen still turns off, and closing the lid usually still puts it to sleep."
+      },
+      "advanced": "Advanced",
+      "relay": {
+        "label": "Relay server",
+        "helper": "When a phone can't reach this computer directly, encrypted content is forwarded through the relay, which can't read it. After you change it, phones have to scan a new code.",
+        "default": "Default",
+        "own": "Self-hosted",
+        "address": "Server address",
+        "invalid": "The address must start with https://",
+        "connection": "Connection",
+        "test": "Test connection",
+        "reachable": "Reachable",
+        "unreachable": "Not reachable. Check the address and the server",
+        "testFailed": "Couldn't test the connection"
+      },
+      "add": {
+        "title": "Add a phone",
+        "step1": "Open MailAgent on your iPhone",
+        "step2": "Tap the button to scan the QR code on your Mac, and point it at the code on the left",
+        "step3": "If both sides show the same digits, click Allow here",
+        "making": "Creating a QR code…",
+        "left": "Expires in {time}, works once",
+        "qrLabel": "Pairing QR code",
+        "noScan": "Can't scan? Copy the link and paste it on your phone.",
+        "copy": "Copy pairing link",
+        "copyFailed": "Couldn't copy the pairing link",
+        "renew": "Get a new code",
+        "expired": {
+          "title": "This QR code has expired",
+          "hint": "For safety, each code works for only 2 minutes. Get a new one and scan again."
+        },
+        "cancelled": {
+          "title": "Cancelled on the phone",
+          "hint": "If you still want to connect, get a new code and scan again."
+        },
+        "failed": {
+          "title": "Couldn't create a QR code",
+          "relay": "Can't reach the relay server. Check this computer's network, then retry.",
+          "identity": "Can't read this computer's connection key. Reopen MailAgent and try again."
+        }
+      },
+      "ask": {
+        "title": "Allow this phone to connect?",
+        "lead": "“{name}” wants to connect to this computer. First check that the phone shows the same digits:",
+        "warning": "Once allowed, this phone can see your mail, calendar and Teams, and reply from your accounts. If the digits differ, don't allow it.",
+        "refuse": "Don't allow",
+        "allow": "Digits match, allow",
+        "refused": "The phone wasn't allowed to connect",
+        "failed": "Couldn't answer this phone"
+      },
+      "done": {
+        "title": "Phone connected",
+        "lead": "From now on, MailAgent on this phone connects by itself. No need to scan again.",
+        "nameLabel": "Name this phone",
+        "finish": "Done"
       }
     },
     "sync": {
@@ -2343,10 +2456,22 @@
           "label": "Alert levels",
           "helper": "Checked levels are sent to the Feishu group. Keep at least one.",
           "options": {
-            "critical": { "label": "Critical", "helper": "The service is down, or data may be lost." },
-            "error": { "label": "Error", "helper": "A feature failed and needs attention." },
-            "warning": { "label": "Warning", "helper": "Something went wrong but still works, e.g. recovered after a retry." },
-            "info": { "label": "Info", "helper": "Routine status changes; can be frequent." }
+            "critical": {
+              "label": "Critical",
+              "helper": "The service is down, or data may be lost."
+            },
+            "error": {
+              "label": "Error",
+              "helper": "A feature failed and needs attention."
+            },
+            "warning": {
+              "label": "Warning",
+              "helper": "Something went wrong but still works, e.g. recovered after a retry."
+            },
+            "info": {
+              "label": "Info",
+              "helper": "Routine status changes; can be frequent."
+            }
           }
         }
       },

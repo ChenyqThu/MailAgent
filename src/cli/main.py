@@ -181,7 +181,9 @@ def serve_api() -> None:
 
     # 先完成一次性静态模块导入 (FastAPI / Pydantic / SDK 等), 再按 MAILAGENT_MEM_DIAG=1
     # 开启 tracemalloc —— 避免 10 帧分配采样把冷启动 import 拖慢 ~20 倍。
-    importlib.import_module("src.api.app")
+    api = importlib.import_module("src.api.app")
+    # 手机直连要跟着事件循环起停, 由 lifespan 处理; 只在这里打开, 测试里跑 lifespan 不会连上手机。
+    api.app.state.serve_phones = True
     maybe_start_tracemalloc()
     start_mem_guard()
 

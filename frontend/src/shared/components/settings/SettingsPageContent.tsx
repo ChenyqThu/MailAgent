@@ -19,6 +19,7 @@ import { SkillsSection } from './custom-ai/SkillsSection'
 import { StandingDocsSection } from './custom-ai/StandingDocsSection'
 import { SystemCapabilitiesSection } from './custom-ai/SystemCapabilitiesSection'
 import { UserMdCompileSection } from './custom-ai/UserMdCompileSection'
+import { PhonePage } from './phone/PhonePage'
 import { AutonomySection } from './proactive/AutonomySection'
 import { ProactiveSettingsSection } from './proactive/ProactiveSettingsSection'
 import { ModelServicesSection } from './providers/ModelServicesSection'
@@ -71,6 +72,8 @@ const PAGE_CONTENT: Readonly<Record<SettingsPageId, () => React.ReactElement>> =
   'accounts/teams': AccountsTeamsPage,
   'accounts/notion': AccountsNotionPage,
   'accounts/signature': AccountsSignaturePage,
+
+  'phone/phone': PhonePage,
 
   'ai/models': AiModelsPage,
   'ai/providers': () => (
