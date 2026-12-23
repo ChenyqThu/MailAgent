@@ -1,0 +1,221 @@
+.ph-row > svg {
+  flex: none;
+  color: var(--fg2);
+}
+.ph-row .on {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--ok);
+  vertical-align: 1px;
+}
+.in.ren {
+  width: min(280px, 100%);
+}
+.ph-warn > svg {
+  color: var(--warn);
+}
+.sk {
+  display: block;
+  height: 12px;
+  border-radius: 5px;
+  background: var(--sel);
+}
+
+/* 几步一样高，换步时弹窗不跳 */
+.dlg.phd {
+  min-height: 343px;
+}
+.dlg.phd .db {
+  min-height: 236px;
+}
+.ph-add {
+  display: grid;
+  grid-template-columns: 216px 1fr;
+  gap: 28px;
+  align-items: center;
+  padding-top: 4px;
+}
+.ph-add ol {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
+.ph-add ol li::marker {
+  color: var(--fg3);
+}
+.ph-add .b + p {
+  margin-top: 4px;
+}
+.qr {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.qr svg {
+  display: block;
+  width: 100%;
+  fill: #111;
+}
+.qr.off svg {
+  opacity: 0.12;
+}
+.qr .btn {
+  position: absolute;
+}
+.ph-ask {
+  display: grid;
+  align-content: center;
+  gap: 16px;
+  min-height: 218px;
+}
+.digits {
+  font:
+    600 44px/1.1 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  letter-spacing: 0.02em;
+}
+.ph-name {
+  display: grid;
+  gap: 6px;
+}
+
+/* 演示用的手机，不属于应用 */
+.phone {
+  position: fixed;
+  z-index: 60;
+  right: 24px;
+  bottom: 60px;
+}
+.cap1 {
+  width: fit-content;
+  margin: 0 auto 10px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: #1c1d21;
+  color: #fff;
+  font-size: 13px;
+}
+.shell {
+  width: 214px;
+  height: 440px;
+  padding: 7px;
+  border-radius: 38px;
+  background: #0b0b0c;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.35);
+}
+.scr {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  padding: 44px 16px 20px;
+  border-radius: 31px;
+  background: var(--canvas);
+  font-size: 13px;
+  line-height: 19px;
+  overflow: hidden;
+}
+.scr b {
+  font-size: 17px;
+  line-height: 24px;
+}
+.scr p {
+  margin: 0;
+  color: var(--fg2);
+}
+.scr .go,
+.scr .alt {
+  height: 38px;
+  border-radius: 19px;
+  background: var(--sel);
+  font-weight: 600;
+}
+.scr .go {
+  background: var(--accent-fill);
+  color: #fff;
+}
+.scr.at-ask,
+.scr.at-dial {
+  align-items: center;
+  text-align: center;
+}
+.scr .digits {
+  margin-top: 8px;
+  font-size: 28px;
+}
+.scr .cancel {
+  position: absolute;
+  top: 34px;
+  left: 14px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.scr .big {
+  font-size: 22px;
+  line-height: 30px;
+}
+.scr .m {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scr .m strong {
+  display: block;
+  color: var(--fg);
+}
+.face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 48px;
+  height: 48px;
+  margin: 36px 0 6px;
+  border-radius: 50%;
+  background: #e36f3d;
+}
+.face i {
+  width: 5px;
+  height: 11px;
+  border-radius: 3px;
+  background: #fff;
+  transform: translate(3px, -3px) rotate(-12deg);
+}
+.spin {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid var(--sel);
+  border-top-color: var(--fg2);
+  animation: turn 0.8s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 3s;
+  }
+}
+/* 手机放不下时，用下面控制条里的「让手机扫码」 */
+@media (max-width: 1080px), (max-height: 600px) {
+  .phone {
+    display: none;
+  }
+}
