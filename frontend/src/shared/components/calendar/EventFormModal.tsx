@@ -18,15 +18,26 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 
 import { AttendeeField } from './AttendeeField'
-import { FormSelect } from './FormSelect'
+import { CalendarSelect } from './CalendarSelect'
 import { CALENDAR_EVENTS_KEY, useCalendarEvent, useCalendarNames } from './hooks/useCalendarEvents'
 import { RRuleEditor } from './RRuleEditor'
 import { RecurrenceScopeDialog } from './RecurrenceScopeDialog'
 import { useBlockCalendarKeys } from './hooks/useCalendarShortcuts'
+import { useCreateEvent } from './hooks/useCreateEvent'
 import { RESCHEDULE_PENDING_SCOPE } from './hooks/useEventReschedule'
 import { syncQuietly } from './hooks/syncQuietly'
 import { calendarErrorText, toastCalendarFailure } from './lib/calendarErrorText'
 import { eventDay, eventDays } from './lib/eventDays'
+import {
+  addDaysToDateStr,
+  createOptsOf,
+  isosOf,
+  localToIsoWithOffset,
+  newEventValues,
+  toDatetimeLocal,
+  weekdayOf
+} from './lib/eventFormValues'
+import { keepEventDraft } from './lib/keepEventDraft'
 import { isSeriesMember, occurrenceKey, occurrenceOriginIso } from './lib/occurrence-key'
 import {
   pendingOverrideFor,
@@ -67,7 +78,6 @@ import { toastInfo, toastSuccess, useToastStore } from '@shared/state/toast'
 import type {
   CalendarEventOccurrence,
   EventAttendeeInput,
-  EventCreateOpts,
   EventUpdateOpts
 } from '@shared/api/types'
 
@@ -90,8 +100,8 @@ interface Props {
   defaultStart?: Date
   /** 新建时先勾上「全天」。 */
   defaultAllDay?: boolean
-  /** 新建时先填的标题、与会者、描述和地点（如从邮件新建）。打开期间引用要保持不变。 */
-  prefill?: Pick<NewEventPrefill, 'summary' | 'attendees' | 'description' | 'location'>
+  /** 新建时先填的其他内容（如从邮件新建时的标题、与会者）。打开期间引用要保持不变。 */
+  prefill?: Omit<NewEventPrefill, 'start' | 'allDay' | 'resumeDraft'>
   /** 打开时直接接着写上次收起的草稿。 */
   resumeDraft?: boolean
   /** 收起草稿的提示里「继续编辑」要做的事：重新打开这个表单并传 resumeDraft。不传就没有这个按钮。 */
@@ -99,9 +109,6 @@ interface Props {
   /** 保存之后这一场换了身份（整个系列改了时间，或从这一场起拆成新系列）时调用。 */
   onReplaced?: (occ: CalendarEventOccurrence) => void
 }
-
-/** 「默认日历」在表单里是空串，Radix 的选项不收空值。 */
-const DEFAULT_CALENDAR = '__default__'
 
 const LABEL = 'mb-1.5 block'
 const INVALID = 'data-[invalid]:border-fail data-[invalid]:ring-2 data-[invalid]:ring-fail/40'
@@ -118,28 +125,7 @@ function FieldError({ show, children }: { show: boolean; children: string }): Re
   )
 }
 
-// datetime-local 接受 'YYYY-MM-DDTHH:MM' (本地时区). 转换 helpers:
-// F32 — pad 抽到 ./lib/format
-import { pad, ymd } from './lib/format'
-
-/** Date → 'YYYY-MM-DDTHH:MM' (本地时区, datetime-local 友好). */
-function toDatetimeLocal(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-/** 'YYYY-MM-DDTHH:MM' (本地) → ISO with local tz offset.
- *  CLI _parse_iso_datetime_strict 要求 tz, 这里附本地 offset 保留语义. */
-function localToIsoWithOffset(localStr: string): string {
-  const [datePart, timePart] = localStr.split('T')
-  const [y, mo, d] = datePart.split('-').map(Number)
-  const [h, mi] = timePart.split(':').map(Number)
-  const dt = new Date(y, mo - 1, d, h, mi)
-  const tzOff = -dt.getTimezoneOffset()
-  const sign = tzOff >= 0 ? '+' : '-'
-  const tzH = pad(Math.floor(Math.abs(tzOff) / 60))
-  const tzM = pad(Math.abs(tzOff) % 60)
-  return `${datePart}T${timePart}:00${sign}${tzH}:${tzM}`
-}
+import { ymd } from './lib/format'
 
 /** ISO 字符串 → datetime-local 本地字符串. */
 function isoToDatetimeLocal(iso: string): string {
@@ -169,12 +155,6 @@ function prefillTimes(occ: CalendarEventOccurrence): {
       : isoToDatetimeLocal(occ.occurrence_start_iso),
     endLocal: occ.is_all_day ? `${endDate}T10:00` : isoToDatetimeLocal(occ.occurrence_end_iso)
   }
-}
-/** date str ± n 天 (UTC 运算, 避免本地时区偏移导致跨日). */
-function addDaysToDateStr(ds: string, n: number): string {
-  const [y, mo, d] = ds.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, mo - 1, d + n))
-  return dt.toISOString().slice(0, 10)
 }
 
 /** 「整个系列」且改了时间：把表单上的时刻（全天则是跨几天）套到主事件自己的日期上。
@@ -338,6 +318,7 @@ export function EventFormModal({
     const init = initialValues
     if (!init) return false
     return (
+      !!prefill?.typed ||
       rruleDirty ||
       attendeesDirty ||
       descriptionDirty ||
@@ -373,28 +354,7 @@ export function EventFormModal({
         descriptionDirty: false
       }
     } else {
-      // create defaults: 调用方给的起点 (正在看的日期 / 双击的时段) + 1h 长
-      const start = defaultStart ?? new Date(Date.now() + 60 * 60 * 1000)
-      if (!defaultStart) start.setMinutes(Math.floor(start.getMinutes() / 30) * 30, 0, 0)
-      const end = new Date(start.getTime() + 60 * 60 * 1000)
-      initial = {
-        summary: prefill?.summary ?? '',
-        startLocal: toDatetimeLocal(start),
-        endLocal: toDatetimeLocal(end),
-        isAllDay: defaultAllDay,
-        // Phase 4·#2 — 全天 date 默认起点当天单日 (toggle on 时用)
-        startDate: toDatetimeLocal(start).slice(0, 10),
-        endDate: toDatetimeLocal(start).slice(0, 10),
-        location: prefill?.location ?? '',
-        description: prefill?.description ?? '',
-        calendarName: '',
-        chips: prefill?.attendees ?? [],
-        // Phase 4·#3 — 重复规则 (edit 的真实 rrule 由下方 detail effect 异步预填)
-        rruleState: defaultRRuleState(),
-        rruleDirty: false,
-        attendeesDirty: false,
-        descriptionDirty: false
-      }
+      initial = newEventValues({ ...prefill, start: defaultStart, allDay: defaultAllDay })
     }
     const draft = peekEventDraft(draftKey)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 模态打开按 occurrence / 预填 / 草稿重置表单。React Compiler 迁移债：真重构需 key 重置 remount，预填等价性风险高于收益。effect 合理保留。
@@ -512,22 +472,7 @@ export function EventFormModal({
     return scope === 'future' ? replaced : null
   }
 
-  // Phase 4·#2 — 全天: UTC midnight Z + end exclusive (inclusive endDate +1);
-  // 非全天: 本地 datetime + tz offset (现有).
-  const formIsos = (): { startIso: string; endIso: string } => ({
-    startIso: isAllDay ? `${startDate}T00:00:00Z` : localToIsoWithOffset(startLocal),
-    endIso: isAllDay ? `${addDaysToDateStr(endDate, 1)}T00:00:00Z` : localToIsoWithOffset(endLocal)
-  })
-  const createOpts = (): EventCreateOpts => ({
-    summary,
-    ...formIsos(),
-    location: location || undefined,
-    description: description || undefined,
-    attendees: chips.length > 0 ? chips : undefined,
-    calendarName: calendarName || undefined,
-    rrule: buildRRule(rruleState) || undefined,
-    isAllDay: isAllDay || undefined
-  })
+  const formIsos = (): { startIso: string; endIso: string } => isosOf(currentValues())
 
   /** 编辑要发给后端的内容。范围只对周期会议的编辑有意义，其余传 null。 */
   const buildUpdateOpts = (
@@ -587,45 +532,44 @@ export function EventFormModal({
     return opts
   }
 
-  const mut = useMutation({
-    // 只有没有与会者的编辑和新建走这里：保存只动自己的日历，没有要撤回的外发。
-    mutationFn: async (scope: RecurrenceScope | null) => {
-      if (isEdit && occurrence) {
-        // 这一场刚被拖动过、还在撤销窗口里：先发出去。晚于这次保存到达的话，会把时间改回拖动的
-        // 位置。
-        await commitDeferredFor(RESCHEDULE_PENDING_SCOPE, occurrenceKey(occurrence))
-        const opts = buildUpdateOpts(occurrence, scope)
-        const saved = (await mailApi.calendar.eventUpdate(opts)) as SavedEvent | undefined
-        const replaced = showSaved(occurrence, scope, formIsos())
-        if (replaced) {
-          onReplaced?.(
-            scope === 'future'
-              ? { ...replaced, ical_uid: saved?.new_ical_uid ?? replaced.ical_uid }
-              : replaced
-          )
-        }
-        return saved
-      } else {
-        return (await mailApi.calendar.eventCreate(createOpts())) as SavedEvent | undefined
+  const create = useCreateEvent(() => {
+    clearEventDraft(draftKey)
+    onClose()
+  })
+  const update = useMutation({
+    // 只有没有与会者的编辑走这里：保存只动自己的日历，没有要撤回的外发。
+    mutationFn: async ({
+      occ,
+      scope
+    }: {
+      occ: CalendarEventOccurrence
+      scope: RecurrenceScope | null
+    }) => {
+      // 这一场刚被拖动过、还在撤销窗口里：先发出去。晚于这次保存到达的话，会把时间改回拖动的
+      // 位置。
+      await commitDeferredFor(RESCHEDULE_PENDING_SCOPE, occurrenceKey(occ))
+      const opts = buildUpdateOpts(occ, scope)
+      const saved = (await mailApi.calendar.eventUpdate(opts)) as SavedEvent | undefined
+      const replaced = showSaved(occ, scope, formIsos())
+      if (replaced) {
+        onReplaced?.(
+          scope === 'future'
+            ? { ...replaced, ical_uid: saved?.new_ical_uid ?? replaced.ical_uid }
+            : replaced
+        )
       }
+      return saved
     },
-    onSuccess: (saved, scope) => {
+    onSuccess: (saved, { scope }) => {
       const title = summary.trim().slice(0, 30)
-      if (isEdit && seriesOnlyWhat !== null && (scope === 'this' || scope === 'future')) {
+      if (seriesOnlyWhat !== null && (scope === 'this' || scope === 'future')) {
         toastInfo(
           t('calendar.form.toastUpdatedPartial', '已保存「{title}」，{what}的修改没有保存', {
             title,
             what: seriesOnlyWhat
           })
         )
-      } else if (isEdit)
-        toastSuccess(t('calendar.form.toastUpdated', '已保存「{title}」', { title }))
-      else {
-        toastSuccess(
-          t('calendar.form.toastCreated', '已创建「{title}」', { title }),
-          t('calendar.shared.syncing', '同步中')
-        )
-      }
+      } else toastSuccess(t('calendar.form.toastUpdated', '已保存「{title}」', { title }))
       void qc.invalidateQueries({ queryKey: CALENDAR_EVENTS_KEY })
       void qc.invalidateQueries({ queryKey: qk.calendar.event() })
       void syncQuietly(mailApi, qc, saved?.calendar_name ?? (calendarName || undefined))
@@ -633,55 +577,39 @@ export function EventFormModal({
       onClose()
     },
     // 失败时表单一直开着，改过的内容都在，再点一次保存就是重试，提示里不另给按钮。
-    onError: (error: unknown, scope) => {
+    onError: (error: unknown, { scope }) => {
       // 没等到回应的写入可能已经生效，再做一次会多出一份的操作要先提醒去看日历。
       const maybeApplied = asWriteError(error).code === 'E_CALDAV'
       // 同步一次，用户去看的才是最新的日历。
       if (maybeApplied) void syncQuietly(mailApi, qc, calendarName || undefined)
-      const vars = { title: summary.trim().slice(0, 30), cause: calendarErrorText(error, t) }
       toastCalendarFailure({
-        title: isEdit
-          ? t('calendar.form.toastErrUpdate', '没能保存「{title}」：{cause}', vars)
-          : t('calendar.form.toastErrCreate', '没能创建「{title}」：{cause}', vars),
+        title: t('calendar.form.toastErrUpdate', '没能保存「{title}」：{cause}', {
+          title: summary.trim().slice(0, 30),
+          cause: calendarErrorText(error, t)
+        }),
         detail:
-          maybeApplied && !isEdit
+          maybeApplied && scope === 'future'
             ? t(
-                'calendar.form.createCheckFirst',
-                '再点「创建」之前，先看看日历里是不是已经有这场日程，免得建出两份。'
+                'calendar.form.splitCheckFirst',
+                '再点「保存」之前，先看看这一场及以后的场次是不是已经改好，免得拆出两个系列。'
               )
-            : maybeApplied && scope === 'future'
-              ? t(
-                  'calendar.form.splitCheckFirst',
-                  '再点「保存」之前，先看看这一场及以后的场次是不是已经改好，免得拆出两个系列。'
-                )
-              : undefined,
+            : undefined,
         error,
         t
       })
     }
   })
+  const saving = create.isPending || update.isPending
 
   // 保存中不让关：请求已经发出，关掉后失败就看不到，改过的内容也没了。
   const savingRef = useRef(false)
   useEffect(() => {
-    savingRef.current = mut.isPending
-  }, [mut.isPending])
-  // 有改动时关掉：内容存成草稿，提示里能接着写（不是撤销，不进 ⌘Z）。
+    savingRef.current = saving
+  }, [saving])
   const closeRef = useRef<() => void>(onClose)
   useLayoutEffect(() => {
     closeRef.current = () => {
-      if (isDirty()) {
-        saveEventDraft(draftKey, currentValues())
-        useToastStore.getState().push({
-          title: t('calendar.form.draft.kept', '已收起未保存的日程「{title}」', {
-            title: summary.trim().slice(0, 30) || t('calendar.shared.untitled', '未命名日程')
-          }),
-          ttlMs: 6000,
-          ...(onResume
-            ? { action: { label: t('calendar.form.draft.resume', '继续编辑'), onClick: onResume } }
-            : {})
-        })
-      }
+      if (isDirty()) keepEventDraft(draftKey, currentValues(), t, onResume)
       onClose()
     }
   })
@@ -732,8 +660,8 @@ export function EventFormModal({
   /** 带与会者的新建：Exchange 一收到就会给与会者发邀请，所以先在日历上显示、给撤销窗口，到点才
    *  真正创建。撤销 = 请求从未发出。 */
   const scheduleCreate = (): void => {
-    const opts = createOpts()
     const values = currentValues()
+    const opts = createOptsOf(values)
     const title = summary.trim().slice(0, 30)
     const pending = usePendingCalendarCreates.getState
     // 撤销或失败后表单已经关了：内容存成草稿，下次新建时可以恢复。
@@ -891,13 +819,13 @@ export function EventFormModal({
   }
 
   /** 保存一次编辑：有与会者的进撤销窗口，其余直接保存。 */
-  const saveEdit = (scope: RecurrenceScope | null): void => {
+  const saveEdit = (occ: CalendarEventOccurrence, scope: RecurrenceScope | null): void => {
     if (notifiesAttendees) scheduleUpdate(scope)
-    else mut.mutate(scope)
+    else update.mutate({ occ, scope })
   }
 
   const handleSubmit = (): void => {
-    if (mut.isPending || scopeDialogOpen) return
+    if (saving || scopeDialogOpen) return
     if (!validate()) {
       requestAnimationFrame(() => {
         const invalidInputs = modalRef.current?.querySelectorAll<HTMLElement>('[data-invalid]')
@@ -920,8 +848,8 @@ export function EventFormModal({
       scheduleCreate()
       return
     }
-    if (isEdit) saveEdit(null)
-    else mut.mutate(null)
+    if (occurrence) saveEdit(occurrence, null)
+    else create.mutate(currentValues())
   }
 
   // Phase 4·#4 — 用户动手改与会者（AttendeeField 只在加/删时回调；预填不走它）。
@@ -929,6 +857,15 @@ export function EventFormModal({
     setChips(next)
     setAttendeesDirty(true)
   }, [])
+
+  const startDay = isAllDay ? startDate : startLocal
+  /** 每周重复只选了开始那一天时，改开始日期要跟着换，否则首场落在规则之外。 */
+  const followStartDay = (next: string): void => {
+    const { byday } = rruleState
+    if (isRecurring || !next || !startDay) return
+    if (byday.length !== 1 || byday[0] !== weekdayOf(startDay)) return
+    setRruleState({ ...rruleState, byday: [weekdayOf(next)] })
+  }
 
   useBlockCalendarKeys(open)
 
@@ -1138,7 +1075,10 @@ export function EventFormModal({
                     data-invalid={errTime || undefined}
                     type="date"
                     value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={(e) => {
+                      setStartDate(e.target.value)
+                      followStartDay(e.target.value)
+                    }}
                     aria-label={t('calendar.form.ariaStart', '开始时间')}
                   />
                   <Input
@@ -1158,7 +1098,10 @@ export function EventFormModal({
                     data-invalid={errTime || undefined}
                     type="datetime-local"
                     value={startLocal}
-                    onChange={(e) => setStartLocal(e.target.value)}
+                    onChange={(e) => {
+                      setStartLocal(e.target.value)
+                      followStartDay(e.target.value)
+                    }}
                     aria-label={t('calendar.form.ariaStart', '开始时间')}
                   />
                   <Input
@@ -1186,19 +1129,12 @@ export function EventFormModal({
               {/* 编辑态明确置灰：更新走 CalDAV PUT 原地替换，calendar 只是查这条
                   事件用的定位提示，不是移动目标（src/calendar_sync/caldav_writer.py
                   ::update_event）。下面那行说清为什么，别让人对着一个点不动的控件猜。 */}
-              <FormSelect
+              <CalendarSelect
                 id="ef-cal"
-                aria-label={t('calendar.form.labelCalendar', '日历')}
-                value={calendarName || DEFAULT_CALENDAR}
+                calendars={calendars}
+                value={calendarName}
                 disabled={isEdit}
-                onChange={(name) => setCalendarName(name === DEFAULT_CALENDAR ? '' : name)}
-                options={[
-                  {
-                    value: DEFAULT_CALENDAR,
-                    label: t('calendar.form.calendarDefault', '默认日历')
-                  },
-                  ...calendars.map((name) => ({ value: name, label: name }))
-                ]}
+                onChange={setCalendarName}
               />
               {isEdit && (
                 <div className="mt-1.5 text-aux text-ink-fg-2">
@@ -1242,6 +1178,7 @@ export function EventFormModal({
                   setRruleState(next)
                   setRruleDirty(true)
                 }}
+                startWeekday={startDay ? weekdayOf(startDay) : undefined}
                 seriesHint={isEdit && !!seriesRRule}
               />
               {rruleUnlocked && (
@@ -1292,12 +1229,12 @@ export function EventFormModal({
         </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--hairline)] px-5 py-3">
-          <Button type="button" variant="outline" onClick={requestClose} disabled={mut.isPending}>
+          <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>
             {t('calendar.form.actions.cancel', '取消')}
           </Button>
           <HoverTip asChild text={submitLabel} shortcut="calSubmitEvent">
-            <Button type="button" onClick={handleSubmit} disabled={mut.isPending}>
-              {mut.isPending
+            <Button type="button" onClick={handleSubmit} disabled={saving}>
+              {saving
                 ? isEdit
                   ? t('calendar.form.actions.saving', '保存中…')
                   : t('calendar.form.actions.creating', '创建中…')
@@ -1349,7 +1286,7 @@ export function EventFormModal({
         }
         onSelect={(scope) => {
           setScopeDialogOpen(false)
-          saveEdit(scope)
+          if (occurrence) saveEdit(occurrence, scope)
         }}
         onCancel={closeScopeDialog}
       />

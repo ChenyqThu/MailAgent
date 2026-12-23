@@ -203,7 +203,7 @@ describe('状态形态化 data-resp/data-status 挂载 (F3/2.6)', () => {
     expect(container.querySelector('.cal-resp-mark')).toBeNull()
   })
 
-  test('AgendaView 行 — data-resp/data-status + ag-bar/ag-title 结构', async () => {
+  test('AgendaView 行 — data-resp/data-status 与第二行的状态文字', async () => {
     // P4d 起日程视图也走 agenda 三源主数据 — 状态同样靠同窗口 events 缓存解析回
     // occurrence, 解析链断了这两个 attr 就整体消失。
     hookState.data = [
@@ -260,9 +260,9 @@ describe('状态形态化 data-resp/data-status 挂载 (F3/2.6)', () => {
     await waitFor(() =>
       expect(screen.getByRole('tooltip').textContent).toBe('被取消的会 · 已取消')
     )
-    expect(rows[0].querySelector('.ag-bar')).toBeTruthy()
+    expect(rows[0].querySelector('.ag-note')?.textContent).toBe('暂定')
     expect(rows[1].getAttribute('data-status')).toBe('CANCELLED')
-    expect(rows[1].querySelector('.ag-title')).toBeTruthy()
+    expect(rows[1].querySelector('.ag-note')?.textContent).toBe('已取消')
   })
 
   test('DayView (P5 agenda 主数据) — 状态经缓存解析回填: 定时块与置顶色带都挂 attr', () => {

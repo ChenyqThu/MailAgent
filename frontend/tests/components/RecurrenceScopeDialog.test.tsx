@@ -48,3 +48,23 @@ test.each([
   expect(screen.getByRole('dialog', { name: title })).toBeTruthy()
   for (const name of buttons) expect(screen.getByRole('button', { name })).toBeTruthy()
 })
+
+test.each([
+  ['delete', 'bg-destructive'],
+  ['save', 'bg-coral/100']
+] as const)('%s：主按钮用 %s', async (verb, color) => {
+  await i18n.changeLanguage('zh-CN')
+  render(
+    <RecurrenceScopeDialog
+      open
+      verb={verb}
+      title="周会"
+      date={date}
+      body=""
+      onSelect={noop}
+      onCancel={noop}
+    />
+  )
+  const primary = screen.getByRole('button', { name: /12月16日/ })
+  expect(primary.className.split(' ')).toContain(color)
+})

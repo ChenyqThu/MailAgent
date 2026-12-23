@@ -7,7 +7,7 @@
 // store 的组开关与成员排除集传进 useCalendarAgenda。
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 
 import type { AgendaEntry, CalendarEventOccurrence } from '../../src/shared/api/types'
 
@@ -264,19 +264,19 @@ describe('WeekView 三源渲染 (P5)', () => {
     expect(useAgendaDetail.getState().entry?.agentId).toBe('agent-1')
     expect(navSpy).not.toHaveBeenCalled()
 
-    // 时间轴上的定时块直接走 onSelect (不经点击分流) —— 投影让位由抽屉那一层做,
-    // 见 EventDetailDrawerProjection.test.tsx 的「occurrence 换了才让位」。
+    // 投影让位: 再点原来开着的那场时 occurrence 没换, 抽屉那一层不会替它让位。
     fireEvent.click(container.querySelector('.evt[data-src="mail"]')!)
     expect(onSelect).toHaveBeenCalledTimes(1)
     // 缓存命中 → 上抛的是同一个 occurrence 对象 (drawer 拿到全量字段)
     expect(onSelect.mock.calls[0][0]).toBe(occ)
+    expect(useAgendaDetail.getState().entry).toBeNull()
   })
 })
 
 describe('WeekView 一天里日程很多', () => {
-  // happy-dom 不排版, 给日列一个宽度: 140px 放得下两列。
+  // happy-dom 不排版, 给日列一个宽度: 68px 放得下两列。
   beforeEach(() => {
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(140)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(68)
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -341,6 +341,30 @@ describe('WeekView 一天里日程很多', () => {
     expect(Array.from(selected).map((el) => el.textContent)).toEqual(['+2'])
     fireEvent.click(selected[0])
     expect(getByRole('dialog').querySelector('.is-selected')?.textContent).toContain('丙')
+  })
+
+  test('打开的是事项: 收着它的「+N」标出来, 邮箱日程的选中让给它', () => {
+    const occs = [meeting(1, '甲'), meeting(2, '乙', 10)]
+    const due = mkEntry({
+      id: 'matter:MAT-3',
+      source: 'matter',
+      title: '同刻截止',
+      matterId: 'MAT-3',
+      startIso: todayAt(10, 20).toISOString(),
+      endIso: null
+    })
+    eventsState.data = occs
+    agendaState.data = [...occs.map(entryOf), due]
+    const { container } = render(
+      <WeekView onSelect={vi.fn()} selectedKey={occurrenceKey(occs[0])} />
+    )
+    const selected = (): (string | null)[] =>
+      Array.from(container.querySelectorAll('.is-selected'), (el) => el.textContent)
+    expect(selected()).toEqual([expect.stringContaining('甲')])
+    act(() => useAgendaDetail.getState().open(due))
+    expect(selected()).toEqual(['+2'])
+    act(() => useAgendaDetail.getState().close())
+    expect(selected()).toEqual([expect.stringContaining('甲')])
   })
 
   test('全天行超过三行收起, 点「还有 N 项」展开, 再收起', () => {

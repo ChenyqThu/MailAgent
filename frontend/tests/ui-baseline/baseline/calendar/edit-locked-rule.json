@@ -18,7 +18,7 @@
     "checkbox「全天」",
     "textbox「开始时间」",
     "textbox「结束时间」",
-    "combobox「日历」 [不可用] 选项 默认日历 | Calendar | Team",
+    "combobox「日历」 [不可用]",
     "button「改成简单规则」",
     "textbox「地点」",
     "combobox「与会者」",

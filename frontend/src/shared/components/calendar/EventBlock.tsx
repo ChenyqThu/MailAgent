@@ -2,8 +2,8 @@
 // 列不够时合成的「+N」（FoldBlock）。三种共用 .evt 的底色和字号，位置由 lib/dayColumns 排好。
 // 回复状态和选中用 data-resp / data-status / .is-selected 交给 calendar.css。
 
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TFunction } from 'i18next'
 
 import type { AgendaEntry, CalendarEventOccurrence } from '@shared/api/types'
 import { Video } from '@shared/components/icons'
@@ -16,22 +16,31 @@ import { RespMark } from './RespMark'
 import { agendaSrc } from './lib/agendaLayout'
 import { drawnBox, placeStyle, type CardBox, type CardPlace } from './lib/dayColumns'
 import { respStateOf, respStateText } from './lib/respState'
-import { clockTime, timeRangeText } from './lib/format'
+import { clockRangeText, clockTime } from './lib/format'
 import { extractMeetingLink, openMeetingLink } from './lib/meeting-link'
-import { useEventDrag } from './hooks/useEventDrag'
-import type { DragMode } from './lib/timeGrid'
+import { occurrenceKey } from './lib/occurrence-key'
+import { weekdayLong } from './lib/weekdays'
+import { useDropLanding, type DropPoint } from './hooks/useDropLanding'
+import { MOVING_MIN_WIDTH_PX, useEventDrag } from './hooks/useEventDrag'
+import { useRefusedDrag } from './hooks/useRefusedDrag'
+import type { DragMode, DragResult } from './lib/timeGrid'
 import type { CalendarTimeOverride } from '@shared/state/calendar-time-override'
 
-/** 拖拽预览：落点的起止时刻；换了天时前面带上新日期 (M/D 和星期)。 */
-function previewText(
-  range: { startMs: number; endMs: number; dayOffset: number },
-  t: TFunction
-): string {
-  return timeRangeText(
-    new Date(range.startMs).toISOString(),
-    new Date(range.endMs).toISOString(),
-    range.dayOffset !== 0,
-    t
+/** 拖动中写在卡片上的落点。换了天时带上日期和星期；写不下先不写日期，还写不下就换到第二行
+ *  (calendar.css .is-moving)。 */
+function PreviewTime({ range }: { range: DragResult }): React.ReactElement {
+  const { t } = useTranslation()
+  const start = new Date(range.startMs)
+  return (
+    <>
+      {range.dayOffset !== 0 && (
+        <span className="e-day">
+          <span className="e-date">{`${start.getMonth() + 1}/${start.getDate()} `}</span>
+          {`${weekdayLong(t, start.getDay())} `}
+        </span>
+      )}
+      <span>{clockRangeText(start, new Date(range.endMs))}</span>
+    </>
   )
 }
 
@@ -49,19 +58,22 @@ const THREE_LINES_PX = 54
 const LINE_PX = 16
 const PADDING_PX = 6
 
-/** 卡片里的字：放得下两行时标题在上、时间和地点在下；只够一行时时间跟在标题后面，窄了先丢时间。 */
+/** 卡片里的字：放得下两行时标题在上、时间和地点在下；只够一行时时间跟在标题后面，窄了先丢时间。
+ *  action 是悬停时出现的按钮：两行时在时间那一行的右边，一行时排在标题后面。 */
 function CardText({
   heightPx,
   title,
   time,
   location,
-  marks
+  marks,
+  action
 }: {
   heightPx: number
   title: React.ReactNode
-  time: string
+  time: React.ReactNode
   location?: string | null
   marks?: React.ReactNode
+  action?: React.ReactNode
 }): React.ReactElement {
   const oneLine = heightPx < TWO_LINES_PX
   const timeEl = <span className="e-time">{time}</span>
@@ -78,11 +90,15 @@ function CardText({
           {oneLine && timeEl}
         </div>
         {marks && <span className="e-marks">{marks}</span>}
+        {oneLine && action}
       </div>
       {!oneLine && (
-        <div className="e-meta">
-          {timeEl}
-          {location && <span className="e-loc">{location}</span>}
+        <div className="e-foot">
+          <div className="e-meta">
+            {timeEl}
+            {location && <span className="e-loc">{location}</span>}
+          </div>
+          {action}
         </div>
       )}
     </div>
@@ -103,6 +119,10 @@ interface EventBlockProps {
   onClick?: () => void
   /** Lane C (#5) — 拖拽改期/改时长的提交口. 不传 = 不可拖 (非组织者 / 无写能力). */
   onReschedule?: (next: EventRescheduleInput) => void
+  /** 不可拖的原因, 有人拖它时说出来。 */
+  dragRefusal?: string
+  /** 松手的位置记在这里, 见 useDropLanding. */
+  dropsRef?: React.RefObject<DropPoint | null>
   /** 乐观 override 生效期内的显示时间 (服务端还没回填时屏幕上的真相). */
   timeOverride?: CalendarTimeOverride | null
 }
@@ -128,6 +148,8 @@ export function EventBlock({
   conflictCount = 0,
   onClick,
   onReschedule,
+  dragRefusal,
+  dropsRef,
   timeOverride = null
 }: EventBlockProps): React.ReactElement {
   const { t } = useTranslation()
@@ -136,18 +158,27 @@ export function EventBlock({
   // 就是再拖一次的起点, 也是提交出去的绝对时间.
   const startIso = timeOverride?.startIso ?? event.occurrence_start_iso
   const endIso = timeOverride?.endIso ?? event.occurrence_end_iso
+  const cardRef = useRef<HTMLDivElement>(null)
+  const dragKey = occurrenceKey(event)
   const drag = useEventDrag({
     startMs: Date.parse(startIso),
     endMs: Date.parse(endIso),
     topPx,
-    enabled: !!onReschedule,
+    heightPx,
     onCommit: ({ startMs, endMs, mode }) =>
       onReschedule?.({
         startIso: new Date(startMs).toISOString(),
         endIso: new Date(endMs).toISOString(),
         mode
-      })
+      }),
+    onRelease: () => {
+      if (!dropsRef || !cardRef.current) return
+      const { left, top } = cardRef.current.getBoundingClientRect()
+      dropsRef.current = { key: dragKey, left, top }
+    }
   })
+  const refused = useRefusedDrag(dragRefusal)
+  useDropLanding(cardRef, dragKey, dropsRef)
   const box = drawnBox(topPx, heightPx + drag.heightDeltaPx)
   const isPast = new Date(endIso) < new Date()
   const meeting = hasMeetingLink(event)
@@ -171,9 +202,50 @@ export function EventBlock({
       day: shortcutDisplay('calNudgeDay') ?? ''
     })
 
+  const title = (
+    <span className={cn('e-title', !event.summary && 'empty-field')}>
+      {event.summary || untitled}
+    </span>
+  )
+  const look = {
+    'data-src': src,
+    'data-resp': (event.response_status || '').toUpperCase(),
+    'data-status': (event.status || '').toUpperCase()
+  }
+  const joinButton = joinLink && !drag.dragging && (
+    // 不再单独挂悬停说明：它在日程块里，块的说明已经在显示，两条会叠在一起。
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="evt-join"
+      // 想点 Join 时手抖几 px 不该把会议改期掉 — 这颗钮不参与拖拽起手.
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        openMeetingLink(joinLink)
+      }}
+      aria-label={t('calendar.join.button', '加入会议')}
+    >
+      <Video strokeWidth={2} className="!size-3" aria-hidden />
+      <span>{t('calendar.join.short', '入会')}</span>
+    </Button>
+  )
+
   return (
-    // 2.5 — 根从 <button> 改 <div role="button"> (EmailRow 同款): Join 需要
-    // 内嵌真 <button>, 嵌套 button 非法. Enter/Space 激活语义手动补齐.
+    <>
+    {drag.dragging === 'move' && (
+      <div
+        className="evt is-ghost"
+        {...look}
+        style={{ top: `${box.topPx}px`, height: `${box.heightPx}px`, ...placeStyle(place) }}
+        aria-hidden
+      >
+        <CardText heightPx={box.heightPx} title={title} time={startTxt} />
+      </div>
+    )}
+    {/* 2.5 — 根从 <button> 改 <div role="button"> (EmailRow 同款): Join 需要
+        内嵌真 <button>, 嵌套 button 非法. Enter/Space 激活语义手动补齐. */}
     <HoverTip
       asChild
       multiline
@@ -181,27 +253,30 @@ export function EventBlock({
       text={[...facts, rescheduleHint].filter(Boolean).join('\n')}
     >
     <div
+      ref={cardRef}
       role="button"
       tabIndex={0}
       className={cn(
         'evt',
         selected && 'is-selected',
         isPast && 'is-past',
-        drag.isDragging && 'is-dragging'
+        drag.dragging && 'is-dragging',
+        drag.dragging === 'move' && 'is-moving'
       )}
-      data-src={src}
-      data-resp={(event.response_status || '').toUpperCase()}
-      data-status={(event.status || '').toUpperCase()}
+      {...look}
       style={{
-        top: `${box.topPx + drag.offsetPx}px`,
+        top: `${box.topPx}px`,
         height: `${box.heightPx}px`,
-        ...placeStyle(place),
-        ...(drag.offsetXPx !== 0 ? { transform: `translateX(${drag.offsetXPx}px)` } : null)
+        ...placeStyle(drag.dragging === 'move' ? FULL_WIDTH : place),
+        ...(drag.dragging === 'move' && {
+          minWidth: MOVING_MIN_WIDTH_PX,
+          transform: `translate(${drag.offset.x}px, ${drag.offset.y}px)`
+        })
       }}
-      onPointerDown={(e) => drag.startDrag(e, 'move')}
+      onPointerDown={onReschedule ? (e) => drag.startDrag(e, 'move') : refused.onPointerDown}
       onClick={() => {
-        // 真拖拽之后浏览器仍会补一发 click — 吞掉, 否则松手就把抽屉开了.
-        if (drag.consumeClickSuppression()) return
+        // 真拖拽之后浏览器仍会补一发 click — 吞掉, 否则松手就把详情开了.
+        if (drag.consumeClick() || refused.consumeClick()) return
         onClick?.()
       }}
       onKeyDown={(e) => {
@@ -214,12 +289,8 @@ export function EventBlock({
     >
       <CardText
         heightPx={box.heightPx}
-        title={
-          <span className={cn('e-title', !event.summary && 'empty-field')}>
-            {event.summary || untitled}
-          </span>
-        }
-        time={drag.previewRange ? previewText(drag.previewRange, t) : startTxt}
+        title={title}
+        time={drag.previewRange ? <PreviewTime range={drag.previewRange} /> : startTxt}
         location={drag.previewRange || isUrl(event.location) ? null : event.location}
         marks={
           (conflictCount > 0 || resp || meeting) && (
@@ -230,26 +301,8 @@ export function EventBlock({
             </>
           )
         }
+        action={joinButton}
       />
-      {joinLink && (
-        // 不再单独挂悬停说明：它在日程块里，块的说明已经在显示，两条会叠在一起。
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="evt-join"
-          // 想点 Join 时手抖几 px 不该把会议改期掉 — 这颗钮不参与拖拽起手.
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            openMeetingLink(joinLink)
-          }}
-          aria-label={t('calendar.join.button', '加入会议')}
-        >
-          <Video strokeWidth={2} className="!size-3" aria-hidden />
-          <span>{t('calendar.join.short', '入会')}</span>
-        </Button>
-      )}
       {onReschedule && (
         // 底缘改时长手柄. 纯交互热区 (无描边无底色), 靠 ns-resize 光标提示;
         // 尺寸小于 15min 一格 (12px) 免得盖住块内文本.
@@ -272,6 +325,7 @@ export function EventBlock({
       )}
     </div>
     </HoverTip>
+    </>
   )
 }
 
@@ -281,15 +335,19 @@ export function MomentBlock({
   box,
   place,
   selected,
+  dragRefusal,
   onClick
 }: {
   entry: AgendaEntry
   box: CardBox
   place: CardPlace
   selected: boolean
+  /** 不能拖的原因, 有人拖它时说出来。 */
+  dragRefusal?: string
   onClick: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const refused = useRefusedDrag(dragRefusal)
   const title = entry.title || t('calendar.shared.untitled', '未命名日程')
   const time = clockTime(entry.startIso)
   const facts = [
@@ -306,7 +364,10 @@ export function MomentBlock({
         className={cn('evt', selected && 'is-selected')}
         data-src={agendaSrc(entry)}
         style={{ top: `${box.topPx}px`, height: `${box.heightPx}px`, ...placeStyle(place) }}
-        onClick={onClick}
+        onPointerDown={refused.onPointerDown}
+        onClick={() => {
+          if (!refused.consumeClick()) onClick()
+        }}
         aria-label={facts.join(' · ')}
       >
         <CardText

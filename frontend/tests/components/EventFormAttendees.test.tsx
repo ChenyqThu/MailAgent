@@ -327,12 +327,32 @@ describe('下拉里的按键', () => {
 })
 
 describe('重复规则 · 一句话 + 回显', () => {
-  test('每周一、三，共 10 次', () => {
+  // 2026-06-01 是周一。
+  const onMonday = (): void => {
     renderModal(null)
+    fireEvent.change(screen.getByLabelText('开始时间'), { target: { value: '2026-06-01T09:00' } })
+    fireEvent.change(screen.getByLabelText('结束时间'), { target: { value: '2026-06-01T10:00' } })
+  }
+
+  test('选「周」先选上日程开始那天；改开始日期跟着换，自己挑过就不再动', () => {
+    onMonday()
+    const start = screen.getByLabelText('开始时间')
+    const summary = (): string | null => screen.getByTestId('rrule-summary').textContent
+    choose('重复', '周')
+    expect(summary()).toBe('每周一')
+    fireEvent.change(start, { target: { value: '2026-06-03T09:00' } })
+    expect(summary()).toBe('每周三')
+    const days = screen.getByRole('group', { name: '每周重复日' })
+    fireEvent.click(within(days).getByText('五'))
+    fireEvent.change(start, { target: { value: '2026-06-02T09:00' } })
+    expect(summary()).toBe('每周三、五')
+  })
+
+  test('每周一、三，共 10 次', () => {
+    onMonday()
     choose('重复', '周')
 
     const days = screen.getByRole('group', { name: '每周重复日' })
-    fireEvent.click(within(days).getByText('一'))
     fireEvent.click(within(days).getByText('三'))
     choose('结束方式', '次数后结束')
 
@@ -346,11 +366,10 @@ describe('重复规则 · 一句话 + 回显', () => {
   })
 
   test('改了规则 → 提交带上 RRULE（回显与真正发出去的是同一份状态）', async () => {
-    renderModal(null)
+    onMonday()
     fireEvent.change(screen.getByPlaceholderText('日程标题'), { target: { value: '周会' } })
     choose('重复', '周')
     const days = screen.getByRole('group', { name: '每周重复日' })
-    fireEvent.click(within(days).getByText('一'))
     fireEvent.click(within(days).getByText('三'))
 
     expect(screen.getByTestId('rrule-summary').textContent).toBe('每周一、三')

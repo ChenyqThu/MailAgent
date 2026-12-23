@@ -8,11 +8,12 @@ import { HOUR_PX } from './timeGrid'
 const DAY_PX = 24 * HOUR_PX
 /** 一行字加上下内边距。 */
 export const CARD_MIN_HEIGHT_PX = 20
-/** 卡片之间上下、左右都留这么多。 */
-const GAP_PX = 2
+/** 卡片之间上下、左右留的空。 */
+const ROW_GAP_PX = 2
+const COLUMN_GAP_PX = 3
 /** 卡片离日列左右边的距离。 */
 const EDGE_PX = 3
-const MIN_COLUMN_PX = 56
+const MIN_COLUMN_PX = 40
 /** 分钟换算成 px 会有浮点误差，首尾相接的两场不能因此算成相交。 */
 const EPSILON_PX = 0.01
 
@@ -39,9 +40,9 @@ export interface PlacedCard<T> {
 
 /** 按时刻算出的位置和高度 → 画出来的：底边留出间隙，至少一行高，贴着午夜的整体上移。 */
 export function drawnBox(topPx: number, heightPx: number): CardBox {
-  const height = Math.min(Math.max(heightPx - GAP_PX, CARD_MIN_HEIGHT_PX), DAY_PX - GAP_PX)
+  const height = Math.min(Math.max(heightPx - ROW_GAP_PX, CARD_MIN_HEIGHT_PX), DAY_PX - ROW_GAP_PX)
   return {
-    topPx: Math.min(Math.max(topPx, 0), DAY_PX - GAP_PX - height),
+    topPx: Math.min(Math.max(topPx, 0), DAY_PX - ROW_GAP_PX - height),
     heightPx: height
   }
 }
@@ -50,15 +51,16 @@ export function drawnBox(topPx: number, heightPx: number): CardBox {
  *  还没量到宽度时不限。 */
 export function columnCapacity(dayWidthPx: number | null): number {
   if (!dayWidthPx) return Infinity
-  return Math.max(2, Math.floor((dayWidthPx - 2 * EDGE_PX + GAP_PX) / (MIN_COLUMN_PX + GAP_PX)))
+  const usable = dayWidthPx - 2 * EDGE_PX + COLUMN_GAP_PX
+  return Math.max(2, Math.floor(usable / (MIN_COLUMN_PX + COLUMN_GAP_PX)))
 }
 
 /** 列位置 → CSS。 */
 export function placeStyle({ col, span, cols }: CardPlace): { left: string; width: string } {
-  const usable = `(100% - ${2 * EDGE_PX - GAP_PX}px)`
+  const usable = `(100% - ${2 * EDGE_PX - COLUMN_GAP_PX}px)`
   return {
     left: `calc(${EDGE_PX}px + ${usable} * ${col / cols})`,
-    width: `calc(${usable} * ${span / cols} - ${GAP_PX}px)`
+    width: `calc(${usable} * ${span / cols} - ${COLUMN_GAP_PX}px)`
   }
 }
 
@@ -68,7 +70,7 @@ interface Boxed<T> {
   col: number
 }
 
-const slotEnd = (box: CardBox): number => box.topPx + box.heightPx + GAP_PX - EPSILON_PX
+const slotEnd = (box: CardBox): number => box.topPx + box.heightPx + ROW_GAP_PX - EPSILON_PX
 const collide = (a: CardBox, b: CardBox): boolean => a.topPx < slotEnd(b) && b.topPx < slotEnd(a)
 
 /** 按先后把相交的（含链式相交）归成一组。输入须按 topPx 升序。 */

@@ -10,16 +10,14 @@
       "agenda": "No events in the next {n} days",
       "recurring": "No recurring meetings found",
       "syncHint": "Nothing scheduled here. Use New event to add one.",
-      "stripHint": "Double-click an empty spot in the grid, or use New event to add one.",
+      "stripHint": "Drag or double-click an empty spot in the grid, or use New event to add one.",
       "hiddenByFilter": "{n, plural, =1 {# event in this range is} other {# events in this range are}} hidden by your calendar filters",
       "showAll": "Show all calendars",
       "neverSynced": "Calendar hasn't synced yet",
       "neverSyncedHint": "Your calendar hasn't synced yet. Click Sync now to fetch your Exchange calendar.",
       "syncFailed": "Calendar sync failed",
-      "syncFailedHint": "The last sync didn't finish: {cause}. Click Sync again to retry.",
-      "syncFailedAuthHint": "The last sync didn't finish: {cause}.",
+      "syncFailedHint": "The last sync didn't finish: {cause}.",
       "actionSyncNow": "Sync now",
-      "actionResync": "Sync again",
       "syncing": "Syncing…"
     },
     "emptyHint": "Try a wider time range, or click Scan to reload the list.",
@@ -96,7 +94,6 @@
       "cancel": "Cancel",
       "close": "Close",
       "closeAria": "Close",
-      "dblClickToCreate": "Double-click to add an event",
       "yearMonth": "{m}/{y}"
     },
     "toolbar": {
@@ -470,6 +467,8 @@
       "rsvpReverted": "Reply undone — nothing was sent to the organizer"
     },
     "view": {
+      "dragRefused": "Can't change the time here. Open it for details.",
+      "moreOptions": "More options",
       "month": {
         "moreItems": "{n} more",
         "today": "Today",
@@ -481,6 +480,7 @@
         "tomorrow": "Tomorrow",
         "tagMatter": "Matter",
         "tagAgent": "Agent",
+        "tagHot": "Important",
         "gapDay": "Nothing on {d}",
         "gapRange": "Nothing from {from} to {to}"
       },

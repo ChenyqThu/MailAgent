@@ -120,13 +120,14 @@ export class App {
   /**
    * 记录当前状态：控件清单，加浅色、深色截图。
    * narrow 再来一遍 940 宽；tall 另拍一张把页面里的滚动区撑开的长图。
+   * dragging 用在鼠标还按着的时候，指针留在原处。
    */
   async capture(
     name: string,
-    options: { narrow?: boolean; tall?: boolean; shell?: boolean } = {}
+    options: { narrow?: boolean; tall?: boolean; shell?: boolean; dragging?: boolean } = {}
   ): Promise<void> {
     // 指针停在按钮上会带出悬停样式，挪到角上。
-    await this.page.mouse.move(WIDE.width - 1, WIDE.height - 1)
+    if (!options.dragging) await this.page.mouse.move(WIDE.width - 1, WIDE.height - 1)
     await this.settle()
     await this.inventory(name, options.shell ?? false)
     await this.screenshots(name)

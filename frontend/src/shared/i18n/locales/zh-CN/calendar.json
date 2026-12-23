@@ -10,16 +10,14 @@
       "agenda": "未来 {n} 天无日程",
       "recurring": "未发现周期会议",
       "syncHint": "这段时间没有日程。可以点「新建日程」添加一个。",
-      "stripHint": "双击格子里的空白处，或点「新建日程」添加一个。",
+      "stripHint": "在格子的空白处按住拖动或双击，或点「新建日程」添加一个。",
       "hiddenByFilter": "这段时间的 {n} 个日程被筛选隐藏了",
       "showAll": "显示全部日历",
       "neverSynced": "日历尚未同步",
       "neverSyncedHint": "日历还没同步过。点「立即同步」拉取 Exchange 日历。",
       "syncFailed": "日历同步失败",
-      "syncFailedHint": "最近一次同步没有成功：{cause}。点「重新同步」重试。",
-      "syncFailedAuthHint": "最近一次同步没有成功：{cause}。",
+      "syncFailedHint": "最近一次同步没有成功：{cause}。",
       "actionSyncNow": "立即同步",
-      "actionResync": "重新同步",
       "syncing": "同步中…"
     },
     "emptyHint": "换个时间范围试试，或点「扫描」重新读取。",
@@ -78,7 +76,6 @@
       "cancel": "取消",
       "close": "关闭",
       "closeAria": "关闭",
-      "dblClickToCreate": "双击新建日程",
       "yearMonth": "{y} 年 {m} 月"
     },
     "toolbar": {
@@ -470,6 +467,8 @@
       "rsvpReverted": "已撤销回复，没有发给组织者"
     },
     "view": {
+      "dragRefused": "不能在日历上改时间，点开可以看详情",
+      "moreOptions": "更多选项",
       "month": {
         "moreItems": "还有 {n} 项",
         "today": "今天",
@@ -481,6 +480,7 @@
         "tomorrow": "明天",
         "tagMatter": "事项",
         "tagAgent": "Agent",
+        "tagHot": "重要",
         "gapDay": "{d} 无日程",
         "gapRange": "{from} – {to} 无日程"
       },

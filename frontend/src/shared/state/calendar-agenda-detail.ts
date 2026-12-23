@@ -6,7 +6,7 @@
 // source 撒谎），那份假数据会顺着 useCalendarEvent / RSVP / 删除链一路往下漏。
 // 所以分开存，谁在前由 EventDetailDrawer 决定（投影优先，见那边的注释）。
 //
-// 写侧只有 useAgendaEntryClick；读侧只有 EventDetailDrawer。
+// 写侧只有 useAgendaEntryClick；读侧是 EventDetailDrawer 和画选中样式的 useEntrySelected。
 //
 // 🔴 本文件不 import registry / router / hooks（同 calendar-view store 的既有纪律）。
 

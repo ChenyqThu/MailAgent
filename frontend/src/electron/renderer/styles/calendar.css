@@ -98,6 +98,13 @@
   position: relative;
 }
 .day-col:last-child { border-right: 0; }
+/* 一天的卡片放在一层里，翻页时整层一起移。空白处的指针事件漏给下面的格子。 */
+.day-cards {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.day-cards > * { pointer-events: auto; }
 .hour-cell {
   height: 48px;
   border-bottom: 1px solid var(--hairline);
@@ -187,7 +194,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
-  overflow-wrap: anywhere;
 }
 .evt .e-time {
   font-size: 12px;
@@ -196,6 +202,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.evt .e-foot { position: relative; }
 /* 地点剩不下几个字的位置时，用同样的办法换行裁掉，不留一个孤零零的省略号。 */
 .evt .e-meta {
   display: flex;
@@ -240,19 +247,39 @@
   }
   .evt .e-body:not(.is-one-line) .e-title {
     display: block;
-    overflow-wrap: anywhere;
     white-space: normal;
   }
   .evt .e-meta { display: none; }
 }
-/* 拖动时看的是落点时刻，先让标题。 */
+/* 拖动时看的是落点时刻：写不下就换行，卡片跟着变高。跟手的位移不能有过渡。 */
 .evt.is-dragging {
-  z-index: 6;
+  z-index: 9;
+  min-height: fit-content;
   cursor: grabbing;
+  transition: none;
 }
-.evt.is-dragging .e-head { flex-wrap: nowrap; }
-.evt.is-dragging .e-head .e-title { min-width: 0; }
-.evt.is-dragging .e-head .e-time { flex-shrink: 0; }
+.evt.is-dragging .e-head,
+.evt.is-dragging .e-meta {
+  display: flex;
+  height: auto;
+}
+.evt.is-dragging .e-time {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  color: rgb(var(--ink-fg-1));
+  white-space: normal;
+}
+.evt .e-day { font-size: 13px; }
+/* 日期、星期、起止时刻放不进一行时先不写日期。 */
+@container (max-width: 156px) {
+  .evt .e-date { display: none; }
+}
+/* 拿起来的那张在原位留的影子。 */
+.evt.is-ghost {
+  opacity: 0.4;
+  pointer-events: none;
+}
 /* 收起几条的「+N」不属于任何一种来源。 */
 .evt.is-fold {
   --src: var(--ink-fg);
@@ -304,27 +331,72 @@
     0 0 0 1px rgb(var(--ink-fg) / 0.35);
 }
 
-/* 阶段2·2.5 — timeline 块 hover 浮出的 Join 小钮 (右上角). 隐藏态 pointer-events
- * none 不挡「点块开抽屉」; 键盘 tab 到时同样浮出 (focus-visible). */
+/* 拿在手里的卡片。写在状态形态之后：选中的色条留着，外圈换成阴影。 */
+.evt.is-moving { box-shadow: var(--pop-shadow); }
+.evt.is-moving.is-selected {
+  box-shadow:
+    inset var(--sel-bar-w) 0 0 rgb(var(--c-accent)),
+    var(--pop-shadow);
+}
+
+/* 悬停时出现的「入会」：两行以上的卡片盖在时间那一行的右端，一行的卡片排在标题后面、标题让出
+ * 宽度。隐藏时不接指针，不挡点卡片；键盘 Tab 到时同样出现。 */
 .evt-join {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  height: 24px;
-  max-height: calc(100% - 4px);
-  padding: 0 7px;
+  top: -1px;
+  right: -3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-small);
   background: rgb(var(--ink-2));
+  line-height: 18px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-.evt:hover .evt-join,
-.evt-join:focus-visible {
+:is(.evt:hover .evt-join, .evt-join:focus-visible) {
   opacity: 1;
   pointer-events: auto;
 }
+.e-body.is-one-line .evt-join { height: 16px; line-height: 16px; }
+.evt:hover .e-body.is-one-line .evt-join,
+.e-body.is-one-line .evt-join:focus-visible {
+  position: static;
+  margin-right: -3px;
+}
+.evt:hover .e-row:has(> .evt-join) .teams-i { display: none; }
 @container (max-width: 110px) {
+  .evt-join { padding: 0 3px; }
   .evt-join > span { display: none; }
+}
+/* 没有时间那一行，按钮落在卡片右上角。 */
+@container (max-width: 48px) {
+  .evt .e-foot { position: static; }
+  .evt .e-foot .evt-join { top: 2px; right: 2px; }
+}
+
+/* 圈出来、还没建的一段。盖在已有卡片上面，松手后留在原位等小卡片里填标题。 */
+.evt-draft {
+  position: absolute;
+  z-index: 7;
+  padding: 2px 6px;
+  border: 1px dashed rgb(var(--ink-fg-3));
+  border-radius: var(--r-tag);
+  background: rgb(var(--ink-1) / 0.92);
+  color: rgb(var(--ink-fg-1));
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  pointer-events: none;
+}
+.m-draft {
+  position: absolute;
+  inset-block: 0;
+  z-index: 2;
+  border: 1px dashed rgb(var(--ink-fg-3));
+  background: rgb(var(--ink-fg) / 0.05);
+  pointer-events: none;
 }
 
 /* 当前时刻：只画在今天那一列。 */
@@ -410,8 +482,7 @@
 /* 来源色画成实心时（圆点、勾选框、色条）往灰里收一些，浅底上的不用。 */
 .m-evt-bar,
 .cal-src-dot,
-.cal-src-check,
-.ag-bar {
+.cal-src-check {
   --src-solid: color-mix(in oklab, rgb(var(--src)) 68%, rgb(var(--ink-fg-3)));
 }
 
@@ -636,60 +707,51 @@
 }
 
 /* ── Agenda view ────────────────────────────────────────────────── */
-.cal-agenda { padding: 6px 0; height: 100%; overflow-y: auto; }
-.ag-group {
-  padding: 0 12px;
+.cal-agenda {
+  height: 100%;
+  padding-bottom: 24px;
+  overflow-y: auto;
 }
+.ag-group,
+.ag-gap {
+  max-width: 744px;
+  margin-inline: auto;
+}
+.ag-group { padding: 0 12px; }
 .ag-head {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 16px 12px 6px;
+  gap: 12px;
+  padding: 28px 12px 8px;
   position: sticky;
   top: 0;
   /* 行从它下面滚过去，要用内容板的底色盖住。 */
   background: rgb(var(--ink-1));
   z-index: 1;
-}
-.ag-head .ah-day {
-  font-size: 15px;
-  font-weight: 600;
-  color: rgb(var(--ink-fg));
-}
-.ag-head .ah-date {
   font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
   color: rgb(var(--ink-fg-2));
   font-variant-numeric: tabular-nums;
 }
-.ag-head.is-today .ah-day { color: rgb(var(--c-accent)); }
 /* 连续空日折叠行 — 组头与行之间的过渡语气, 不抢眼但说清「这几天没事」。 */
 .ag-gap {
-  padding: 12px 24px 4px;
+  padding: 24px 24px 0;
   font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--ink-fg-3));
   font-variant-numeric: tabular-nums;
 }
 .ag-row {
-  /* P4d — 三源色语言 (月/周视图 .m-evt / .m-band 同族): 行的 --src 由 data-src
-     切换, 左 bar 与来源标都取它。 */
-  --src: var(--cal-src-mail);
   position: relative;
   display: grid;
-  grid-template-columns: 104px 1fr;
-  gap: 12px;
-  min-height: 40px;
-  padding: 6px 12px;
+  grid-template-columns: 104px 1fr auto;
+  column-gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
   border-radius: var(--r-row);
   cursor: pointer;
-  align-items: center;
-  background: transparent;
-  border: 0;
-  width: 100%;
-  text-align: left;
 }
-.ag-row[data-src='matter'] { --src: var(--cal-src-matter); }
-.ag-row[data-src='agent'] { --src: var(--cal-src-agent); }
-.ag-row[data-src='hot'] { --src: var(--cal-src-hot); }
 .ag-row:hover { background: rgb(var(--ink-fg) / 0.04); }
 /* F4/Q13 — 选中锚点: --sel-wash 签名 (对齐邮件列表选中语义); 后置声明压过
  * 同特异性 hover. 跨天事件展开的每个日行同 key 同亮. */
@@ -702,11 +764,11 @@
   border-radius: 999px;
   background: rgb(var(--c-accent));
 }
-/* 行间细线从标题列起，指针移入、选中和组内最后一行不画。 */
+/* 行间细线：指针移入、选中和组内最后一行不画。 */
 .ag-row::after {
   content: '';
   position: absolute;
-  inset: auto 12px 0 128px;
+  inset: auto 12px 0;
   height: 1px;
   background: var(--hairline);
 }
@@ -718,67 +780,41 @@
   color: rgb(var(--ink-fg-2));
   font-variant-numeric: tabular-nums;
 }
-.ag-bar {
-  width: 3px;
-  border-radius: 2px;
-  background: var(--src-solid);
-  height: 18px;
-  flex-shrink: 0;
-}
-.ag-main {
+.ag-main { min-width: 0; }
+.ag-line {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.ag-title,
+.ag-note {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ag-title {
   font-size: 14px;
+  line-height: 20px;
   color: rgb(var(--ink-fg));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-  min-width: 0;
 }
-.ag-loc {
+.ag-note {
   font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--ink-fg-2));
-  flex-shrink: 0;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-/* 事项和 Agent 条目的来源名：颜色由左侧色条给，这里只写字。 */
 .ag-tag {
   flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: var(--r-small);
+  background: rgb(var(--ink-3));
   font-size: 13px;
+  line-height: 18px;
   color: rgb(var(--ink-fg-2));
 }
-/* F3 (阶段2·2.6) — 状态形态化 (见 .evt 区注): 行的形态承载元素 = 左 bar +
- * title, 斜纹和空心都落在 bar 上。 */
-.ag-row[data-resp='TENTATIVE'] .ag-bar {
-  background: repeating-linear-gradient(
-    135deg,
-    rgb(var(--src)) 0 3px,
-    rgb(var(--src) / 0.25) 3px 6px
-  );
-}
-.ag-row[data-resp='NEEDS-ACTION'] .ag-bar {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px rgb(var(--src));
-}
-.ag-row[data-resp='DECLINED'] .ag-bar { background: rgb(var(--c-norm)); }
-.ag-row[data-resp='DECLINED'] .ag-time { color: rgb(var(--c-norm)); }
-.ag-row[data-resp='DECLINED'] .ag-title {
+.ag-row:is([data-resp='DECLINED'], [data-status='CANCELLED']) .ag-title {
   text-decoration: line-through;
-  color: rgb(var(--c-norm));
-}
-.ag-row[data-status='CANCELLED'] .ag-bar { background: rgb(var(--c-low) / 0.55); }
-.ag-row[data-status='CANCELLED'] .ag-time { color: rgb(var(--c-low)); }
-.ag-row[data-status='CANCELLED'] .ag-title {
-  text-decoration: line-through;
-  color: rgb(var(--c-low));
+  color: rgb(var(--ink-fg-3));
 }
 
 /* ── Recurring view (table) ─────────────────────────────────────── */

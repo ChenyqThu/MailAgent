@@ -122,7 +122,7 @@ const CROWD: Extra[] = [
   { uid: 'c-9', title: 'Press brief', start: at(18, 11), end: at(18, 12), location: '三楼会议室' },
   { uid: 'c-10', title: 'Partner call', start: at(18, 11), end: at(18, 11, 30), url: TEAMS_URL },
   { uid: 'c-11', title: '预算对齐', start: at(18, 11), end: at(18, 12), hot: true },
-  { uid: 'c-12', title: 'Support rota', start: at(18, 11, 30), end: at(18, 12, 30) },
+  { uid: 'c-12', title: 'Support rota', start: at(18, 11), end: at(18, 12, 30) },
   { uid: 'c-13', title: 'Focus block', start: at(19, 9), end: at(19, 13), mine: true },
   { uid: 'c-14', title: 'Standup', start: at(19, 9), end: at(19, 9, 15) },
   { uid: 'c-15', title: 'Copy check', start: at(19, 10), end: at(19, 10, 30) },

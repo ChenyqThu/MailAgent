@@ -24,9 +24,16 @@ interface Props {
   onChange: (next: RRuleState) => void
   /** edit 周期事件时显示 "影响整个系列" 提示 (切片 1b: 改 = 改整系列). */
   seriesHint?: boolean
+  /** 日程开始那天是周几（'MO'…'SU'）。知道时，改成每周重复先选上它。 */
+  startWeekday?: string
 }
 
-export function RRuleEditor({ value, onChange, seriesHint = false }: Props): React.ReactElement {
+export function RRuleEditor({
+  value,
+  onChange,
+  seriesHint = false,
+  startWeekday
+}: Props): React.ReactElement {
   const { t } = useTranslation()
   const set = (patch: Partial<RRuleState>): void => onChange({ ...value, ...patch })
 
@@ -73,7 +80,13 @@ export function RRuleEditor({ value, onChange, seriesHint = false }: Props): Rea
           aria-label={t('calendar.form.repeat.label', '重复')}
           className="w-auto"
           value={value.freq}
-          onChange={(freq) => set({ freq })}
+          onChange={(freq) =>
+            set(
+              freq === 'WEEKLY' && startWeekday && value.byday.length === 0
+                ? { freq, byday: [startWeekday] }
+                : { freq }
+            )
+          }
           options={[
             { value: 'NONE', label: t('calendar.form.repeat.freqNone', '不重复') },
             { value: 'DAILY', label: UNIT.DAILY },

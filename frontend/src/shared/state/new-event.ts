@@ -8,11 +8,16 @@ import type { EventAttendeeInput } from '@shared/api/types'
 export interface NewEventPrefill {
   /** 开始时间；缺省从大约一小时后的整点或半点开始。 */
   start?: Date
+  /** 结束时间，全天时是最后一天。缺省是一小时，全天则是当天。 */
+  end?: Date
   allDay?: boolean
   summary?: string
   attendees?: EventAttendeeInput[]
   description?: string
   location?: string
+  calendarName?: string
+  /** 先填的内容里有用户刚写的：不改就关掉也要存成草稿。 */
+  typed?: boolean
   /** 直接接着写上次收起的草稿（「继续编辑」）。 */
   resumeDraft?: boolean
 }

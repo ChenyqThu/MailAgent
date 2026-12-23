@@ -97,11 +97,11 @@ describe('drawnBox — 画出来的位置和高度', () => {
 })
 
 describe('columnCapacity — 按日列宽算放得下几列', () => {
-  test('每列不窄于 56px，最少两列', () => {
-    expect(columnCapacity(180)).toBe(3)
-    expect(columnCapacity(140)).toBe(2)
+  test('每列不窄于 40px，最少两列', () => {
+    expect(columnCapacity(180)).toBe(4)
+    expect(columnCapacity(140)).toBe(3)
     expect(columnCapacity(68)).toBe(2)
-    expect(columnCapacity(1000)).toBe(17)
+    expect(columnCapacity(1000)).toBe(23)
   })
 
   test('还没量到宽度时不限', () => {

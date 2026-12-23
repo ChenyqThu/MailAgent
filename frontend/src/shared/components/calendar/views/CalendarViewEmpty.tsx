@@ -1,4 +1,4 @@
-// 日历视图的空态：「无日程」「被筛选藏起来了」「从未同步」「同步失败」四种意思，各给一个下一步按钮。
+// 日历视图的空态：「无日程」「被筛选藏起来了」「从未同步」「同步失败」四种意思，各说清原因和下一步。
 // 四个视图共用。
 //
 // 与 CalendarQueryError 的区别：那是日程查询本身失败；这里是查询成功但没有内容，由同步状态决定
@@ -8,9 +8,8 @@
 //   3. 被筛选藏起来：这段时间其实有日程，只是二级栏关掉了那几个日历；
 //   4. 无日程：其余，含同步状态还在加载的时候（先不报错）。
 //
-// variant 'strip' 是浮在日 / 周 / 月网格顶部的一条提示（不占网格高度）：网格照常画，表头、时间轴和双击新建都还在。
+// variant 'strip' 是浮在日 / 周 / 月网格顶部的一条提示（不占网格高度）：网格照常画，照样能在上面新建。
 
-import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
 import type { AgendaSource } from '@shared/api/types'
@@ -23,11 +22,7 @@ import {
   useCalendarSyncStatus,
   useCalendarSyncTrigger
 } from '../hooks/useCalendarEvents'
-import {
-  calendarSyncErrorKind,
-  calendarSyncErrorText,
-  openAccountSettings
-} from '../lib/calendarErrorText'
+import { calendarSyncErrorText } from '../lib/calendarErrorText'
 
 const ALL_SOURCES: readonly AgendaSource[] = ['mail', 'matter', 'agent']
 
@@ -51,7 +46,6 @@ export function CalendarViewEmpty({
   const setGroupAll = useCalendarView((s) => s.setGroupAll)
   const { data: syncStatus, isLoading } = useCalendarSyncStatus()
   const { trigger, isPending } = useCalendarSyncTrigger()
-  const navigate = useNavigate()
   const head = pickSyncHead(syncStatus)
   const neverSynced =
     !isLoading &&
@@ -85,16 +79,6 @@ export function CalendarViewEmpty({
       />
     )
 
-  const syncButton = (label: string): React.ReactElement => (
-    <Button
-      variant={variant === 'strip' ? 'secondary' : 'ghost'}
-      size="sm"
-      disabled={isPending}
-      onClick={() => trigger({ full: true })}
-    >
-      {isPending ? t('calendar.empty.syncing', '同步中…') : label}
-    </Button>
-  )
   const createButton = onCreate && (
     <Button variant="ghost" size="sm" onClick={() => onCreate()}>
       {t('calendar.toolbar.newBtn', '新建日程')}
@@ -103,34 +87,31 @@ export function CalendarViewEmpty({
   const iconSize = variant === 'strip' ? 14 : 20
 
   if (head?.last_error) {
-    const cause = calendarSyncErrorText(head.last_error, t)
-    // 登录失效时原因里已经写了去哪儿重新登录，按钮直接带过去；再同步一次只会再失败。
-    return calendarSyncErrorKind(head.last_error) === 'auth'
-      ? show(
-          <TriangleAlert size={iconSize} strokeWidth={1.75} />,
-          t('calendar.empty.syncFailed', '日历同步失败'),
-          t('calendar.empty.syncFailedAuthHint', '最近一次同步没有成功：{cause}。', { cause }),
-          <Button variant="secondary" size="sm" onClick={() => openAccountSettings(navigate)}>
-            {t('calendar.error.reauth', '去重新登录')}
-          </Button>
-        )
-      : show(
-          <TriangleAlert size={iconSize} strokeWidth={1.75} />,
-          t('calendar.empty.syncFailed', '日历同步失败'),
-          t(
-            'calendar.empty.syncFailedHint',
-            '最近一次同步没有成功：{cause}。点「重新同步」重试。',
-            { cause }
-          ),
-          syncButton(t('calendar.empty.actionResync', '重新同步'))
-        )
+    // 「重试」「去重新登录」只在工具栏的同步按钮旁边给。
+    return show(
+      <TriangleAlert size={iconSize} strokeWidth={1.75} />,
+      t('calendar.empty.syncFailed', '日历同步失败'),
+      t('calendar.empty.syncFailedHint', '最近一次同步没有成功：{cause}。', {
+        cause: calendarSyncErrorText(head.last_error, t)
+      }),
+      undefined
+    )
   }
   if (neverSynced) {
     return show(
       <RefreshCwIcon size={iconSize} strokeWidth={1.75} />,
       t('calendar.empty.neverSynced', '日历尚未同步'),
       t('calendar.empty.neverSyncedHint', '日历还没同步过。点「立即同步」拉取 Exchange 日历。'),
-      syncButton(t('calendar.empty.actionSyncNow', '立即同步'))
+      <Button
+        variant={variant === 'strip' ? 'secondary' : 'ghost'}
+        size="sm"
+        disabled={isPending}
+        onClick={() => trigger({ full: true })}
+      >
+        {isPending
+          ? t('calendar.empty.syncing', '同步中…')
+          : t('calendar.empty.actionSyncNow', '立即同步')}
+      </Button>
     )
   }
   if (hiddenCount > 0) {
@@ -155,7 +136,7 @@ export function CalendarViewEmpty({
     emptyTitle,
     onCreate &&
       (variant === 'strip'
-        ? t('calendar.empty.stripHint', '双击格子里的空白处，或点「新建日程」添加一个。')
+        ? t('calendar.empty.stripHint', '在格子的空白处按住拖动或双击，或点「新建日程」添加一个。')
         : t('calendar.empty.syncHint', '这段时间没有日程。可以点「新建日程」添加一个。')),
     createButton
   )

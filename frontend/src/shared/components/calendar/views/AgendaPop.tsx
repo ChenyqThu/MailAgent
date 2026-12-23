@@ -14,7 +14,6 @@ import { useBlockCalendarKeys } from '../hooks/useCalendarShortcuts'
 import { agendaSrc } from '../lib/agendaLayout'
 import { AGENDA_POP_WIDTH, type AgendaPopState } from '../lib/agendaPop'
 import { clockTime } from '../lib/format'
-import { isAgendaEntrySelected } from '../lib/monthGrid'
 import { respStateOf, respStateText } from '../lib/respState'
 import { RespMark } from '../RespMark'
 
@@ -63,14 +62,14 @@ export function AgendaChip({
 export function AgendaPop({
   pop,
   occOf,
-  selectedKey,
+  isSelected,
   onPick,
   onClose
 }: {
   /** null = 关着。 */
   pop: AgendaPopState | null
   occOf: (entry: AgendaEntry) => CalendarEventOccurrence | null
-  selectedKey: string | null
+  isSelected: (entry: AgendaEntry) => boolean
   onPick: (entry: AgendaEntry) => void
   onClose: () => void
 }): React.ReactElement | null {
@@ -144,7 +143,7 @@ export function AgendaPop({
           key={entry.id}
           entry={entry}
           occ={occOf(entry)}
-          selected={isAgendaEntrySelected(entry, selectedKey)}
+          selected={isSelected(entry)}
           onClick={() => {
             onPick(entry)
             onClose()

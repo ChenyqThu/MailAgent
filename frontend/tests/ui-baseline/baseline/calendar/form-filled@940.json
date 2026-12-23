@@ -5,10 +5,10 @@
     "checkbox「全天」",
     "textbox「开始时间」",
     "textbox「结束时间」",
-    "combobox「日历」 选项 默认日历 | Calendar | Team",
+    "combobox「日历」",
     "textbox「重复间隔」",
-    "combobox「重复」 选项 不重复 | 天 | 周 | 月 | 年",
-    "combobox「结束方式」 选项 永不结束 | 次数后结束 | 直到日期",
+    "combobox「重复」",
+    "combobox「结束方式」",
     "textbox「重复次数」",
     "textbox「地点」",
     "button「移除 ada.lin@example.com」",
@@ -26,5 +26,9 @@
     "button「五」",
     "button「六」",
     "button「日」"
+  ],
+  "日历": [
+    "button「还有 6 项」",
+    "button「还有 4 项」"
   ]
 }

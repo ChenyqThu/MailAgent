@@ -15,6 +15,8 @@ export async function patch(
   edit: (data: any, url: URL) => void
 ): Promise<void> {
   await page.route(matching(path), async (route) => {
+    // 同一个地址上的写请求照旧由 network.ts 拦下。
+    if (route.request().method() !== 'GET') return route.fallback()
     const response = await route.fetch()
     const body = (await response.json()) as { data: unknown }
     edit(body.data, new URL(route.request().url()))

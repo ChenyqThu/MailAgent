@@ -12,7 +12,6 @@ import type { CalendarEventOccurrence } from '@shared/api/types'
 
 import type { EventRescheduleInput } from '../EventBlock'
 import { todayStartLocal } from '../hooks/useCalendarEvents'
-import type { NewEventDefaults } from '../lib/newEventDefaults'
 import { TimelineView } from './TimelineView'
 
 interface Props {
@@ -24,7 +23,7 @@ interface Props {
   onReschedule?: (occ: CalendarEventOccurrence, next: EventRescheduleInput) => void
   userEmail?: string | null
   /** 见 TimelineView。 */
-  onCreate?: (at?: NewEventDefaults) => void
+  onCreate?: () => void
 }
 
 export function DayView({

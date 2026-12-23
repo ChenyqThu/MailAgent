@@ -50,6 +50,7 @@ export function RecurrenceScopeDialog({
   const hintId = useId()
   const partialId = useId()
   const preferSeries = partialHint !== undefined && !seriesDisabled
+  const primary = verb === 'delete' ? 'destructive' : 'default'
   const name = title.trim() || t('calendar.shared.untitled', '未命名日程')
   const { shouldRender, scopeRef } = useExitAnimation<HTMLDivElement>(open, {
     card: '[data-anim-card]'
@@ -98,7 +99,7 @@ export function RecurrenceScopeDialog({
           <div className="flex flex-col gap-2">
             <Button
               type="button"
-              variant={preferSeries ? 'outline' : 'default'}
+              variant={preferSeries ? 'outline' : primary}
               data-autofocus={preferSeries ? undefined : true}
               aria-describedby={partialHint ? partialId : undefined}
               onClick={() => onSelect('this')}
@@ -124,7 +125,7 @@ export function RecurrenceScopeDialog({
             )}
             <Button
               type="button"
-              variant={preferSeries ? 'default' : 'outline'}
+              variant={preferSeries ? primary : 'outline'}
               data-autofocus={preferSeries ? true : undefined}
               disabled={seriesDisabled}
               aria-describedby={seriesHint ? hintId : undefined}

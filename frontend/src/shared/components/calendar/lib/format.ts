@@ -32,8 +32,13 @@ export function clockTime(iso: string): string {
   return `${d.getHours()}:${pad(d.getMinutes())}`
 }
 
-/** 起止时刻「10:00 – 11:00」；`withDate` 时前面带上开始那天的 M/D 和星期（挪到了别的日子）。
- *  拖动预览和改期的撤销提示共用，两处说法一致。 */
+/** 格子里的一段「9:30 – 11:00」：拖动预览和还没建的草稿。 */
+export function clockRangeText(start: Date, end: Date): string {
+  return `${clockTime(start.toISOString())} – ${clockTime(end.toISOString())}`
+}
+
+/** 提示里的起止时刻「09:30 – 11:00」；`withDate` 时前面带上开始那天的 M/D 和星期（挪到了别的
+ *  日子）。 */
 export function timeRangeText(
   startIso: string,
   endIso: string,
