@@ -28,7 +28,7 @@ test('session', async ({ app }) => {
   await page.getByText('Plan the launch week', { exact: true }).first().hover()
   await app.menu(
     'session-row-menu',
-    page.getByRole('complementary').getByRole('button', { name: '更多' })
+    page.locator('[data-nav-second]').getByRole('button', { name: '更多' })
   )
   await app.menu(
     'header-menu',
@@ -65,6 +65,20 @@ test('long-conversation', async ({ app }) => {
   await app.capture('long-expanded', { tall: true })
   await app.click(page.getByTestId('inspector-toggle-pill'))
   await app.capture('long-workspace-closed')
+})
+
+test('workspace', async ({ app }) => {
+  const { page } = app
+  await withConversation(page, LONG_CONVERSATION)
+  await openSession(app)
+  const pane = page.getByTestId('session-inspector-pane')
+  await app.click(pane.getByRole('button', { name: /执行计划/ }))
+  await app.capture('workspace-preview')
+  // 窄窗放不下时浮在对话上，从操作条下面开始。
+  await page.setViewportSize({ width: 940, height: 900 })
+  await app.settle()
+  await app.click(pane.getByRole('button', { name: '返回工作区' }))
+  await app.capture('workspace-open@940')
 })
 
 for (const [name, messages] of [
@@ -146,11 +160,17 @@ test('session-list-many', async ({ app }) => {
   await withSessions(page, manySessions)
   await app.open('sessions')
   await app.capture('list-many', { narrow: true, tall: true })
-  const list = page.getByRole('complementary')
+  const list = page.locator('[data-nav-second]')
   await list.getByRole('button', { name: /^归档/ }).scrollIntoViewIfNeeded()
   await app.click(list.getByRole('button', { name: /^归档/ }))
   await list.getByRole('button', { name: /^归档/ }).scrollIntoViewIfNeeded()
   await app.capture('list-archived')
+})
+
+test('session-filter', async ({ app }) => {
+  const { page } = app
+  await app.open('sessions')
+  await app.menu('list-filter', page.getByRole('button', { name: '筛选对话' }))
 })
 
 test('session-search', async ({ app }) => {
@@ -182,7 +202,7 @@ test('rename', async ({ app }) => {
   await openSession(app)
   await page.getByText('Weekly summary draft', { exact: true }).hover()
   await app.click(page.locator('[data-nav-second]').getByRole('button', { name: '更多' }).first())
-  await app.click(page.getByRole('button', { name: /^重命名/ }))
+  await app.click(page.getByRole('menuitem', { name: /^重命名/ }))
   await app.capture('rename')
 })
 

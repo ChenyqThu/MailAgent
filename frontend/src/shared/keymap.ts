@@ -833,8 +833,8 @@ const CATALOG = [
     wired: true,
     surface: MANUAL
   }),
-  // Dock and popout chat only; ⌘N (new email) and ⌘T (new tab) are taken globally, and the dock
-  // floats over the inbox, whose ⇧⌘O is the unread filter.
+  // ⌘N (new email) and ⌘T (new tab) are taken globally, and the dock floats over the inbox, whose
+  // ⇧⌘O is the unread filter.
   binding({
     id: 'chatNew',
     scope: 'chat',

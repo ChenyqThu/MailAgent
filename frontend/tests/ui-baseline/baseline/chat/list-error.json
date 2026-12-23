@@ -17,15 +17,12 @@
     "button「写一封」"
   ],
   "AI 对话 / banner": [
-    "button「新建对话」",
-    "button「复制对话（Markdown）」 [不可用]",
     "button「内置浏览器」",
-    "button「置顶」 [不可用]",
-    "button「更多」 [不可用]"
+    "button「工作区 (0)」 快捷键 Meta+.",
+    "button「更多」"
   ],
   "AI 对话 / complementary": [
-    "button「收起对话列表」",
-    "button「新建对话」",
+    "button「新建对话」 快捷键 Alt+Meta+N",
     "button「重新加载」",
     "button「复制详情」"
   ],

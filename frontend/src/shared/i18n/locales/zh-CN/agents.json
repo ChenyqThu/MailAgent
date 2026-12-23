@@ -162,13 +162,10 @@
     "star": "加星",
     "unstar": "取消星标",
     "starred": "已加星",
-    "notStarred": "未加星",
     "archived": "已归档「{title}」",
     "actionFail": "没保存上，已恢复原状",
     "more": "更多",
-    "collapseSidebar": "收起对话列表",
-    "expandSidebar": "展开对话列表",
-    "historyTitle": "对话",
+    "historyTitle": "AI 对话",
     "emptyHistory": "还没有对话",
     "emptyActiveHistory": "没有进行中的对话",
     "viewArchived": "查看已归档",
@@ -176,6 +173,13 @@
     "messagesLoadFailed": "对话内容没有加载出来",
     "fromFeishu": "来自飞书",
     "fromMatter": "事项",
+    "filter": {
+      "button": "筛选对话",
+      "byAgent": "按 Agent 筛选",
+      "allAgents": "全部 Agent",
+      "starred": "只看加星的",
+      "clear": "清除筛选"
+    },
     "group": {
       "pinned": "置顶",
       "today": "今天",

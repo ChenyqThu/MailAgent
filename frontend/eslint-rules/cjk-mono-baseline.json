@@ -33,7 +33,6 @@
   "src/shared/components/agents/AgentAvatar.tsx": 1,
   "src/shared/components/agents/AgentMessage.tsx": 2,
   "src/shared/components/agents/AgentRecordView.tsx": 3,
-  "src/shared/components/agents/AgentThreadList.tsx": 3,
   "src/shared/components/agents/ChatsTab.tsx": 7,
   "src/shared/components/agents/groups/GroupChatWorkspace.tsx": 1,
   "src/shared/components/agents/groups/GroupComposer.tsx": 6,

@@ -51,13 +51,10 @@ for (const mode of ['sidebar', 'floating'] as const) {
   })
 }
 
-test('sidebar-menus', async ({ app }) => {
+test('sidebar-history', async ({ app }) => {
   await openDock(app, 'sidebar')
   await app.overlay(() => dock(app).getByRole('button', { name: '历史对话' }).click())
   await app.capture('history')
-  await app.dismiss(1)
-  await app.overlay(() => dock(app).getByRole('button', { name: '切换显示模式' }).click())
-  await app.capture('mode-menu')
 })
 
 test('matters-column', async ({ app }) => {

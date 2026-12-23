@@ -85,8 +85,8 @@ function mount(): void {
 
 const historyButton = (): HTMLElement =>
   screen.getByRole('button', { name: i18n.t('chat.modal.history') })
-const modeButton = (): HTMLElement =>
-  screen.getByRole('button', { name: i18n.t('chat.modal.switchMode') })
+const button = (key: string): HTMLElement | null =>
+  screen.queryByRole('button', { name: i18n.t(key) })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -105,9 +105,9 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('历史菜单', () => {
-  test('打开后焦点进菜单，↑↓ 走行，回车选中；Esc 关掉并把焦点还给标题按钮', async () => {
+  test('打开后焦点进菜单，↑↓ 走行，回车选中；Esc 关掉并把焦点还给按钮', async () => {
     mount()
-    await waitFor(() => expect(historyButton().textContent).toContain('周报怎么写'))
+    await screen.findByRole('heading', { name: '周报怎么写' })
     fireEvent.click(historyButton())
     const rows = await screen.findAllByRole('menuitemradio')
     expect(rows.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false'])
@@ -130,7 +130,7 @@ describe('历史菜单', () => {
     await waitFor(() => expect(mailApi.chat.listAllSessions).toHaveBeenCalled())
     fireEvent.click(historyButton())
     expect(await screen.findByText(i18n.t('agentView.emptyHistory'))).toBeTruthy()
-    expect(screen.queryByRole('menuitem')).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: i18n.t('agentView.viewArchived') })).toBeNull()
   })
 
   test('只剩归档的 → 说清楚，并能去对话页看已归档的', async () => {
@@ -147,7 +147,7 @@ describe('历史菜单', () => {
 
   test('打开着的这场在对话页被删：撤销窗口里不动，真删掉后回到新对话', async () => {
     mount()
-    await waitFor(() => expect(historyButton().textContent).toContain('周报怎么写'))
+    await screen.findByRole('heading', { name: '周报怎么写' })
     act(() => setDeferredHidden(CHAT_SESSION_HIDE_SCOPE, [5], true))
     fireEvent.click(historyButton())
     expect(await screen.findAllByRole('menuitemradio')).toHaveLength(1)
@@ -177,56 +177,55 @@ describe('历史菜单', () => {
   })
 })
 
-describe('显示方式菜单', () => {
-  test('两种停靠方式是单选，选中后切换；Esc 后焦点回到按钮', async () => {
+describe('显示方式', () => {
+  test('一个按钮在浮窗和侧栏之间换', async () => {
     mount()
-    fireEvent.click(modeButton())
-    const [floating, sidebar] = await screen.findAllByRole('menuitemradio')
-    expect(floating!.getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(sidebar!)
+    await screen.findByRole('heading', { name: '周报怎么写' })
+    fireEvent.click(button('chat.modal.toSidebar')!)
     expect(useAIChatPanel.getState().mode).toBe('sidebar')
-
-    fireEvent.click(modeButton())
-    await waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('menuitemradio'))
-    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-    await waitFor(() => expect(document.activeElement).toBe(modeButton()))
+    fireEvent.click(button('chat.modal.toFloating')!)
+    expect(useAIChatPanel.getState().mode).toBe('floating')
   })
 
-  const popoutLabel = (): string => i18n.t('chat.modal.modePopout')
+  test('到 AI 对话页接着看：带着这场对话过去，dock 收起', async () => {
+    mount()
+    await screen.findByRole('heading', { name: '周报怎么写' })
+    fireEvent.click(historyButton())
+    fireEvent.click(await screen.findByRole('menuitem', { name: i18n.t('chat.modal.openPage') }))
+    expect(useAIChatPanel.getState().pendingAgentSessionId).toBe(5)
+    expect(navigate).toHaveBeenCalledWith({ to: '/sessions' })
+    expect(useAIChatPanel.getState().visible).toBe(false)
+  })
+
+  const POPOUT = 'chat.modal.modePopout'
 
   test('邮件的对话 → 在独立窗口接着聊，dock 收起；快捷键同效', async () => {
     mailApi.chat.listAllSessions.mockResolvedValue([
       session({ anchor_type: 'email', email_id: 88 })
     ])
     mount()
-    await waitFor(() => expect(historyButton().textContent).toContain('周报怎么写'))
-    fireEvent.click(modeButton())
-    fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(popoutLabel()) }))
+    await screen.findByRole('heading', { name: '周报怎么写' })
+    fireEvent.click(button(POPOUT)!)
     expect(mailApi.chat.openPopout).toHaveBeenCalledWith(88, 5)
     expect(useAIChatPanel.getState().visible).toBe(false)
 
-    useAIChatPanel.setState({ visible: true })
-    await waitFor(() => expect(modeButton()).toBeTruthy())
+    act(() => useAIChatPanel.setState({ visible: true }))
     // macOS 上 ⇧⌥W 的 key 是「„」。
     fireEvent.keyDown(document.body, { key: '„', code: 'KeyW', altKey: true, shiftKey: true })
     expect(mailApi.chat.openPopout).toHaveBeenCalledTimes(2)
   })
 
-  test('没有邮件、事项的对话、开不了第二个窗口时都不给这一项', async () => {
+  test('没有邮件、事项的对话、开不了第二个窗口时都不给独立窗口按钮', async () => {
     mount()
-    await waitFor(() => expect(historyButton().textContent).toContain('周报怎么写'))
-    fireEvent.click(modeButton())
-    await screen.findAllByRole('menuitemradio')
-    expect(screen.queryByText(popoutLabel())).toBeNull()
+    await screen.findByRole('heading', { name: '周报怎么写' })
+    expect(button(POPOUT)).toBeNull()
     cleanup()
 
     useActiveEmail.setState({ activeInternalId: 88 })
     mailApi.chat.listAllSessions.mockResolvedValue([session({ anchor_type: 'matter' })])
     mount()
-    await waitFor(() => expect(historyButton().textContent).toContain('周报怎么写'))
-    fireEvent.click(modeButton())
-    await screen.findAllByRole('menuitemradio')
-    expect(screen.queryByText(popoutLabel())).toBeNull()
+    await screen.findByRole('heading', { name: '周报怎么写' })
+    expect(button(POPOUT)).toBeNull()
     cleanup()
 
     canOpen.value = false
@@ -234,9 +233,7 @@ describe('显示方式菜单', () => {
       session({ anchor_type: 'email', email_id: 88 })
     ])
     mount()
-    await waitFor(() => expect(historyButton().textContent).toContain('周报怎么写'))
-    fireEvent.click(modeButton())
-    await screen.findAllByRole('menuitemradio')
-    expect(screen.queryByText(popoutLabel())).toBeNull()
+    await screen.findByRole('heading', { name: '周报怎么写' })
+    expect(button(POPOUT)).toBeNull()
   })
 })

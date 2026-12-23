@@ -4,9 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowLeft,
-  Check,
   Cloud,
-  Copy,
   Download,
   ExternalLink,
   Globe,
@@ -32,13 +30,21 @@ import { HTML_PREVIEW_SANDBOX } from '@shared/components/library/HtmlPreview'
 import { useLibraryApi } from '@shared/components/library/hooks'
 import { useMatterNavigation } from '@shared/components/matters/navigation'
 import type { WorkspaceArtifact } from './deriveSessionWorkspace'
+import { ChevronDown, CopyIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
+import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
+import { SegmentedControl } from '@shared/components/ui/segmented'
+import { StatusText } from '@shared/components/ui/StatusText'
 
 export interface InspectorArtifactPreviewProps {
   readonly artifact: WorkspaceArtifact
   readonly onBack: () => void
   readonly expanded?: boolean | undefined
   readonly onToggleExpand?: (() => void) | undefined
+  /** 关掉整个工作区的按钮，排在标题栏最后。 */
+  readonly closeButton?: React.ReactNode
 }
 
 const STREAM_SRCDOC_THROTTLE_MS = 350
@@ -95,22 +101,18 @@ function parseArtifactBundleTarget(
   return null
 }
 
-/**
- * Wide in-place studio preview for a clicked session Artifact (interactive HTML5 artifact via
- * `libpreview://`, library document, generated image, email draft, report, matter summary, or plan).
- */
+/** 工作区里点开一件产物：HTML 页面、资料库文档、图片、邮件草稿、报告、事项或计划。 */
 export function InspectorArtifactPreview({
   artifact,
   onBack,
   expanded = false,
-  onToggleExpand
+  onToggleExpand,
+  closeButton
 }: InspectorArtifactPreviewProps): React.JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const libraryApi = useLibraryApi()
   const mailApi = useMailApi()
-  const [copied, setCopied] = useState(false)
-  const [shareCopied, setShareCopied] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [openingBrowser, setOpeningBrowser] = useState(false)
   const [publishedByKey, setPublishedByKey] = useState<
@@ -121,13 +123,14 @@ export function InspectorArtifactPreview({
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop')
   const [prevArtifactId, setPrevArtifactId] = useState(artifact.id)
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null)
+  const [versionOpen, setVersionOpen] = useState(false)
+  const versionRef = useRef<HTMLButtonElement>(null)
 
   if (prevArtifactId !== artifact.id) {
     setPrevArtifactId(artifact.id)
     setSelectedVersion(null)
     setHtmlMode('rendered')
     setViewport('desktop')
-    setShareCopied(false)
   }
 
   const isHtmlArtifact = artifact.kind === 'html' || artifact.isHtml === true
@@ -297,10 +300,7 @@ export function InspectorArtifactPreview({
 
   const handleCopy = (): void => {
     if (!copyPayload || !navigator.clipboard?.writeText) return
-    void navigator.clipboard.writeText(copyPayload).then(() => {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1800)
-    })
+    void navigator.clipboard.writeText(copyPayload).then(() => toastSuccess(t('chat.inspector.copied')))
   }
 
   const handleDownloadHtml = async (): Promise<void> => {
@@ -378,10 +378,7 @@ export function InspectorArtifactPreview({
   const handleCopyShareLink = (): void => {
     const target = activeRemote?.shareUrl ?? activeRemote?.reviewUrl
     if (!target || !navigator.clipboard?.writeText) return
-    void navigator.clipboard.writeText(target).then(() => {
-      setShareCopied(true)
-      window.setTimeout(() => setShareCopied(false), 1800)
-    })
+    void navigator.clipboard.writeText(target).then(() => toastSuccess(t('chat.inspector.cloud.shareCopied')))
   }
 
   const handlePublishCloud = async (): Promise<void> => {
@@ -461,275 +458,233 @@ export function InspectorArtifactPreview({
       (htmlMode === 'source' || previewUrl === null) &&
       liveHtmlFileQ.isLoading)
 
+  const canPublish = artifactServerConnected && (prefersBundlePublish || canInvokeSinglePublish)
+  const menu: PopmenuItem[] = [
+    ...(canOpenInBrowser
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'browser',
+            label: t('chat.inspector.openInSystemBrowser'),
+            icon: <Globe size={14} />,
+            disabled: openingBrowser,
+            onSelect: () => void handleOpenInBrowser()
+          }
+        ]
+      : []),
+    ...(canDownloadHtml
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'download',
+            label: t('chat.inspector.downloadHtml'),
+            icon: <Download size={14} />,
+            onSelect: () => void handleDownloadHtml()
+          }
+        ]
+      : []),
+    ...(copyPayload.length > 0
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'copy',
+            label: t('chat.inspector.copy'),
+            icon: <CopyIcon size={14} />,
+            onSelect: handleCopy
+          }
+        ]
+      : []),
+    ...(canOpenLibrary || canOpenMatter
+      ? [
+          {
+            kind: 'action' as const,
+            id: 'original',
+            label: t('chat.inspector.openOriginal'),
+            icon: <ExternalLink size={14} />,
+            onSelect: handleOpenOriginal
+          }
+        ]
+      : []),
+    ...(canShowCloudControl
+      ? [
+          { kind: 'separator' as const, id: 'cloud' },
+          canPublish
+            ? {
+                kind: 'action' as const,
+                id: 'publish',
+                label: t(
+                  activeRemote ? 'chat.inspector.cloud.updateCloud' : 'chat.inspector.cloud.publish'
+                ),
+                icon: <UploadCloud size={14} />,
+                disabled: publishing,
+                onSelect: () => void handlePublishCloud()
+              }
+            : {
+                kind: 'action' as const,
+                id: 'connect',
+                label: t('chat.inspector.cloud.publish'),
+                icon: <UploadCloud size={14} />,
+                description: t('chat.inspector.cloud.connectTitle'),
+                onSelect: handleOpenCloudSettings
+              }
+        ]
+      : [])
+  ]
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-ink-border-soft px-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-aux text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-        >
-          <ArrowLeft size={14} strokeWidth={1.8} />
-          <span>{t('chat.inspector.backToOverview')}</span>
-        </button>
-
-        <div className="ml-auto flex items-center gap-1">
-          {isHtmlArtifact && hasHtmlRenderSource && (
-            <>
-              <div className="inline-flex rounded-md border border-ink-border-soft bg-ink-2 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setHtmlMode('rendered')}
-                  className={cn(
-                    'rounded px-2 py-0.5 text-aux transition-colors duration-fast',
-                    htmlMode === 'rendered'
-                      ? 'bg-ink-1 font-medium text-ink-fg shadow-xs'
-                      : 'text-ink-fg-2 hover:text-ink-fg'
-                  )}
-                >
-                  {t('chat.inspector.previewRendered')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHtmlMode('source')}
-                  className={cn(
-                    'rounded px-2 py-0.5 text-aux transition-colors duration-fast',
-                    htmlMode === 'source'
-                      ? 'bg-ink-1 font-medium text-ink-fg shadow-xs'
-                      : 'text-ink-fg-2 hover:text-ink-fg'
-                  )}
-                >
-                  {t('chat.inspector.previewSource')}
-                </button>
-              </div>
-              {htmlMode === 'rendered' && (
-                <div className="inline-flex rounded-md border border-ink-border-soft bg-ink-2 p-0.5">
-                  <HoverTip asChild text={t('chat.inspector.viewportDesktop')}>
-                    <button
-                      type="button"
-                      onClick={() => setViewport('desktop')}
-                      aria-label={t('chat.inspector.viewportDesktop')}
-                      aria-pressed={viewport === 'desktop'}
-                      className={cn(
-                        'grid size-6 place-items-center rounded transition-colors duration-fast',
-                        viewport === 'desktop'
-                          ? 'bg-ink-1 text-ink-fg shadow-xs'
-                          : 'text-ink-fg-2 hover:text-ink-fg'
-                      )}
-                    >
-                      <Monitor size={13} strokeWidth={1.8} />
-                    </button>
-                  </HoverTip>
-                  <HoverTip asChild text={t('chat.inspector.viewportMobile')}>
-                    <button
-                      type="button"
-                      onClick={() => setViewport('mobile')}
-                      aria-label={t('chat.inspector.viewportMobile')}
-                      aria-pressed={viewport === 'mobile'}
-                      className={cn(
-                        'grid size-6 place-items-center rounded transition-colors duration-fast',
-                        viewport === 'mobile'
-                          ? 'bg-ink-1 text-ink-fg shadow-xs'
-                          : 'text-ink-fg-2 hover:text-ink-fg'
-                      )}
-                    >
-                      <Smartphone size={13} strokeWidth={1.8} />
-                    </button>
-                  </HoverTip>
-                </div>
+      <div className="flex h-11 shrink-0 items-center gap-1 pl-2.5 pr-2.5">
+        <HoverTip asChild side="bottom" text={t('chat.inspector.backToOverview')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onBack}
+            aria-label={t('chat.inspector.backToOverview')}
+            className="w-7 shrink-0 px-0 text-ink-fg-2"
+          >
+            <ArrowLeft aria-hidden />
+          </Button>
+        </HoverTip>
+        <HoverTip asChild side="bottom" text={artifact.title}>
+          <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">
+            {artifact.title}
+          </h2>
+        </HoverTip>
+        <OverflowMenu items={menu} width={240} maxHeight={440} />
+        {onToggleExpand && (
+          <HoverTip
+            asChild
+            side="bottom"
+            text={t(expanded ? 'chat.inspector.collapsePreview' : 'chat.inspector.expandPreview')}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onToggleExpand}
+              aria-label={t(
+                expanded ? 'chat.inspector.collapsePreview' : 'chat.inspector.expandPreview'
               )}
-            </>
-          )}
-          {canOpenInBrowser && (
-            <HoverTip asChild text={t('chat.inspector.openInSystemBrowser')}>
-              <button
-                type="button"
-                onClick={() => void handleOpenInBrowser()}
-                disabled={openingBrowser}
-                aria-label={t('chat.inspector.openInSystemBrowser')}
-                className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 disabled:opacity-60"
-              >
-                {openingBrowser ? <Loader2 size={13} className="animate-spin" /> : <Globe size={13} />}
-              </button>
-            </HoverTip>
-          )}
-          {canDownloadHtml && (
-            <HoverTip asChild text={t('chat.inspector.downloadHtml')}>
-              <button
-                type="button"
-                onClick={() => void handleDownloadHtml()}
-                aria-label={t('chat.inspector.downloadHtml')}
-                className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
-              >
-                <Download size={13} />
-              </button>
-            </HoverTip>
-          )}
-          {canShowCloudControl &&
-            (artifactServerConnected && (prefersBundlePublish || canInvokeSinglePublish) ? (
-              <button
-                type="button"
-                onClick={() => void handlePublishCloud()}
-                disabled={publishing}
-                aria-label={
-                  publishing
-                    ? t('chat.inspector.cloud.publishing')
-                    : activeRemote
-                      ? t('chat.inspector.cloud.updateCloud')
-                      : t('chat.inspector.cloud.publish')
-                }
-                className="inline-flex items-center gap-1 rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1 text-aux font-medium text-ink-fg transition-colors duration-fast hover:bg-ink-3 disabled:opacity-60"
-              >
-                {publishing ? (
-                  <Loader2 size={13} className="animate-spin text-coral" />
-                ) : (
-                  <UploadCloud size={13} className="text-coral" />
-                )}
-                <span>
-                  {publishing
-                    ? t('chat.inspector.cloud.publishing')
-                    : activeRemote
-                      ? t('chat.inspector.cloud.updateCloud')
-                      : t('chat.inspector.cloud.publish')}
-                </span>
-              </button>
-            ) : (
-              <HoverTip asChild text={t('chat.inspector.cloud.connectTitle')}>
-                <button
-                  type="button"
-                  onClick={handleOpenCloudSettings}
-                  aria-label={t('chat.inspector.cloud.connectTitle')}
-                  className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-                >
-                  <Cloud size={13} />
-                </button>
-              </HoverTip>
-            ))}
-          {copyPayload.length > 0 && (
-            <button
-              type="button"
-              onClick={handleCopy}
-              aria-label={copied ? t('chat.inspector.copied') : t('chat.inspector.copy')}
-              className="inline-flex items-center gap-1 rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
+              className="w-7 shrink-0 px-0 text-ink-fg-2"
             >
-              {copied ? <Check size={13} className="text-ok" /> : <Copy size={13} />}
-              <span>{copied ? t('chat.inspector.copied') : t('chat.inspector.copy')}</span>
-            </button>
+              {expanded ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+            </Button>
+          </HoverTip>
+        )}
+        {closeButton}
+      </div>
+
+      {((isHtmlArtifact && hasHtmlRenderSource) || versions.length > 1) && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pb-2">
+          {isHtmlArtifact && hasHtmlRenderSource && (
+            <SegmentedControl<'rendered' | 'source'>
+              value={htmlMode}
+              onChange={setHtmlMode}
+              ariaLabel={t('chat.inspector.previewRendered')}
+              options={[
+                { value: 'rendered', label: t('chat.inspector.previewRendered') },
+                { value: 'source', label: t('chat.inspector.previewSource') }
+              ]}
+            />
           )}
-          {(canOpenLibrary || canOpenMatter) && (
-            <button
-              type="button"
-              onClick={handleOpenOriginal}
-              aria-label={t('chat.inspector.openOriginal')}
-              title={t('chat.inspector.openOriginal')}
-              className="inline-flex items-center gap-1 rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1 text-aux text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
-            >
-              <ExternalLink size={13} />
-              <span>{t('chat.inspector.openOriginal')}</span>
-            </button>
-          )}
-          {onToggleExpand && (
-            <HoverTip asChild text={expanded ? t('chat.inspector.collapsePreview') : t('chat.inspector.expandPreview')}>
-              <button
-                type="button"
-                onClick={onToggleExpand}
-                aria-label={
-                  expanded ? t('chat.inspector.collapsePreview') : t('chat.inspector.expandPreview')
+          {isFullHeightHtmlRender && (
+            <SegmentedControl<'desktop' | 'mobile'>
+              value={viewport}
+              onChange={setViewport}
+              ariaLabel={t('chat.inspector.viewport')}
+              options={[
+                {
+                  value: 'desktop',
+                  label: <Monitor size={14} aria-hidden />,
+                  ariaLabel: t('chat.inspector.viewportDesktop')
+                },
+                {
+                  value: 'mobile',
+                  label: <Smartphone size={14} aria-hidden />,
+                  ariaLabel: t('chat.inspector.viewportMobile')
                 }
-                className="grid size-7 place-items-center rounded-md border border-ink-border-soft bg-ink-2 text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3"
+              ]}
+            />
+          )}
+          {versions.length > 1 && activeVersionEntry !== null && (
+            <span className="relative ml-auto">
+              <Button
+                ref={versionRef}
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-haspopup="menu"
+                aria-expanded={versionOpen}
+                onClick={() => setVersionOpen((v) => !v)}
+                className="font-normal tabular-nums text-ink-fg-2"
               >
-                {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-              </button>
-            </HoverTip>
+                {`${t('chat.inspector.versionLabel')} ${activeVersionEntry.version}`}
+                <ChevronDown size={13} aria-hidden />
+              </Button>
+              <Popmenu
+                open={versionOpen}
+                onClose={() => setVersionOpen(false)}
+                ariaLabel={t('chat.inspector.versionLabel')}
+                triggerRef={versionRef}
+                align="end"
+                width={180}
+                portal
+                items={[...versions].reverse().map((ver) => ({
+                  kind: 'radio' as const,
+                  id: String(ver.version),
+                  label: `${t('chat.inspector.versionLabel')} ${ver.version}`,
+                  checked: ver.version === activeVersionEntry.version,
+                  onSelect: () => setSelectedVersion(ver.version)
+                }))}
+              />
+            </span>
           )}
         </div>
-      </div>
+      )}
 
       <div
         className={cn(
-          'min-h-0 flex-1 px-3.5 py-3',
+          'min-h-0 flex-1 px-4 pb-4',
           isFullHeightHtmlRender
-            ? 'flex flex-col gap-2.5 overflow-hidden'
+            ? 'flex flex-col gap-3 overflow-hidden'
             : 'scrollbar-thin space-y-3 overflow-y-auto'
         )}
       >
-        <div className="shrink-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="min-w-0 break-words text-body font-medium text-ink-fg">
-              {artifact.title}
-            </h3>
-            {artifact.artifactType && (
-              <span className="shrink-0 rounded bg-ink-3 px-2 py-0.5 text-aux text-ink-fg-2">
-                {t(`chat.inspector.artifactTypes.${artifact.artifactType}`)}
-              </span>
-            )}
-          </div>
+        <div className="shrink-0 space-y-1 text-aux text-ink-fg-2 empty:hidden">
+          {artifact.artifactType && (
+            <div>{t(`chat.inspector.artifactTypes.${artifact.artifactType}`)}</div>
+          )}
           {activeVirtualPath && (
-            <div className="mt-1 truncate font-mono text-meta text-ink-fg-3">
+            <div className="truncate font-mono text-meta" title={activeVirtualPath}>
               {activeVirtualPath}
             </div>
           )}
-          {artifact.to && (
-            <div className="mt-1 break-words text-aux text-ink-fg-2">To: {artifact.to}</div>
+          {artifact.to && <div className="break-words">To: {artifact.to}</div>}
+          {activeSubtitle && <div>{activeSubtitle}</div>}
+          {publishing && (
+            <StatusText icon={<Loader2 className="animate-spin" />}>
+              {t('chat.inspector.cloud.publishing')}
+            </StatusText>
           )}
-          {activeSubtitle && <div className="mt-1 text-aux text-ink-fg-2">{activeSubtitle}</div>}
-          {versions.length > 1 && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-aux text-ink-fg-3">{t('chat.inspector.versionLabel')}</span>
-              {versions.map((ver) => {
-                const isSelected = activeVersionEntry?.version === ver.version
-                return (
-                  <button
-                    key={ver.version}
-                    type="button"
-                    onClick={() => setSelectedVersion(ver.version)}
-                    aria-pressed={isSelected}
-                    className={cn(
-                      'rounded border px-2 py-0.5 font-mono text-meta tabular-nums transition-colors duration-fast',
-                      isSelected
-                        ? 'border-coral/40 bg-coral/15 font-medium text-coral'
-                        : 'border-ink-border-soft bg-ink-2 text-ink-fg-2 hover:bg-ink-3 hover:text-ink-fg'
-                    )}
-                  >
-                    v{ver.version}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          {activeRemote !== null && (
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-ink-border-soft bg-ink-2 px-2.5 py-1.5">
-              <span className="inline-flex items-center gap-1 text-aux font-medium text-ink-fg">
-                <Cloud size={13} className="text-ok" />
-                <span>{t('chat.inspector.cloud.badge')}</span>
-                {activeRemote.version != null && (
-                  <span className="font-mono text-meta tabular-nums text-ink-fg-2">
-                    v{activeRemote.version}
-                  </span>
-                )}
-              </span>
-              <div className="ml-auto flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => openExternal(activeRemote.reviewUrl)}
-                  className="inline-flex items-center gap-1 rounded border border-ink-border-soft bg-ink-1 px-2 py-0.5 text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-3"
-                >
-                  <ExternalLink size={12} />
-                  <span>{t('chat.inspector.cloud.openReview')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopyShareLink}
-                  className="inline-flex items-center gap-1 rounded border border-ink-border-soft bg-ink-1 px-2 py-0.5 text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-3"
-                >
-                  {shareCopied ? <Check size={12} className="text-ok" /> : <Copy size={12} />}
-                  <span>
-                    {shareCopied
-                      ? t('chat.inspector.cloud.shareCopied')
-                      : t('chat.inspector.cloud.copyShareLink')}
-                  </span>
-                </button>
-              </div>
+          {!publishing && activeRemote !== null && (
+            <div className="flex flex-wrap items-center gap-x-1">
+              <StatusText icon={<Cloud />} className="mr-1 tabular-nums">
+                {activeRemote.version != null
+                  ? `${t('chat.inspector.cloud.badge')} · v${activeRemote.version}`
+                  : t('chat.inspector.cloud.badge')}
+              </StatusText>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => openExternal(activeRemote.reviewUrl)}
+              >
+                {t('chat.inspector.cloud.openReview')}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={handleCopyShareLink}>
+                {t('chat.inspector.cloud.copyShareLink')}
+              </Button>
             </div>
           )}
         </div>
@@ -739,7 +694,7 @@ export function InspectorArtifactPreview({
             <button
               type="button"
               onClick={() => setLightboxSrc(artifact.imageUrl ?? null)}
-              className="block w-full overflow-hidden rounded-lg border border-ink-border-soft bg-ink-2"
+              className="block w-full overflow-hidden rounded-[var(--r-card)] bg-[var(--surface-card)]"
             >
               <img
                 src={artifact.imageUrl}
@@ -756,19 +711,16 @@ export function InspectorArtifactPreview({
         )}
 
         {artifact.kind === 'plan' && artifact.plan && (
-          <ol className="space-y-2">
+          <ol className="divide-y divide-[var(--hairline)] text-aux">
             {artifact.plan.steps.map((step) => (
-              <li
-                key={step.id}
-                className="rounded-md border border-ink-border-soft bg-ink-2 px-2.5 py-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-aux font-medium text-ink-fg">{step.title}</span>
-                  <span className="shrink-0 rounded bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
+              <li key={step.id} className="py-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-ink-fg">{step.title}</span>
+                  <StatusText className="shrink-0">
                     {t(`chat.planCard.status.${step.status}`)}
-                  </span>
+                  </StatusText>
                 </div>
-                {step.note && <p className="mt-1 text-aux text-ink-fg-3">{step.note}</p>}
+                {step.note && <p className="mt-1 text-ink-fg-2">{step.note}</p>}
               </li>
             ))}
           </ol>
@@ -782,12 +734,12 @@ export function InspectorArtifactPreview({
           artifact.kind === 'matter') && (
           <>
             {loadingPreview && !hasHtmlRenderSource && !effectiveContent ? (
-              <p className="text-aux text-ink-fg-3">{t('chat.inspector.loadingPreview')}</p>
+              <p className="text-aux text-ink-fg-2">{t('chat.inspector.loadingPreview')}</p>
             ) : isFullHeightHtmlRender ? (
               <div
                 className={cn(
-                  'flex min-h-0 flex-1 overflow-hidden rounded-lg border border-ink-border-soft',
-                  viewport === 'mobile' ? 'justify-center bg-ink-2 p-3' : 'bg-white'
+                  'flex min-h-0 flex-1 overflow-hidden rounded-[var(--r-card)] border border-[var(--hairline)]',
+                  viewport === 'mobile' ? 'justify-center bg-[var(--surface-card)] p-3' : 'bg-white'
                 )}
               >
                 <iframe
@@ -798,23 +750,23 @@ export function InspectorArtifactPreview({
                   className={cn(
                     'min-h-[360px] flex-1 bg-white',
                     viewport === 'mobile'
-                      ? 'w-[390px] max-w-full flex-none rounded-md border border-ink-border-soft shadow-sm'
+                      ? 'w-[390px] max-w-full flex-none rounded-[var(--r-ctl)]'
                       : 'h-full w-full'
                   )}
                 />
               </div>
             ) : effectiveContent.length > 0 ? (
-              <div className="rounded-lg border border-ink-border-soft bg-ink-2 p-3 text-body text-ink-fg">
-                {!isHtmlArtifact && artifact.isMarkdown !== false ? (
+              !isHtmlArtifact && artifact.isMarkdown !== false ? (
+                <div className="text-body text-ink-fg">
                   <TranslatedBody text={effectiveContent} />
-                ) : (
-                  <pre className="scrollbar-thin overflow-x-auto whitespace-pre-wrap break-words font-mono text-meta leading-relaxed text-ink-fg-1">
-                    {effectiveContent}
-                  </pre>
-                )}
-              </div>
+                </div>
+              ) : (
+                <pre className="scrollbar-thin overflow-x-auto whitespace-pre-wrap break-words rounded-[var(--r-card)] bg-[var(--surface-card)] p-3 font-mono text-meta leading-relaxed text-ink-fg-1">
+                  {effectiveContent}
+                </pre>
+              )
             ) : (
-              <p className="text-aux text-ink-fg-3">{t('chat.inspector.previewUnavailable')}</p>
+              <p className="text-aux text-ink-fg-2">{t('chat.inspector.previewUnavailable')}</p>
             )}
           </>
         )}

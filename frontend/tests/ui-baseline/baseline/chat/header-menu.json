@@ -1,7 +1,11 @@
 {
-  "dialog": [
-    "button「重命名」 快捷键 F2",
-    "button「归档」 快捷键 E",
-    "button「删除对话」 快捷键 ⌫"
+  "更多": [
+    "menuitem「新建对话」 快捷键 Alt+Meta+N",
+    "menuitem「复制对话（Markdown）」",
+    "menuitem「重命名」 快捷键 F2",
+    "menuitem「置顶」 快捷键 P",
+    "menuitem「加星」",
+    "menuitem「归档」 快捷键 E",
+    "menuitem「删除对话」 快捷键 Backspace"
   ]
 }

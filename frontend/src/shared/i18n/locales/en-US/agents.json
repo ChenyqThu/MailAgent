@@ -162,13 +162,10 @@
     "star": "Star",
     "unstar": "Unstar",
     "starred": "Starred",
-    "notStarred": "Not starred",
     "archived": "Archived “{title}”",
     "actionFail": "Couldn't save the change, so it was reverted",
     "more": "More",
-    "collapseSidebar": "Collapse chat list",
-    "expandSidebar": "Expand chat list",
-    "historyTitle": "Chats",
+    "historyTitle": "AI Chat",
     "emptyHistory": "No chats yet",
     "emptyActiveHistory": "No active chats",
     "viewArchived": "View archived",
@@ -176,6 +173,13 @@
     "messagesLoadFailed": "Couldn't load this chat",
     "fromFeishu": "From Feishu",
     "fromMatter": "Matter",
+    "filter": {
+      "button": "Filter chats",
+      "byAgent": "Filter by agent",
+      "allAgents": "All agents",
+      "starred": "Starred only",
+      "clear": "Clear filters"
+    },
     "group": {
       "pinned": "Pinned",
       "today": "Today",

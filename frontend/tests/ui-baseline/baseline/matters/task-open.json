@@ -1,25 +1,4 @@
 {
-  "AI 对话": [
-    "separator「拖动调整面板宽度」",
-    "button「历史对话」",
-    "button「工作区 (1)」 快捷键 Meta+.",
-    "button「新建对话」",
-    "button「切换显示模式」",
-    "button「收起侧边栏」",
-    "button「总结事项进展」",
-    "button「列出待办」",
-    "button「起草跟进邮件」",
-    "button「找相关邮件」",
-    "button「移除上下文」",
-    "button「不带这条任务」",
-    "textbox「给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）」",
-    "button「添加」",
-    "button「快捷配置」",
-    "button「授权模式」",
-    "button「思考强度」",
-    "button「切换模型」",
-    "button「发送」 [不可用]"
-  ],
   "banner / 事项资料": [
     "button「资料 3」",
     "button「干系人 2」",
@@ -68,5 +47,25 @@
     "button「加完成标志」",
     "button「截止 3月21日」",
     "button「在等 〈人名〉」"
+  ],
+  "问 AI": [
+    "separator「拖动调整面板宽度」",
+    "button「工作区 (1)」 快捷键 Meta+.",
+    "button「历史对话」",
+    "button「新建对话」 快捷键 Alt+Meta+N",
+    "button「关闭」 快捷键 Meta+J",
+    "button「总结事项进展」",
+    "button「列出待办」",
+    "button「起草跟进邮件」",
+    "button「找相关邮件」",
+    "button「移除上下文」",
+    "button「不带这条任务」",
+    "textbox「给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）」",
+    "button「添加」",
+    "button「快捷配置」",
+    "button「授权模式」",
+    "button「思考强度」",
+    "button「切换模型」",
+    "button「发送」 [不可用]"
   ]
 }

@@ -34,41 +34,19 @@
     "button「发送」 [不可用]"
   ],
   "AI 对话 / banner": [
-    "button「〈对话〉」",
-    "button「新建对话」",
-    "button「复制对话（Markdown）」",
-    "button「工作区 (8)」",
     "button「内置浏览器」",
-    "button「置顶」",
+    "button「工作区 (8)」 快捷键 Meta+.",
     "button「更多」"
   ],
   "AI 对话 / complementary": [
-    "button「收起对话列表」",
-    "button「新建对话」",
+    "button「筛选对话」",
+    "button「新建对话」 快捷键 Alt+Meta+N",
     "searchbox「搜索对话…」",
     "button「置顶 1」",
-    "button「已加星 〈对话〉」",
+    "button「〈对话行〉」",
     "button「更多」",
     "button「今天 2」",
-    "button「未加星 〈对话〉」",
     "button「更早 1」"
-  ],
-  "AI 对话 / 对话工作区": [
-    "button「收起工作区」",
-    "textbox「筛选产物、来源或链接…」",
-    "button「产物 1」",
-    "button「把上线前的未决事项整理成一页清单 执行计划」",
-    "button「引用来源 4」",
-    "button「launch-outline-with-a-very-long-file-name-for-wrapping-2026-q2.pdf」",
-    "button「〈文件〉」",
-    "button「#1000」",
-    "button「链接 3」",
-    "button「上线就绪清单 docs.example.com」",
-    "button「在系统浏览器中打开: 上线就绪清单」",
-    "button「Quarterly payment terms for regional partners and resellers (2026 revision) www.example.org」",
-    "button「在系统浏览器中打开: Quarterly payment terms for regional partners and resellers (2026 revision)」",
-    "button「status.example.com status.example.com」",
-    "button「在系统浏览器中打开: status.example.com」"
   ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"

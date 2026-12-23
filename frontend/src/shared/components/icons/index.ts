@@ -133,3 +133,5 @@ export {
   Undo2,
   Unlink
 } from 'lucide-react'
+// AI 对话的菜单和标题栏：动态图标里没有这几枚。
+export { ArchiveRestore, Columns2, PictureInPicture2 } from 'lucide-react'

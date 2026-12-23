@@ -15,23 +15,18 @@
     "button「发送」 [不可用]"
   ],
   "AI 对话 / banner": [
-    "button「〈对话〉」",
-    "button「新建对话」",
-    "button「复制对话（Markdown）」",
-    "button「工作区 (1)」",
     "button「内置浏览器」",
-    "button「置顶」",
+    "button「工作区 (1)」 快捷键 Meta+.",
     "button「更多」"
   ],
   "AI 对话 / complementary": [
-    "button「收起对话列表」",
-    "button「新建对话」",
+    "button「筛选对话」",
+    "button「新建对话」 快捷键 Alt+Meta+N",
     "searchbox「搜索对话…」",
     "button「置顶 1」",
-    "button「已加星 〈对话〉」",
+    "button「〈对话行〉」",
     "button「更多」",
     "button「今天 2」",
-    "button「未加星 〈对话〉」",
     "button「更早 1」"
   ],
   "AI 对话 / 写入本机文件": [
@@ -40,7 +35,7 @@
     "button「批准并运行」"
   ],
   "AI 对话 / 对话工作区": [
-    "button「收起工作区」",
+    "button「收起工作区」 快捷键 Meta+.",
     "button「产物 1」",
     "button「regional-partner-briefing-and-open-dependencies.md 文件」"
   ],
