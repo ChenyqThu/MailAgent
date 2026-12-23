@@ -1741,7 +1741,7 @@
         "running": "The assistant is working on it. Move it after it finishes or is stopped.",
         "awaiting_input": "The assistant is waiting for your answer. Answer it first.",
         "pending_review": "There are changes waiting for your review. Review them first.",
-        "kind": "Blockers and questions belong to this matter and cannot be moved on their own."
+        "kind": "Can’t be moved on its own. It’s about this matter."
       }
     }
   }

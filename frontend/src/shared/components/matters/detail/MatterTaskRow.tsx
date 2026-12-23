@@ -450,7 +450,14 @@ export function MatterTaskRowLine({
           </button>
         )}
         {secondLine !== null ? (
-          <p className="text-aux text-ink-fg-2">{secondLine}</p>
+          expand ? (
+            <p className="text-aux text-ink-fg-2">{secondLine}</p>
+          ) : (
+            // 任务页的行高固定，换行会压到下一行。
+            <HoverTip asChild multiline text={secondLine}>
+              <p className="truncate text-aux text-ink-fg-2">{secondLine}</p>
+            </HoverTip>
+          )
         ) : note || origin.length > 0 ? (
           <p className="flex min-w-0 items-center text-aux text-ink-fg-3">
             {origin.length > 0 ? (
