@@ -12,11 +12,12 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowUpRight } from 'lucide-react'
 
+import { ArrowUpRightIcon } from '@shared/components/icons'
 import { qk } from '@shared/lib/queryKeys'
 import { Button } from '@shared/components/ui/button'
 
+import { Row } from '../parts/Row'
 import { Section } from '../parts/Section'
 import { fetchConnectorToolsEnabled } from './shared'
 
@@ -36,24 +37,19 @@ export function ConnectorsSection(): React.ReactElement | null {
 
   return (
     <Section title={t('settings.connectors.title')} helper={t('settings.connectors.desc')}>
-      <div className="flex items-center justify-between gap-3 py-2.5">
-        <div className="min-w-0 flex-1">
-          <div className="text-aux font-medium text-ink-fg">
-            {t('connectorsConsole.settingsLink.movedTitle')}
-          </div>
-          <div className="mt-0.5 text-meta text-ink-fg-2">
-            {t('connectorsConsole.settingsLink.movedHelper')}
-          </div>
-        </div>
+      <Row
+        label={t('connectorsConsole.settingsLink.movedTitle')}
+        helper={t('connectorsConsole.settingsLink.movedHelper')}
+      >
         <Button
           size="sm"
           variant="secondary"
           onClick={() => void navigate({ to: '/connectors', search: { item: 'external' } })}
         >
           {t('connectorsConsole.settingsLink.open')}
-          <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          <ArrowUpRightIcon size={14} />
         </Button>
-      </div>
+      </Row>
     </Section>
   )
 }

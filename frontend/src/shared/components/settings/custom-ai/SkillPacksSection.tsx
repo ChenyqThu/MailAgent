@@ -11,7 +11,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpCircle, Download, KeyRound, Loader2, Package, RefreshCw, Settings2, Trash2 } from 'lucide-react'
+import { Download } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { toastSuccess } from '@shared/state/toast'
@@ -27,6 +27,15 @@ import type {
   SkillUpdateItem,
   SkillUpdatesResult
 } from '@shared/api/types'
+import {
+  ArrowUpIcon,
+  DownloadIcon,
+  KeyRoundIcon,
+  Loader2,
+  RefreshCwIcon,
+  SlidersHorizontalIcon,
+  Trash2
+} from '@shared/components/icons'
 import { useRegisterPaletteCommands } from '@shared/components/command/registerPaletteCommands'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { StaleDataNotice } from '@shared/components/feedback/StaleDataNotice'
@@ -40,6 +49,10 @@ import {
   DialogHeader,
   DialogTitle
 } from '@shared/components/ui/dialog'
+import { HoverTip } from '@shared/components/ui/HoverTip'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { Surface } from '@shared/components/ui/Surface'
+import { cn } from '@shared/lib/cn'
 
 import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
@@ -99,6 +112,9 @@ function sourceOriginLabel(skill: SkillSummary, t: TFunction): string {
   if (skill.sourceType === 'local_folder') return t('settings.skillPacks.source.local')
   return t('settings.skillPacks.source.pack')
 }
+
+const SECRET_CODE_CLASS =
+  'inline-flex items-center gap-1 rounded-[var(--r-small)] bg-ink-4 px-1.5 py-0.5 font-mono text-meta text-ink-fg-1'
 
 /** 安装/更新对话框：输入步（URL/GitHub/npm 或本地路径）→ 预览步（服务端事实渲染）→ 确认落盘。 */
 function SkillInstallDialog({
@@ -239,14 +255,14 @@ function SkillInstallDialog({
         </DialogHeader>
 
         {staleError && (
-          <div className="rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-aux text-fail">
+          <Surface role="alert" className="text-aux text-fail">
             {t('settings.skillPacks.dialog.staleError')}
-          </div>
+          </Surface>
         )}
 
         {!preview ? (
           <div className="space-y-3">
-            <div className="flex items-center gap-1 rounded-md border border-ink-border-soft p-0.5 w-fit">
+            <div className="seg w-fit">
               {(
                 [
                   ['url', t('settings.skillPacks.dialog.sourceRemote')],
@@ -259,12 +275,11 @@ function SkillInstallDialog({
                     setSource(key)
                     setMultipleSkills(null)
                   }}
-                  className={[
-                    'px-2.5 py-1 rounded text-aux transition-colors duration-fast',
-                    source === key
-                      ? 'bg-ink-3 text-ink-fg font-medium'
-                      : 'text-ink-fg-2 hover:text-ink-fg'
-                  ].join(' ')}
+                  type="button"
+                  className={cn(
+                    'h-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                    source === key && 'on'
+                  )}
                 >
                   {label}
                 </button>
@@ -294,12 +309,12 @@ function SkillInstallDialog({
               spellCheck={false}
             />
             {source === 'url' && (
-              <p className="text-aux text-ink-fg-3">
+              <p className="text-aux text-ink-fg-2">
                 {t('settings.skillPacks.dialog.remoteHelper')}
               </p>
             )}
             {multipleSkills && (
-              <div className="rounded-md border border-ink-border-soft bg-ink-bg-2 p-2.5 space-y-2">
+              <Surface className="space-y-2">
                 <div className="text-aux text-ink-fg">
                   {t('settings.skillPacks.dialog.multipleSkillsPrompt')}
                 </div>
@@ -308,7 +323,7 @@ function SkillInstallDialog({
                     <Button
                       key={name}
                       size="sm"
-                      variant="outline"
+                      variant="secondary"
                       disabled={fetching}
                       onClick={() => void handleFetch(name)}
                     >
@@ -316,31 +331,29 @@ function SkillInstallDialog({
                     </Button>
                   ))}
                 </div>
-              </div>
+              </Surface>
             )}
             <DialogFooter>
               <Button
                 size="sm"
-                variant="outline"
                 onClick={() => void handleFetch()}
-                disabled={fetching || inputValue.trim() === ''}
+                pending={fetching}
+                pendingLabel={t('settings.skillPacks.dialog.fetching')}
+                disabled={inputValue.trim() === ''}
               >
-                {fetching ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                {fetching
-                  ? t('settings.skillPacks.dialog.fetching')
-                  : t('settings.skillPacks.dialog.fetch')}
+                {t('settings.skillPacks.dialog.fetch')}
               </Button>
             </DialogFooter>
           </div>
         ) : (
           <div className="space-y-3">
             {preview.isUpgrade && (
-              <div className="rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-aux text-ink-fg space-y-1">
+              <Surface className="space-y-1 text-aux text-ink-fg">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-warn">
+                  <span className="font-semibold text-warn">
                     {t('settings.skillPacks.dialog.upgradeSummary')}
                   </span>
-                  <span className="font-mono text-micro text-ink-fg-2">
+                  <span className="tabular-nums text-ink-fg-2">
                     {`${preview.previousVersion ? `v${preview.previousVersion.replace(/^v/, '')}` : '—'} -> ${preview.manifest.version ? `v${preview.manifest.version.replace(/^v/, '')}` : '—'}`}
                   </span>
                 </div>
@@ -353,99 +366,95 @@ function SkillInstallDialog({
                     })}
                   </div>
                 )}
-              </div>
+              </Surface>
             )}
-            <div className="rounded-md border border-ink-border-soft divide-y divide-ink-border-soft text-aux">
-              <div className="px-3 py-2 flex items-center gap-2">
-                <Package className="size-3.5 shrink-0 text-ink-fg-2" />
-                <span className="font-medium text-ink-fg">
+            <Surface padding="none" className="divide-y divide-[var(--hairline)] px-3.5 text-aux">
+              <div className="flex flex-wrap items-center gap-2 py-2.5">
+                <span className="text-body text-ink-fg">
                   {preview.manifest.title ??
                     preview.manifest.name ??
                     t('settings.skillPacks.dialog.unnamed')}
                 </span>
-                <span className="font-mono text-micro text-ink-fg-3">
+                <span className="font-mono text-meta text-ink-fg-2">
                   {preview.manifest.name}
                   {preview.manifest.version ? ` · v${preview.manifest.version}` : ''}
                   {preview.manifest.type ? ` · ${preview.manifest.type}` : ''}
                 </span>
               </div>
               {preview.manifest.description ? (
-                <div className="px-3 py-2 text-ink-fg-2">{preview.manifest.description}</div>
+                <div className="py-2.5 text-ink-fg-2">{preview.manifest.description}</div>
               ) : null}
-              <div className="px-3 py-2 space-y-1 text-aux">
-                <div className="text-ink-fg-3">
+              <div className="space-y-1 py-2.5">
+                <div className="text-ink-fg-2">
                   {t('settings.skillPacks.dialog.source')}
-                  <span className="font-mono break-all text-ink-fg-2">
+                  <span className="break-all font-mono text-ink-fg-1">
                     {preview.sourceUri ?? '—'}
                   </span>
                 </div>
-                <div className="text-ink-fg-3">
+                <div className="text-ink-fg-2">
                   {t('settings.skillPacks.dialog.packHash')}
-                  <span className="font-mono break-all text-ink-fg-2" title={preview.packageHash}>
+                  <span className="break-all font-mono text-ink-fg-1" title={preview.packageHash}>
                     {preview.packageHash}
                   </span>
                 </div>
                 {preview.manifest.entryHint ? (
-                  <div className="text-ink-fg-3">
+                  <div className="text-ink-fg-2">
                     {t('settings.skillPacks.dialog.entryHint')}
-                    <span className="font-mono text-ink-fg-2">{preview.manifest.entryHint}</span>
+                    <span className="font-mono text-ink-fg-1">{preview.manifest.entryHint}</span>
                   </div>
                 ) : null}
               </div>
-              <div className="px-3 py-2">
-                <div className="text-aux text-ink-fg-3 mb-1">
+              <div className="py-2.5">
+                <div className="mb-1 text-ink-fg-2">
                   {t('settings.skillPacks.dialog.files', { count: fileEntries.length })}
                 </div>
-                <div className="max-h-28 overflow-auto rounded bg-ink-bg-2 p-1.5 font-mono text-micro text-ink-fg-2 space-y-0.5">
+                <div className="max-h-28 space-y-0.5 overflow-auto rounded-[var(--r-ctl)] bg-ink-fg/[0.04] p-2 font-mono text-meta text-ink-fg-1">
                   {fileEntries.map(([path, sha]) => (
                     <div key={path} className="flex justify-between gap-3">
                       <span className="break-all">{path}</span>
-                      <span className="text-ink-fg-3 shrink-0" title={sha}>
+                      <span className="shrink-0 text-ink-fg-2" title={sha}>
                         {sha.slice(0, 12)}
                       </span>
                     </div>
                   ))}
                 </div>
               </div>
-              <div className="px-3 py-2">
-                <div className="text-aux text-ink-fg-3 mb-1">
+              <div className="py-2.5">
+                <div className="mb-1 text-ink-fg-2">
                   {t('settings.skillPacks.dialog.declaredSecrets')}
                 </div>
                 {preview.secretNames.length === 0 ? (
-                  <span className="text-aux text-ink-fg-3 italic">
+                  <span className="text-ink-fg-2">
                     {t('settings.skillPacks.dialog.none')}
                   </span>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
                     {preview.secretNames.map((n) => (
-                      <span
-                        key={n}
-                        className="inline-flex items-center gap-1 rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 font-mono text-micro text-ink-fg-2"
-                      >
-                        <KeyRound className="size-2.5" />
+                      <code key={n} className={SECRET_CODE_CLASS}>
+                        <KeyRoundIcon size={12} active={false} />
                         {n}
-                      </span>
+                      </code>
                     ))}
                   </div>
                 )}
               </div>
-              <div className="px-3 py-2">
-                <div className="text-aux text-ink-fg-3 mb-1">
+              <div className="py-2.5">
+                <div className="mb-1 text-ink-fg-2">
                   {t('settings.skillPacks.dialog.skillMdExcerpt')}
                 </div>
                 {/* 第三方 untrusted 文本：纯文本 <pre> 展示，绝不渲染 markdown/HTML。
                     节选可能含 CJK → text-aux（no-cjk-in-mono-size 铁律）。 */}
-                <pre className="max-h-40 overflow-auto rounded bg-ink-bg-2 p-2 font-mono text-aux text-ink-fg-2 whitespace-pre-wrap break-all leading-snug">
+                <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-[var(--r-ctl)] bg-ink-fg/[0.04] p-2 font-mono text-aux leading-snug text-ink-fg-1">
                   {preview.skillMdExcerpt.trim() !== '' ? (
                     preview.skillMdExcerpt
                   ) : (
-                    <span className="italic text-ink-fg-3">
+                    <span className="text-ink-fg-2">
                       {t('settings.skillPacks.dialog.empty')}
                     </span>
                   )}
                 </pre>
               </div>
-            </div>
+            </Surface>
             <DialogFooter>
               <Button
                 size="sm"
@@ -457,16 +466,13 @@ function SkillInstallDialog({
               </Button>
               <Button
                 size="sm"
-                variant="outline"
                 onClick={() => void handleConfirm()}
-                disabled={confirming}
+                pending={confirming}
+                pendingLabel={t('settings.skillPacks.dialog.confirming')}
               >
-                {confirming ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                {confirming
-                  ? t('settings.skillPacks.dialog.confirming')
-                  : preview.isUpgrade
-                    ? t('settings.skillPacks.dialog.confirmUpgrade')
-                    : t('settings.skillPacks.dialog.confirm')}
+                {preview.isUpgrade
+                  ? t('settings.skillPacks.dialog.confirmUpgrade')
+                  : t('settings.skillPacks.dialog.confirm')}
               </Button>
             </DialogFooter>
           </div>
@@ -531,13 +537,13 @@ function SkillConfigEditor({
         onChange={(e) => setDraft(e.target.value)}
         rows={5}
         spellCheck={false}
-        className={[
-          'w-full resize-y rounded-md border bg-ink-2 px-3 py-2',
+        className={cn(
+          'w-full resize-y rounded-[var(--r-ctl)] border input-surface px-3 py-2',
           'font-mono text-aux text-ink-fg placeholder:text-ink-fg-3',
           'transition-colors duration-fast',
-          'focus:outline-none focus:ring-2 focus:ring-coral/70 focus:border-coral/60',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70 focus-visible:border-coral/60',
           jsonError ? 'border-fail/50' : 'border-ink-border'
-        ].join(' ')}
+        )}
       />
       {jsonError && (
         <div className="flex flex-wrap items-center gap-2 text-aux text-fail">
@@ -546,9 +552,14 @@ function SkillConfigEditor({
         </div>
       )}
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="outline" onClick={() => void handleSave()} disabled={saving}>
-          {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-          {saving ? t('settings.skillPacks.config.saving') : t('settings.skillPacks.config.save')}
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => void handleSave()}
+          pending={saving}
+          pendingLabel={t('settings.skillPacks.config.saving')}
+        >
+          {t('settings.skillPacks.config.save')}
         </Button>
         <SavedIndicator status={saveStatus} />
       </div>
@@ -621,8 +632,8 @@ function SkillSecretRow({
   return (
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1">
-        <div className="font-mono text-micro text-ink-fg break-all">{secret.name}</div>
-        <div className="text-aux text-ink-fg-3">
+        <div className="break-all font-mono text-meta text-ink-fg">{secret.name}</div>
+        <div className="text-aux text-ink-fg-2">
           {t('settings.skillPacks.secret.set', { time: formatIsoShort(secret.updatedAt) })}
         </div>
       </div>
@@ -645,20 +656,23 @@ function SkillSecretRow({
         {t('settings.skillPacks.secret.save')}
       </Button>
       <SavedIndicator status={saveStatus} />
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={handleDelete}
-        disabled={busy}
-        aria-label={t('settings.skillPacks.secret.deleteAria', { name: secret.name })}
-      >
-        <Trash2 className="size-3.5" />
-      </Button>
+      <HoverTip asChild text={t('settings.skillPacks.secret.deleteAria', { name: secret.name })}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="size-7 px-0 text-ink-fg-2"
+          onClick={handleDelete}
+          disabled={busy}
+          aria-label={t('settings.skillPacks.secret.deleteAria', { name: secret.name })}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      </HoverTip>
     </div>
   )
 }
 
-/** 一个已安装 pack 行：标题 + 来源/版本 badge + 更新提醒 + 「配置」抽屉 + 卸载确认。 */
+/** 一个已安装 pack 行：标题、来源和版本、更新提醒、「配置」抽屉、卸载确认。 */
 function PackRow({
   skill,
   updateInfo,
@@ -747,65 +761,79 @@ function PackRow({
   }
 
   return (
-    <div className="px-4 py-3 space-y-2">
+    <div className="space-y-2 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Package className="size-3.5 shrink-0 text-ink-fg-2" />
         <div className="min-w-0 flex-1">
-          <span className="text-aux font-medium text-ink-fg">{skill.title}</span>
-          <span className="ml-2 font-mono text-micro text-ink-fg-3">{skill.name}</span>
+          <div>
+            <span className="text-body text-ink-fg">{skill.title}</span>
+            <span className="ml-2 font-mono text-meta text-ink-fg-2">{skill.name}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-1.5 text-aux text-ink-fg-2">
+            <span>{sourceOriginLabel(skill, t)}</span>
+            {skill.version ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className="tabular-nums">{`v${skill.version.replace(/^v/, '')}`}</span>
+              </>
+            ) : null}
+          </div>
         </div>
-        <span className="inline-flex items-center rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 text-aux leading-none text-ink-fg-2 shrink-0">
-          {sourceOriginLabel(skill, t)}
-        </span>
-        {skill.version ? (
-          <span className="font-mono text-micro text-ink-fg-3 shrink-0">
-            {`v${skill.version.replace(/^v/, '')}`}
-          </span>
-        ) : null}
         {updateInfo?.updateAvailable ? (
-          <span className="inline-flex items-center gap-1 rounded-full border border-warn/40 bg-warn/10 px-2 py-0.5 text-aux text-warn shrink-0">
-            <ArrowUpCircle className="size-3 shrink-0" />
-            <span>{t('settings.skillPacks.updates.badge')}</span>
+          <StatusText tone="warn" icon={<ArrowUpIcon active={false} />} className="shrink-0">
+            {t('settings.skillPacks.updates.badge')}
             {updateInfo.latestVersion ? (
-              <span className="font-mono text-micro">
+              <span className="ml-1 tabular-nums">
                 {`-> v${updateInfo.latestVersion.replace(/^v/, '')}`}
               </span>
             ) : updateInfo.latestRef ? (
-              <span className="font-mono text-micro">{updateInfo.latestRef}</span>
+              <span className="ml-1 font-mono text-meta">{updateInfo.latestRef}</span>
             ) : null}
-          </span>
+          </StatusText>
         ) : null}
         {updateInfo?.updateAvailable && updateInfo.canAutoUpdate && onPrepareUpdate ? (
           <Button
             size="sm"
-            variant="outline"
-            disabled={preparingUpdate}
+            variant="secondary"
+            pending={preparingUpdate}
             onClick={() => onPrepareUpdate(skill.name)}
           >
-            {preparingUpdate ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
             {t('settings.skillPacks.updates.updateButton')}
           </Button>
         ) : null}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setPanel(panel === 'config' ? 'none' : 'config')}
-          aria-label={t('settings.skillPacks.pack.configAria', { name: skill.title || skill.name })}
+        <HoverTip
+          asChild
+          text={t('settings.skillPacks.pack.configAria', { name: skill.title || skill.name })}
         >
-          <Settings2 className="size-3.5" />
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setPanel(panel === 'uninstall' ? 'none' : 'uninstall')}
-          aria-label={t('settings.skillPacks.pack.uninstallAria', { name: skill.title || skill.name })}
+          <Button
+            size="sm"
+            variant="ghost"
+            className="size-7 px-0 text-ink-fg-2"
+            onClick={() => setPanel(panel === 'config' ? 'none' : 'config')}
+            aria-label={t('settings.skillPacks.pack.configAria', { name: skill.title || skill.name })}
+          >
+            <SlidersHorizontalIcon size={14} />
+          </Button>
+        </HoverTip>
+        <HoverTip
+          asChild
+          text={t('settings.skillPacks.pack.uninstallAria', { name: skill.title || skill.name })}
         >
-          <Trash2 className="size-3.5 text-fail" />
-        </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="size-7 px-0 text-fail"
+            onClick={() => setPanel(panel === 'uninstall' ? 'none' : 'uninstall')}
+            aria-label={t('settings.skillPacks.pack.uninstallAria', {
+              name: skill.title || skill.name
+            })}
+          >
+            <Trash2 className="size-3.5" />
+          </Button>
+        </HoverTip>
       </div>
 
       {panel === 'uninstall' && (
-        <div className="rounded-md border border-fail/30 bg-fail/10 px-3 py-2 space-y-2">
+        <Surface className="space-y-2">
           <div className="text-aux text-fail">{t('settings.skillPacks.pack.uninstallWarning')}</div>
           <div className="text-aux text-ink-fg-2">
             {secretsQ.isError ? (
@@ -827,13 +855,10 @@ function PackRow({
               <span className="flex flex-wrap items-center gap-1.5">
                 {t('settings.skillPacks.pack.willDeleteSecrets')}
                 {secrets.map((s) => (
-                  <span
-                    key={s.name}
-                    className="inline-flex items-center gap-1 rounded-full bg-ink-4 border border-ink-border px-1.5 py-0.5 font-mono text-micro text-ink-fg-2"
-                  >
-                    <KeyRound className="size-2.5" />
+                  <code key={s.name} className={SECRET_CODE_CLASS}>
+                    <KeyRoundIcon size={12} active={false} />
                     {s.name}
-                  </span>
+                  </code>
                 ))}
               </span>
             )}
@@ -841,15 +866,12 @@ function PackRow({
           <div className="flex items-center gap-2">
             <Button
               size="sm"
-              variant="outline"
-              className="border-fail/50 text-fail hover:bg-fail/10"
+              variant="destructive"
               onClick={() => void handleUninstall()}
-              disabled={uninstalling}
+              pending={uninstalling}
+              pendingLabel={t('settings.skillPacks.pack.uninstalling')}
             >
-              {uninstalling ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-              {uninstalling
-                ? t('settings.skillPacks.pack.uninstalling')
-                : t('settings.skillPacks.pack.confirmUninstall')}
+              {t('settings.skillPacks.pack.confirmUninstall')}
             </Button>
             <Button
               size="sm"
@@ -860,17 +882,16 @@ function PackRow({
               {t('settings.skillPacks.pack.cancel')}
             </Button>
           </div>
-        </div>
+        </Surface>
       )}
 
       {panel === 'config' && (
-        <div className="rounded-md border border-ink-border-soft px-3 py-2 space-y-3">
+        <Surface className="space-y-3">
           <div className="space-y-2">
-            <div className="flex items-center gap-1.5 text-aux text-ink-fg">
-              <KeyRound className="size-3.5 text-ink-fg-2" />
+            <div className="text-aux font-semibold text-ink-fg">
               {t('settings.skillPacks.secret.sectionTitle')}
             </div>
-            <div className="text-aux text-ink-fg-3">
+            <div className="text-aux text-ink-fg-2">
               {t('settings.skillPacks.secret.sectionDesc')}
             </div>
             {secretsQ.isError && storedSecrets !== undefined && (
@@ -893,7 +914,7 @@ function PackRow({
                 {t('settings.skillPacks.secret.loading')}
               </div>
             ) : secrets.length === 0 ? (
-              <div className="text-aux text-ink-fg-3 italic">
+              <div className="text-aux text-ink-fg-2">
                 {t('settings.skillPacks.secret.empty')}
               </div>
             ) : (
@@ -929,11 +950,11 @@ function PackRow({
               />
               <Button
                 size="sm"
-                variant="ghost"
+                variant="secondary"
                 onClick={() => void handleAddSecret()}
-                disabled={addingSecret || newName.trim() === '' || newValue === ''}
+                pending={addingSecret}
+                disabled={newName.trim() === '' || newValue === ''}
               >
-                {addingSecret ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
                 {t('settings.skillPacks.secret.add')}
               </Button>
               <SavedIndicator status={addStatus} />
@@ -941,7 +962,7 @@ function PackRow({
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-aux text-ink-fg">{t('settings.skillPacks.config.title')}</div>
+            <div className="text-aux font-semibold text-ink-fg">{t('settings.skillPacks.config.title')}</div>
             {configQ.isError && configQ.data === undefined ? (
               <QueryErrorState
                 title={t('settings.skillPacks.config.loadError')}
@@ -965,7 +986,7 @@ function PackRow({
                   />
                 )}
                 {Object.keys(configQ.data).length === 0 && (
-                  <p className="text-aux text-ink-fg-3">{t('settings.skillPacks.config.empty')}</p>
+                  <p className="text-aux text-ink-fg-2">{t('settings.skillPacks.config.empty')}</p>
                 )}
                 <SkillConfigEditor
                   name={skill.name}
@@ -975,7 +996,7 @@ function PackRow({
               </>
             )}
           </div>
-        </div>
+        </Surface>
       )}
     </div>
   )
@@ -1094,7 +1115,7 @@ export function SkillPacksSection(): React.ReactElement | null {
 
   return (
     <Section title={t('settings.skillPacks.title')} helper={t('settings.skillPacks.helper')}>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           {!skillsQ.isError && (
             <span className="text-aux text-ink-fg-2">
@@ -1106,9 +1127,9 @@ export function SkillPacksSection(): React.ReactElement | null {
             </span>
           )}
           {updatesCount > 0 && (
-            <span className="inline-flex items-center rounded-full border border-warn/40 bg-warn/10 px-2 py-0.5 text-aux text-warn">
+            <StatusText tone="warn">
               {t('settings.skillPacks.updates.availableCount', { count: updatesCount })}
-            </span>
+            </StatusText>
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -1116,25 +1137,16 @@ export function SkillPacksSection(): React.ReactElement | null {
             <Button
               size="sm"
               variant="ghost"
-              disabled={checkingUpdates}
+              pending={checkingUpdates}
+              pendingLabel={t('settings.skillPacks.updates.checking')}
               onClick={() => void handleCheckUpdates()}
             >
-              {checkingUpdates ? (
-                <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="mr-1.5 size-3.5" />
-              )}
-              {checkingUpdates
-                ? t('settings.skillPacks.updates.checking')
-                : t('settings.skillPacks.updates.checkButton')}
+              <RefreshCwIcon size={14} />
+              {t('settings.skillPacks.updates.checkButton')}
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={openInstall}
-          >
-            <Download className="mr-1.5 size-3.5" />
+          <Button size="sm" variant="secondary" onClick={openInstall}>
+            <DownloadIcon size={14} />
             {t('settings.skillPacks.installButton')}
           </Button>
         </div>

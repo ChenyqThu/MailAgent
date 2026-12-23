@@ -17,11 +17,12 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, Info, Loader2, X } from 'lucide-react'
+import { Info } from 'lucide-react'
 
 import { useMailApi } from '@shared/hooks/useMailApi'
 import { describeError } from '@shared/lib/describeError'
 import { qk } from '@shared/lib/queryKeys'
+import { Check, CircleAlert, Loader2, TriangleAlert, X } from '@shared/components/icons'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { Button } from '@shared/components/ui/button'
 import {
@@ -31,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
+import { Surface } from '@shared/components/ui/Surface'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 import type { NotionAgentDoctorCheck } from '@shared/api/types'
@@ -226,7 +228,7 @@ export function NotionAgentSkillConfig(): React.ReactElement {
     ''
 
   return (
-    <div className="divide-y divide-ink-border-soft border-t border-ink-border-soft bg-ink-fg/[0.015]">
+    <Surface padding="none" className="mb-2.5 divide-y divide-[var(--hairline)] px-3">
       {configQ.isError && config === null && (
         <QueryErrorState
           title={t('settings.ai.notionAgent.loadError')}
@@ -238,8 +240,8 @@ export function NotionAgentSkillConfig(): React.ReactElement {
         />
       )}
       {cliMissing && (
-        <div className="px-4 py-3 flex items-start gap-2 text-aux text-fail">
-          <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+        <div className="py-2.5 flex items-start gap-2 text-aux text-fail">
+          <CircleAlert className="size-4 shrink-0 mt-0.5" />
           <div className="min-w-0">
             <div>
               {t('settings.ai.notionAgent.cliMissing', {
@@ -254,8 +256,8 @@ export function NotionAgentSkillConfig(): React.ReactElement {
       )}
 
       {needsAuth && (
-        <div className="px-4 py-3 flex items-start gap-2 text-aux text-urg">
-          <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+        <div className="py-2.5 flex items-start gap-2 text-aux text-warn">
+          <TriangleAlert className="size-4 shrink-0 mt-0.5" />
           <div className="min-w-0">
             <div>
               {t('settings.ai.notionAgent.needsAuth', {
@@ -301,7 +303,10 @@ export function NotionAgentSkillConfig(): React.ReactElement {
           onValueChange={(v) => void handleSetAgent(v)}
           disabled={!ready || savingAgent}
         >
-          <SelectTrigger className="w-[220px]">
+          <SelectTrigger
+            className="w-[220px]"
+            aria-label={t('settings.ai.notionAgent.agent', { defaultValue: '绑定 Agent' })}
+          >
             <SelectValue
               placeholder={
                 config?.agentName ??
@@ -323,14 +328,14 @@ export function NotionAgentSkillConfig(): React.ReactElement {
       {agentsError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-2 px-4 py-2 text-aux text-fail"
+          className="flex flex-wrap items-center gap-2 py-2.5 text-aux text-fail"
         >
           <span>{t('settings.ai.notionAgent.agentsLoadError')}</span>
           <span className="text-ink-fg-2">{agentsError.message}</span>
           <Button
             size="sm"
-            variant="outline"
-            disabled={agentsQ.isFetching}
+            variant="secondary"
+            pending={agentsQ.isFetching}
             onClick={() => void agentsQ.refetch()}
           >
             {t('common.reload')}
@@ -345,7 +350,7 @@ export function NotionAgentSkillConfig(): React.ReactElement {
           defaultValue: '当前绑定 agent 的指令页 ID（切换后自动更新）'
         })}
       >
-        <span className="text-meta font-mono text-ink-fg-2 break-all max-w-[220px] text-right">
+        <span className="block max-w-[220px] break-all text-right font-mono text-meta text-ink-fg-2">
           {config?.agentPageId ?? '—'}
         </span>
       </Row>
@@ -361,7 +366,10 @@ export function NotionAgentSkillConfig(): React.ReactElement {
           onValueChange={(v) => void handleSetModel(v)}
           disabled={!ready || savingModel || modelsQ.isPending}
         >
-          <SelectTrigger className="w-[160px]">
+          <SelectTrigger
+            className="w-[160px]"
+            aria-label={t('settings.ai.notionAgent.model', { defaultValue: '默认模型' })}
+          >
             <SelectValue
               placeholder={
                 config?.defaultModel ??
@@ -382,14 +390,14 @@ export function NotionAgentSkillConfig(): React.ReactElement {
         <div
           role="alert"
           data-models-error
-          className="flex flex-wrap items-center gap-2 px-4 py-2 text-aux text-fail"
+          className="flex flex-wrap items-center gap-2 py-2.5 text-aux text-fail"
         >
           <span>{t('settings.ai.notionAgent.modelsLoadError')}</span>
           <span className="text-ink-fg-2">{modelsError.message}</span>
           <Button
             size="sm"
-            variant="outline"
-            disabled={modelsQ.isFetching}
+            variant="secondary"
+            pending={modelsQ.isFetching}
             onClick={() => void modelsQ.refetch()}
           >
             {t('common.reload')}
@@ -404,28 +412,27 @@ export function NotionAgentSkillConfig(): React.ReactElement {
           defaultValue: '运行 notion-agent doctor 验证账号与 token'
         })}
       >
-        <Button onClick={handleDoctor} disabled={doctorRunning} variant="secondary" size="sm">
-          {doctorRunning ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" />
-              {t('settings.ai.notionAgent.doctor.running', { defaultValue: '检查中' })}
-            </>
-          ) : (
-            t('settings.ai.notionAgent.doctor.button', { defaultValue: '检查' })
-          )}
+        <Button
+          onClick={handleDoctor}
+          pending={doctorRunning}
+          pendingLabel={t('settings.ai.notionAgent.doctor.running', { defaultValue: '检查中' })}
+          variant="secondary"
+          size="sm"
+        >
+          {t('settings.ai.notionAgent.doctor.button', { defaultValue: '检查' })}
         </Button>
       </Row>
 
       {doctorChecks && doctorChecks.length > 0 && (
-        <div className="px-4 py-3 space-y-1.5">
+        <div className="space-y-1.5 py-2.5">
           {doctorChecks.map((c, i) => {
             const key = DOCTOR_CHECK_KEYS[c.check]
             return (
-              <div key={`${c.check}-${i}`} className="flex items-start gap-2 text-meta">
+              <div key={`${c.check}-${i}`} className="flex items-start gap-2 text-aux">
                 {c.status === 'ok' ? (
-                  <Check className="size-3.5 shrink-0 mt-0.5 text-ok" />
+                  <Check className="size-3.5 shrink-0 mt-0.5 text-ink-fg-2" />
                 ) : c.status === 'info' ? (
-                  <Info className="size-3.5 shrink-0 mt-0.5 text-ink-fg-3" />
+                  <Info className="size-3.5 shrink-0 mt-0.5 text-ink-fg-2" />
                 ) : (
                   <X className="size-3.5 shrink-0 mt-0.5 text-fail" />
                 )}
@@ -438,6 +445,6 @@ export function NotionAgentSkillConfig(): React.ReactElement {
           <CopyDetailsButton details={doctorDetails} />
         </div>
       )}
-    </div>
+    </Surface>
   )
 }

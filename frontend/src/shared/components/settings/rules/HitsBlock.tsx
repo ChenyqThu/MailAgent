@@ -94,9 +94,9 @@ export function HitsBlock(): React.ReactElement {
   })
 
   return (
-    <div data-testid="standing-rule-hits" className="border-t border-ink-border-soft">
-      <div className="py-3">
-        <h3 className="text-aux font-medium text-ink-fg">
+    <div data-testid="standing-rule-hits">
+      <div className="py-2.5">
+        <h3 className="text-body font-semibold text-ink-fg">
           {t('settings.standingRules.hits.title')}
         </h3>
       </div>
@@ -104,14 +104,14 @@ export function HitsBlock(): React.ReactElement {
         view={view}
         errorTitle={t('settings.standingRules.hits.loadFailed')}
         empty={
-          <p className="pb-3 text-aux text-ink-fg-2">
+          <p className="pb-2.5 text-aux text-ink-fg-2">
             {t('settings.standingRules.hits.empty')}
           </p>
         }
       >
         {(data) => (
           <>
-            <ul className="divide-y divide-ink-border-soft border-t border-ink-border-soft">
+            <ul className="divide-y divide-[var(--hairline)] border-t border-[var(--hairline)]">
               {data.pages
                 .flatMap((page) => page.items)
                 .map((hit) => {
@@ -123,15 +123,15 @@ export function HitsBlock(): React.ReactElement {
                   return (
                     <li
                       key={hit.id}
-                      className="flex items-start gap-3 py-3"
+                      className="flex items-start gap-4 py-2.5"
                     >
                       <div className="min-w-0 flex-1 space-y-0.5 text-aux">
                         <p className="text-ink-fg">
-                          <span className="font-medium">{outcomeText(t, hit)}</span>
+                          <span>{outcomeText(t, hit)}</span>
                           {' · '}
                           <span>{actionLabel(t, hit.action_class)}</span>
                         </p>
-                        <p className="text-aux text-ink-fg-2">
+                        <p className="text-aux tabular-nums text-ink-fg-2">
                           {formatMatterDateTime(hit.created_at, i18n.language)}
                           {' · '}
                           {basisText(t, hit)}
@@ -162,7 +162,7 @@ export function HitsBlock(): React.ReactElement {
                         <Button
                           type="button"
                           size="sm"
-                          variant="outline"
+                          variant="secondary"
                           aria-label={t('settings.standingRules.hits.cancelAria')}
                           pending={withdraw.isPending && withdraw.variables === hit.schedule_id}
                           onClick={() => withdraw.mutate(hit.schedule_id as string)}
@@ -175,7 +175,7 @@ export function HitsBlock(): React.ReactElement {
                 })}
             </ul>
             {query.hasNextPage && (
-              <div className="border-t border-ink-border-soft py-3">
+              <div className="border-t border-[var(--hairline)] py-2">
                 <Button
                   type="button"
                   size="sm"

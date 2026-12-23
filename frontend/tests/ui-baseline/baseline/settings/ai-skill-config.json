@@ -43,7 +43,7 @@
     "textbox「App ID」",
     "textbox「App Secret」",
     "button「保存凭证」 [不可用]",
-    "summary「配置说明」",
+    "button「配置说明」",
     "button「换绑飞书账号」",
     "switch「允许飞书对话联网」",
     "switch「核心邮件操作 · 始终开启」 [不可用] [已选]",

@@ -22,7 +22,14 @@ vi.mock('@shared/components/settings/aiTabAnchors', async (importOriginal) => ({
   scrollToAnchorWhenReady
 }))
 
-const { listSkillDrafts, getSkillDraft, readSkillDraftFile, publishSkillDraft, discardSkillDraft, importAgentPlugin } = vi.hoisted(() => ({
+const {
+  listSkillDrafts,
+  getSkillDraft,
+  readSkillDraftFile,
+  publishSkillDraft,
+  discardSkillDraft,
+  importAgentPlugin
+} = vi.hoisted(() => ({
   listSkillDrafts: vi.fn(),
   getSkillDraft: vi.fn(),
   readSkillDraftFile: vi.fn(),
@@ -49,9 +56,7 @@ import { SkillDraftsSection } from '../../src/shared/components/settings/custom-
 
 function renderUi() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  return render(
-    createElement(QueryClientProvider, { client }, createElement(SkillDraftsSection))
-  )
+  return render(createElement(QueryClientProvider, { client }, createElement(SkillDraftsSection)))
 }
 
 const DRAFT_ID = 'weekly-helper-012345abcdef'
@@ -74,7 +79,11 @@ beforeEach(() => {
   readSkillDraftFile.mockResolvedValue('# Weekly helper')
   publishSkillDraft.mockResolvedValue({})
   discardSkillDraft.mockResolvedValue(draft)
-  importAgentPlugin.mockResolvedValue({ plugin: { name: 'demo', source: 'upload' }, skills: [], mcpServers: [] })
+  importAgentPlugin.mockResolvedValue({
+    plugin: { name: 'demo', source: 'upload' },
+    skills: [],
+    mcpServers: []
+  })
 })
 
 afterEach(() => {
@@ -213,9 +222,11 @@ describe('SkillDraftsSection', () => {
     expect(screen.getByText('settings.skillDrafts.validation.issue.scriptNoteField')).toBeTruthy()
     expect(screen.getByText('scripts/run.py')).toBeTruthy()
     expect(screen.getByText('settings.skillDrafts.validation.issue.other')).toBeTruthy()
-    const details = screen.getByText('settings.skillDrafts.validation.technical').closest('details')!
-    expect(details.open).toBe(false)
-    expect(details.textContent).toContain('something brand new')
+    const technical = screen.getByRole('button', {
+      name: 'settings.skillDrafts.validation.technical'
+    })
+    expect(technical.getAttribute('aria-expanded')).toBe('false')
+    expect(technical.parentElement!.textContent).toContain('something brand new')
     expect(screen.getByText('common.copyDetails')).toBeTruthy()
   })
 
@@ -246,13 +257,15 @@ describe('SkillDraftsSection', () => {
     expect(screen.queryByText('settings.skillDrafts.detailLoadError')).toBeNull()
 
     cleanup()
-    readSkillDraftFile.mockRejectedValueOnce(Object.assign(new Error('nope'), { code: 'E_NOT_FOUND' }))
+    readSkillDraftFile.mockRejectedValueOnce(
+      Object.assign(new Error('nope'), { code: 'E_NOT_FOUND' })
+    )
     renderUi()
     fireEvent.click(await screen.findByText('weekly-helper'))
     expect(await screen.findByText('settings.skillDrafts.noSkillMd')).toBeTruthy()
   })
 
-  test('导入插件：可用项是成功色；导入期间按钮忙碌、不能重复点', async () => {
+  test('导入插件：可用项不标红；导入期间按钮忙碌、不能重复点', async () => {
     pluginFlag.enabled = true
     let finish: (value: unknown) => void = () => {}
     importAgentPlugin.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
@@ -268,7 +281,7 @@ describe('SkillDraftsSection', () => {
       mcpServers: []
     })
     const ok = await screen.findByText('skills/good: settings.skillDrafts.status.valid')
-    expect(ok.className).toContain('text-ok')
+    expect(ok.className).not.toContain('text-fail')
     expect(button.disabled).toBe(false)
   })
 })

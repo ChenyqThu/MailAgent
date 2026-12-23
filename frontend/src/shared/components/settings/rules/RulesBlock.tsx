@@ -65,12 +65,12 @@ export function RulesBlock({
 
   return (
     <div data-testid="standing-rules-block">
-      <div className="flex items-center justify-between gap-3 py-3">
-        <h3 className="text-aux font-medium text-ink-fg">
+      <div className="flex items-center justify-between gap-3 py-2.5">
+        <h3 className="text-body font-semibold text-ink-fg">
           {t('settings.standingRules.rules.title')}
         </h3>
         {!creating && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setCreating(true)}>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setCreating(true)}>
             {t('settings.standingRules.rules.new')}
           </Button>
         )}
@@ -86,15 +86,15 @@ export function RulesBlock({
         {({ items, revoked }) => (
           <>
             {items.length === 0 ? (
-              <p className="pb-3 text-aux text-ink-fg-2">
+              <p className="pb-2.5 text-aux text-ink-fg-2">
                 {t('settings.standingRules.rules.empty')}
               </p>
             ) : (
-              <ul className="divide-y divide-ink-border-soft border-t border-ink-border-soft">
+              <ul className="divide-y divide-[var(--hairline)] border-t border-[var(--hairline)]">
                 {items.map((rule) => (
                   <li
                     key={rule.id}
-                    className="flex items-start gap-3 py-3"
+                    className="flex items-start gap-4 py-2.5"
                   >
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <RuleSentence rule={rule} windowSeconds={windowSeconds} />
@@ -111,7 +111,8 @@ export function RulesBlock({
                     <Button
                       type="button"
                       size="sm"
-                      variant="outline"
+                      variant="ghost"
+                      className="text-fail"
                       aria-label={t('settings.standingRules.rules.revokeAria', { id: rule.id })}
                       onClick={() => setTarget(rule)}
                     >
@@ -121,7 +122,7 @@ export function RulesBlock({
                 ))}
               </ul>
             )}
-            <div className="border-t border-ink-border-soft py-3">
+            <div className="border-t border-[var(--hairline)] py-2.5">
               <Disclosure title={t('settings.standingRules.rules.revoked.title')}>
                 {revoked.length === 0 ? (
                   <p className="text-aux text-ink-fg-2">

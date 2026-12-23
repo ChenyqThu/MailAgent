@@ -73,7 +73,7 @@ export function SendWindowBlock(): React.ReactElement | null {
           step={STEP_SECONDS}
           defaultValue={String(value)}
           aria-label={t('settings.standingRules.window.label')}
-          className="h-8 w-28 text-aux"
+          className="w-28 tabular-nums"
           onBlur={(event) => {
             const text = event.currentTarget.value
             if (text === String(value)) return
@@ -103,22 +103,17 @@ export function SendWindowBlock(): React.ReactElement | null {
     )
 
   return (
-    <div
-      className="space-y-1.5 border-t border-ink-border-soft py-3"
-      data-testid="standing-rule-window"
-    >
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-aux font-medium text-ink-fg">
-          {t('settings.standingRules.window.title')}
-        </h3>
-        {body}
+    <div className="flex items-center gap-4 py-2.5" data-testid="standing-rule-window">
+      <div className="min-w-0 flex-1">
+        <h3 className="text-body text-ink-fg">{t('settings.standingRules.window.title')}</h3>
+        <p className="text-aux text-ink-fg-2">{t('settings.standingRules.window.helper')}</p>
+        {problem !== null && (
+          <p role="alert" className="text-aux text-warn" data-testid="standing-rule-window-problem">
+            {problem}
+          </p>
+        )}
       </div>
-      <p className="text-aux text-ink-fg-2">{t('settings.standingRules.window.helper')}</p>
-      {problem !== null && (
-        <p role="alert" className="text-aux text-warn" data-testid="standing-rule-window-problem">
-          {problem}
-        </p>
-      )}
+      <div className="shrink-0">{body}</div>
     </div>
   )
 }

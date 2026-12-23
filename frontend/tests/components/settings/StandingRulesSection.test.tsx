@@ -15,6 +15,7 @@ import type {
   StandingTaskGrantDto
 } from '@shared/api/standingRules'
 import type { ProactiveSettingsDto } from '@shared/api/assistant'
+import type { StandingActionClass } from '@shared/lib/standingRuleVocab'
 import i18n from '@shared/i18n'
 
 const {
@@ -61,6 +62,15 @@ vi.mock('@shared/hooks/useMailApi', () => {
   return { useMailApi: () => api }
 })
 
+/** 打开下拉再点选项。 */
+function chooseOption(label: string, option: string): void {
+  fireEvent.keyDown(screen.getByRole('combobox', { name: label }), { key: 'ArrowDown' })
+  fireEvent.click(screen.getByRole('option', { name: option }))
+}
+
+const actionLabelOf = (value: StandingActionClass): string => actionLabel(i18n.t, value)
+
+const { actionLabel } = await import('@shared/components/settings/rules/ruleText')
 const { StandingRulesSection } =
   await import('@shared/components/settings/rules/StandingRulesSection')
 
@@ -338,9 +348,7 @@ describe('新建', () => {
     previewStandingRule.mockResolvedValue(
       preview(['deny', 'ask', 'allow', 'allow_if'], { floors: ['not_owner_present'] })
     )
-    fireEvent.change(screen.getByLabelText('动作类别'), {
-      target: { value: 'email.send.external' }
-    })
+    chooseOption('动作类别', actionLabelOf('email.send.external'))
     await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(4))
     expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual([
       '不做',
@@ -421,7 +429,7 @@ describe('新建', () => {
     previewStandingRule.mockResolvedValue(preview(['deny', 'ask'], { action_class: 'teams.send' }))
     await openForm()
     expect(screen.getByLabelText('收件人清单（可选）')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('动作类别'), { target: { value: 'teams.send' } })
+    chooseOption('动作类别', actionLabelOf('teams.send'))
     expect(screen.queryByLabelText('收件人清单（可选）')).toBeNull()
   })
 })
