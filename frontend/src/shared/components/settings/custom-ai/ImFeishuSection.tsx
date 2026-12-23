@@ -332,6 +332,7 @@ export function ImFeishuSection(): React.ReactElement {
     setSavingCredential(true)
     try {
       const data = await postCredential(appId, appSecret)
+      setAppIdDraft(appId)
       setSecretDraft('')
       await qc.invalidateQueries({ queryKey: QK_IM_STATUS })
       // 凭证 gate（`feishu_im_ready`）在 spawn **之前**，worker 没起时它不会重跑；已在跑
