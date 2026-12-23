@@ -26,9 +26,6 @@
     "button「检查」",
     "button「高级」",
     "switch「图片与扫描件文字识别（OCR）」 [已选]",
-    "textbox「看板 URL」",
-    "textbox「上报 token」",
-    "textbox「看板登录密码」",
     "textbox「访问密钥」"
   ]
 }

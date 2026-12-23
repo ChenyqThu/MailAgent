@@ -130,6 +130,10 @@ const QUEUE_ON = { queuedInputEnabled: true, queueModeActive: true } as const
 function sendButtons(): HTMLElement[] {
   return screen.queryAllByRole('button', { name: i18n.t('chat.composer.send') })
 }
+/** AgentComposer 的主按钮在排队模式下的名字。 */
+function queueButtons(): HTMLElement[] {
+  return screen.queryAllByRole('button', { name: i18n.t('chat.composer.queue') })
+}
 
 /** 🔴 assistant-ui 的 tap store 经 MessageChannel 批量刷新：写完 composer 文本必须让出一次宏
  *  任务，否则同步读到的仍是空串 —— 不等它，用例会在「文本压根没进去」的假前提下全绿。 */
@@ -364,7 +368,7 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
     expect(onEnqueueQueuedInput).not.toHaveBeenCalled()
   })
 
-  test('running + 排队模式：停止键旁有发送键，点击入队', async () => {
+  test('running + 排队模式：有字时主按钮是入队（不是停止），点击入队', async () => {
     const onEnqueueQueuedInput = vi.fn(async () => true)
     render(
       <Harness
@@ -376,11 +380,11 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
       </Harness>
     )
     await typeIntoComposer('点按钮也要能发')
-    expect(screen.getByRole('button', { name: i18n.t('chat.composer.stop') })).toBeTruthy()
-    const send = sendButtons()
-    expect(send).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: i18n.t('chat.composer.stop') })).toBeNull()
+    const queue = queueButtons()
+    expect(queue).toHaveLength(1)
 
-    fireEvent.click(send[0]!)
+    fireEvent.click(queue[0]!)
     expect(onEnqueueQueuedInput).toHaveBeenCalledWith('点按钮也要能发')
   })
 
@@ -426,8 +430,8 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
     expect(sendMessage).not.toHaveBeenCalled()
   })
 
-  // R1 —— 同 ThreadComposer：排队模式下 `ComposerPrimitive.Send` 一颗都不渲染。
-  test('排队模式但没有前台流：发送位只有入队键，点击不真发', async () => {
+  // R1 —— 同 ThreadComposer：排队模式下不走库的 send()。
+  test('排队模式但没有前台流：主按钮是入队，点击不真发', async () => {
     const onEnqueueQueuedInput = vi.fn(async () => true)
     const sendMessage = vi.fn(async () => {})
     render(
@@ -441,17 +445,18 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
     )
     await typeIntoComposer('点键也只进队列')
     expect(screen.queryByRole('button', { name: i18n.t('chat.composer.stop') })).toBeNull()
-    const send = sendButtons()
-    expect(send).toHaveLength(1)
+    expect(sendButtons()).toHaveLength(0)
+    const queue = queueButtons()
+    expect(queue).toHaveLength(1)
 
-    fireEvent.click(send[0]!)
+    fireEvent.click(queue[0]!)
 
     expect(onEnqueueQueuedInput).toHaveBeenCalledWith('点键也只进队列')
     await flushTapStore()
     expect(sendMessage).not.toHaveBeenCalled()
   })
 
-  test('排队模式的发送键和主发送键一样：悬停说明带回车键位，没有原生 title', async () => {
+  test('排队模式的主按钮：悬停说明带回车键位，没有原生 title', async () => {
     render(
       <Harness
         status="ready"
@@ -461,17 +466,19 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
         <AgentComposer />
       </Harness>
     )
-    const [send] = sendButtons()
-    expect(send!.getAttribute('title')).toBeNull()
-    fireEvent.mouseEnter(send!.parentElement!)
+    await typeIntoComposer('先排着')
+    const [queue] = queueButtons()
+    expect(queue!.getAttribute('title')).toBeNull()
+    fireEvent.mouseEnter(queue!.parentElement!)
     const tip = await screen.findByRole('tooltip')
-    expect(tip.textContent).toContain(i18n.t('chat.composer.send'))
+    expect(tip.textContent).toContain(i18n.t('chat.composer.queue'))
     expect(tip.querySelector('kbd')).not.toBeNull()
   })
 
   // R3 —— Lexical 输入框在 sendDisabled 下**不会**变 disabled（用户照样能打字），所以入队键
   // 必须自己禁，否则「Enter 被守卫拒掉、点键却入队」。
-  test('排队模式 + sendDisabled：入队键禁用', async () => {
+  test('排队模式 + sendDisabled：主按钮置灰，点了不入队', async () => {
+    const onEnqueueQueuedInput = vi.fn(async () => true)
     render(
       <Harness
         status="ready"
@@ -479,7 +486,7 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
         controls={{
           ...QUEUE_ON,
           sendDisabled: true,
-          onEnqueueQueuedInput: vi.fn(async () => true)
+          onEnqueueQueuedInput
         }}
       >
         <AgentComposer />
@@ -488,6 +495,8 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
     await typeIntoComposer('上下文还没解析完')
     const send = sendButtons()
     expect(send).toHaveLength(1)
-    expect((send[0] as HTMLButtonElement).disabled).toBe(true)
+    expect(send[0]!.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(send[0]!)
+    expect(onEnqueueQueuedInput).not.toHaveBeenCalled()
   })
 })

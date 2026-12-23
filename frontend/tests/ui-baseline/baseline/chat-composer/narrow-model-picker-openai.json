@@ -1,0 +1,19 @@
+{
+  "切换模型 / group": [
+    "button「配置 示例中转」",
+    "menuitemradio「GPT-5.4 1.1M」",
+    "button「配置 示例办公网关」",
+    "menuitemradio「GPT-5.4 mini 400K」",
+    "menuitemradio「GPT-4o 128K」"
+  ],
+  "切换模型 / 模型厂商": [
+    "tab「Anthropic」",
+    "tab「OpenAI」",
+    "tab「示例办公网关」",
+    "tab「Google」"
+  ],
+  "问 AI / 切换模型": [
+    "textbox「筛选模型」",
+    "slider「思考强度」"
+  ]
+}
