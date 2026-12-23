@@ -84,9 +84,10 @@ function askTo(to, v = 0) {
 function ctxNow() {
   const p = P[P.length - 1]
   if (p?.mail) return { mail: p.mail, t: mail(p.mail).sub }
+  if (p?.team) return { team: p.team, t: team(p.team).name }
   return {
     tab: S.tab,
-    t: { today: '今天', mail: '收件箱', cal: '今天的日程', search: '搜索' }[S.tab]
+    t: { today: '今天', mail: '收件箱', teams: 'Teams', cal: '今天的日程', search: '搜索' }[S.tab]
   }
 }
 function prepAsk(src, ctx) {
@@ -106,9 +107,11 @@ function openAsk(src, ctx) {
 function renderStart() {
   const sug = ask.ctx?.mail
     ? ['这封邮件要我做什么', '理一下这件事的来龙去脉', '帮我起草回复']
-    : ask.ctx?.tab === 'cal'
-      ? ['下午能空出一小时吗', '今天最要紧的是什么']
-      : ['今天最要紧的是什么', '下午能空出一小时吗', '理一下供应商合同的来龙去脉']
+    : ask.ctx?.team
+      ? ['这里在说什么', '帮我起草回复']
+      : ask.ctx?.tab === 'cal'
+        ? ['下午能空出一小时吗', '今天最要紧的是什么']
+        : ['今天最要紧的是什么', '下午能空出一小时吗', '理一下供应商合同的来龙去脉']
   $('#alog').className = 'start'
   $('#alog').innerHTML =
     `${bot(64)}<p style="font-size:24px;line-height:32px;font-weight:700;margin:16px 0 14px">想问什么，或者要办什么事？</p>${sug.map((s) => `<button class="sug" data-a="sug" data-v="${s}">${s}${ic('arrow-up', 18)}</button>`).join('')}`
@@ -157,6 +160,25 @@ const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 function answerFor(q) {
   const m = ask.ctx?.mail && mail(ask.ctx.mail)
+  const c = ask.ctx?.team && team(ask.ctx.team)
+  if (c)
+    return /起草|回复/.test(q) && c.draft
+      ? {
+          step: ['正在读这个会话'],
+          did: `读了 ${c.msgs.length} 条消息`,
+          out: ['写好了，先放在输入框里，发之前看一眼：', c.draft],
+          src: [],
+          fill: c.id
+        }
+      : {
+          step: ['正在读这个会话'],
+          did: `读了 ${c.msgs.length} 条消息`,
+          out: [
+            c.dig || '最近只有几句日常往来。',
+            c.wait ? `在等你的是：${c.wait}。` : '没有在等你回的。'
+          ],
+          src: []
+        }
   if (/起草|回复/.test(q) && m)
     return {
       step: ['正在读这个会话', '正在看以前怎么回这个人'],
@@ -240,6 +262,7 @@ async function runAsk(q) {
     add(
       `<button class="btn fade" data-a="goReply" data-v="${a.go[0].split(':')[1]}">${ic('reply', 19)}${a.go[1]}</button>`
     )
+  if (a.fill) teamFill(a.fill)
   if (ask.p < 0.5) ask.note = `做好了：${q}`
   setBusy('')
 }

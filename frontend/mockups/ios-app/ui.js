@@ -7,8 +7,8 @@ const S = {
   calm: false,
   off: false,
   soon: false,
-  teams: true,
-  push: { mail: 1, appr: 1, meet: 1, night: 1, face: 1 },
+  tf: 'wait',
+  push: { mail: 1, appr: 1, team: 1, meet: 1, night: 1, face: 1 },
   rsvp: {}
 }
 const P = [] // 推进来的页面
@@ -47,19 +47,20 @@ document.addEventListener('click', (e) => {
 const TABS = [
   ['today', '今日', 'sun'],
   ['mail', '邮件', 'mail'],
+  ['teams', 'Teams', 'messages-square'],
   ['cal', '日历', 'calendar']
 ]
 function renderChrome() {
   $('#chrome').innerHTML = `
     <div id="tabs" class="glass" role="tablist">${TABS.map(([id, n, i]) => `<button role="tab" data-a="tab" data-v="${id}" aria-label="${n}">${ic(i, 23)}<span>${n}</span></button>`).join('')}</div>
-    <div id="sbtn" class="glass"><button class="sopen" data-a="tab" data-v="search" aria-label="搜索">${ic('search', 22, 2.1)}</button><input id="sq" placeholder="邮件、附件、人、事项" aria-label="搜索" tabindex="-1" autocomplete="off" enterkeyhint="search" /><button class="clr" data-a="sclr" aria-label="清空" hidden>${ic('x', 18)}</button></div>
+    <div id="sbtn" class="glass"><button class="sopen" data-a="tab" data-v="search" aria-label="搜索">${ic('search', 22, 2.1)}</button><input id="sq" placeholder="邮件、Teams、附件、人、事项" aria-label="搜索" tabindex="-1" autocomplete="off" enterkeyhint="search" /><button class="clr" data-a="sclr" aria-label="清空" hidden>${ic('x', 18)}</button></div>
     <div id="bar" class="glass"></div>`
   $('#sq').addEventListener('input', () => renderSearch())
 }
 function setTab(t) {
   if (t !== 'search') S.last = t
   S.tab = t
-  for (const v of ['today', 'mail', 'cal', 'search']) $('#v-' + v).hidden = v !== t
+  for (const v of ['today', 'mail', 'teams', 'cal', 'search']) $('#v-' + v).hidden = v !== t
   const c = $('#chrome')
   c.className = t === 'search' ? 'srch' : ''
   $('#phone').classList.toggle('mini-on', t === 'search')

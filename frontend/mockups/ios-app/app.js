@@ -1,5 +1,5 @@
 // 启动、不同情况的切换、锁屏、宽屏旁边的说明
-const FRESH = JSON.stringify({ MAILS, NEW_MAILS })
+const FRESH = JSON.stringify({ MAILS, NEW_MAILS, TEAMS })
 
 function setDemo(k, on) {
   S[k] = on
@@ -17,10 +17,11 @@ ACT.demo = (k) => {
     setTab('mail')
   }
   if (k === 'lock') openLock()
+  if (k === 'setup') openSetup()
   if (k === 'clear') {
     popAll()
     S.deck = []
-    S.teams = false
+    TEAMS.forEach((c) => ((c.wait = ''), (c.un = 0)))
     MAILS.forEach((m) => needs(m) && (m.act = '已完结'))
     setTab('today')
     $('#v-today').scrollTop = 0
@@ -29,9 +30,10 @@ ACT.demo = (k) => {
     const f = JSON.parse(FRESH)
     MAILS.splice(0, MAILS.length, ...f.MAILS)
     NEW_MAILS.splice(0, NEW_MAILS.length, ...f.NEW_MAILS)
+    TEAMS.splice(0, TEAMS.length, ...f.TEAMS)
     Object.assign(S, {
       deck: ['d1', 'd2', 'd3'],
-      teams: true,
+      tf: 'wait',
       fresh: false,
       filter: 'need',
       rsvp: {},
@@ -67,6 +69,7 @@ const NTS = [
       ['看回复', 'reply']
     ]
   ],
+  ['n-team', 'Ben Ortiz · 发布小组', '价格页我来跟法务，可以吗？', '7:55', [['打开回复', 'team']]],
   ['n-appr', '周报助手等你批准', '把公告初稿发到「发布小组」', '7:42', [['打开看全文', 'approve']]]
 ]
 function openLock() {
@@ -107,6 +110,7 @@ ACT.nact = (k) => {
     setTimeout(() => openReply('m4'), 450)
   }
   if (k === 'approve') setTimeout(() => ACT.approve('d3'), 350)
+  if (k === 'team') openTeam('t2')
 }
 
 // ── 宽屏旁边的说明 ───────────────────────────────────
@@ -122,9 +126,12 @@ function renderNote() {
       ['reply', '回复'],
       ['approve', '审批'],
       ['ask', '助手'],
+      ['teams', 'Teams'],
+      ['chat', '聊天'],
       ['calendar', '日历'],
       ['search', '搜索'],
-      ['lock', '锁屏']
+      ['lock', '锁屏'],
+      ['setup', '首次连接']
     ]
       .map(([v, t]) => b('goto', v, t))
       .join('')}</div>
@@ -146,13 +153,24 @@ ACT.goto = (v) => {
   if (ask.p > 0) askTo(0)
   if (!$('#lock').hidden) closeLock()
   popAll()
+  if (!$('#setup').hidden) closeSetup()
   if (v === 'lock') return openLock()
+  if (v === 'setup') return openSetup()
   setTab(
-    { mail: 'mail', thread: 'mail', reply: 'mail', calendar: 'cal', search: 'search' }[v] || 'today'
+    {
+      mail: 'mail',
+      thread: 'mail',
+      reply: 'mail',
+      teams: 'teams',
+      chat: 'teams',
+      calendar: 'cal',
+      search: 'search'
+    }[v] || 'today'
   )
   if (v === 'thread' || v === 'reply') openThread('m4')
   if (v === 'reply') setTimeout(() => openReply('m4'), calm() ? 0 : 420)
   if (v === 'approve') ACT.approve('d3')
+  if (v === 'chat') openTeam('t2')
   if (v === 'ask') openAsk($('#bar'))
 }
 
@@ -169,7 +187,13 @@ for (const v of $$('.view')) v.addEventListener('scroll', () => onScroll(v), { p
 const setTab0 = setTab
 setTab = (t) => {
   setTab0(t)
-  $('#nav .mini').textContent = { today: '今日', mail: '收件箱', cal: '', search: '搜索' }[t]
+  $('#nav .mini').textContent = {
+    today: '今日',
+    mail: '收件箱',
+    teams: 'Teams',
+    cal: '',
+    search: '搜索'
+  }[t]
 }
 setTab('today')
 // 手机上键盘弹出时，把整个界面缩到键盘上方

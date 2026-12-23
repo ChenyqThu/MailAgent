@@ -30,7 +30,13 @@ RENDER.today = () => {
     ${S.soon ? `<div class="soon"><div class="s" style="color:var(--accent);font-weight:600">10 分钟后开始</div><h3 style="font-size:20px;margin:2px 0">${e1.t}</h3><p class="s f2">${e1.loc} · Chloe Park、Felix Braun<br>${e1.note}</p><div class="acts"><button class="btn fg" data-a="event" data-v="e1">看会前准备</button></div></div>` : ''}
     <div id="deck"></div>
     ${todo.length ? `<h2>要处理的邮件</h2><div>${todo.map(rowHtml).join('')}</div>` : ''}
-    ${S.teams ? `<h2>Teams 里等你回</h2><button class="li" data-a="teams">${av(TEAMS_WAIT.who)}<span class="grow"><b>${TEAMS_WAIT.who}</b><span class="xs f3"> · ${TEAMS_WAIT.room}</span><span class="s f2 cut" style="display:block">${TEAMS_WAIT.text}</span></span><span class="f3">${ic('external-link', 19)}</span></button>` : ''}
+    ${
+      TEAMS.some((c) => c.wait)
+        ? `<h2>Teams 里等你回</h2><div>${TEAMS.filter((c) => c.wait)
+            .map(teamRow)
+            .join('')}</div>`
+        : ''
+    }
     <h2>接下来的会</h2>
     <div>${EVENTS.filter((e) => e.d === 22 && !(S.soon && e.id === 'e1'))
       .map(evRow)
@@ -356,6 +362,7 @@ function renderSearch() {
   )
   const fs = FILES.filter((f) => has(f[0]))
   const ps = Object.keys(PEOPLE).filter((n) => has(n, PEOPLE[n].org, PEOPLE[n].role))
+  const cs = TEAMS.filter((c) => has(c.name, c.msgs.map((x) => x[2]).join(' ')))
   const ts = MATTERS.filter((t) => has(t.t, t.sum, t.todo.join(' ')))
   const li = (a, id, l, t, s) =>
     `<button class="li" data-a="${a}" data-v="${esc(id)}">${l}<span class="grow"><span class="cut" style="display:block">${t}</span><span class="s f3 cut" style="display:block">${s}</span></span></button>`
@@ -365,6 +372,13 @@ function renderSearch() {
     ${sec(
       '邮件',
       ms.map((m) => li('open', m.id, av(m.from), hl(m.sub, q), `${m.from} · ${hl(m.sum, q)}`))
+    )}
+    ${sec(
+      'Teams',
+      cs.map((c) => {
+        const x = c.msgs.findLast((x) => has(x[2])) || c.msgs.at(-1)
+        return li('team', c.id, teamAv(c), hl(c.name, q), `${x[0]}：${hl(x[2], q)}`)
+      })
     )}
     ${sec(
       '附件',
@@ -394,7 +408,7 @@ function renderSearch() {
         )
       )
     )}
-    ${ms.length + fs.length + ps.length + ts.length ? '' : `<p class="f2" style="margin-top:26px">没有找到「${esc(q)}」。换个词，或者直接问助手。</p>`}`
+    ${ms.length + cs.length + fs.length + ps.length + ts.length ? '' : `<p class="f2" style="margin-top:26px">没有找到「${esc(q)}」。换个词，或者直接问助手。</p>`}`
 }
 ACT.sfill = (t) => {
   $('#sq').value = t
@@ -448,8 +462,9 @@ const setHtml = () => `
   <header class="pnav">${backBtn}<b>设置</b><span style="width:44px"></span></header>
   <div class="scroll" style="padding-bottom:60px">
     <div class="set" style="margin-top:8px"><div class="li">${av('我', 44)}<span class="grow"><b>我的 Mac</b><span class="s" style="display:block;color:${S.off ? 'var(--crit)' : 'var(--ok)'}">${S.off ? '不在线，上次同步 7:58' : '在线，1 分钟前同步'}</span></span></div></div>
+    <div class="set" style="margin-top:12px"><button class="li" data-a="unpair"><span class="grow">断开这台 Mac</span><span class="f3">${ic('monitor', 20)}</span></button></div>
     <p class="cap">推送</p>
-    <div class="set">${sw('mail', S.push.mail, '需要处理的重要邮件', '同一会话的新邮件更新原来那条')}${sw('appr', S.push.appr, '等你批准的事')}${sw('meet', S.push.meet, '会前 10 分钟')}${sw('night', S.push.night, '夜里不逐条推', '0 点到 7 点的，早上合成一条')}</div>
+    <div class="set">${sw('mail', S.push.mail, '需要处理的重要邮件', '同一会话的新邮件更新原来那条')}${sw('appr', S.push.appr, '等你批准的事')}${sw('team', S.push.team, 'Teams 里等你回的', '单聊、@你和直接问你的，不推闲聊')}${sw('meet', S.push.meet, '会前 10 分钟')}${sw('night', S.push.night, '夜里不逐条推', '0 点到 7 点的，早上合成一条')}</div>
     <p class="cap">外观</p>
     <div class="set" style="padding:12px 16px"><div class="seg">${[
       ['', '跟随系统'],
@@ -469,6 +484,7 @@ const setHtml = () => `
       ${[
         ['new', '来两封新邮件', 'mail'],
         ['lock', '看锁屏推送', 'lock'],
+        ['setup', '走一遍首次连接', 'smartphone'],
         ['clear', '把今天都处理完', 'circle-check'],
         ['reset', '全部重来', 'refresh-cw']
       ]

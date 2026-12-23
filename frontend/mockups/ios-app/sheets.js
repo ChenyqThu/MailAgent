@@ -1,4 +1,4 @@
-// 半屏面板：回复、审批、日程、联系人、附件、邮箱切换、历史对话、Teams
+// 半屏面板：回复、审批、日程、联系人、附件、邮箱切换、历史对话
 const row2 = (k, v) => `<div class="kv"><span>${k}</span><span class="grow">${v}</span></div>`
 
 // ── 回复 ─────────────────────────────────────────────
@@ -121,11 +121,20 @@ ACT.edit = (v, el) => {
   el.textContent = '改好了'
   topSheet().to(1)
 }
-const answer = (id, text, icon) => {
+const answer = (id, text, icon, commit) => {
   topSheet().close()
-  setTimeout(() => flyCard(id, text, icon, 10000), calm() ? 0 : 200)
+  setTimeout(() => flyCard(id, text, icon, 10000, commit), calm() ? 0 : 200)
 }
-ACT.allow = (id) => answer(id, S.off ? '已批准，等 Mac 上线后发出' : '已发到「发布小组」', 'send')
+ACT.allow = (id) => {
+  const c = team('t2')
+  const msg = ['我', '8:05', DRAFT_POST.join('\n\n')]
+  const at = c.at
+  answer(id, S.off ? '已批准，等 Mac 上线后发出' : '已发到「发布小组」', 'send', (back) => {
+    if (back) c.msgs.splice(c.msgs.indexOf(msg), 1)
+    else c.msgs.push(msg)
+    c.at = back ? at : '8:05'
+  })
+}
 ACT.deny = (id) => answer(id, '已拒绝，周报助手不会发出', 'x')
 
 // ── 日程 ─────────────────────────────────────────────
@@ -239,19 +248,6 @@ ACT.oldChat = () => {
   topSheet().close()
   toast('原型没有准备旧对话的内容', { icon: 'history' })
 }
-ACT.teams = () =>
-  sheet({
-    head: `<div class="flex">${av(TEAMS_WAIT.who, 44)}<div class="grow"><h3>${TEAMS_WAIT.who}</h3><p class="s f2">${TEAMS_WAIT.room} · ${TEAMS_WAIT.at}</p></div></div>`,
-    body: `<p style="padding:8px 0 4px">${TEAMS_WAIT.text}</p><p class="s f3">回复在 Teams 里写，这里只提醒你有人在等。</p>`,
-    foot: `<div class="flex"><button class="btn" data-a="teamsDone">不用回</button><button class="btn fg" data-a="teamsOpen">在 Teams 里打开</button></div>`
-  })
-ACT.teamsDone = () => {
-  topSheet().close()
-  S.teams = false
-  RENDER.today()
-  toast('不再提醒这条 Teams 消息', { undo: () => ((S.teams = true), RENDER.today()) })
-}
-ACT.teamsOpen = () => (topSheet().close(), toast('真机上会跳到 Teams', { icon: 'external-link' }))
 ACT.tmore = (id) => {
   const m = mail(id)
   sheet({

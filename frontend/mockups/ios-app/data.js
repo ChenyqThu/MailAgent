@@ -480,12 +480,84 @@ const MATTERS = [
     ]
   }
 ]
-const TEAMS_WAIT = {
-  who: 'Ben Ortiz',
-  room: '发布小组',
-  text: '@你 价格页我来跟法务，可以吗？',
-  at: '昨天 19:12'
-}
+// Teams 会话。wait 是在等你回；dig 是助手的概括；draft 是助手写好的一句；msgs 的第四位是附加信息
+const TEAMS = [
+  {
+    id: 't2',
+    name: '发布小组',
+    grp: 1,
+    who: ['Emma Novak', 'Grace Osei', 'Ben Ortiz', 'Ada Lin'],
+    at: '昨天 19:12',
+    un: 1,
+    me: 1,
+    wait: 'Ben 问价格页能不能由他去跟法务',
+    dig: '公告由周报助手先出初稿，Grace 来改。Ben 想接手价格页的法务审阅，在等你点头。',
+    draft: '可以，价格页你来跟。周三前交给法务，有卡住的地方直接找我。',
+    msgs: [
+      ['Emma Novak', '18:40', '@我 发布公告谁来写初稿？'],
+      ['Grace Osei', '18:46', '可以让周报助手先出一版，我来改', { re: '👍 2' }],
+      [
+        '我',
+        '18:52',
+        '好，周四前给我看一眼',
+        { q: ['Grace Osei', '可以让周报助手先出一版，我来改'] }
+      ],
+      ['Ben Ortiz', '19:12', '@我 价格页我来跟法务，可以吗？']
+    ]
+  },
+  {
+    id: 't1',
+    name: 'Ada Lin',
+    who: ['Ada Lin'],
+    at: '昨天 21:36',
+    un: 2,
+    wait: '引导如果晚一周，公告要不要一起改',
+    dig: 'Ada 把清单发到了你的邮箱。她担心引导晚一周的话，公告里那段也要跟着改。',
+    draft: '引导晚一周的话，公告里先删掉那一段，单独上线时再发一条。',
+    msgs: [
+      ['Ada Lin', '21:34', '清单发你邮箱了，两处等你定', { f: 'Q1 发布清单.xlsx' }],
+      ['Ada Lin', '21:36', '引导如果晚一周，公告也要跟着改吗？']
+    ]
+  },
+  {
+    id: 't3',
+    name: '产品 / 设计',
+    ch: 1,
+    who: ['Chloe Park', 'Felix Braun'],
+    at: '昨天 17:20',
+    dig: '首页第二版放上来了，Felix 偏向直接说结果的标题，Chloe 会再改一版。',
+    msgs: [
+      ['Chloe Park', '17:02', '首页第二版放上去了，重点看按钮层级'],
+      ['Felix Braun', '17:10', '标题我偏向后一个'],
+      ['Chloe Park', '17:20', '好，我再改一版']
+    ]
+  },
+  {
+    id: 't5',
+    name: 'Hiro Tanaka',
+    who: ['Hiro Tanaka'],
+    at: '昨天 16:48',
+    msgs: [
+      [
+        'Hiro Tanaka',
+        '16:45',
+        'Load test is done. I will send the numbers by email tonight.',
+        { tr: '压测做完了，今晚把数据发到你邮箱。' }
+      ],
+      ['我', '16:48', 'Great, thanks.']
+    ]
+  },
+  {
+    id: 't4',
+    name: 'Emma Novak',
+    who: ['Emma Novak'],
+    at: '昨天 11:05',
+    msgs: [
+      ['Emma Novak', '10:58', '周会改到周三上午，可以吗？'],
+      ['我', '11:05', '可以']
+    ]
+  }
+]
 const CHATS = [
   ['合同第 7 条的改法', '昨天'],
   ['给法务的说明怎么写', '周一'],
