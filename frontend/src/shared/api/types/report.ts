@@ -636,7 +636,7 @@ export interface AgentRunLogItem {
   durationSeconds?: number | null
   triggerKind?: string | null
   triggerFiredAtIso?: string | null
-  /** 触发条件的一句话补充（「收到邮件《W35 项目周报》」），喂 AgentRunTriggerBubble。 */
+  /** 触发条件的一句话补充（「收到邮件《W35 项目周报》」），显示在触发说明（RunTriggerLine）里。 */
   triggerDetail?: string | null
   model?: string | null
   /** 这次执行产出的报告 id（后端从 out 步骤 `payload.report_id` 抽出）。报告类才有，

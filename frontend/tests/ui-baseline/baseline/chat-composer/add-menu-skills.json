@@ -1,0 +1,28 @@
+{
+  "AI 对话": [
+    "button「滚动到底部」"
+  ],
+  "AI 对话 / 技能": [
+    "switch「已启用 · Email」 [已选]",
+    "switch「已启用 · Search」 [已选]",
+    "switch「已启用 · Reports」 [已选]",
+    "switch「已启用 · Calendar」 [已选]",
+    "switch「已启用 · Notion Agent」",
+    "switch「已启用 · Custom Agent Builder」 [已选]",
+    "switch「已启用 · Skill Creator」 [已选]",
+    "switch「已启用 · Matter Follow-up」 [已选]",
+    "switch「已启用 · Contacts」 [已选]",
+    "switch「已启用 · Library」 [已选]",
+    "switch「已启用 · Matter Lookup」 [已选]",
+    "switch「已启用 · Custom Agents」 [已选]",
+    "switch「已启用 · Email Organize」 [已选]",
+    "switch「已启用 · Matter Write」 [已选]",
+    "switch「已启用 · Artifact Studio」 [已选]",
+    "switch「已启用 · Microsoft Teams」 [已选]"
+  ],
+  "AI 对话 / 添加": [
+    "menuitem「添加文件或图片」",
+    "menuitem「技能」",
+    "menuitem「管理工具和技能」"
+  ]
+}

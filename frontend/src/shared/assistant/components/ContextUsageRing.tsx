@@ -339,7 +339,7 @@ export function ContextUsageRing(): React.JSX.Element | null {
     if (pinned) closePanel()
     else setOpenState({ session: sessionId, pinned: true })
   }, [cancelHover, closePanel, pinned, sessionId])
-  // 右组控件 → 弹层右锚（EffortPicker 文件头记了同一条：左锚会把面推出右边界）。
+  // 右组控件 → 弹层右锚（左锚会把面推出右边界）。
   const { shouldRender, scopeRef: popRef } = useExitAnimation<HTMLDivElement>(open, {
     backdrop: false,
     from: { autoAlpha: 0, y: 4, scale: 0.98, transformOrigin: 'bottom right' },
@@ -401,10 +401,9 @@ export function ContextUsageRing(): React.JSX.Element | null {
   return (
     // 🔴 **这一层刻意不是 `relative`** —— 弹层的包含块要落在**工具条那一行**（两个 composer 的
     // 动作行都加了 `relative`，见 composer.tsx / AgentComposer.tsx 的注释）。
-    // 算式：环是右组的**第一颗**，它右边还有 effort(28) + 模型 chip(≤195) + 发送(32) + 三个间隙，
-    // 即环的右缘离行右缘 ≈ 200px。若按环自己的右缘锚（EffortPicker / ModelPicker 那样），
-    // 260px 的面在 320px 窄侧栏里左缘会落到 −100 上下，而 AssistantChatModal 根是
-    // `overflow-hidden` —— 越界不是「盖住旁边」，是**直接被裁掉**。改锚到行以后：面的右缘 = 行
+    // 算式：环是右组的**第一颗**，它右边还有模型 chip 和主按钮，环的右缘离行右缘可达 200px 以上。
+    // 若按环自己的右缘锚，260px 的面在 320px 窄侧栏里左缘会落到 −100 上下，而 AssistantChatModal
+    // 根是 `overflow-hidden` —— 越界不是「盖住旁边」，是**直接被裁掉**。改锚到行以后：面的右缘 = 行
     // 右缘，宽度再由 `max-w-full`（百分比对包含块解析）兜底，结构上不可能越界。
     //
     // 🔴 `flex items-center` 是**对齐 bug 的修法本体**（不是排版偏好）：见文件头 08-06 ① 第二段。
@@ -428,7 +427,7 @@ export function ContextUsageRing(): React.JSX.Element | null {
         data-testid="context-usage"
         data-variant={view.variant}
         className={cn(
-          'inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-micro tabular-nums',
+          'inline-flex items-center gap-1 rounded-[var(--r-tag)] px-1 py-0.5 text-meta tabular-nums',
           'transition-colors duration-fast hover:bg-ink-4',
           view.variant === 'pill' ? 'text-ink-fg-3' : TONE_CLASS[view.tone],
           open && 'bg-ink-4'
@@ -450,9 +449,7 @@ export function ContextUsageRing(): React.JSX.Element | null {
           className="glass-pop absolute bottom-full right-0 z-50 mb-1.5 w-[260px] max-w-full rounded-[var(--r-ctl)] p-3"
         >
           {automaticCompactEnabled && view.ratio != null && view.ratio >= COMPACT_WARN_RATIO && (
-            <p className="mb-2 rounded-md bg-warn/10 px-2 py-1.5 text-aux text-warn">
-              {t('chat.contextUsage.nearLimit')}
-            </p>
+            <p className="mb-2 text-aux text-warn">{t('chat.contextUsage.nearLimit')}</p>
           )}
           <ContextUsageDetails
             breakdown={breakdown}
@@ -469,7 +466,7 @@ export function ContextUsageRing(): React.JSX.Element | null {
                 if (controls.compactActive) controls.onCompactStop?.()
                 else controls.onCompact?.()
               }}
-              className="mt-2 w-full rounded-md border border-ink-border px-2 py-1.5 text-left text-aux text-ink-fg hover:bg-ink-4 disabled:opacity-40"
+              className="mt-2 h-7 w-full rounded-[var(--r-ctl)] bg-ink-4 px-2 text-aux text-ink-fg transition-colors duration-fast hover:bg-ink-fg/10 disabled:opacity-40"
             >
               {controls.compactActive ? t('chat.compact.stop') : t('chat.compact.action')}
             </button>

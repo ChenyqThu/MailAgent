@@ -16,7 +16,7 @@ Use this skill only in a manual chat when the owner asks to turn a successful wo
 
 - Drafts are isolated and are never executable. Publish the draft before any installed-skill execution is possible.
 - Generating is not publishing. Publishing is not trusting. Trusting a version is not arbitrary Exec.
-- Version trust is granted only by the owner in Settings → Skills and binds the current package hash and one declared entrypoint.
+- Version trust is granted only by the owner in Settings → Models & AI → Skills and binds the current package hash and one declared entrypoint.
 - Headless card-free execution still requires all of: the version is trusted, the Skill is mounted on the Agent, `grant_exec` is enabled, a structured per-Agent rule matches, and the package hash has not changed.
 - The first run still requires one approval in a manual conversation before a headless rule can pass the existing first-run gate.
 - `cwdScope`, read/write scopes, network mode, and secret names are recorded and displayed as a version-trust snapshot. In v1, runtime enforcement remains the existing PolicyRule shape gate and Exec safety floor; network mode has no independent sandbox enforcement surface.

@@ -2,7 +2,7 @@
 //
 // AssistantActionBar: Copy + Reload (regenerate). Copy rides the runtime's
 // `unstable_capabilities.copy`; Reload calls the adapter `onReload` (legacy
-// retryLast for the email surface). UserActionBar: Edit → flips the message into
+// retryLast for the email surface). UserActionBar: Copy + Edit; Edit flips the message into
 // the EditComposer (message.tsx) which re-streams via the adapter `onEdit`.
 // MailAgent tokens only; hover-revealed to stay quiet (legacy idiom).
 // W5（B 波）回答完成收束：最新一条消息的 action row 在回合落地时做一次 380ms opacity 淡入
@@ -47,10 +47,29 @@ function useKosAvailable(mailApi: ReturnType<typeof useMailApi>): boolean {
 }
 
 const ACTION_BTN = cn(
-  'inline-flex h-6 w-6 items-center justify-center rounded p-1',
+  'inline-flex h-6 w-6 items-center justify-center rounded-[var(--r-tag)] p-1',
   'text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg',
   'disabled:opacity-40 disabled:hover:bg-transparent'
 )
+
+function CopyButton(): React.JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <HoverTip text={t('chat.messageActions.copy')} side="bottom">
+      <ActionBarPrimitive.Copy
+        className={ACTION_BTN}
+        aria-label={t('chat.messageActions.copy', { defaultValue: 'Copy' })}
+      >
+        <MessagePrimitive.If copied>
+          <Check size={13} strokeWidth={2} className="text-ok" />
+        </MessagePrimitive.If>
+        <MessagePrimitive.If copied={false}>
+          <Copy size={13} strokeWidth={2} />
+        </MessagePrimitive.If>
+      </ActionBarPrimitive.Copy>
+    </HoverTip>
+  )
+}
 
 export function AssistantActionBar({
   className,
@@ -86,19 +105,7 @@ export function AssistantActionBar({
   )
   const buttons = (
     <>
-      <HoverTip text={t('chat.messageActions.copy')} side="bottom">
-        <ActionBarPrimitive.Copy
-          className={ACTION_BTN}
-          aria-label={t('chat.messageActions.copy', { defaultValue: 'Copy' })}
-        >
-          <MessagePrimitive.If copied>
-            <Check size={13} strokeWidth={2} className="text-ok" />
-          </MessagePrimitive.If>
-          <MessagePrimitive.If copied={false}>
-            <Copy size={13} strokeWidth={2} />
-          </MessagePrimitive.If>
-        </ActionBarPrimitive.Copy>
-      </HoverTip>
+      <CopyButton />
       <HoverTip text={t('chat.messageActions.regenerate')} side="bottom">
         <ActionBarPrimitive.Reload
           disabled={sendDisabled}
@@ -120,7 +127,7 @@ export function AssistantActionBar({
       <ActionBarPrimitive.Root
         hideWhenRunning
         className={cn(
-          'flex items-center gap-1 pt-1 text-ink-fg-2',
+          'flex items-center gap-0.5 pt-1 text-ink-fg-2',
           isLast
             ? revealClass
             : 'transition-opacity duration-fast opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
@@ -137,7 +144,7 @@ export function AssistantActionBar({
       autohide="not-last"
       autohideFloat="single-branch"
       className={cn(
-        'flex items-center gap-1 pt-1 text-ink-fg-2',
+        'flex items-center gap-0.5 pt-1 text-ink-fg-2',
         // 非最新消息在这条路径上是 hover 才挂载（autohide="not-last"）→ 不套淡入，逐字维持现状。
         isLast && revealClass,
         className
@@ -192,8 +199,9 @@ export function UserActionBar(): React.JSX.Element {
     <ActionBarPrimitive.Root
       hideWhenRunning
       autohide="not-last"
-      className="mt-1 flex items-center justify-end"
+      className="mt-1 flex items-center justify-end gap-0.5"
     >
+      <CopyButton />
       <HoverTip text={t('chat.message.edit')} side="bottom">
         <ActionBarPrimitive.Edit
           disabled={sendDisabled}

@@ -8,6 +8,7 @@ import type { FC } from 'react'
 import { useMessageTiming } from '@assistant-ui/react'
 import { useTranslation } from 'react-i18next'
 
+import { formatDuration } from '@shared/format'
 import { cn } from '@shared/lib/cn'
 import {
   Tooltip,
@@ -16,17 +17,12 @@ import {
   TooltipTrigger
 } from '@shared/components/ui/tooltip'
 
-function formatTimingMs(ms: number | undefined): string {
-  if (ms === undefined) return '—'
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  return `${(ms / 1000).toFixed(2)}s`
-}
-
 export const MessageTiming: FC<{
   className?: string
   side?: 'top' | 'right' | 'bottom' | 'left'
 }> = ({ className, side = 'top' }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const formatMs = (ms: number): string => formatDuration(ms / 1000, i18n.language, 1)
   const timing = useMessageTiming()
   if (timing?.totalStreamTime === undefined) return null
 
@@ -38,41 +34,39 @@ export const MessageTiming: FC<{
             type="button"
             aria-label={t('agentView.timing.label')}
             className={cn(
-              'flex items-center rounded p-1 font-mono text-meta tabular-nums text-ink-fg-3',
+              'flex h-6 items-center rounded-[var(--r-tag)] px-1.5 text-aux tabular-nums text-ink-fg-3',
               'transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg-1',
               className
             )}
           >
-            {formatTimingMs(timing.totalStreamTime)}
+            {formatDuration(
+              timing.totalStreamTime / 1000,
+              i18n.language,
+              timing.totalStreamTime < 1000 ? 1 : 0
+            )}
           </button>
         </TooltipTrigger>
         <TooltipContent side={side} sideOffset={8}>
-          <div className="grid min-w-[8.5rem] gap-1.5 text-meta">
+          <div className="grid min-w-[8.5rem] gap-1.5 text-aux">
             {timing.firstTokenTime !== undefined && (
               <div className="flex items-center justify-between gap-4">
                 <span className="text-ink-fg-3">{t('agentView.timing.firstToken')}</span>
-                <span className="font-mono tabular-nums">
-                  {formatTimingMs(timing.firstTokenTime)}
-                </span>
+                <span className="tabular-nums">{formatMs(timing.firstTokenTime)}</span>
               </div>
             )}
             <div className="flex items-center justify-between gap-4">
               <span className="text-ink-fg-3">{t('agentView.timing.total')}</span>
-              <span className="font-mono tabular-nums">
-                {formatTimingMs(timing.totalStreamTime)}
-              </span>
+              <span className="tabular-nums">{formatMs(timing.totalStreamTime)}</span>
             </div>
             {timing.tokensPerSecond !== undefined && (
               <div className="flex items-center justify-between gap-4">
                 <span className="text-ink-fg-3">{t('agentView.timing.speed')}</span>
-                <span className="font-mono tabular-nums">
-                  {timing.tokensPerSecond.toFixed(1)} tok/s
-                </span>
+                <span className="tabular-nums">{timing.tokensPerSecond.toFixed(1)} tok/s</span>
               </div>
             )}
             <div className="flex items-center justify-between gap-4">
               <span className="text-ink-fg-3">{t('agentView.timing.chunks')}</span>
-              <span className="font-mono tabular-nums">{timing.totalChunks}</span>
+              <span className="tabular-nums">{timing.totalChunks}</span>
             </div>
           </div>
         </TooltipContent>

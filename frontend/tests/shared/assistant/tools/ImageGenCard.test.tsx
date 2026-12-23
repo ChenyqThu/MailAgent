@@ -140,7 +140,7 @@ describe('ImageGenCard — complete', () => {
     expect(screen.getByText('1024×1536')).toBeTruthy()
     expect(screen.queryByTestId('imagegen-placeholder')).toBeNull()
 
-    fireEvent.click(screen.getByText('下载'))
+    fireEvent.click(screen.getByRole('button', { name: '下载' }))
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     expect(fetchMock.mock.calls[0]![0]).toBe(
       'http://127.0.0.1:4567/api/ai/generated/42-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.png'

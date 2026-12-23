@@ -19,8 +19,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChatSession, ChatSessionListItem } from '@shared/api/types'
 import type { ComposerDraftBridgeProps } from '@shared/assistant/components/ComposerDraftBridge'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { useKeymapAction } from '@shared/hooks/useKeymapShortcut'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useGeneralChat, type UseGeneralChatReturn } from '@shared/hooks/useGeneralChat'
+import { useSidePanelPlacement } from '@shared/hooks/useSidePanelPlacement'
+import { cn } from '@shared/lib/cn'
 import { toastInfo, toastSuccess } from '@shared/state/toast'
 import { deferCommit, offerUndo, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { toastFailure } from '@shared/lib/toastFailure'
@@ -39,7 +42,8 @@ import {
 import { useAIChatPanel } from '@shared/state/ai-chat-panel'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { useDomainCollapsed, useNavShell } from '@shared/state/nav-shell'
-import { useManagedBrowserUi } from '@shared/state/managed-browser-ui'
+import { MIN_BROWSER_SIDEBAR_WIDTH, useManagedBrowserUi } from '@shared/state/managed-browser-ui'
+import { canOpenDetachedWindow } from '@shared/state/detached-mode'
 import { selectActiveTab, useTabWorkspace } from '@shared/state/tab-workspace'
 import {
   closeObjectTab,
@@ -51,18 +55,22 @@ import { ManagedBrowserPane } from '@shared/components/browser/ManagedBrowserPan
 import { ChatPanelBoundary } from '@shared/components/chat/ChatPanelBoundary'
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
 import { SessionInspectorPane } from '@shared/assistant/inspector/SessionInspectorPane'
+import { INSPECTOR_PREVIEW_WIDTH, INSPECTOR_WIDTH } from '@shared/assistant/inspector/inspectorSize'
 import { useSessionInspector } from '@shared/assistant/inspector/inspectorContext'
 import { formatSessionTranscriptMarkdown } from '@shared/assistant/formatSessionMarkdown'
 
 import { AgentThreadList } from './AgentThreadList'
 import { AgentChatHeaderBar } from './AgentChatHeaderBar'
 import { AgentConversation } from './AgentConversation'
-import { useNarrow } from './hooks'
+import { useNarrow, useReportConfig } from './hooks'
 import { titleOf } from './sessionTitle'
 
 const ALL_SESSIONS_KEY = [...qk.chat.allSessions(), 'interactive'] as const
 /** 不在列表里的会话（Agent 运行记录等）按 id 单独读的那一份。 */
 const sessionKey = (id: number | null): readonly unknown[] => ['chat', 'session', id]
+
+/** 对话列至少留这么宽，不够时右边的面板浮起来。 */
+const CHAT_MIN_WIDTH = 420
 
 /** 提示里的标题最多留 30 个字。 */
 const shortTitle = (title: string): string =>
@@ -81,36 +89,30 @@ interface SessionWrite {
 export function AgentViewLayout(): React.ReactElement {
   const mountKey = useActiveChat((s) => s.mountKey)
   const modalVisible = useAIChatPanel((s) => s.visible)
+  // 工作区放得下才自动展开：浮着的会盖住正在看的对话，留给用户自己打开。
+  const [inspectorFits, setInspectorFits] = useState(false)
   return (
     <InspectorProvider
       sessionKey={String(mountKey ?? 'none')}
       shortcutEnabled={!modalVisible}
-      autoOpenWhenPopulated={true}
+      autoOpenWhenPopulated={inspectorFits}
     >
-      <AgentViewLayoutInner />
+      <AgentViewLayoutInner onInspectorFitsChange={setInspectorFits} />
     </InspectorProvider>
   )
 }
 
-function AgentViewLayoutInner(): React.ReactElement {
+function AgentViewLayoutInner({
+  onInspectorFitsChange
+}: {
+  onInspectorFitsChange: (fits: boolean) => void
+}): React.ReactElement {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const mailApi = useMailApi()
   const qc = useQueryClient()
   const narrow = useNarrow()
   const inspector = useSessionInspector()
-  const [windowWidth, setWindowWidth] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth : 1440
-  )
-  useEffect(() => {
-    const onResize = (): void => setWindowWidth(window.innerWidth)
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  const [collapsed, setCollapsed] = useState(false)
-  const forceAutoCollapse = Boolean(
-    inspector?.open && inspector.previewArtifactId != null && windowWidth < 1320 && !narrow
-  )
   // 会话列 = 对话域的「二级栏」（registry second:'page'）：折叠读 nav-shell store（09-01 侧栏批，
   // 按域一份）。窄窗（<780）单栏由 useNarrow 自治，列是整页，不藏。
   const navHidden = useDomainCollapsed('chats')
@@ -133,6 +135,31 @@ function AgentViewLayoutInner(): React.ReactElement {
   const dragCleanupRef = useRef<(() => void) | null>(null)
   useEffect(() => () => dragCleanupRef.current?.(), [])
   const chatPanelRef = useRef<HTMLDivElement>(null)
+  const workAreaRef = useRef<HTMLDivElement>(null)
+
+  // 浏览器和工作区各自看剩下的宽度够不够：不够就浮在对话上，从操作条下面开始，开关始终点得到。
+  const { floating: browserFloating } = useSidePanelPlacement(workAreaRef, !narrow, {
+    width: MIN_BROWSER_SIDEBAR_WIDTH,
+    minContent: CHAT_MIN_WIDTH
+  })
+  const inspectorOpen = Boolean(inspector?.open)
+  const { floating: inspectorFloating } = useSidePanelPlacement(chatPanelRef, !narrow, {
+    width: inspector?.previewArtifactId != null ? INSPECTOR_PREVIEW_WIDTH : INSPECTOR_WIDTH,
+    minContent: CHAT_MIN_WIDTH
+  })
+  useEffect(() => {
+    onInspectorFitsChange(!narrow && !inspectorFloating)
+  }, [narrow, inspectorFloating, onInspectorFitsChange])
+
+  // 网页是原生视图，永远画在最上面：两个都浮着时后打开的留下，另一个收起。
+  useEffect(() => {
+    if (inspectorOpen && browserFloating) closeBrowserSidebar()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inspectorOpen])
+  const handleToggleBrowser = (): void => {
+    if (!sidebarOpen && browserFloating) inspector?.setOpen(false)
+    toggleBrowserSidebar()
+  }
 
   const startResizeDrag = useCallback(
     (e: React.PointerEvent<HTMLDivElement>): void => {
@@ -202,7 +229,6 @@ function AgentViewLayoutInner(): React.ReactElement {
     if (!revealArchived) return
     useNavShell.getState().setCollapsed('chats', false)
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCollapsed(false)
     setMobileDetail(false)
   }, [revealArchived])
 
@@ -218,6 +244,12 @@ function AgentViewLayoutInner(): React.ReactElement {
   })
   const activeHeaderSession = listedHeaderSession ?? directHeaderSessionQ.data ?? null
   const activeHeaderTitle = activeHeaderSession !== null ? titleOf(activeHeaderSession, t) : null
+
+  const { agents } = useReportConfig()
+  const agentNames = useMemo(
+    () => Object.fromEntries(agents.map((a) => [a.id, a.title || a.id])),
+    [agents]
+  )
 
   const { mutate: writeSession } = useOptimisticMutation<unknown, SessionWrite>({
     mutationFn: ({ write }) => write(),
@@ -246,6 +278,8 @@ function AgentViewLayoutInner(): React.ReactElement {
     openNewChatTab()
     if (narrow) setMobileDetail(true)
   }, [narrow])
+  const modalVisible = useAIChatPanel((s) => s.visible)
+  useKeymapAction('chatNew', handleNewSession, { enabled: !modalVisible, allowInEditable: true })
 
   const handleDeleteSession = useCallback(
     (id: number): void => {
@@ -386,8 +420,7 @@ function AgentViewLayoutInner(): React.ReactElement {
       onRestore={handleRestoreSession}
       onPin={handlePinSession}
       onStar={handleStarSession}
-      collapsed={collapsed || forceAutoCollapse}
-      onToggleCollapse={() => setCollapsed((c) => !c)}
+      agentNames={agentNames}
       fluid={narrow}
       navHidden={navHidden}
       revealArchived={revealArchived}
@@ -408,45 +441,55 @@ function AgentViewLayoutInner(): React.ReactElement {
       />
     )
 
+  // 独立窗口按邮件装载，别的对话没有可以带过去的东西。
+  const popoutEmailId =
+    activeHeaderSession?.anchor_type === 'email' && canOpenDetachedWindow()
+      ? activeHeaderSession.email_id
+      : null
+  const onActive = (run: (id: number) => void) => (): void => {
+    if (activeSessionId != null) run(activeSessionId)
+  }
+  const headerProps = {
+    sessionId: activeSessionId,
+    sessionTitle: activeHeaderTitle,
+    agentName: activeHeaderSession?.agent_id
+      ? (agentNames[activeHeaderSession.agent_id] ?? t('common.unknownAgent'))
+      : null,
+    isPinned: activeHeaderSession?.pinned_at != null,
+    isStarred: Boolean(activeHeaderSession?.starred),
+    isArchived: Boolean(activeHeaderSession?.archived),
+    browserActive,
+    panelRef: chatPanelRef,
+    onNew: handleNewSession,
+    onShare: handleShareActive,
+    ...(popoutEmailId == null
+      ? {}
+      : { onPopout: onActive((id) => mailApi.chat.openPopout(popoutEmailId, id)) }),
+    onTogglePin: onActive((id) => handlePinSession(id, activeHeaderSession?.pinned_at == null)),
+    onToggleStar: onActive((id) => handleStarSession(id, !activeHeaderSession?.starred)),
+    onRename: (title: string) => onActive((id) => handleRenameSession(id, title))(),
+    onArchive: onActive(handleArchiveSession),
+    onRestore: onActive(handleRestoreSession),
+    onDelete: onActive(handleDeleteSession)
+  }
+
   if (narrow) {
     return mobileDetail ? (
-      // tabIndex：点在对话正文上也让焦点落进这里，顶栏的单键才有作用范围。
-      <div ref={chatPanelRef} tabIndex={-1} className="flex h-full w-full flex-col outline-none">
+      // tabIndex：点在对话正文上也让焦点落进这里，操作条的单键才有作用范围。
+      <div
+        ref={chatPanelRef}
+        tabIndex={-1}
+        className="relative flex h-full w-full flex-col outline-none"
+      >
         <AgentChatHeaderBar
-          sessionId={activeSessionId}
-          sessionTitle={activeHeaderTitle}
-          isPinned={activeHeaderSession?.pinned_at != null}
-          isArchived={Boolean(activeHeaderSession?.archived)}
+          {...headerProps}
           browserOpen={false}
-          browserActive={browserActive}
-          narrow={true}
+          narrow
           onBack={() => setMobileDetail(false)}
-          panelRef={chatPanelRef}
-          onNew={handleNewSession}
-          onShare={handleShareActive}
           onToggleBrowser={() => openBrowserTab()}
-          onTogglePin={() => {
-            if (activeSessionId != null) {
-              handlePinSession(activeSessionId, activeHeaderSession?.pinned_at == null)
-            }
-          }}
-          onRename={(nextTitle) => {
-            if (activeSessionId != null) handleRenameSession(activeSessionId, nextTitle)
-          }}
-          onArchive={() => {
-            if (activeSessionId != null) handleArchiveSession(activeSessionId)
-          }}
-          onRestore={() => {
-            if (activeSessionId != null) handleRestoreSession(activeSessionId)
-          }}
-          onDelete={() => {
-            if (activeSessionId != null) handleDeleteSession(activeSessionId)
-          }}
         />
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          {conversation}
-          <SessionInspectorPane presentation="overlay" />
-        </div>
+        <div className="flex min-h-0 flex-1 flex-col">{conversation}</div>
+        <SessionInspectorPane presentation="overlay" overlayClassName="top-11" />
       </div>
     ) : (
       <div className="h-full w-full">{list}</div>
@@ -456,56 +499,47 @@ function AgentViewLayoutInner(): React.ReactElement {
   return (
     <div className="flex h-full min-h-0">
       {list}
-      <div ref={chatPanelRef} tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
-        <AgentChatHeaderBar
-          sessionId={activeSessionId}
-          sessionTitle={activeHeaderTitle}
-          isPinned={activeHeaderSession?.pinned_at != null}
-          isArchived={Boolean(activeHeaderSession?.archived)}
-          browserOpen={effectiveSidebarOpen}
-          browserActive={browserActive}
-          panelRef={chatPanelRef}
-          onNew={handleNewSession}
-          onShare={handleShareActive}
-          onToggleBrowser={toggleBrowserSidebar}
-          onTogglePin={() => {
-            if (activeSessionId != null) {
-              handlePinSession(activeSessionId, activeHeaderSession?.pinned_at == null)
-            }
-          }}
-          onRename={(nextTitle) => {
-            if (activeSessionId != null) handleRenameSession(activeSessionId, nextTitle)
-          }}
-          onArchive={() => {
-            if (activeSessionId != null) handleArchiveSession(activeSessionId)
-          }}
-          onRestore={() => {
-            if (activeSessionId != null) handleRestoreSession(activeSessionId)
-          }}
-          onDelete={() => {
-            if (activeSessionId != null) handleDeleteSession(activeSessionId)
-          }}
-        />
-        <div className="relative flex min-h-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{conversation}</div>
+      <div className="relative flex min-w-0 flex-1">
+        <div ref={workAreaRef} className="relative flex min-w-0 flex-1">
+          <div
+            ref={chatPanelRef}
+            tabIndex={-1}
+            className="flex min-w-0 flex-1 flex-col outline-none"
+          >
+            <AgentChatHeaderBar
+              {...headerProps}
+              browserOpen={effectiveSidebarOpen}
+              onToggleBrowser={handleToggleBrowser}
+            />
+            <div className="flex min-h-0 flex-1 flex-col">{conversation}</div>
+          </div>
           <SessionInspectorPane
-            presentation={!effectiveSidebarOpen && windowWidth >= 1060 ? 'push' : 'overlay'}
+            presentation={inspectorFloating ? 'overlay' : 'push'}
+            overlayClassName="top-11"
           />
         </div>
-      </div>
-      {effectiveSidebarOpen && (
-        <>
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={t('browserPane.title')}
-            onPointerDown={startResizeDrag}
-            className="w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-coral/40"
-          />
+        {effectiveSidebarOpen && (
           <aside
-            style={{ width: sidebarWidth }}
-            className="flex min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]"
+            aria-label={t('browserPane.title')}
+            data-floating={browserFloating || undefined}
+            style={{
+              width: sidebarWidth,
+              maxWidth: `calc(100% - ${browserFloating ? 48 : CHAT_MIN_WIDTH}px)`
+            }}
+            className={cn(
+              'flex min-h-0 shrink-0 flex-col border-l border-[var(--hairline)]',
+              browserFloating
+                ? 'absolute bottom-0 right-0 top-11 z-30 bg-ink-1 [box-shadow:var(--pop-shadow)]'
+                : 'relative'
+            )}
           >
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('browserPane.title')}
+              onPointerDown={startResizeDrag}
+              className="absolute inset-y-0 -left-1 z-10 w-1 cursor-col-resize transition-colors duration-fast hover:bg-coral/40"
+            />
             <ManagedBrowserPane
               mode="sidebar"
               onClose={closeBrowserSidebar}
@@ -513,8 +547,8 @@ function AgentViewLayoutInner(): React.ReactElement {
               onOpenConnectors={handleOpenConnectors}
             />
           </aside>
-        </>
-      )}
+        )}
+      </div>
     </div>
   )
 }

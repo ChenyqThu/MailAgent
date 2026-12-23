@@ -132,14 +132,14 @@ function ConnectorQuickRow({
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            'block truncate text-meta font-medium',
+            'block truncate text-aux font-medium',
             sessionMuted ? 'text-ink-fg-3 line-through' : 'text-ink-fg-1'
           )}
         >
           {connector.display_name}
         </span>
         {toolLine !== null ? (
-          <span className="block truncate text-micro text-ink-fg-3">{toolLine}</span>
+          <span className="block truncate text-aux text-ink-fg-3">{toolLine}</span>
         ) : null}
       </span>
       {connected && connector.enabled && onToggleSessionMute && (
@@ -148,10 +148,10 @@ function ConnectorQuickRow({
           aria-pressed={sessionMuted}
           onClick={onToggleSessionMute}
           className={cn(
-            'shrink-0 rounded-[var(--r-ctl)] border px-2 py-0.5 text-aux transition-colors duration-fast',
+            'shrink-0 rounded-[var(--r-ctl)] px-2 py-0.5 text-aux transition-colors duration-fast',
             sessionMuted
-              ? 'border-coral/50 bg-coral/12 text-coral'
-              : 'border-ink-border-soft text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg'
+              ? 'bg-coral/12 text-coral'
+              : 'bg-ink-fg/[0.06] text-ink-fg-1 hover:bg-ink-fg/10 hover:text-ink-fg'
           )}
         >
           {sessionMuted ? t('chat.connectors.sessionPaused') : t('chat.connectors.sessionPause')}
@@ -160,7 +160,7 @@ function ConnectorQuickRow({
       <button
         type="button"
         onClick={onManage}
-        className="shrink-0 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-micro text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+        className="shrink-0 rounded-[var(--r-ctl)] px-1.5 py-0.5 text-aux text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
       >
         {t('chat.connectors.manage')}
       </button>
@@ -227,7 +227,7 @@ export function ConnectorQuickContent({
         </div>
       )}
       {/* 审批纪律摆在面板底部：开一个 connector ≠ 放行它的写操作。 */}
-      <p className="mt-1 border-t border-ink-border-soft px-3 pb-0.5 pt-1.5 text-micro leading-snug text-ink-fg-3">
+      <p className="mt-1 border-t border-ink-border-soft px-3 pb-0.5 pt-1.5 text-aux leading-snug text-ink-fg-3">
         {t('chat.connectors.approvalHint')}
       </p>
     </>

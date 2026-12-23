@@ -17,7 +17,8 @@ import {
   isMatterScopedAgentId,
   isoMs,
   matterSessionTimeline,
-  mergeMemberTimeline
+  mergeMemberTimeline,
+  recordTab
 } from '../../../src/shared/components/agents/team/teamTimeline'
 
 function makeRun(over: Partial<AgentRunHistoryItem> = {}): AgentRunHistoryItem {
@@ -148,6 +149,24 @@ describe('mergeMemberTimeline — 穿插排序', () => {
       sessions: [makeSession({ id: 100, updated_at: t2 })]
     })
     expect(entries.map((e) => e.key)).toEqual(['run:3', 'session:100', 'run:1'])
+  })
+})
+
+describe('recordTab — 一条记录归「对话」还是「执行」', () => {
+  test('只有用户以它身份开的会话进「对话」；它自己跑的会话和执行都进「执行」', () => {
+    const entries = mergeMemberTimeline({
+      agentId: 'a1',
+      runs: [makeRun({ jobId: 1 })],
+      sessions: [
+        makeSession({ id: 100, agent_id: 'a1', origin: 'agent' }),
+        makeSession({ id: 101, agent_id: 'a1', origin: 'team' })
+      ]
+    })
+    expect(Object.fromEntries(entries.map((e) => [e.key, recordTab(e)]))).toEqual({
+      'run:1': 'record',
+      'session:100': 'record',
+      'session:101': 'chat'
+    })
   })
 })
 

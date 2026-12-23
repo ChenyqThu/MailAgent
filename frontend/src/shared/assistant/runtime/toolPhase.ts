@@ -38,7 +38,9 @@ export interface ToolPhaseInput {
   readonly approval?:
     | { readonly approved?: boolean | undefined; readonly resolution?: string | undefined }
     | undefined
-  readonly status?: { readonly type?: string | undefined } | undefined
+  readonly status?:
+    | { readonly type?: string | undefined; readonly reason?: string | undefined }
+    | undefined
 }
 
 /** A tool-call part paused at an (unresolved) approval gate. Awaiting = an approval object
@@ -73,6 +75,19 @@ export function deriveToolPhase(part: ToolPhaseInput): ToolPhase {
   if (part.result !== undefined && part.result !== null) return 'done'
   if (part.status?.type === 'complete') return 'done'
   return argsStillStreaming(part.argsText) ? 'streaming-args' : 'executing'
+}
+
+/** The turn was stopped while this call was still open, so no result will ever arrive. assistant-ui
+ *  reports such a message as `requires-action / tool-calls`. A call that went through an approval
+ *  gate is excluded: an approved one is executing on the server after this stream ended. */
+export function isToolStopped(part: ToolPhaseInput): boolean {
+  return (
+    part.status?.type === 'requires-action' &&
+    part.status.reason === 'tool-calls' &&
+    !part.approval &&
+    part.isError !== true &&
+    (part.result === undefined || part.result === null)
+  )
 }
 
 /** Terminal phases. A part that never streamed through this client (history replay: only a

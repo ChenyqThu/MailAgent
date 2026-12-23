@@ -602,14 +602,14 @@ async def admin_system_alerts(
             alerts.append({
                 "level": "critical", "source": "davmail",
                 "title": "DavMail login expired",
-                "message": "DavMail sign-in has expired; re-authenticate in Settings → Accounts → DavMail.",
+                "message": "DavMail sign-in has expired; re-authenticate in Settings → Accounts & Sync → Mail account & connection.",
                 "ts": probe_at,
             })
         elif auth_level == "warning":
             alerts.append({
                 "level": "warning", "source": "davmail",
                 "title": "DavMail login expiring",
-                "message": f"DavMail sign-in expires in {days_left:.1f} days; re-authenticate in Settings → Accounts → DavMail.",
+                "message": f"DavMail sign-in expires in {days_left:.1f} days; re-authenticate in Settings → Accounts & Sync → Mail account & connection.",
                 "ts": probe_at,
             })
         if health["throttle_events_5min"] >= 3:

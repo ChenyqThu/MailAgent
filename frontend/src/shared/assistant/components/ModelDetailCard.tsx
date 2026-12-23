@@ -80,7 +80,7 @@ function SectionTitle({ bar, children }: { bar: string; children: string }): Rea
   return (
     <div className="mb-1 flex items-center gap-1.5">
       <span className={cn('h-3 w-[3px] shrink-0 rounded-full', bar)} />
-      <span className="text-micro font-medium text-ink-fg-2">{children}</span>
+      <span className="text-aux font-medium text-ink-fg-2">{children}</span>
     </div>
   )
 }
@@ -88,7 +88,7 @@ function SectionTitle({ bar, children }: { bar: string; children: string }): Rea
 /** `label ····· value` 的一行（lobe 的 `alwaysShowAction` 行）。 */
 function FactRow({ label, value }: { label: string; value: string }): React.JSX.Element {
   return (
-    <div className="flex items-baseline gap-2 py-0.5 text-micro">
+    <div className="flex items-baseline gap-2 py-0.5 text-aux">
       <span className="shrink-0 text-ink-fg-3">{label}</span>
       <span className="min-w-0 flex-1 border-b border-dashed border-ink-border-soft" />
       <span className="shrink-0 font-mono text-ink-fg-1">{value}</span>
@@ -159,18 +159,18 @@ export function ModelDetailCard({
             protocol={protocol}
             className="size-[18px] shrink-0"
           />
-          <span className="min-w-0 flex-1 truncate text-meta font-medium text-ink-fg">
+          <span className="min-w-0 flex-1 truncate text-aux font-medium text-ink-fg">
             {meta.displayName}
           </span>
           {meta.deprecated && (
-            <span className="shrink-0 rounded bg-warn/15 px-1 text-micro text-warn">
+            <span className="shrink-0 rounded bg-warn/15 px-1 text-aux text-warn">
               {t('chat.composer.modelCard.deprecated')}
             </span>
           )}
         </div>
 
         {meta.description && (
-          <p className="whitespace-pre-wrap text-micro leading-relaxed text-ink-fg-2">
+          <p className="whitespace-pre-wrap text-aux leading-relaxed text-ink-fg-2">
             {meta.description}
           </p>
         )}
@@ -201,7 +201,7 @@ export function ModelDetailCard({
                 <span
                   key={key}
                   className={cn(
-                    'flex items-center gap-1 rounded px-1.5 py-0.5 text-micro leading-none',
+                    'flex items-center gap-1 rounded px-1.5 py-0.5 text-aux leading-none',
                     tint
                   )}
                 >
@@ -219,7 +219,7 @@ export function ModelDetailCard({
             {priceRows.map(({ labelKey, value }) => (
               <FactRow key={labelKey} label={t(labelKey)} value={formatPrice(value)} />
             ))}
-            <p className="pt-0.5 text-micro text-ink-fg-3">
+            <p className="pt-0.5 text-aux text-ink-fg-3">
               {t('chat.composer.modelCard.priceUnit')}
             </p>
           </div>
@@ -241,7 +241,7 @@ export function ModelDetailCard({
 
         {/* 🔴 来源如实注明：normalized 命中时这些数字是**按归一化 id 推断**的厂商官方值，
             不是这家中转的真实配额。别让用户把它当权威。 */}
-        <p className="border-t border-ink-border-soft pt-1.5 text-micro leading-snug text-ink-fg-3">
+        <p className="border-t border-ink-border-soft pt-1.5 text-aux leading-snug text-ink-fg-3">
           {t('chat.composer.modelCard.source', { provider: meta.catalogProviderName })}
           {meta.match === 'normalized' &&
             ` · ${t('chat.composer.modelCard.inferred', { id: meta.matchedModelId })}`}

@@ -174,7 +174,7 @@ def _notify_release(db_path: str, binding: ReleaseBinding, scheduled: ScheduledS
             payload={
                 "release_hit_id": binding.hit_id,
                 "schedule_id": scheduled.schedule_id,
-                "link": {"type": "route", "to": "/settings", "search": {"tab": "ai"}},
+                "link": {"type": "route", "to": "/settings", "search": {"tab": "ai", "section": "rules"}},
             },
         )
     except Exception as exc:  # noqa: BLE001 — 通知落库失败不影响已经排上的信

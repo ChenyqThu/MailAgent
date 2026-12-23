@@ -156,7 +156,27 @@ const DATA: Record<string, string[]> = {
     'Vendor contract questions',
     'About the launch checklist',
     'Launch group',
-    'Release helper run'
+    'Release helper run',
+    // lib/chat.ts
+    'Release notes draft',
+    '整理客户访谈记录',
+    'A very long conversation title about pricing, onboarding, partner briefing and every open dependency',
+    'Budget follow-up',
+    '周报素材',
+    // lib/agents.ts
+    '发布说明再短一点',
+    '还没进台账的一次执行'
+  ],
+  成员: ['Meeting briefer', 'Spring launch watcher for every regional partner and open dependency'],
+  运行: [
+    // lib/agents.ts
+    '写好了发布说明，等你批准',
+    'Collected the open release items across pricing, onboarding, partner briefing and every regional dependency, then drafted a note for the team',
+    '没有新的未完成项',
+    '手动试跑一次',
+    '合并了 2 组重复联系人',
+    '更新了 6 位联系人的画像',
+    '同步 12 个项目'
   ],
   报告: [
     'Three messages need a reply',

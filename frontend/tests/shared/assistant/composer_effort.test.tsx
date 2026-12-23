@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// WP-16b effort 接线 —— 面板侧状态（useComposerEffort）+ composer 菜单（EffortPicker）+
+// 思考强度 —— 面板侧状态（useComposerEffort）+ 模型弹层底部的滑块 +
 // **请求体到底带不带 `effort` 键**（16a 的硬契约，本文件最后一组是它的 wire 闸）。
 //
 // 覆盖的契约（每条都是「改错了用户会中招」的那种）：
@@ -13,7 +13,7 @@
 //   3. **切模型档位子集跟着变**：manual 族 Claude 有「不思考」、adaptive 族（opus-5/fable）没有
 //      （那类模型不带 thinking 参数也会自发思考，给 none 是撒谎）。
 //   4. **pref 跨模型的收敛**：全局 pref 落到新模型没有的档时向下取最近可选档（不是跳回默认）。
-//   5. **不撒谎**：passthroughUnknown 时菜单里有一句 hedge；模型没有 reasoning 能力时触发器灰掉。
+//   5. **不撒谎**：passthroughUnknown 时弹层里有一句 hedge；模型没有 reasoning 能力时滑块灰掉。
 
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
@@ -31,7 +31,7 @@ import i18n from '@shared/i18n'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import type { ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
-import { EffortPicker } from '@shared/assistant/components/EffortPicker'
+import { ModelPicker } from '@shared/assistant/components/ModelPicker'
 import { ThreadComposer } from '@shared/assistant/components/composer'
 import { resolveEffortTier, useComposerEffort } from '@shared/hooks/useComposerEffort'
 import type { ComposerModelOption } from '@shared/hooks/useComposerModels'
@@ -194,7 +194,9 @@ describe('useComposerEffort — 请求体值与档位集', () => {
   })
 })
 
-// ── 3. 菜单 ────────────────────────────────────────────────────────────────────
+// ── 3. 弹层底部的滑块 ────────────────────────────────────────────────────────────
+
+const onModelChange = vi.fn()
 
 function PickerHarness({
   model,
@@ -204,66 +206,79 @@ function PickerHarness({
   models: ComposerModelOption[]
 }): React.JSX.Element {
   const effort = useComposerEffort({ model, availableModels: models })
-  return <EffortPicker control={effort.control} variant="icon" />
+  return (
+    <ModelPicker
+      controls={controls({ model, availableModels: models, onModelChange, effort: effort.control })}
+      variant="chip"
+    />
+  )
 }
 
-describe('EffortPicker — 档位随模型', () => {
+const trigger = (): HTMLElement => document.querySelector('[data-composer-picker="model"]')!
+const openPicker = (): void => {
+  fireEvent.click(trigger())
+}
+const slider = (): HTMLElement => screen.getByRole('slider', { name: i18n.t('chat.effort.label') })
+/** 从最低档一格一格往右，读出每一格的档位名。 */
+function tiersOnSlider(): (string | null)[] {
+  fireEvent.keyDown(slider(), { key: 'Home' })
+  const seen = [slider().getAttribute('aria-valuetext')]
+  for (let i = 0; i < 6; i++) {
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' })
+    const now = slider().getAttribute('aria-valuetext')
+    if (now === seen.at(-1)) break
+    seen.push(now)
+  }
+  return seen
+}
+
+describe('思考强度滑块 — 档位随模型', () => {
   test('manual 族 Claude 有「不思考」，adaptive 族（opus-5）没有', () => {
     const { unmount } = render(<PickerHarness model={SONNET.ref} models={[SONNET]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    expect(screen.getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual([
-      expect.stringContaining(T('none')),
-      expect.stringContaining(T('low')),
-      expect.stringContaining(T('medium')),
-      expect.stringContaining(T('high'))
-    ])
+    openPicker()
+    expect(tiersOnSlider()).toEqual([T('none'), T('low'), T('medium'), T('high')])
     unmount()
 
+    localStorage.clear()
     render(<PickerHarness model={OPUS5.ref} models={[OPUS5]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    const labels = screen.getAllByRole('menuitemradio').map((b) => b.textContent ?? '')
-    expect(labels.some((l) => l.includes(T('none')))).toBe(false)
-    expect(labels).toHaveLength(5) // low / medium / high / xhigh / max
+    openPicker()
+    expect(tiersOnSlider()).toEqual([T('low'), T('medium'), T('high'), T('xhigh'), T('max')])
   })
 
-  test('🔴 切模型 → 档位子集当场跟随（同一个挂载里 rerender，不是换组件）', () => {
+  test('🔴 弹层开着时切模型 → 档位当场跟随（同一个挂载里 rerender，不是换组件）', () => {
     const { rerender } = render(<PickerHarness model={SONNET.ref} models={[SONNET, GEMINI]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(4) // none/low/medium/high
-    fireEvent.keyDown(document, { key: 'Escape' })
-
+    openPicker()
+    expect(slider().getAttribute('aria-valuemax')).toBe('3') // none/low/medium/high
     rerender(<PickerHarness model={GEMINI.ref} models={[SONNET, GEMINI]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    const labels = screen.getAllByRole('menuitemradio').map((b) => b.textContent ?? '')
-    expect(labels).toHaveLength(3) // low/medium/high
-    expect(labels.some((l) => l.includes(T('none')))).toBe(false)
+    expect(slider().getAttribute('aria-valuemax')).toBe('2')
+    expect(tiersOnSlider()).toEqual([T('low'), T('medium'), T('high')])
   })
 
-  test('默认档标注「默认」，且选中的是它（pref 空）', () => {
+  test('默认档标注「默认」，且选中的是它（pref 空）；换一档标注就没了，刻度还在', () => {
     render(<PickerHarness model={GEMINI.ref} models={[GEMINI]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    const checked = screen
-      .getAllByRole('menuitemradio')
-      .filter((b) => b.getAttribute('aria-checked') === 'true')
-    expect(checked).toHaveLength(1)
-    expect(checked[0].textContent).toContain(T('low'))
-    expect(checked[0].textContent).toContain(i18n.t('chat.effort.default'))
+    openPicker()
+    expect(slider().getAttribute('aria-valuetext')).toBe(T('low'))
+    expect(screen.getByText(i18n.t('chat.effort.default'))).toBeTruthy()
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' })
+    expect(slider().getAttribute('aria-valuetext')).toBe(T('medium'))
+    expect(screen.queryByText(i18n.t('chat.effort.default'))).toBeNull()
+    expect(document.querySelectorAll('[data-default]')).toHaveLength(1)
   })
 
-  test('选一档 → 菜单收起、选中态转移、pref 落盘', async () => {
+  test('左右键调档 → pref 落盘、触发按钮跟着变、弹层不关、模型不动', () => {
     render(<PickerHarness model={SONNET.ref} models={[SONNET]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(T('high')) }))
-    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    openPicker()
+    expect(trigger().textContent).toContain(T('medium'))
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' })
     expect(localStorage.getItem(EFFORT_PREF_KEY)).toBe('high')
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    const checked = screen
-      .getAllByRole('menuitemradio')
-      .filter((b) => b.getAttribute('aria-checked') === 'true')
-    expect(checked[0].textContent).toContain(T('high'))
+    expect(trigger().textContent).toContain(T('high'))
+    fireEvent.keyDown(slider(), { key: 'ArrowLeft' })
+    expect(localStorage.getItem(EFFORT_PREF_KEY)).toBe('medium')
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(onModelChange).not.toHaveBeenCalled()
   })
 
-  test('🔴 模型没有 reasoning 能力 → 触发器灰掉（disabled + 「不支持」tooltip），点不开', () => {
+  test('🔴 模型没有 reasoning 能力 → 滑块置灰并写明原因，调不动；触发按钮上没有档位字', () => {
     const dumb = option({
       ref: 'openai:gpt-4o',
       providerId: 'openai',
@@ -271,13 +286,15 @@ describe('EffortPicker — 档位随模型', () => {
       capabilities: { reasoning: false }
     })
     render(<PickerHarness model={dumb.ref} models={[dumb]} />)
-    const trigger = screen.getByLabelText(i18n.t('chat.effort.label')) as HTMLButtonElement
-    expect(trigger.disabled).toBe(true)
-    fireEvent.click(trigger)
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(trigger().textContent).toBe('gpt-4o')
+    openPicker()
+    expect(slider().hasAttribute('data-disabled')).toBe(true)
+    expect(screen.getByText(i18n.t('chat.effort.unsupported'))).toBeTruthy()
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' })
+    expect(localStorage.getItem(EFFORT_PREF_KEY)).toBeNull()
   })
 
-  test('passthroughUnknown → 菜单底部有 hedge（不声称档位一定生效）', () => {
+  test('passthroughUnknown → 弹层底部有 hedge（不声称档位一定生效）', () => {
     const relayClaude = option({
       ref: 'crs:claude-opus-5[1m]',
       providerId: 'crs',
@@ -285,98 +302,30 @@ describe('EffortPicker — 档位随模型', () => {
       protocol: 'openai-compatible'
     })
     render(<PickerHarness model={relayClaude.ref} models={[relayClaude]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
+    openPicker()
     expect(screen.getByText(i18n.t('chat.effort.hedge'))).toBeTruthy()
   })
 
   test('同族直通（sonnet @ anthropic）→ 不摆 hedge', () => {
     render(<PickerHarness model={SONNET.ref} models={[SONNET]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
+    openPicker()
     expect(screen.queryByText(i18n.t('chat.effort.hedge'))).toBeNull()
   })
-})
 
-// ── 3b. 08-06 owner dogfood ②：四格信号图标 ───────────────────────────────────────
-//
-// owner 原话：「Effort 的按钮，最好都是固定浅灰色四格信号 icon，根据不同 effort 级别，高亮不同
-// 格数，而不是不显示，这样 effort 低的时候，icon 就很小，显得不整齐。」
-//
-// 覆盖的契约：
-//   1. **四格恒画**（不管哪一档、包括 disabled）—— 这是「显得不整齐」的修法本体：旧的 lucide
-//      Signal* 一族按档位少画格子，low 档时图标里只剩一根竖线。
-//   2. **点亮格数按 canonical 全集**（none=0 / low=1 / medium=2 / high=3 / xhigh=max=4）——
-//      刻意不按当前模型的可用子集：子集映射下同一个 medium 在 4 档模型上是 2 格、在 3 档模型上
-//      是 3 格，用户只换模型没改设置、信号强度却变了。
-//   3. **不适用（模型无 reasoning）→ 0 格亮**，但四个占位格照画（尺寸不跳）。
-const barsOf = (el: HTMLElement): number => Number(el.getAttribute('data-effort-bars'))
-/** 🔴 按 role 取触发器：菜单本身也带同一个 aria-label（`role="menu"`），
- *  菜单开着时 `getByLabelText` 会命中两个。 */
-const triggerIcon = (): HTMLElement =>
-  screen
-    .getByRole('button', { name: i18n.t('chat.effort.label') })
-    .querySelector('[data-effort-bars]') as HTMLElement
-
-describe('EffortPicker — 四格信号图标（08-06 ②）', () => {
-  test('🔴 四格恒画：任何档位下 rect 都是 4 个，外框尺寸不随档位变', () => {
-    render(<PickerHarness model={SONNET.ref} models={[SONNET]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    for (const item of screen.getAllByRole('menuitemradio')) {
-      const svg = item.querySelector('[data-effort-bars]') as SVGElement
-      expect(svg.querySelectorAll('rect')).toHaveLength(4)
-      expect(svg.getAttribute('viewBox')).toBe('0 0 24 24')
-    }
-    // 触发器（当前档 = sonnet 默认 medium）同样四格。
-    expect(triggerIcon().querySelectorAll('rect')).toHaveLength(4)
-  })
-
-  test('🔴 档位 → 点亮格数（canonical 全集）；未达档位的格子是浅灰占位不是不画', () => {
-    render(<PickerHarness model={OPUS5.ref} models={[OPUS5]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    const byTier = new Map(
-      screen
-        .getAllByRole('menuitemradio')
-        .map((b) => [b.textContent ?? '', b.querySelector('[data-effort-bars]') as HTMLElement])
-    )
-    const barsFor = (tier: string): number =>
-      barsOf([...byTier.entries()].find(([label]) => label.includes(T(tier)))![1])
-    expect(barsFor('low')).toBe(1)
-    expect(barsFor('medium')).toBe(2)
-    expect(barsFor('high')).toBe(3)
-    expect(barsFor('xhigh')).toBe(4)
-    expect(barsFor('max')).toBe(4) // 6 档塞 4 格的唯一碰撞，放在最顶上那对
-    // 占位格 = 同一颗 svg 里 fill-opacity 低的那些（不是缺席的 rect）。
-    const lowIcon = [...byTier.entries()].find(([label]) => label.includes(T('low')))![1]
-    const faint = [...lowIcon.querySelectorAll('rect')].filter(
-      (r) => Number(r.getAttribute('fill-opacity')) < 1
-    )
-    expect(faint).toHaveLength(3)
-  })
-
-  test('「不思考」= 0 格亮（与 low 的唯一区别）；模型无 reasoning → 同样 0 格，但四格照画', () => {
-    render(<PickerHarness model={SONNET.ref} models={[SONNET]} />)
-    fireEvent.click(screen.getByLabelText(i18n.t('chat.effort.label')))
-    const none = screen.getByRole('menuitemradio', { name: new RegExp(T('none')) })
-    expect(barsOf(none.querySelector('[data-effort-bars]') as HTMLElement)).toBe(0)
-    cleanup()
-
-    const dumb = option({
-      ref: 'openai:gpt-4o',
-      providerId: 'openai',
-      protocol: 'openai',
-      capabilities: { reasoning: false }
-    })
-    render(<PickerHarness model={dumb.ref} models={[dumb]} />)
-    expect(barsOf(triggerIcon())).toBe(0)
-    expect(triggerIcon().querySelectorAll('rect')).toHaveLength(4)
-  })
-
-  test('🔴 切模型不改档位时图标不跳（canonical 映射的全部理由）', () => {
+  test('只换模型不改档位时，触发按钮上的档位字不变', () => {
     localStorage.setItem(EFFORT_PREF_KEY, 'medium')
     const { rerender } = render(<PickerHarness model={SONNET.ref} models={[SONNET, OPUS5]} />)
-    const onSonnet = barsOf(triggerIcon()) // manual 族 4 档
+    expect(trigger().textContent).toContain(T('medium'))
     rerender(<PickerHarness model={OPUS5.ref} models={[SONNET, OPUS5]} />)
-    expect(barsOf(triggerIcon())).toBe(onSonnet) // adaptive 族 5 档，同一个 medium 同一个格数
-    expect(onSonnet).toBe(2)
+    expect(trigger().textContent).toContain(T('medium'))
+  })
+
+  test('悬停说明写全模型名和档位', async () => {
+    render(<PickerHarness model={SONNET.ref} models={[SONNET]} />)
+    fireEvent.mouseEnter(trigger().parentElement!)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
+      `模型 ${SONNET.displayName} · 思考强度 ${T('medium')}`
+    )
   })
 })
 
@@ -464,12 +413,9 @@ describe('Brain 布尔开关零残留', () => {
   })
 })
 
-// 🔴 右组控件序（owner 08-05 第三轮拍板：环 · effort · 模型 · 发送）。左组三颗与「模型贴着
-// 发送钮」分别由 composer_plus_menu / model_picker 的红线闸钉住，但那两处的 stub 都**不供给**
-// controls.effort，于是 effort 插在哪一位没有任何闸 —— 插到模型后面会同时打破 ModelPicker
-// right-0 弹层的算式前提（它按「倒数第二」算左缘）。这里补上那一格。
-describe('composer 右组控件序 — effort 在模型之前', () => {
-  test('真 ThreadComposer 里右组 = [effort][模型][发送]', () => {
+// 思考强度在模型弹层里，右组只剩两颗。
+describe('composer 右组控件序', () => {
+  test('真 ThreadComposer 里右组 = [模型][发送]，思考强度在模型弹层里', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
     const stub: ChatComposerControls = controls({
       effort: {
@@ -493,10 +439,11 @@ describe('composer 右组控件序 — effort 在模型之前', () => {
     const group = container.querySelector('div.ml-auto')
     expect(group).toBeTruthy()
     const buttons = Array.from(group!.querySelectorAll('button'))
-    // send/cancel 同一时刻只渲染一个 → [effort, 模型, 发送]。
-    expect(buttons).toHaveLength(3)
-    expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.effort.label')))).toBe(0)
-    expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.composer.model')))).toBe(1)
+    // send/cancel 同一时刻只渲染一个 → [模型, 发送]。
+    expect(buttons).toHaveLength(2)
+    expect(buttons.indexOf(screen.getByLabelText(i18n.t('chat.composer.model')))).toBe(0)
+    fireEvent.click(buttons[0]!)
+    expect(screen.getByRole('slider', { name: i18n.t('chat.effort.label') })).toBeTruthy()
   })
 })
 

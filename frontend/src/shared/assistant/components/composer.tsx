@@ -1,7 +1,7 @@
 // chat-panel P4 Phase 01 + composer-parity — thread composer (assistant-ui ComposerPrimitive).
 //
 // MailAgent-token composer: 一个圆角框（ComposerFrame）里竖排三层 —— 附件/引用 chips 在最上、
-// 文本输入居中、工具条在最下（左边入口菜单，右边 模型 / effort / 发送）。While the thread is
+// 文本输入居中、工具条在最下（左边入口菜单，右边 模型 / 发送）。While the thread is
 // running the Send swaps to a Cancel (stop generating) via ThreadPrimitive.If.
 // ComposerPrimitive.Send is auto-disabled on empty input.
 //
@@ -14,12 +14,10 @@
 // notion-agent thread, or a bare test render) the toolbar shows only send/cancel, byte-identical in
 // behaviour to the Phase 01 text-only composer.
 //
-// 08-05 WP-13+16b — 工具条重组（owner 参照 Notion composer，prd「composer 工具条布局」）：
-//   左组 `[+（附件 / 引用邮件）] [滑块（connector / skill 快捷配置）] [授权模式]`
-//   右组 `[context 环] [effort] [模型] [发送]`
-// 两处删除：独立的 `@` 钮（并进「+」）、Brain 布尔开关（被 effort 档位菜单取代 —— 见
-// EffortPicker 文件头；`body.thinking` 自此不再由任何 UI 发出，gateway 的 legacy 分支仍在，
-// island resume 回放冻结的 originalBody 需要它）。
+// 工具条：左组 `[+（附件 / 引用邮件）] [滑块（外部连接 / 技能）] [授权模式]`，
+//          右组 `[context 环] [模型和思考强度] [发送]`。
+// 没有 Brain 布尔开关：`body.thinking` 不由任何 UI 发出，gateway 的 legacy 分支仍在，
+// island resume 回放冻结的 originalBody 需要它。
 
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -46,8 +44,11 @@ import { ApprovalModePicker } from './ApprovalModePicker'
 import { ComposerPlusMenu } from './ComposerPlusMenu'
 import { ComposerToolsMenu } from './ComposerToolsMenu'
 import { ContextUsageRing } from './ContextUsageRing'
-import { EffortPicker } from './EffortPicker'
 import { ModelPicker } from './ModelPicker'
+
+/** 和 `Chip` 同一副样子；图片附件要放缩略图，高度不固定，所以不直接用它。 */
+const COMPOSER_CHIP =
+  'inline-flex min-w-0 items-center gap-1.5 rounded-[var(--r-tag)] bg-ink-fg/[0.06] px-2 py-0.5 text-aux text-ink-fg-1'
 
 /** One pending-attachment chip. An image chip swaps the paperclip for a thumbnail of the file
  *  itself (objectURL over attachment.file — the adapter's prepared data URL isn't exposed here),
@@ -72,12 +73,7 @@ function ComposerAttachmentChip({
     return (): void => URL.revokeObjectURL(thumbUrl)
   }, [thumbUrl])
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1 rounded-md border border-ink-border bg-ink-3 px-2 py-1 text-meta text-ink-fg-1',
-        maxWidthClass
-      )}
-    >
+    <span className={cn(COMPOSER_CHIP, thumbUrl !== null && 'pl-0.5', maxWidthClass)}>
       {thumbUrl !== null ? (
         // 点击图本身放大（role/tabIndex，而不是外面套一层 <button>：chip 里已有 Remove 按钮，
         // 图再包一层会多一个嵌套的可聚焦盒子）。
@@ -94,22 +90,22 @@ function ComposerAttachmentChip({
               onPreview(thumbUrl)
             }
           }}
-          className="h-9 w-9 shrink-0 cursor-zoom-in rounded-md border border-ink-border bg-ink-1 object-cover"
+          className="h-9 w-9 shrink-0 cursor-zoom-in rounded-[var(--r-tag)] bg-ink-1 object-cover"
         />
       ) : (
-        <Paperclip size={11} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
+        <Paperclip size={13} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
       )}
       <span className="truncate">{attachment.name}</span>
       {attachment.file && (
-        <span className="shrink-0 font-mono text-micro text-ink-fg-3">
+        <span className="shrink-0 text-meta tabular-nums text-ink-fg-3">
           {formatAttachmentSize(attachment.file.size)}
         </span>
       )}
       <AttachmentPrimitive.Remove
-        aria-label="remove"
-        className="shrink-0 text-ink-fg-3 hover:text-ink-fg"
+        aria-label={t('chat.attachment.remove')}
+        className="shrink-0 text-ink-fg-2 hover:text-ink-fg"
       >
-        <X size={11} strokeWidth={2.5} />
+        <X size={12} strokeWidth={2} />
       </AttachmentPrimitive.Remove>
     </span>
   )
@@ -172,8 +168,8 @@ function ChatAttachmentLibraryNotice(): React.JSX.Element | null {
   return (
     // w-full：这是 flex-wrap 行里的一员，占满一行才不会和 chips 挤在一起（框跟着长高的
     // 结构因此保持不变，见下面 ComposerFrame 的注释）。
-    <div className="flex w-full items-center gap-1.5 text-meta text-ink-fg-3">
-      <Archive size={11} strokeWidth={2} className="shrink-0" />
+    <div className="flex w-full items-center gap-1.5 text-aux text-ink-fg-3">
+      <Archive size={13} strokeWidth={2} className="shrink-0" />
       <span className="min-w-0 flex-1 truncate">{t('library.chip.composerNotice')}</span>
       <button
         type="button"
@@ -237,11 +233,8 @@ function ComposerChipRow({
       {leadingChips}
       {controls &&
         mentionList.map((m) => (
-          <span
-            key={`m-${m.internal_id}`}
-            className="inline-flex max-w-[200px] items-center gap-1 rounded-md border border-ink-border bg-ink-3 px-2 py-1 text-meta text-ink-fg-1"
-          >
-            <AtSign size={11} strokeWidth={2} className="shrink-0 text-coral" />
+          <span key={`m-${m.internal_id}`} className={cn(COMPOSER_CHIP, 'max-w-[200px]')}>
+            <AtSign size={13} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
             <span className="truncate">{m.subject || `#${m.internal_id}`}</span>
             <button
               type="button"
@@ -276,9 +269,7 @@ function ComposerChipRow({
  *  （粘贴另有两条既有通路：邮件面在 ComposerPrimitive.Input 内置、通用面把 onPaste 挂在这个
  *  dropzone 上经 rest 透传 —— 两条都不经过本层的布局，改框不动数据路径）。
  *
- *  🔴 皮肤留给调用方而不是收进来：通用面外面套的是 reactbits BorderGlow（彩虹边框卡，皮肤在
- *  那张卡上，这里只出内边距），邮件面自己画一张 v3 token 卡。把 BorderGlow 收进本层 == 给邮件
- *  面强加彩虹边框，那是另一件事。 */
+ *  皮肤留给调用方：通用面是无描边的浅灰底，邮件面是带描边的 v3 token 卡。 */
 export function ComposerFrame({
   className,
   controls,
@@ -360,8 +351,8 @@ export function ThreadComposer(): React.JSX.Element {
         }
       }}
       // 0813 — 底色从 ink-2 降到 ink-1（= 消息区 ThreadPrimitive.Root 的底色）：ink-2 让给了
-      // 里面那张 ComposerFrame 卡，于是「卡浮在对话底色上」与通用面（BorderGlow 卡 = ink-2
-      // 浮在内容板上）同构；顶部 hairline 保留，窄侧栏里仍需要这条结构线。
+      // 里面那张 ComposerFrame 卡，于是「卡浮在对话底色上」与通用面（浅灰卡浮在
+      // 内容板上）同构；顶部 hairline 保留，窄侧栏里仍需要这条结构线。
       className="border-t border-[var(--hairline)] bg-ink-1 px-3 py-2.5"
     >
       {/* issue #61 Lane 3 (A2) — drag&drop lands files on the same adapter pipeline as paste /
@@ -418,7 +409,7 @@ export function ThreadComposer(): React.JSX.Element {
           {controls && (
             <>
               {/* 08-05 WP-13 — 「+」= 往这轮对话里加内容：附件 + 引用邮件（原独立 @ 钮）。 */}
-              <ComposerPlusMenu variant="icon" mention />
+              <ComposerPlusMenu mention />
               {/* 08-05 WP-13 — 滑块 = 配置这轮能用哪些外部能力（外部连接 / 技能 / 去 AI 设置）。 */}
               <ComposerToolsMenu variant="icon" />
               {/* 07-16 — owner-global 授权模式切换（Manual/Accept Edits/Bypass；backend 持久化，
@@ -431,7 +422,6 @@ export function ThreadComposer(): React.JSX.Element {
             <ContextUsageRing />
             {/* 08-05 WP-16b — effort 档位（取代 Brain 布尔）。controls.effort 缺席（旧测试 /
                 只读线程）→ 整个不渲染，与引入前逐字一致。 */}
-            {controls?.effort && <EffortPicker control={controls.effort} variant="icon" />}
             {/* 08-04 W8 — 两个 composer 共用的模型选择器（icon variant）。 */}
             {controls && <ModelPicker controls={controls} variant="icon" />}
             {/* 🔴 排队模式下 `ComposerPrimitive.Send` 一律不渲染：它是 `type="button"` 直调 send()

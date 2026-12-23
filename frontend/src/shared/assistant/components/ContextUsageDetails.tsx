@@ -74,8 +74,8 @@ export function ContextUsageDetails({
 
   return (
     <>
-      <p className="text-meta font-medium text-ink-fg">{t('chat.contextUsage.detailsTitle')}</p>
-      <p className="mt-0.5 text-micro text-ink-fg-3">{t('chat.contextUsage.detailsSubtitle')}</p>
+      <p className="text-aux font-medium text-ink-fg">{t('chat.contextUsage.detailsTitle')}</p>
+      <p className="mt-0.5 text-aux text-ink-fg-3">{t('chat.contextUsage.detailsSubtitle')}</p>
 
       {hasSegments && (
         <>
@@ -101,7 +101,7 @@ export function ContextUsageDetails({
               <li
                 key={s.key}
                 data-testid={`context-segment-${s.key}`}
-                className="flex items-center gap-2 text-micro"
+                className="flex items-center gap-2 text-aux"
               >
                 <span className={cn('size-1.5 shrink-0 rounded-full', SEGMENT_COLOR[s.key])} />
                 <span className="min-w-0 flex-1 truncate text-ink-fg-2">
@@ -124,7 +124,7 @@ export function ContextUsageDetails({
         </p>
       )}
 
-      <div className="mt-2 space-y-1 border-t border-ink-border-soft pt-2 text-micro">
+      <div className="mt-2 space-y-1 border-t border-ink-border-soft pt-2 text-aux">
         <TotalRow
           id="used"
           label={t('chat.contextUsage.totalUsed')}
@@ -151,21 +151,18 @@ export function ContextUsageDetails({
       {/* 08-06 ①：随短提示一起被删掉的两句诚实话，搬到这里。上限未知时**说出原因**（否则
           「怎么没有剩余」只能靠猜）；超限时如实说上限本身可能不对。 */}
       {typeof limit !== 'number' && (
-        <p
-          data-testid="context-limit-unknown"
-          className="mt-2 text-micro leading-snug text-ink-fg-3"
-        >
+        <p data-testid="context-limit-unknown" className="mt-2 text-aux leading-snug text-ink-fg-3">
           {t('chat.contextUsage.limitUnknown')}
         </p>
       )}
       {overflow && (
-        <p data-testid="context-overflow" className="mt-2 text-micro leading-snug text-warn">
+        <p data-testid="context-overflow" className="mt-2 text-aux leading-snug text-warn">
           {t('chat.contextUsage.overflowTip')}
         </p>
       )}
 
       {hasSegments && (
-        <p className="mt-2 text-micro leading-snug text-ink-fg-3">
+        <p className="mt-2 text-aux leading-snug text-ink-fg-3">
           {t('chat.contextUsage.estimateNote')}
           {estimateExceedsTotal ? ` ${t('chat.contextUsage.estimateExceeds')}` : ''}
         </p>

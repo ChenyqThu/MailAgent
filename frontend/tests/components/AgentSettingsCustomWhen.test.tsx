@@ -2,9 +2,9 @@
 //
 // P4a agent-config lane — 自定义 Agent「什么时候动」三档（design §8.3）：
 //   • trigger null 的行 → 默认落第一档「不定时 · 你找它才动」，排程编辑器整段收起、
-//     页头「立即运行」不出现（变异验证 ② 的落点：把收起条件改坏必红）。
+//     （变异验证 ② 的落点：把收起条件改坏必红）。
 //   • 第一档保存 → patch.trigger === null（🔴 'none' → null 的存储语义闸）。
-//   • 切「按时间」→ 排程编辑器与「立即运行」出现；保存 → 结构化 schedule trigger。
+//   • 切「按时间」→ 排程编辑器出现；保存 → 结构化 schedule trigger。
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -130,7 +130,7 @@ afterEach(() => {
 })
 
 describe('CustomAgentSettings「什么时候动」三档（变异 ②）', () => {
-  test('trigger null → 默认第一档：编辑器收起 + 页头无「立即运行」', () => {
+  test('trigger null → 默认第一档：编辑器收起', () => {
     render(createElement(CustomAgentSettings, { cfg: makeCfg({}) }), { wrapper: makeQcWrapper() })
     expect(
       screen.getByRole('button', { name: '不定时 · 你找它才动' }).getAttribute('aria-pressed')
@@ -139,7 +139,6 @@ describe('CustomAgentSettings「什么时候动」三档（变异 ②）', () =>
     expect(screen.getByTestId('when-manual-hint').textContent).toContain('「对话」')
     // 收起 = 排程编辑器整段不渲染（不是藏在 display:none 里）。
     expect(screen.queryByTestId('schedule-sentence')).toBeNull()
-    expect(screen.queryByRole('button', { name: '立即运行' })).toBeNull()
   })
 
   test('🔴 从「按时间」改回第一档保存 → patch.trigger === null（存储语义不动）', () => {
@@ -152,11 +151,10 @@ describe('CustomAgentSettings「什么时候动」三档（变异 ②）', () =>
     expect(mockSave.mock.calls[0][1].trigger).toBeNull()
   })
 
-  test('切「按时间」→ 排程编辑器与「立即运行」出现；保存产出结构化 schedule trigger', () => {
+  test('切「按时间」→ 排程编辑器出现；保存产出结构化 schedule trigger', () => {
     render(createElement(CustomAgentSettings, { cfg: makeCfg({}) }), { wrapper: makeQcWrapper() })
     fireEvent.click(screen.getByRole('button', { name: '按时间' }))
     expect(screen.getByTestId('schedule-sentence')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '立即运行' })).toBeTruthy()
     expect(screen.queryByTestId('when-manual-hint')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     expect(mockSave).toHaveBeenCalledTimes(1)
@@ -179,9 +177,8 @@ describe('CustomAgentSettings「什么时候动」三档（变异 ②）', () =>
 
 describe('从「调整上限」进来', () => {
   test('定位到每日运行上限并说明怎么做，只消费一次', async () => {
-    const { useAgentSettingsFieldIntent } = await import(
-      '../../src/shared/components/agents/navigation'
-    )
+    const { useAgentSettingsFieldIntent } =
+      await import('../../src/shared/components/agents/navigation')
     useAgentSettingsFieldIntent.getState().set({ agentId: 'my_custom', field: 'maxRunsPerDay' })
     render(createElement(CustomAgentSettings, { cfg: makeCfg({}) }), { wrapper: makeQcWrapper() })
     expect(await screen.findByText(/今天的次数用完了/)).toBeTruthy()
@@ -189,9 +186,8 @@ describe('从「调整上限」进来', () => {
   })
 
   test('别的 Agent 的定位不动', async () => {
-    const { useAgentSettingsFieldIntent } = await import(
-      '../../src/shared/components/agents/navigation'
-    )
+    const { useAgentSettingsFieldIntent } =
+      await import('../../src/shared/components/agents/navigation')
     useAgentSettingsFieldIntent.getState().set({ agentId: 'other', field: 'maxRunsPerDay' })
     render(createElement(CustomAgentSettings, { cfg: makeCfg({}) }), { wrapper: makeQcWrapper() })
     expect(screen.queryByText(/今天的次数用完了/)).toBeNull()

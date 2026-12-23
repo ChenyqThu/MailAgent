@@ -2,9 +2,8 @@
 
 import type { RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Search, X } from 'lucide-react'
 
-import { cn } from '@shared/lib/cn'
+import { SearchIcon, X } from '@shared/components/icons'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Button } from '@shared/components/ui/button'
 import { Kbd } from '@shared/components/ui/Kbd'
@@ -25,13 +24,8 @@ export function SessionSearchBox({
 }): React.ReactElement {
   const { t } = useTranslation()
   return (
-    <div className="relative">
-      <Search
-        size={13}
-        strokeWidth={1.75}
-        aria-hidden
-        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-fg-3"
-      />
+    <label className="flex h-[30px] items-center gap-2 rounded-[var(--r-ctl)] bg-[var(--surface-card)] pl-2.5 pr-1.5 focus-within:ring-2 focus-within:ring-coral/70">
+      <SearchIcon size={14} active={false} className="shrink-0 text-ink-fg-2" />
       <input
         ref={inputRef}
         type="text"
@@ -47,39 +41,41 @@ export function SessionSearchBox({
         }}
         placeholder={placeholder}
         aria-label={placeholder}
-        className={cn(
-          'h-8 w-full rounded-md pl-8 pr-8 text-body',
-          'input-surface border border-ink-border-soft text-ink-fg',
-          'placeholder:text-ink-fg-3 focus:outline-none focus:ring-1 focus:ring-c-accent/40'
-        )}
+        className="min-w-0 flex-1 bg-transparent text-body text-ink-fg outline-none placeholder:text-ink-fg-2"
       />
       {value !== '' ? (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           aria-label={t('sessions.clearSearch')}
           onClick={() => {
             onChange('')
             inputRef.current?.focus()
           }}
-          className="absolute right-1.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded text-ink-fg-3 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+          className="size-5 shrink-0 text-ink-fg-2 [&_svg]:size-3.5"
         >
-          <X size={12} strokeWidth={2} />
-        </button>
+          <X aria-hidden />
+        </Button>
       ) : (
-        <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">
-          <Kbd shortcut={shortcut} />
-        </span>
+        <Kbd
+          shortcut={shortcut}
+          className="shrink-0 border-0 bg-transparent p-0 pr-1 text-meta leading-none text-ink-fg-3 shadow-none"
+        />
       )}
-    </div>
+    </label>
   )
 }
 
 /** 搜索没有命中。 */
 export function SessionSearchEmpty({
   title,
+  clearLabel,
   onClear
 }: {
   title: string
+  /** 默认「清除搜索」。 */
+  clearLabel?: string
   onClear: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
@@ -88,7 +84,7 @@ export function SessionSearchEmpty({
       title={title}
       action={
         <Button variant="ghost" size="sm" onClick={onClear}>
-          {t('sessions.clearSearch')}
+          {clearLabel ?? t('sessions.clearSearch')}
         </Button>
       }
     />

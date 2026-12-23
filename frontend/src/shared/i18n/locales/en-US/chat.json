@@ -13,12 +13,10 @@
       "newChat": "New AI chat",
       "minimize": "Minimize",
       "newSession": "New chat",
-      "switchMode": "Switch display mode",
-      "modeFloating": "Floating",
-      "modeSidebar": "Sidebar",
-      "modeFullscreen": "Fullscreen",
+      "toFloating": "Switch to floating window",
+      "toSidebar": "Switch to sidebar",
+      "openPage": "Open in AI Chat",
       "modePopout": "Open in a separate window",
-      "collapse": "Hide sidebar",
       "history": "Chat history",
       "removeContext": "Remove email context",
       "removeTeamsContext": "Remove Teams conversation context",
@@ -92,7 +90,8 @@
       "statusOk": "Done",
       "statusError": "Failed",
       "statusDenied": "Rejected",
-      "statusExpired": "Approval expired"
+      "statusExpired": "Approval expired",
+      "statusStopped": "Stopped"
     },
     "toolTitle": {
       "email_list_filter": "Filter mailbox",
@@ -271,7 +270,7 @@
       }
     },
     "approvalDeck": {
-      "counter": "Pending approval ({current} / {total})",
+      "counter": "Awaiting approval {current} / {total}",
       "prev": "Previous",
       "next": "Next"
     },
@@ -318,7 +317,8 @@
         "web": "Web access: {level}",
         "connectors": "External services: {count}",
         "tools": "Allowed tools: {count}"
-      }
+      },
+      "error": "Could not call this agent"
     },
     "customAgentCard": {
       "titleCreate": "Create Custom Agent",
@@ -399,6 +399,8 @@
       "sourceUrl": "Source URL",
       "document": "Document",
       "version": "Version",
+      "file": "File ID",
+      "changeNote": "Change note",
       "agent": "Agent ID",
       "enabled": "Enabled",
       "reason": "Reason",
@@ -418,7 +420,57 @@
       "yes": "Yes",
       "no": "No",
       "empty": "(empty)",
-      "inherited": "(not specified; kept from the original email or draft)"
+      "inherited": "(not specified; kept from the original email or draft)",
+      "scripts": "Scripts",
+      "summary": "Summary",
+      "description": "Description",
+      "kind": "Type",
+      "type": "Category",
+      "item": "Task",
+      "progress": "Progress",
+      "resource": "Resource",
+      "stakeholder": "Person",
+      "patch": "Changes",
+      "itemId": "Task ID",
+      "progressId": "Progress entry ID",
+      "resourceId": "Resource ID",
+      "stakeholderId": "Person ID",
+      "targetMatter": "Target matter ID",
+      "happenedAt": "Happened at",
+      "refs": "Evidence",
+      "checklist": "Checklist",
+      "done": "Done",
+      "pinned": "Pinned",
+      "confirmed": "Confirmed",
+      "relation": "Relation",
+      "tier": "Importance",
+      "trigger": "Trigger",
+      "triggerId": "Trigger ID",
+      "actions": "Actions",
+      "model": "Model",
+      "timezone": "Time zone"
+    },
+    "approvalOperation": {
+      "create": "Create",
+      "update": "Edit",
+      "patch": "Edit",
+      "delete": "Delete",
+      "restore": "Restore",
+      "move": "Move",
+      "link": "Link",
+      "unlink": "Unlink",
+      "archive": "Archive",
+      "reopen": "Reopen",
+      "trash": "Move to trash",
+      "add_trigger": "Add a trigger",
+      "update_trigger": "Edit a trigger",
+      "remove_trigger": "Remove a trigger",
+      "set_trigger_enabled": "Turn a trigger on or off",
+      "set_actions": "Set follow-up actions",
+      "set_enabled": "Turn follow-up on or off",
+      "set_profile": "Set the follow-up agent",
+      "set_instructions": "Set follow-up instructions",
+      "set_model_override": "Set the follow-up model"
     },
     "approvalShell": {
       "countdown": "Expires in {time}",
@@ -449,7 +501,8 @@
       "rejectReasonLabel": "Reason for rejecting (optional)",
       "rejectReasonPlaceholder": "Say why, and what you want done instead",
       "rejectConfirm": "Confirm rejection",
-      "rejectBack": "Back"
+      "rejectBack": "Back",
+      "rejectedReason": "Reason: {reason}"
     },
     "toolError": {
       "connectorUnreachable": "Couldn't reach the external service. Check your network, or reconnect it in Settings → Tools & MCP.",
@@ -556,6 +609,11 @@
       "approve": "Approve & run",
       "emptyArgv": "(empty)",
       "writeMode": "Write mode: {mode}",
+      "mode": {
+        "overwrite": "Overwrite",
+        "append": "Append",
+        "create_new": "Create a new file"
+      },
       "exitCode": "Exit code {code}",
       "bytesWritten": "Wrote {bytes, plural, one {# byte} other {# bytes}}",
       "secretsInjected": "This run injected {count, plural, one {# stored secret} other {# stored secrets}} into the command's environment (names only — values never leave this machine):",
@@ -618,7 +676,18 @@
       "enabledYes": "Turned on right after publishing",
       "enabledNo": "Stays off after publishing",
       "replaceWarning": "This replaces the installed version; existing version trust becomes stale.",
-      "approve": "Publish"
+      "approve": "Publish",
+      "name": "Skill",
+      "filesLabel": "Files",
+      "tests": "Test cases",
+      "testKind": {
+        "positive": "Should trigger",
+        "negative": "Should not trigger",
+        "expected_output": "Expected output"
+      },
+      "testMissing": "{name} (missing)",
+      "published": "Published.",
+      "error": "The skill was not published"
     },
     "skillUninstallCard": {
       "title": "Uninstall skill",
@@ -887,7 +956,13 @@
         "deprecated": "Deprecated",
         "source": "Metadata from models.dev · {provider}",
         "inferred": "inferred from {id}"
-      }
+      },
+      "queue": "Add to queue",
+      "queueWhileAnswering": "Add to queue {sendKey} · {stopKey} to stop",
+      "stopFailed": "Couldn't stop the reply",
+      "modelTip": "Model {model}",
+      "modelTipWithEffort": "Model {model} · Thinking effort {tier}",
+      "modelVendors": "Model vendors"
     },
     "contextUsage": {
       "label": "Context usage {used}",
@@ -917,15 +992,15 @@
       "completed": "Context compacted",
       "failed": "Context compact failed",
       "notNeeded": "Context is already within the compact target",
-      "tokensBefore": "Before",
-      "tokensAfter": "After (estimated)",
-      "model": "Model",
-      "reason": "Reason",
       "reasonValue": {
         "manual": "Manual",
         "threshold": "Threshold",
         "overflow": "Overflow recovery"
-      }
+      },
+      "before": "Before {tokens}",
+      "after": "After about {tokens}",
+      "why": "Reason: {reason}",
+      "scope": "Compacted through message #{from} with {model}; messages from #{to} are kept as is"
     },
     "queuedInput": {
       "queued": "Will send after the current task finishes",
@@ -1034,7 +1109,8 @@
       "actionCount": "{action} ×{count}",
       "moreActions": "+{n} more",
       "showAllSteps": "Show all {count} steps",
-      "resultCount": "Returned {count} results"
+      "resultCount": "Returned {count} results",
+      "elapsed": "{duration}"
     },
     "spinnerVerbs": {
       "pool": [
@@ -1084,6 +1160,7 @@
       "previewUnavailable": "Preview unavailable",
       "openInBuiltInBrowser": "Open in built-in browser",
       "openInSystemBrowser": "Open in system browser",
+      "viewport": "Viewport",
       "viewportDesktop": "Desktop viewport",
       "viewportMobile": "Mobile viewport",
       "expandPreview": "Expand preview",
@@ -1130,12 +1207,13 @@
       "label": "Quick settings",
       "skills": "Skills",
       "summary": "{enabled}/{total}",
-      "settingsLink": "AI settings…",
+      "settingsLink": "Manage tools and skills",
       "skillsLoading": "Loading…",
       "skillsEmpty": "No skills available",
       "skillSaved": "Updated “{name}”",
       "skillSavedDetail": "Takes effect for the AI within ~15s",
-      "skillsLoadError": "Couldn't load the skill list"
+      "skillsLoadError": "Couldn't load the skill list",
+      "attach": "Add files or images"
     },
     "empty": {
       "noBackend": "AI service unavailable — check Settings"
@@ -1238,7 +1316,8 @@
       },
       "delete": {
         "title": "Delete file"
-      }
+      },
+      "noteLabel": "Note"
     },
     "artifactWriteCard": {
       "title": "Interactive artifact",
@@ -1251,7 +1330,8 @@
       "preview": "Preview",
       "openPreview": "Open interactive preview",
       "htmlSourceLabel": "HTML source",
-      "codeSourceLabel": "TSX component source"
+      "codeSourceLabel": "TSX component source",
+      "fileCount": "{count} files"
     },
     "standingRules": {
       "releasedBy": {
@@ -1357,6 +1437,9 @@
         "E_INVALID_ARG": "The rule did not pass validation. Adjust it and try again.",
         "generic": "The rule was not created. It can be retried."
       }
+    },
+    "sources": {
+      "label": "Sources:"
     }
   },
   "groupChat": {

@@ -19,7 +19,7 @@ import { cn } from '@shared/lib/cn'
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
 import { ShimmerText } from '@shared/components/ShimmerText'
 import { TranslatedBody } from '@shared/components/email/TranslatedBody'
-import { useToolElapsed, formatToolDuration } from '@shared/assistant/tools/generic/useToolElapsed'
+import { settledDuration, useToolElapsed } from '@shared/assistant/tools/generic/useToolElapsed'
 import { useInsideProcessTimeline } from '@shared/assistant/tools/generic/processTimelineContext'
 import { extractReasoningHeading } from '@shared/assistant/runtime/reasoningSummary'
 import { assistantMarkdownUrlTransform } from '@shared/assistant/tools/image/imageGenCard.lib'
@@ -42,8 +42,7 @@ export function MarkdownText({ text, status }: TextMessagePartProps): React.JSX.
 }
 
 export function ReasoningText({ text, status }: ReasoningMessagePartProps): React.JSX.Element {
-  const { t } = useTranslation()
-  const insideTimeline = useInsideProcessTimeline()
+  const { t, i18n } = useTranslation()
   const active = status?.type === 'running'
   const liveHeading = active ? extractReasoningHeading(text) : null
   // W3-① 折叠头耗时 —— 复用工具卡那口渲染器时钟（useToolElapsed）的三条契约，其中第一条最要紧：
@@ -65,26 +64,14 @@ export function ReasoningText({ text, status }: ReasoningMessagePartProps): Reac
   // 时长，reduced-motion 由它自带的 motion-reduce: 立即切。DESIGN §4.1「能 grid-rows 解决不上
   // GSAP」：无需测量高度/首挂载抑制，1fr 让流式思考文本继续自然增高，另白得 inert（折叠态子树
   // 退出 tab 序）。
-  // dogfood round-4 — render standalone reasoning as a VISUALLY DISTINCT collapsible block (rounded
-  // card + hairline border + tinted header); inside a TurnProcessGroup timeline rail, omit the
-  // outer card shell so reasoning sits flat along the rail without nested box-in-box chrome.
   return (
-    <div
-      className={
-        insideTimeline
-          ? 'min-w-0'
-          : 'my-1.5 min-w-0 overflow-hidden rounded-lg border border-[var(--hairline)] bg-ink-2'
-      }
-    >
+    <div className="min-w-0">
       <button
         type="button"
         onClick={() => {
           if (!active) setOpen((o) => !o)
         }}
-        className={cn(
-          'flex w-full items-center gap-1.5 text-left transition-colors duration-fast',
-          insideTimeline ? 'rounded-md px-1 py-1 hover:bg-ink-3/60' : 'px-2.5 py-1.5 hover:bg-ink-3'
-        )}
+        className="flex max-w-full items-center gap-1.5 rounded-[var(--r-tag)] py-1 text-left text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg"
         aria-expanded={shown}
       >
         <ChevronRight
@@ -99,9 +86,7 @@ export function ReasoningText({ text, status }: ReasoningMessagePartProps): Reac
             {shimmerOn ? (
               <ShimmerText text={t('chat.thinking.streaming')} className="shrink-0 text-aux" />
             ) : (
-              <span className="shrink-0 text-aux text-ink-fg-2">
-                {t('chat.thinking.streaming')}
-              </span>
+              <span className="shrink-0 text-aux">{t('chat.thinking.streaming')}</span>
             )}
             {liveHeading && (
               <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-2">
@@ -110,22 +95,15 @@ export function ReasoningText({ text, status }: ReasoningMessagePartProps): Reac
             )}
           </>
         ) : (
-          <span className="text-aux text-ink-fg-2">
+          <span className="text-aux tabular-nums">
             {elapsed === null
               ? t('chat.thinking.label')
-              : t('chat.thinking.duration', { duration: formatToolDuration(elapsed) })}
+              : t('chat.thinking.duration', { duration: settledDuration(elapsed, i18n.language) })}
           </span>
         )}
       </button>
       <CollapsibleRegion expanded={shown}>
-        <pre
-          className={cn(
-            'scrollbar-thin whitespace-pre-wrap break-words font-sans text-aux leading-relaxed',
-            insideTimeline
-              ? 'py-1 pl-4 pr-1 text-ink-fg-2'
-              : 'border-t border-[var(--hairline)] px-2.5 py-2 text-ink-fg-1'
-          )}
-        >
+        <pre className="scrollbar-thin whitespace-pre-wrap break-words pb-1.5 pl-[19px] font-sans text-aux leading-relaxed text-ink-fg-2">
           {text}
           {active && <span className="think-caret" aria-hidden="true" />}
         </pre>

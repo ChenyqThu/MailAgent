@@ -153,11 +153,11 @@ async def invoke_skill(
             "E_TOOL_DISABLED_FOR_KEY",
             f"tool {tool_name!r} is disabled for this API key",
             http_status=403,
-            hint="enable this tool on the key in Settings → MCP Service",
+            hint="enable this tool on the key in Settings → Tools & MCP → Outbound MCP server",
         )
 
-    # 07-21 (codex HIGH-2 ④) — enabled gate，**仅对 notion_agent**：直调面须尊重 Settings→Custom
-    # AI→Skills 的启用开关，否则一个持 notion_agent:invoke scope 的外部 key 能在 owner 关掉该
+    # 07-21 (codex HIGH-2 ④) — enabled gate，**仅对 notion_agent**：直调面须尊重设置里「技能」页
+    # 的启用开关，否则一个持 notion_agent:invoke scope 的外部 key 能在 owner 关掉该
     # skill 后仍直调这个外呼第三方 AI、副作用落 Notion 侧不可撤回的工具（gateway 侧靠
     # advertisedSkills 门控，直调面此前无门）。**有意只判 notion_agent**：把 enabled 闸推广到全部
     # skill 会把「Skills 开关」耦合进对外 Skill Delivery API，破坏其它 default-on skill
@@ -182,7 +182,7 @@ async def invoke_skill(
         if not resolve_enabled(_skill_enabled_override(skill_name), _skill.default_enabled):
             raise SkillError(
                 "E_SKILL_DISABLED",
-                f"skill {skill_name} is disabled (enable it in Settings → Custom AI → Skills)",
+                f"skill {skill_name} is disabled (enable it in Settings → Models & AI → Skills)",
                 http_status=409,
                 hint="the notion_agent skill must be enabled before it can be invoked",
             )

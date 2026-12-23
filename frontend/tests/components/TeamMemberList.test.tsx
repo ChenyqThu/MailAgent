@@ -16,6 +16,7 @@ import { TeamMemberList } from '@shared/components/agents/team/TeamMemberList'
 import { mainMember, type TeamMember } from '@shared/components/agents/team/teamMembers'
 import { useSettingsForm } from '@shared/components/agents/settings/settingsDraft'
 import { memberRefKey } from '@shared/components/agents/shared'
+import { useEnvStore } from '@shared/state/env'
 import { useTeamGroupCollapse } from '@shared/state/team-group-collapse'
 
 // 同 TeamWorkspace.test.tsx 的做法：整体换掉 useMailApi，chat 上不带
@@ -88,7 +89,7 @@ describe('上次运行失败', () => {
     error: 'E_RUN_TIMEOUT: 600s'
   }
 
-  test('启用中、上次失败：红点「上次失败」，悬停看原因；点这一行直接打开那条失败记录', async () => {
+  test('启用中、上次失败：写「上次失败」，悬停看原因；点这一行直接打开那条失败记录', async () => {
     mockListRuns.mockResolvedValue({ items: [FAILED_RUN], total: 1 })
     const onSelect = vi.fn()
     render(
@@ -103,7 +104,9 @@ describe('上次运行失败', () => {
     )
     const row = document.querySelector(`[data-team-member="${CUSTOM_KEY}"]`) as HTMLElement
     await screen.findByText('上次失败')
-    expect(row.querySelector('[data-status-dot]')?.getAttribute('data-status-dot')).toBe('failed')
+    expect(row.querySelector('[data-member-state]')?.getAttribute('data-member-state')).toBe(
+      'failed'
+    )
     const reason = i18n.t('runErrors.E_RUN_TIMEOUT')
     expect(screen.getByText('上次失败').closest('[title]')?.getAttribute('title')).toBe(reason)
     fireEvent.click(row)
@@ -124,6 +127,44 @@ describe('上次运行失败', () => {
     )
     await screen.findByText('已停用')
     expect(screen.queryByText('上次失败')).toBeNull()
+  })
+})
+
+describe('项目周报的状态', () => {
+  function renderProgress(enabled: boolean, master: 'true' | 'false'): void {
+    useEnvStore.setState({
+      state: {
+        status: 'ready',
+        snapshot: { values: { PROJECT_PROGRESS_SYNC_ENABLED: master }, secretKeys: [] }
+      }
+    } as never)
+    const member = {
+      ...customMember(),
+      group: 'builtin',
+      recordSource: 'progress',
+      cfg: { id: 'agent-1', title: '项目周报同步', type: 'project_progress', enabled }
+    } as TeamMember
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TeamMemberList members={[member]} selectedKey={null} onSelect={vi.fn()} isLoading={false} />
+      </QueryClientProvider>
+    )
+  }
+
+  afterEach(() => {
+    useEnvStore.setState({ state: { status: 'idle' } })
+  })
+
+  test.each([
+    [true, 'true', '已启用'],
+    [true, 'false', '总开关未开'],
+    [false, 'false', '已停用'],
+    [false, 'true', '已停用']
+  ] as const)('自己的开关 %s、总开关 %s：写「%s」', (enabled, master, text) => {
+    renderProgress(enabled, master)
+    expect(
+      document.querySelector(`[data-team-member="${CUSTOM_KEY}"] [data-member-state]`)?.textContent
+    ).toBe(text)
   })
 })
 
@@ -181,16 +222,16 @@ describe('TeamMemberList group collapse (task 09-02 misc08)', () => {
   test('collapsing a group keeps its selected member selected', () => {
     renderList(CUSTOM_KEY)
 
-    const selectedRowBefore = document.querySelector(`[data-team-member="${CUSTOM_KEY}"]`)
-    expect(selectedRowBefore?.className).toContain('border-[var(--hairline-strong)]')
+    const selected = (): Element | null =>
+      document.querySelector(`[data-team-member="${CUSTOM_KEY}"] [aria-current="true"]`)
+    expect(selected()).toBeTruthy()
 
     const customHeader = screen.getByRole('button', { name: /自定义/ })
     fireEvent.click(customHeader)
     expect(customHeader.getAttribute('aria-expanded')).toBe('false')
 
-    // 折叠后该成员行仍在 DOM 且仍带选中态类名（CollapsibleRegion 恒挂载，只是
+    // 折叠后该成员行仍在 DOM 且仍是选中（CollapsibleRegion 恒挂载，只是
     // height:0 + inert —— 选中态活在父层 selectedKey，不随折叠丢失）。
-    const selectedRowAfter = document.querySelector(`[data-team-member="${CUSTOM_KEY}"]`)
-    expect(selectedRowAfter?.className).toContain('border-[var(--hairline-strong)]')
+    expect(selected()).toBeTruthy()
   })
 })

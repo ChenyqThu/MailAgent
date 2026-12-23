@@ -592,7 +592,7 @@ function GroupComposerBody({
           />
           <div className="flex items-center gap-1">
             {/* 「+」= 附件入口（不给 mention 项：群的 @ 在正文里）。 */}
-            <ComposerPlusMenu variant="icon" />
+            <ComposerPlusMenu />
             {/* 禁用的按钮收不到悬停，提示挂在外层。 */}
             <HoverTip
               text={replying ? t('groupChat.replyingSendHint') : t('groupChat.send')}

@@ -5,29 +5,22 @@
 //   🔴 换成员恒回第一档（selectMember 里显式 reset —— 不是「保持上次视图」）。
 //   🔴 当前档不在新成员可选集里时纠正（clampMemberTab；主 Agent 只有设置档，
 //      从别人的「执行」档切过去不能白屏）。
-// 例外：每位成员上次选中的那条记录记着，再回到「执行」档时还在原处。
+// 例外：每位成员在每一档上次选中的那条记着，再回到那一档时还在原处。
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, MessageSquare } from 'lucide-react'
 
 import { useAssistantIdentity } from '@shared/assistant/assistantIdentity'
 import { useListContinuity } from '@shared/hooks/useListContinuity'
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
-import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { useEnvStore } from '@shared/state/env'
 import { toastInfo } from '@shared/state/toast'
 import type { ReportAgentConfig } from '@shared/api/types'
 import { useHistoryPage } from '@shared/navigation/useNavHistory'
 import { useDomainCollapsed } from '@shared/state/nav-shell'
-import { SegmentedControl } from '@shared/components/ui/segmented'
-import { HoverTip } from '@shared/components/ui/HoverTip'
 
-import { AgentAvatar } from '../AgentAvatar'
-import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
-import { MAIN_ASSISTANT_SEED, memberRefKey } from '../shared'
+import { memberRefKey } from '../shared'
 import { ComposerAutoFocusContext } from '../composerAutoFocus'
 import { useCustomAgentsEnabled, useNarrow, useReportConfig } from '../hooks'
 import { useAgentsNavigation, type AgentCreatePrefill } from '../navigation'
@@ -36,6 +29,8 @@ import { useAgentsNavigation, type AgentCreatePrefill } from '../navigation'
 import { AgentSettingsView, CustomAgentCreateView } from '../settings/AgentSettingsView'
 import { SettingsChromeContext } from '../settings/chrome'
 import { readTriggerForm } from '../settings/customTriggerForm'
+import type { StartOptions } from '../useRunNowWithFeedback'
+import { BackToListButton, TeamMemberBar } from './TeamMemberBar'
 import { TeamMemberCommands } from './TeamMemberCommands'
 import { TeamMemberList } from './TeamMemberList'
 import { TeamRecordPane } from './TeamRecordPane'
@@ -43,14 +38,14 @@ import {
   clampMemberTab,
   deriveTeamMembers,
   findMemberByAgentId,
-  memberAvatarSeed,
   memberTitle,
   type TeamMember,
   type TeamViewTab
 } from './teamMembers'
+import { useMemberActions } from './useMemberActions'
 
-/** 记录列强制收起断点：rail 56 + 清单 336 + 记录列 216 = 608，窗口再窄详情就没法看
- *  （minWidth 940 时详情只剩 332）——判据与二级栏窄窗让位同构。 */
+/** 记录列强制收起断点：rail 56 + 清单 336 + 记录列 236 = 628，窗口再窄详情就没法看
+ *  （minWidth 940 时详情只剩 312）——判据与二级栏窄窗让位同构。 */
 const RECORD_FORCE_COLLAPSE_BELOW = 1024
 
 function MemberDetail({
@@ -58,14 +53,17 @@ function MemberDetail({
   title,
   tab,
   onTab,
+  onRun,
   recordCollapsed,
   onToggleRecordCollapsed,
   forcedRecordCollapsed,
   initialPicked,
   onPicked,
   onPickSource,
+  paneKey,
   focusSessionId,
   focusRecordKey,
+  onFocusTab,
   onFocusConsumed,
   onBack
 }: {
@@ -73,6 +71,7 @@ function MemberDetail({
   title: string
   tab: TeamViewTab
   onTab: (tab: TeamViewTab) => void
+  onRun: (run: (opts?: StartOptions) => void) => void
   recordCollapsed: boolean
   onToggleRecordCollapsed: () => void
   forcedRecordCollapsed: boolean
@@ -80,30 +79,20 @@ function MemberDetail({
   initialPicked: string | null
   onPicked: (key: string) => void
   onPickSource: (byKeyboard: boolean) => void
+  /** 变了就重新挂载记录面：换成员、换档，或要它回到最新一条。 */
+  paneKey: string
   /** 记录直达要选中的那条记录（通知深链）；null = 无，记录列走它自己的默认落点。 */
   focusSessionId: number | null
   /** 同上，按记录 key 点名（见 navigation.ts 的 targetRecordKey）。 */
   focusRecordKey: string | null
+  /** 点名的那条记录在另一档。 */
+  onFocusTab: (tab: 'chat' | 'record') => void
   onFocusConsumed: () => void
   /** 窄窗单栏时的返回入口；宽窗不传。 */
   onBack?: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const navigate = useNavigate()
-  const identity = useAssistantIdentity()
-  const goChat = (): void => navigateToNavEntry(navigate, navEntry('sessions'))
-
-  const recordLabel = member.canChat
-    ? t('team.tabs.chat')
-    : // 事项跟进：这一档里一条执行台账都没有（跟进 run 的归宿是那件事的页面），
-      // 列的全是事项会话 —— 标「执行」是撒谎，与记录列标题同一句文案。
-      member.recordSource === 'matter'
-      ? t('team.record.listTitleMatter')
-      : t('team.tabs.record')
-  const tabOptions = member.tabs.map((tabId) => ({
-    value: tabId,
-    label: tabId === 'settings' ? t('team.tabs.settings') : recordLabel
-  }))
+  const actions = useMemberActions(member)
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-member-detail={member.key}>
@@ -111,53 +100,25 @@ function MemberDetail({
         member={member}
         title={title}
         tab={tab}
-        recordLabel={recordLabel}
+        actions={actions}
         onTab={onTab}
+        onRun={onRun}
       />
-      {/* 页头：头像 + 名 + 视图档；主 Agent 给「去对话」（它就是全局对话本身，无记录档）。 */}
-      <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-ink-border px-4">
-        {onBack != null && <BackToListButton onBack={onBack} />}
-        {member.ref.kind === 'main' ? (
-          <AgentAvatar
-            agentId={MAIN_ASSISTANT_SEED}
-            config={identity.avatar ?? OFFICIAL_ASSISTANT_AVATAR}
-            size={30}
-            title={title}
-          />
-        ) : (
-          <AgentAvatar
-            agentId={memberAvatarSeed(member)}
-            config={member.cfg?.avatar}
-            size={30}
-            title={title}
-          />
-        )}
-        <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">{title}</h2>
-        {member.ref.kind === 'main' && (
-          <button
-            type="button"
-            onClick={goChat}
-            data-go-chat
-            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-ink-border px-2.5 text-meta font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
-          >
-            <MessageSquare size={12} strokeWidth={2} />
-            {t('team.goChat')}
-          </button>
-        )}
-        {member.tabs.length > 1 && (
-          <SegmentedControl
-            value={tab}
-            onChange={(v) => onTab(v as TeamViewTab)}
-            ariaLabel={t('team.tabs.aria')}
-            options={tabOptions}
-          />
-        )}
-      </div>
-      {tab === 'record' ? (
+      <TeamMemberBar
+        member={member}
+        title={title}
+        tab={tab}
+        actions={actions}
+        onTab={onTab}
+        onRun={onRun}
+        onBack={onBack}
+      />
+      {tab !== 'settings' ? (
         <TeamRecordPane
-          key={member.key}
+          key={paneKey}
           member={member}
           memberTitle={title}
+          tab={tab}
           collapsed={recordCollapsed}
           onToggleCollapsed={onToggleRecordCollapsed}
           forcedCollapsed={forcedRecordCollapsed}
@@ -166,6 +127,7 @@ function MemberDetail({
           onPickSource={onPickSource}
           focusSessionId={focusSessionId}
           focusRecordKey={focusRecordKey}
+          onFocusTab={onFocusTab}
           onFocusConsumed={onFocusConsumed}
         />
       ) : (
@@ -175,10 +137,7 @@ function MemberDetail({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-settings>
           {/* 搜索 Agent：零执行台账（主 session 拍板偏离 design §8.0），设置档顶部一句说明。 */}
           {member.noChatReasonKey != null && !member.tabs.includes('record') && (
-            <div
-              className="shrink-0 border-b border-ink-border-soft px-4 py-2 text-meta leading-relaxed text-ink-fg-2"
-              data-no-chat-reason
-            >
+            <div className="shrink-0 px-4 pb-2 text-aux text-ink-fg-2" data-no-chat-reason>
               {t(member.noChatReasonKey, { key: shortcutDisplay('commandPalette') ?? '' })}
             </div>
           )}
@@ -204,24 +163,6 @@ function threadFollower(
           (entry) => entry.kind === 'email_filter' && entry.thread_ids?.includes(threadKey)
         )
     ) ?? null
-  )
-}
-
-/** 窄窗单栏时详情页头的返回按钮。 */
-function BackToListButton({ onBack }: { onBack: () => void }): React.ReactElement {
-  const { t } = useTranslation()
-  return (
-    <HoverTip asChild text={t('agents.reports.backToList')} side="bottom">
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label={t('agents.reports.backToList')}
-        data-team-back
-        className="grid size-8 shrink-0 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-      >
-        <ChevronLeft size={16} strokeWidth={2} />
-      </button>
-    </HoverTip>
   )
 }
 
@@ -263,6 +204,7 @@ export function TeamWorkspace(): React.ReactElement {
   // 新建自定义 Agent 态（design §8.4：新建走设置，只有设置档，保存后才有对话）。
   const [creating, setCreating] = useState(false)
 
+  // 键是「成员:档」。
   const [pickedRecords, setPickedRecords] = useState<Readonly<Record<string, string>>>({})
   // 用按键换成员或记录时，对话输入框不抢焦点。
   const [byKeyboard, setByKeyboard] = useState(false)
@@ -270,6 +212,7 @@ export function TeamWorkspace(): React.ReactElement {
   const member = members.find((m) => m.key === selectedKey) ?? members[0]
   // 纠正：当前档不在该成员可选集（深链/自定义行被删后回落）→ 落它的第一档。
   const effectiveTab = clampMemberTab(member, tab)
+  const pickKey = `${member.key}:${effectiveTab}`
 
   // 🔴 换成员恒回第一档 —— 不是「保持上次视图」（design §8.1 容易漏的第 1 条）。
   // 例外：它有运行在等批准、或上次运行失败了，直接落到那一条。
@@ -364,6 +307,43 @@ export function TeamWorkspace(): React.ReactElement {
   useEffect(() => {
     if (createRequested && handledCreate) clearAgentsNavigation()
   }, [createRequested, handledCreate, clearAgentsNavigation])
+  // 从清单的右键菜单直接打开某一档。
+  const openMemberTab = (m: TeamMember, next: TeamViewTab): void => {
+    setCreating(false)
+    setSelectedKey(m.key)
+    setByKeyboard(false)
+    setTab(next)
+    clearFocus()
+    if (narrow) setMobileDetail(true)
+  }
+  const [latestRuns, setLatestRuns] = useState(0)
+  const viewing = creating ? NEW_AGENT_ITEM : member.key
+  const viewingRef = useRef(viewing)
+  useEffect(() => {
+    viewingRef.current = viewing
+  }, [viewing])
+  /** 立即运行，并切到「执行」看这一次。 */
+  const runMember = (m: TeamMember, run: (opts?: StartOptions) => void): void => {
+    if (m.cfg?.type === 'report') {
+      // 报告要生成一阵子才有结果，也没有运行编号：先切过去，不沿用上次选中的那条，
+      // 列表第一行就是正在生成的这一份。
+      openMemberTab(m, 'record')
+      setPickedRecords(({ [`${m.key}:record`]: _last, ...rest }) => rest)
+      setLatestRuns((n) => n + 1)
+      run()
+      return
+    }
+    const from = viewing
+    run({
+      onStarted: (jobId) => {
+        // 请求还在路上时换去看别的了，就不把人拉回来，提示里有「查看执行记录」。
+        if (viewingRef.current !== from) return false
+        openMemberTab(m, 'record')
+        setFocusRecordKey(`run:${jobId}`)
+        return true
+      }
+    })
+  }
   const selectMemberAndStopCreating = (
     m: TeamMember,
     record: string | null,
@@ -375,9 +355,9 @@ export function TeamWorkspace(): React.ReactElement {
   const onPicked = useCallback(
     (recordKey: string) =>
       setPickedRecords((current) =>
-        current[member.key] === recordKey ? current : { ...current, [member.key]: recordKey }
+        current[pickKey] === recordKey ? current : { ...current, [pickKey]: recordKey }
       ),
-    [member.key]
+    [pickKey]
   )
   // 删掉当前这个自定义 Agent 后选中相邻的一个，一个不剩就回主助手。
   const customKeys = useMemo(
@@ -419,14 +399,14 @@ export function TeamWorkspace(): React.ReactElement {
       item: creating ? NEW_AGENT_ITEM : member.key,
       title: creating ? t('agents.custom.newTileTitle') : title,
       pending: isLoading,
-      view: { tab: effectiveTab, record: pickedRecords[member.key] ?? null, mobileDetail }
+      view: { tab: effectiveTab, record: pickedRecords[pickKey] ?? null, mobileDetail }
     },
     (item, saved) => {
       setCreating(item === NEW_AGENT_ITEM)
       if (item !== NEW_AGENT_ITEM) setSelectedKey(String(item))
       setTab(saved.tab)
       setFocusSessionId(null)
-      setFocusRecordKey(saved.tab === 'record' ? saved.record : null)
+      setFocusRecordKey(saved.tab !== 'settings' ? saved.record : null)
       setMobileDetail(saved.mobileDetail)
     }
   )
@@ -440,8 +420,9 @@ export function TeamWorkspace(): React.ReactElement {
       isError={isError}
       onReload={refetch}
       fluid={narrow}
+      onOpenTab={openMemberTab}
+      onRun={runMember}
       showCreate={customAgentsEnabled}
-      createSelected={creating}
       onCreate={() => startCreate()}
       onImported={showAgentSettings}
     />
@@ -460,7 +441,7 @@ export function TeamWorkspace(): React.ReactElement {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-team-create>
       {narrow ? (
         <>
-          <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-ink-border px-4">
+          <div className="flex h-11 shrink-0 items-center gap-2 pl-4 pr-2.5">
             <BackToListButton
               onBack={() => {
                 setCreating(false)
@@ -489,14 +470,17 @@ export function TeamWorkspace(): React.ReactElement {
           setByKeyboard(false)
           setTab(next)
         }}
+        onRun={(run) => runMember(member, run)}
         recordCollapsed={recordCollapsed}
         onToggleRecordCollapsed={() => setRecordCollapsed((v) => !v)}
         forcedRecordCollapsed={forcedRecordCollapsed}
-        initialPicked={pickedRecords[member.key] ?? null}
+        initialPicked={pickedRecords[pickKey] ?? null}
         onPicked={onPicked}
         onPickSource={setByKeyboard}
+        paneKey={`${pickKey}:${latestRuns}`}
         focusSessionId={focusSessionId}
         focusRecordKey={focusRecordKey}
+        onFocusTab={setTab}
         onFocusConsumed={clearFocus}
         onBack={narrow ? () => setMobileDetail(false) : undefined}
       />

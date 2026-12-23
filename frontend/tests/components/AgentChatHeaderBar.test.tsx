@@ -13,10 +13,6 @@ import { AgentChatHeaderBar } from '@shared/components/agents/AgentChatHeaderBar
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { getShortcutById } from '@shared/keymap'
 
-vi.mock('@shared/assistant/assistantIdentity', () => ({
-  useAssistantIdentity: () => ({ name: 'Jarvis', avatar: null })
-}))
-
 await i18n.changeLanguage('en-US')
 
 beforeAll(() => {
@@ -60,13 +56,23 @@ const ARTIFACT_SNAPSHOT: SessionWorkspaceSnapshot = {
   totalItems: 1
 }
 
+/** 在「更多」菜单里选一项。菜单项的名字后面跟着键位。 */
+const openMore = (): void => void fireEvent.click(screen.getByRole('button', { name: 'More' }))
+const item = (name: string): HTMLElement =>
+  screen.getByRole('menuitem', { name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`) })
+const pick = (name: string): void => {
+  openMore()
+  fireEvent.click(item(name))
+}
+
 describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
-  test('renders agent identity + title, hides empty workspace button, and triggers header actions', () => {
+  test('three icons on the right; everything else is in the more menu', () => {
     const callbacks = {
       onNew: vi.fn(),
       onShare: vi.fn(),
       onToggleBrowser: vi.fn(),
       onTogglePin: vi.fn(),
+      onToggleStar: vi.fn(),
       onRename: vi.fn(),
       onArchive: vi.fn(),
       onRestore: vi.fn(),
@@ -79,6 +85,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
           sessionId={10}
           sessionTitle="Architecture Sync"
           isPinned={false}
+          isStarred={false}
           isArchived={false}
           browserOpen={false}
           browserActive={false}
@@ -87,21 +94,24 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
       </InspectorProvider>
     )
 
-    expect(screen.getByText('Jarvis')).toBeTruthy()
-    expect(screen.getByText('Architecture Sync')).toBeTruthy()
-    expect(screen.queryByTestId('inspector-toggle-pill')).toBeNull()
+    expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Browser',
+      `${i18n.t('chat.inspector.toggle')} (0)`,
+      'More'
+    ])
 
-    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('agentView.share') }))
+    pick('New chat')
+    pick(i18n.t('agentView.share'))
     fireEvent.click(screen.getByRole('button', { name: 'Browser' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Pin' }))
+    pick('Pin')
+    pick(i18n.t('agentView.star'))
 
     expect(callbacks.onNew).toHaveBeenCalledTimes(1)
     expect(callbacks.onShare).toHaveBeenCalledTimes(1)
     expect(callbacks.onToggleBrowser).toHaveBeenCalledTimes(1)
     expect(callbacks.onTogglePin).toHaveBeenCalledTimes(1)
+    expect(callbacks.onToggleStar).toHaveBeenCalledTimes(1)
 
-    // Populated workspace surfaces the header inspector button
     rerender(
       <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
         <SeedSnapshot snapshot={ARTIFACT_SNAPSHOT} />
@@ -109,6 +119,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
           sessionId={10}
           sessionTitle="Architecture Sync"
           isPinned={false}
+          isStarred={false}
           isArchived={false}
           browserOpen={false}
           browserActive={false}
@@ -123,35 +134,35 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('true')
 
     // More menu exposes Rename, Archive, Delete
-    fireEvent.click(screen.getByRole('button', { name: 'More' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
+    pick('Archive')
     expect(callbacks.onArchive).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'More' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete chat' }))
+    pick('Delete chat')
     expect(callbacks.onDelete).toHaveBeenCalledTimes(1)
 
-    // Inline title rename
-    fireEvent.click(screen.getByRole('button', { name: 'Architecture Sync' }))
+    // Rename in place
+    pick('Rename')
     const input = screen.getByLabelText('Rename') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'Updated Title' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(callbacks.onRename).toHaveBeenCalledWith('Updated Title')
   })
 
-  test('more menu shows the shortcuts; copy button says what it does', () => {
+  test('more menu shows the shortcuts; copy says what it does', () => {
     render(
       <InspectorProvider sessionKey="s:10" autoOpenWhenPopulated={false}>
         <AgentChatHeaderBar
           sessionId={10}
           sessionTitle="Architecture Sync"
           isPinned={false}
+          isStarred={false}
           isArchived={false}
           browserOpen={false}
           browserActive={false}
           onNew={vi.fn()}
           onShare={vi.fn()}
           onToggleBrowser={vi.fn()}
+          onToggleStar={vi.fn()}
           onTogglePin={vi.fn()}
           onRename={vi.fn()}
           onArchive={vi.fn()}
@@ -160,16 +171,15 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
         />
       </InspectorProvider>
     )
-    expect(screen.getByRole('button', { name: i18n.t('agentView.share') })).toBeTruthy()
+    openMore()
     expect(i18n.t('agentView.share')).toMatch(/copy/i)
-    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(item(i18n.t('agentView.share'))).toBeTruthy()
     for (const [name, id] of [
       ['Rename', 'chatRename'],
       ['Archive', 'chatArchive'],
       ['Delete chat', 'chatDelete']
     ] as const) {
-      const item = screen.getByRole('button', { name })
-      expect(item.querySelector('kbd')?.textContent).toBe(shortcutDisplay(id))
+      expect(item(name).textContent).toContain(shortcutDisplay(id))
     }
   })
 
@@ -190,6 +200,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
               sessionId={10}
               sessionTitle="Architecture Sync"
               isPinned={false}
+              isStarred={false}
               isArchived={false}
               browserOpen={false}
               browserActive={false}
@@ -197,6 +208,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
               onNew={vi.fn()}
               onShare={vi.fn()}
               onToggleBrowser={vi.fn()}
+              onToggleStar={vi.fn()}
               onRename={vi.fn()}
               {...callbacks}
             />
@@ -246,6 +258,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
             sessionId={10}
             sessionTitle="Architecture Sync"
             isPinned={false}
+            isStarred={false}
             isArchived={false}
             browserOpen={false}
             browserActive={false}
@@ -253,6 +266,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
             onNew={vi.fn()}
             onShare={vi.fn()}
             onToggleBrowser={vi.fn()}
+            onToggleStar={vi.fn()}
             onRename={vi.fn()}
             onRestore={vi.fn()}
             {...callbacks}
@@ -288,12 +302,14 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
           sessionId={10}
           sessionTitle="Architecture Sync"
           isPinned={false}
+          isStarred={false}
           isArchived={false}
           browserOpen={false}
           browserActive={false}
           onNew={vi.fn()}
           onShare={vi.fn()}
           onToggleBrowser={vi.fn()}
+          onToggleStar={vi.fn()}
           onTogglePin={vi.fn()}
           onRename={vi.fn()}
           onArchive={vi.fn()}
@@ -302,13 +318,12 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
         />
       </InspectorProvider>
     )
-    fireEvent.click(screen.getByRole('button', { name: 'More' }))
-    const item = screen.getByRole('button', { name: 'Delete chat' })
-    expect(item.querySelector('kbd')?.textContent).toBe(shortcutDisplay('chatDelete'))
+    openMore()
+    expect(item('Delete chat').textContent).toContain(shortcutDisplay('chatDelete'))
     expect(getShortcutById('chatDelete')?.scope).toBe('chat')
   })
 
-  test('archived chat: no pin button in the header, restore takes its place', () => {
+  test('archived chat: no pin in the menu, restore takes the place of archive', () => {
     const onRestore = vi.fn()
     const onTogglePin = vi.fn()
     render(
@@ -317,12 +332,14 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
           sessionId={10}
           sessionTitle="Architecture Sync"
           isPinned={false}
+          isStarred={false}
           isArchived
           browserOpen={false}
           browserActive={false}
           onNew={vi.fn()}
           onShare={vi.fn()}
           onToggleBrowser={vi.fn()}
+          onToggleStar={vi.fn()}
           onTogglePin={onTogglePin}
           onRename={vi.fn()}
           onArchive={vi.fn()}
@@ -331,8 +348,9 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
         />
       </InspectorProvider>
     )
-    expect(screen.queryByRole('button', { name: 'Pin' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    openMore()
+    expect(screen.queryByRole('menuitem', { name: /^Pin/ })).toBeNull()
+    fireEvent.click(item('Restore'))
     expect(onRestore).toHaveBeenCalledTimes(1)
     expect(onTogglePin).not.toHaveBeenCalled()
   })
@@ -345,12 +363,14 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
           sessionId={10}
           sessionTitle="Architecture Sync"
           isPinned={false}
+          isStarred={false}
           isArchived={false}
           browserOpen={false}
           browserActive={false}
           onNew={vi.fn()}
           onShare={vi.fn()}
           onToggleBrowser={vi.fn()}
+          onToggleStar={vi.fn()}
           onTogglePin={vi.fn()}
           onRename={onRename}
           onArchive={vi.fn()}
@@ -359,7 +379,7 @@ describe('AgentChatHeaderBar & formatSessionTranscriptMarkdown', () => {
         />
       </InspectorProvider>
     )
-    fireEvent.click(screen.getByText('Architecture Sync'))
+    pick('Rename')
     const input = screen.getByLabelText(i18n.t('agentView.rename')) as HTMLInputElement
     fireEvent.change(input, { target: { value: 'jia gou' } })
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true, keyCode: 229 })

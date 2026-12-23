@@ -44,7 +44,6 @@ export const MANAGED_ENV_KEYS = [
   'USER_EMAIL',
   'MAIL_ACCOUNT_NAME',
   'MAIL_INBOX_NAME',
-  'MAIL_SENT_NAME',
   'MAIL_ACCOUNT_URL_PREFIX',
 
   // — DavMail backend (Onboarding 向导 davmail 分支 + legacy 迁移)。config.py 的
@@ -90,9 +89,6 @@ export const MANAGED_ENV_KEYS = [
   'SYNC_MAILBOXES',
   'RADAR_POLL_INTERVAL',
   'REVERSE_SYNC_INTERVAL',
-  'CALENDAR_SYNC_MODE',
-  'CALENDAR_PAST_DAYS',
-  'CALENDAR_FUTURE_DAYS',
   'CALENDAR_CALDAV_SYNC_ENABLED',
   // CalDAV 同步节奏与窗口 (AccountsTab 日历面, CALENDAR_CALDAV_SYNC_ENABLED 下方三个
   // EnvField)。这三个键长期只在后端 settings.py `_MANAGED_ENV_KEYS` 里有 → 远程 web 能
@@ -102,9 +98,9 @@ export const MANAGED_ENV_KEYS = [
   'CALENDAR_CALDAV_SYNC_POLL_INTERVAL_SEC',
   'CALENDAR_CALDAV_SYNC_WINDOW_PAST_DAYS',
   'CALENDAR_CALDAV_SYNC_WINDOW_FUTURE_DAYS',
-  // 会前提醒提前量 (Lane 2 #4, 分钟, 默认 10)。纯偏好、零风险、一眼懂 —— 最典型
-  // 不该藏的一类。挂 CalendarSyncWorker 60s poll (davmail CalDAV 路径), AccountsTab
-  // 日历面 davmail 分支; 无岛 / PING_ISLAND_ENABLED 关时静默 fail-open。
+  // 会前提醒提前量 (分钟, 默认 10)。设置页的入口是「分场景渠道」里的「提前提醒时间」
+  // (存通知偏好, 不写 .env); 这个键只在没保存过通知偏好时兜底, 留在这里是为了迁移旧
+  // .env 时不丢。
   'CALENDAR_REMINDER_LEAD_MINUTES',
   // MAILAGENT_CONTACT_CALENDAR_INTERVAL_SEC 有意不受管 (08-24 复核拍板): 同族
   // CONTACT_EXTRACT_INTERVAL_SEC 一致的「调参 knob 不进白名单」姿态, 零 UI 消费点,
@@ -302,11 +298,8 @@ export const MANAGED_ENV_KEYS = [
   // Keeping it out of this list means env:set can never flip it from the renderer
   // before P6 notarization (enabling auto-update on an ad-hoc build → can't install).
 
-  // — Advanced / readonly display (PR F RealtimeStorageTab disclosure).
-  // These two land here so `env:get` returns them for read-only rendering,
-  // but EnvField control="readonly" never calls env:set on them, so the
-  // whitelist branch in `env:set` returns "no change" if anything ever
-  // tries (renderer code shouldn't, this is belt + suspenders).
+  // — SSE 本机监听地址和端口。设置页没有入口, 但后端仍读它们; 留在这里是为了向导迁移
+  // 旧 .env 时 (onboarding.ts `filterManagedOnly`) 不丢掉用户手改过的值。
   'SSE_LOCAL_HOST',
   'SSE_LOCAL_PORT'
 ] as const
@@ -348,13 +341,4 @@ export const SECRET_ENV_KEYS: Set<string> = new Set<string>([
   // (L107 / L127) so env:get still returns them — just redacted.
   'ALERT_FEISHU_WEBHOOK_URL',
   'REDIS_URL'
-])
-
-/** Keys the UI surfaces as readonly display only. env:set on these is
- *  rejected with E_INVALID_KEY (they're not in MANAGED_ENV_KEYS, so the
- *  default reject path catches them — this set exists for documentation
- *  + the Settings UI knowing to render them disabled). */
-export const READONLY_DISPLAY_KEYS: Set<string> = new Set<string>([
-  'SSE_LOCAL_HOST',
-  'SSE_LOCAL_PORT'
 ])

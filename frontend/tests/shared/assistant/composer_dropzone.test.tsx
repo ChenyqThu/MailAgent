@@ -180,7 +180,7 @@ describe('AttachmentDropzone — 拖拽落进 adapter 通路', () => {
     expect(container.querySelector('form > div')).toBeTruthy()
 
     // AttachmentPrimitive.Remove → composer.removeAttachment → chip 消失。
-    fireEvent.click(screen.getByRole('button', { name: 'remove' }))
+    fireEvent.click(screen.getByRole('button', { name: '移除附件' }))
     await waitFor(() => {
       expect(capturedAui!.composer().getState().attachments).toHaveLength(0)
     })
@@ -204,7 +204,7 @@ describe('AttachmentDropzone — 拖拽落进 adapter 通路', () => {
     })
     expect(screen.queryByText('agent-drop.png')).not.toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'remove' }))
+    fireEvent.click(screen.getByRole('button', { name: '移除附件' }))
     await waitFor(() => {
       expect(capturedAui!.composer().getState().attachments).toHaveLength(0)
     })
@@ -260,7 +260,7 @@ describe('文本附件 — injectedContext 老路端到端不变', () => {
       await capturedAui!.composer().addAttachment(textFile('gone.txt'))
     })
     const id = panel.added[0]!.id
-    fireEvent.click(screen.getByRole('button', { name: 'remove' }))
+    fireEvent.click(screen.getByRole('button', { name: '移除附件' }))
     await waitFor(() => expect(panel.removed).toEqual([id]))
     expect(panel.added).toHaveLength(0)
   })

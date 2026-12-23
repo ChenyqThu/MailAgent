@@ -24,7 +24,7 @@ import { readdirSync, readFileSync, statSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join, resolve } from 'path'
 
-import { MANAGED_ENV_KEY_SET, READONLY_DISPLAY_KEYS } from '../../src/electron/main/lib/env-keys'
+import { MANAGED_ENV_KEY_SET } from '../../src/electron/main/lib/env-keys'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 // frontend/tests/main → frontend/src
@@ -121,7 +121,7 @@ function readSources(root: string): Map<string, string> {
 
 describe('env 键 UI 覆盖闸 (渲染了就必须存得进去)', () => {
   const sources = readSources(SRC_ROOT)
-  const allowed = new Set<string>([...MANAGED_ENV_KEY_SET, ...READONLY_DISPLAY_KEYS])
+  const allowed = MANAGED_ENV_KEY_SET
 
   test('canary: 源文件扫得到 + 三条抽取路径都活着', () => {
     expect(

@@ -295,8 +295,7 @@ _MANAGED_ARRAY_END = "\n] as const"
 def parse_managed_env_keys(src: Optional[str] = None) -> Set[str]:
     """`MANAGED_ENV_KEYS = [...]` 数组里的键。
 
-    🔴 只取这一个数组 —— 同文件后面的 `SECRET_ENV_KEYS` / `READONLY_DISPLAY_KEYS`
-    是同样的字面量形状，整文件正则会把「只在脱敏集里」的键误判成「UI 可见」。
+    🔴 只取这一个数组 —— 同文件后面的 `SECRET_ENV_KEYS` 是同样的字面量形状，整文件正则会把「只在脱敏集里」的键误判成「UI 可见」。
     """
     src = src if src is not None else _read(ENV_KEYS_TS)
     start = src.find("export const MANAGED_ENV_KEYS")
@@ -311,7 +310,7 @@ def parse_managed_env_keys(src: Optional[str] = None) -> Set[str]:
 def parse_ts_key_set(const_name: str, src: Optional[str] = None) -> Set[str]:
     """env-keys.ts 里 `export const <NAME>: Set<string> = new Set<string>([...])` 的键集。
 
-    用于 SECRET_ENV_KEYS / READONLY_DISPLAY_KEYS —— 与 MANAGED_ENV_KEYS 的 `] as const`
+    用于 SECRET_ENV_KEYS —— 与 MANAGED_ENV_KEYS 的 `] as const`
     数组形状不同（`])` 结尾），故单独一个解析器而不是复用上面那个。
     """
     src = src if src is not None else _read(ENV_KEYS_TS)

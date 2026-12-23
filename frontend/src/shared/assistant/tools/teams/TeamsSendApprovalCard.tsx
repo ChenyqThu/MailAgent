@@ -2,24 +2,19 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
-import { ExternalLink, Link2, Send, ShieldAlert, Users } from 'lucide-react'
 
 import { getTeamsApi, type TeamsConversationDetailDto } from '@shared/api/teams'
 import { cleanTeamsHumanLabel } from '@shared/components/teams/teamsMessageHelpers'
+import { StatusText } from '@shared/components/ui/StatusText'
+import { formatList } from '@shared/lib/formatList'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { qk } from '@shared/lib/queryKeys'
 
 import { buildToolA2UIPayload, type TeamsSendApprovalCardProps } from '../a2ui'
 import { extractUrlsFromMarkdown } from '../security/hashTeamsOutbound'
 import { TeamsAttachmentNames } from './TeamsAttachmentNames'
-import {
-  ApprovalActions,
-  CardFrame,
-  CardParams,
-  TerminalBanner,
-  ToolRunFailure,
-  type CardParam
-} from '../_cardShell'
+import { ChatNotice } from '../../components/ChatNotice'
+import { ApprovalActions, CardFrame, CardParams, CardText, CardTextArea, TerminalBanner, ToolRunFailure, type CardParam } from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 import { ApprovalExpiry } from '../ApprovalExpiry'
 import { useChatComposerControls } from '../../components/composerControlsContext'
@@ -38,7 +33,7 @@ function propsOf(args: unknown, result: unknown): TeamsSendApprovalCardProps {
 
 export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { args, result, toolCallId, respondToApproval } = props
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const phase = deriveCardPhase(props)
   const data = propsOf(args, result)
   // 「以后这类……」的预览凭对话面提供的会话编号给出事项范围。
@@ -100,25 +95,17 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
       label: t('chat.teamsSendApproval.conversation'),
       accent: true,
       value: (
-        <span className="inline-flex flex-wrap items-center gap-1.5">
+        <span className="inline-flex flex-wrap items-center gap-x-2.5">
           <span data-testid="teams-approval-conv-name" className="font-medium text-ink-fg">
             {conversationName}
           </span>
-          <span className="rounded bg-ink-3 px-1.5 py-0.5 text-aux text-ink-fg-2">
-            {chatTypeLabel.text}
-          </span>
+          <span className="text-ink-fg-2">{chatTypeLabel.text}</span>
           {memberCount > 0 && (
-            <span className="inline-flex items-center gap-1 text-aux text-ink-fg-3">
-              <Users size={11} aria-hidden="true" />
-              <span>{t('teams.header.memberCount', { count: memberCount })}</span>
+            <span className="text-ink-fg-2">
+              {t('teams.header.memberCount', { count: memberCount })}
             </span>
           )}
-          {hasExternalMembers && (
-            <span className="inline-flex items-center gap-1 rounded bg-warn/15 px-1.5 py-0.5 text-aux text-warn">
-              <ShieldAlert size={11} aria-hidden="true" />
-              <span>{t('teams.header.external')}</span>
-            </span>
-          )}
+          {hasExternalMembers && <StatusText tone="warn">{t('teams.header.external')}</StatusText>}
         </span>
       )
     }
@@ -146,15 +133,12 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
       id: 'mentions',
       label: t('chat.teamsSendApproval.mentions'),
       value: (
-        <span data-testid="teams-approval-mentions" className="inline-flex flex-wrap gap-1">
-          {resolvedMentions.map((m) => (
-            <span
-              key={`${m.mri}-${m.displayName}`}
-              className="rounded bg-coral/12 px-1.5 py-0.5 text-aux text-coral"
-            >
-              @{m.displayName}
-            </span>
-          ))}
+        <span data-testid="teams-approval-mentions">
+          {formatList(
+            resolvedMentions.map((m) => `@${m.displayName}`),
+            i18n.language,
+            'unit'
+          )}
         </span>
       )
     })
@@ -184,7 +168,6 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
 
   return (
     <CardFrame
-      icon={<Send size={13} strokeWidth={2} />}
       title={t('chat.teamsSendApproval.title')}
       phase={phase}
     >
@@ -193,11 +176,7 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
           <CardParams items={targetParams} />
 
           {Boolean(data.crossConversationWarning) && (
-            <div
-              data-testid="teams-approval-cross-conv-warning"
-              className="flex items-start gap-2 rounded-md border border-warn/40 bg-warn/12 px-2.5 py-2 text-aux text-warn"
-            >
-              <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <ChatNotice tone="warn" data-testid="teams-approval-cross-conv-warning">
               <span>
                 {(() => {
                   const safeLabels = (
@@ -220,17 +199,17 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
                   })
                 })()}
               </span>
-            </div>
+            </ChatNotice>
           )}
 
           <div>
             <label
               htmlFor={`teams-approval-body-${toolCallId}`}
-              className="mb-1 block text-aux font-medium text-ink-fg-2"
+              className="mb-1 block text-aux text-ink-fg-2"
             >
               {t('chat.teamsSendApproval.body')}
             </label>
-            <textarea
+            <CardTextArea
               id={`teams-approval-body-${toolCallId}`}
               data-testid="teams-approval-body"
               value={body}
@@ -240,7 +219,6 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
               }}
               rows={6}
               aria-label={t('chat.teamsSendApproval.bodyAria')}
-              className="scrollbar-thin w-full resize-y rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-body leading-relaxed text-ink-fg outline-none focus:border-coral/50"
             />
             {trimmedEmpty && (
               <p className="mt-1 text-aux text-fail">{t('chat.teamsSendApproval.emptyBody')}</p>
@@ -248,23 +226,16 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
           </div>
 
           {detectedUrls.length > 0 && (
-            <div
-              data-testid="teams-approval-urls"
-              className="rounded-md border border-warn/30 bg-warn/10 px-2.5 py-2 text-aux"
-            >
-              <div className="flex items-center gap-1.5 font-medium text-warn">
-                <Link2 size={12} aria-hidden="true" />
-                <span>{t('chat.teamsSendApproval.urlsTitle', { count: detectedUrls.length })}</span>
-              </div>
-              <ul className="mt-1 space-y-0.5 font-mono text-micro text-ink-fg-1">
+            <ChatNotice tone="warn" data-testid="teams-approval-urls">
+              {t('chat.teamsSendApproval.urlsTitle', { count: detectedUrls.length })}
+              <ul className="mt-0.5 space-y-0.5 font-mono">
                 {detectedUrls.map((url) => (
-                  <li key={url} className="flex items-center gap-1 break-all">
-                    <ExternalLink size={10} className="shrink-0 text-warn" aria-hidden="true" />
-                    <span>{url}</span>
+                  <li key={url} className="break-all">
+                    {url}
                   </li>
                 ))}
               </ul>
-            </div>
+            </ChatNotice>
           )}
 
           <ApprovalExpiry
@@ -283,18 +254,13 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
       ) : phase === 'done' ? (
         <div className="space-y-2" data-testid="teams-send-approval-done">
           <CardParams items={targetParams} />
-          <p className="whitespace-pre-wrap break-words rounded-md border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-body text-ink-fg-1">
-            {data.bodyMarkdown}
-          </p>
-          <div className="flex items-center gap-1.5 text-aux text-ok">
-            <Send size={13} aria-hidden="true" />
-            <span>
-              {data.scheduled
-                ? t('chat.teamsSendApproval.queuedHint', {
-                    seconds: data.undoWindowSeconds ?? 10
-                  })
-                : t('chat.teamsSendApproval.sentHint')}
-            </span>
+          <CardText>{data.bodyMarkdown}</CardText>
+          <div className="text-aux text-ink-fg-2">
+            {data.scheduled
+              ? t('chat.teamsSendApproval.queuedHint', {
+                  seconds: data.undoWindowSeconds ?? 10
+                })
+              : t('chat.teamsSendApproval.sentHint')}
           </div>
         </div>
       ) : phase === 'error' ? (
@@ -306,10 +272,8 @@ export function TeamsSendApprovalCard(props: ToolCallMessagePartProps): React.JS
       ) : (
         <div className="space-y-2">
           <CardParams items={targetParams} />
-          <p className="whitespace-pre-wrap break-words text-body text-ink-fg-2">
-            {data.bodyMarkdown}
-          </p>
-          <TerminalBanner phase={phase} />
+          <CardText>{data.bodyMarkdown}</CardText>
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </div>
       )}
       <RuleFromCardSheet

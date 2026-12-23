@@ -5,18 +5,14 @@
 // the receipt, with an undo when the result says what to restore. No editable fields (preview
 // tier = approve/reject only).
 
-import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
-import {
-  ApprovalActions,
-  ApprovalIcon,
-  CardFrame,
-  TerminalBanner,
-  ToolRunFailure
-} from '../_cardShell'
-import { deriveCardPhase } from '../_cardShell.lib'
+import { Button } from '@shared/components/ui/button'
+import { cn } from '@shared/lib/cn'
+
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import { CARD_BUTTON, deriveCardPhase } from '../_cardShell.lib'
 import { emailActionSummary } from './emailActionText'
 import { EmailActionTarget } from './EmailActionTarget'
 import { useEmailReceiptUndo } from './useEmailReceiptUndo'
@@ -49,15 +45,8 @@ export function ApprovalActionCard(props: ToolCallMessagePartProps): React.JSX.E
     : t('chat.approvalActionCard.title.fallback')
 
   return (
-    <CardFrame icon={<ApprovalIcon />} title={title} phase={phase}>
-      <div className="flex items-start gap-1.5">
-        {phase === 'done' ? (
-          undone ? (
-            <RotateCcw size={13} strokeWidth={2} className="mt-[3px] shrink-0 text-ink-fg-3" />
-          ) : (
-            <CheckCircle2 size={13} strokeWidth={2} className="mt-[3px] shrink-0 text-ok" />
-          )
-        ) : null}
+    <CardFrame title={title} phase={phase}>
+      <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-aux text-ink-fg">
             {undone ? (
@@ -73,15 +62,15 @@ export function ApprovalActionCard(props: ToolCallMessagePartProps): React.JSX.E
           <EmailActionTarget internalId={internalId} />
         </div>
         {undo && !undone ? (
-          <button
-            type="button"
-            disabled={undoState === 'busy'}
+          <Button
+            variant="ghost"
+            size="sm"
+            pending={undoState === 'busy'}
             onClick={undo}
-            className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-aux text-coral transition-colors duration-fast hover:bg-coral/10 disabled:opacity-50"
+            className={cn('shrink-0', CARD_BUTTON)}
           >
-            {undoState === 'busy' ? <Loader2 size={11} className="animate-spin" /> : null}
             {t('common.undo')}
-          </button>
+          </Button>
         ) : null}
       </div>
       {phase === 'pending' ? (
@@ -102,7 +91,7 @@ export function ApprovalActionCard(props: ToolCallMessagePartProps): React.JSX.E
           />
         </div>
       ) : (
-        <TerminalBanner phase={phase} />
+        <TerminalBanner phase={phase} reason={props.approval?.reason} />
       )}
     </CardFrame>
   )

@@ -7,7 +7,7 @@
 //   ① a single tool renders bare (the caller special-cases count === 1);
 //   ② a group containing an approval-requested OR errored tool must NEVER fold that part away.
 
-import { deriveToolPhase } from '@shared/assistant/runtime/toolPhase'
+import { deriveToolPhase, isToolStopped } from '@shared/assistant/runtime/toolPhase'
 import type { TurnStagePart } from '@shared/assistant/runtime/useTurnStage'
 import { isSuggestFollowupsPart } from '@shared/assistant/followups'
 
@@ -30,6 +30,7 @@ type ToolPartState = 'awaiting' | 'error' | 'done' | 'running'
  *  an approval or an error away) is defined on them; `toolPhase.test.ts` pins the equivalence
  *  against a verbatim copy of the pre-refactor judgement. */
 function toolPartState(part: TurnStagePart): ToolPartState {
+  if (isToolStopped(part)) return 'done'
   const phase = deriveToolPhase(part)
   return phase === 'streaming-args' || phase === 'executing' ? 'running' : phase
 }

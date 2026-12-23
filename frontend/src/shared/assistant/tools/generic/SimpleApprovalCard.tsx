@@ -17,23 +17,24 @@
 // resolve side-channel and no editable field (identity is pinned, matching these tools' schema — the
 // value the user sees is exactly what will run).
 
-import { Brain, Globe, History, NotebookPen, Play, Search, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { toolTitleKey } from '@shared/components/chat/tool_steps'
+
+import { ApprovalInputFields, RawParams } from '../ApprovalInput'
 import {
   ApprovalActions,
   CardDetails,
   CardFrame,
+  CardText,
   TerminalBanner,
   ToolRunFailure
 } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 /** Per-tool copy: the i18n key suffix (title + label live under chat.simpleApprovalCard.<key>) and
- *  which model-input field carries the pinned identity value the user reviews. (Icons live in
- *  `iconFor` — a render-time function, not a module-scope JSX const, mirroring ExecApprovalCard /
- *  ToolTraceCard.) */
+ *  which model-input field carries the pinned identity value the user reviews. */
 interface ToolSpec {
   key: string
   field: string
@@ -65,16 +66,6 @@ const SPECS: Record<string, ToolSpec> = {
   agent_memory_update: { key: 'agentMemoryUpdate', field: 'content' }
 }
 
-function iconFor(toolName: string): React.ReactNode {
-  if (toolName === 'web_search') return <Search size={13} strokeWidth={2} />
-  if (toolName === 'custom_agent_delete') return <Trash2 size={13} strokeWidth={2} />
-  if (toolName === 'custom_agent_run_now') return <Play size={13} strokeWidth={2} />
-  if (toolName === 'notion_agent_chat') return <NotebookPen size={13} strokeWidth={2} />
-  if (toolName === 'agent_profile_restore') return <History size={13} strokeWidth={2} />
-  if (toolName === 'agent_memory_update') return <Brain size={13} strokeWidth={2} />
-  return <Globe size={13} strokeWidth={2} />
-}
-
 function asRecord(v: unknown): Record<string, unknown> | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
 }
@@ -87,10 +78,8 @@ function safeParse(text: string): Record<string, unknown> | null {
   }
 }
 
-/** The pinned identity value to review — the tool's key arg (url / query / agent_id). Degrades to a
- *  compact JSON summary of the args when the expected field is absent, and to '' when there is
- *  nothing (the caller substitutes a localized "(no arguments)" so the review surface is never
- *  blank). (Rendered as text → React auto-escapes; no sanitization needed for a DOM text node.) */
+/** The pinned identity value to review — the tool's key arg (url / query / agent_id), or '' when
+ *  the expected field is absent (the caller then lists every argument instead). */
 function identityValue(
   spec: ToolSpec | undefined,
   args: unknown,
@@ -102,7 +91,6 @@ function identityValue(
     if (typeof v === 'string' && v.trim().length > 0) return v
     if (typeof v === 'number') return String(v)
   }
-  if (obj && Object.keys(obj).length > 0) return JSON.stringify(obj)
   return ''
 }
 
@@ -124,10 +112,13 @@ export function SimpleApprovalCard(props: ToolCallMessagePartProps): React.JSX.E
   const { t } = useTranslation()
   const spec = SPECS[toolName]
   const phase = deriveCardPhase(props)
-  const title = spec
-    ? t(`chat.simpleApprovalCard.${spec.key}.title`)
-    : t('chat.simpleApprovalCard.fallbackTitle')
-  const value = identityValue(spec, args, argsText) || t('chat.simpleApprovalCard.noArgs')
+  const title = t(
+    spec
+      ? `chat.simpleApprovalCard.${spec.key}.title`
+      : (toolTitleKey(toolName) ?? 'chat.simpleApprovalCard.fallbackTitle')
+  )
+  const value = identityValue(spec, args, argsText)
+  const input = asRecord(args) ?? (argsText ? safeParse(argsText) : null)
   const continuation = continuationValue(spec, args, argsText)
 
   const onApprove = (): Promise<void> => respondToApproval({ approved: true })
@@ -135,7 +126,7 @@ export function SimpleApprovalCard(props: ToolCallMessagePartProps): React.JSX.E
     respondToApproval({ approved: false, reason })
 
   return (
-    <CardFrame icon={iconFor(toolName)} title={title} phase={phase}>
+    <CardFrame title={title} phase={phase}>
       {phase === 'pending' ? (
         <div className="text-aux text-ink-fg-2">
           {spec
@@ -152,14 +143,22 @@ export function SimpleApprovalCard(props: ToolCallMessagePartProps): React.JSX.E
         // the pinned value; these tools' result bodies are model-facing content (fenced web text /
         // job id), not surfaced in the approval card.
         <>
-          <CardDetails>
-            {/* 阶段 0.5-① G9 — agent_memory_update pins the WHOLE proposed memory.md (a 5k-char
-                budget), so the review box is bounded + scrollable. A short value (url / query /
-                agent id) is unaffected: max-height never shrinks anything. */}
-            <div className="scrollbar-thin mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-all font-mono text-meta text-ink-fg">
-              {value}
+          {value !== '' ? (
+            <CardDetails>
+              <CardText className="mt-1 break-all">{value}</CardText>
+            </CardDetails>
+          ) : input !== null && Object.keys(input).length > 0 ? (
+            <CardDetails>
+              <div className="mt-1">
+                <ApprovalInputFields toolName={toolName} input={input} />
+                <RawParams toolName={toolName} input={input} />
+              </div>
+            </CardDetails>
+          ) : (
+            <div className="mt-1.5 text-aux text-ink-fg-2">
+              {t('chat.simpleApprovalCard.noArgs')}
             </div>
-          </CardDetails>
+          )}
           {continuation ? (
             <div className="mt-1.5 text-aux text-ink-fg-3">
               {t(`chat.simpleApprovalCard.${spec?.continuationKey ?? 'continuation'}`, {
@@ -171,7 +170,9 @@ export function SimpleApprovalCard(props: ToolCallMessagePartProps): React.JSX.E
       )}
       {/* A5 — outside the branches too: the row hides itself once the phase leaves pending. */}
       <ApprovalActions onApprove={onApprove} onReject={onReject} rejectReason />
-      {phase === 'rejected' || phase === 'expired' ? <TerminalBanner phase={phase} /> : null}
+      {phase === 'rejected' || phase === 'expired' ? (
+        <TerminalBanner phase={phase} reason={props.approval?.reason} />
+      ) : null}
     </CardFrame>
   )
 }

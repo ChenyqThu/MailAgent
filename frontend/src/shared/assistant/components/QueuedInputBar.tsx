@@ -184,7 +184,7 @@ export function QueuedInputBar({
             type="button"
             disabled={approvalPendingExists || busy}
             onClick={() => void run('interrupt', item.id)}
-            className="rounded px-1.5 py-0.5 text-ink-fg-2 hover:bg-ink-3 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            className="rounded-[var(--r-tag)] px-1.5 py-0.5 text-ink-fg-1 hover:bg-ink-4 hover:text-ink-fg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
           >
             {t('chat.queuedInput.interrupt')}
           </button>
@@ -192,10 +192,10 @@ export function QueuedInputBar({
         return (
           <div key={item.id} className="mb-4 flex w-full flex-col items-end">
             {/* Same bubble as message.tsx UserMessage — the row IS the user's message, just not sent yet. */}
-            <div className="max-w-[80%] rounded-2xl rounded-br-md bg-[rgb(var(--c-accent))] px-3.5 py-2 text-body leading-relaxed text-[rgb(var(--c-accent-fg))] shadow-sm [overflow-wrap:anywhere]">
+            <div className="max-w-[74%] rounded-[var(--r-card)] bg-ink-fg/[0.07] px-3 py-2 text-body leading-relaxed text-ink-fg-2 [overflow-wrap:anywhere]">
               <p className="whitespace-pre-wrap">{item.content}</p>
             </div>
-            <div className="mt-1 flex items-center gap-1 text-micro text-ink-fg-3">
+            <div className="mt-1 flex items-center gap-1 text-aux text-ink-fg-3">
               <span className="mr-1">{statusText(item)}</span>
               {editable &&
                 (approvalPendingExists ? (

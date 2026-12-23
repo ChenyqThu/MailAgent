@@ -12,7 +12,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 
 import i18n from '@shared/i18n'
 import { ApprovalActions, CardDetails, CardFrame } from '@shared/assistant/tools/_cardShell'
-import { DUR, MOTION_TOKENS, SPRING_SWAP } from '@shared/lib/motion-tokens'
+import { DUR, MOTION_TOKENS } from '@shared/lib/motion-tokens'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -49,7 +49,7 @@ afterEach(() => {
 
 function renderCard(): void {
   render(
-    <CardFrame icon={null} title="归档" phase="pending">
+    <CardFrame title="归档" phase="pending">
       <CardDetails>
         <div>payload</div>
       </CardDetails>
@@ -61,7 +61,7 @@ function renderCard(): void {
 const of = (tag: string): Recorded[] => seen.renders.filter((r) => r.tag === tag)
 
 describe('审批操作条的动效参数跟着系统的减少动效设置', () => {
-  test('减少动效：第一次渲染起就没有按压缩放，退场和箭头转动不带时长', () => {
+  test('减少动效：第一次渲染起就没有按压缩放，退场不带时长', () => {
     renderCard()
     expect(screen.getByRole('button', { name: '批准' })).toBeTruthy()
 
@@ -69,11 +69,9 @@ describe('审批操作条的动效参数跟着系统的减少动效设置', () =
     for (const button of of('button')) expect(button.whileTap).toBeUndefined()
     expect(of('div').length).toBeGreaterThanOrEqual(1)
     for (const row of of('div')) expect(row.transition).toMatchObject({ duration: 0 })
-    expect(of('span').length).toBeGreaterThanOrEqual(1)
-    for (const chevron of of('span')) expect(chevron.transition).toEqual({ duration: 0 })
   })
 
-  test('正常动效：按压缩放和退场时长取令牌，箭头用 swap 弹簧', () => {
+  test('正常动效：按压缩放和退场时长取令牌', () => {
     vi.stubGlobal(
       'matchMedia',
       (query: string) =>
@@ -95,6 +93,5 @@ describe('审批操作条的动效参数跟着系统的减少动效设置', () =
       expect(button.whileTap).toEqual({ scale: MOTION_TOKENS.press.scale })
     }
     for (const row of of('div')) expect(row.transition).toMatchObject({ duration: DUR.base })
-    for (const chevron of of('span')) expect(chevron.transition).toEqual(SPRING_SWAP)
   })
 })

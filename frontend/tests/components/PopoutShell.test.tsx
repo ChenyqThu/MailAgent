@@ -82,9 +82,7 @@ describe('PopoutShell', () => {
       expect((seen.props as AgentConversationProps).activeItem?.title).toBe('合同')
     )
     expect(mailApi.chat.getSession).toHaveBeenCalledWith(7)
-    expect(
-      screen.getByRole('button', { name: i18n.t('chat.modal.history') }).textContent
-    ).toContain('合同')
+    expect(screen.getByRole('heading', { name: '合同' })).toBeTruthy()
   })
 
   test('不带 session → 停在空的新对话', async () => {

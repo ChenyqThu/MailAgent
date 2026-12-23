@@ -1,0 +1,42 @@
+{
+  "AI 对话": [
+    "textbox「给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）」",
+    "button「添加」",
+    "button「授权模式」",
+    "button「切换模型」",
+    "button「发送」 [不可用]",
+    "button「总结邮件」",
+    "button「起草回复」",
+    "button「搜索邮件」",
+    "button「本周待办」",
+    "button「写一封」"
+  ],
+  "AI 对话 / banner": [
+    "button「内置浏览器」",
+    "button「工作区 (0)」 快捷键 Meta+.",
+    "button「更多」"
+  ],
+  "AI 对话 / complementary": [
+    "button「筛选对话」",
+    "button「新建对话」 快捷键 Alt+Meta+N",
+    "searchbox「搜索对话…」",
+    "button「置顶 1」",
+    "button「〈对话行〉」",
+    "button「更多」",
+    "button「今天 3」",
+    "button「昨天 3」",
+    "button「〈对话〉 昨天 · 2 条消息」",
+    "button「更早 24」",
+    "button「〈对话〉 周一 · 2 条消息」",
+    "button「〈对话〉 周日 · 2 条消息」",
+    "button「〈对话〉 周六 · 2 条消息」",
+    "button「〈对话〉 周五 · 2 条消息」",
+    "button「〈对话〉 周四 · 2 条消息」",
+    "button「〈对话〉 3 月 11 日 · 2 条消息」",
+    "button「〈对话〉 3 月 10 日 · 2 条消息」",
+    "button「归档 3」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ]
+}

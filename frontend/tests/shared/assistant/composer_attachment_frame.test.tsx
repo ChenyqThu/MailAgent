@@ -172,7 +172,9 @@ describe('附件 chips 与输入区同框（owner 0813 · Notion 形态）', () 
       // 且 chip 行排在输入区**之前**（Notion 形态：chips 在上，输入在下，工具条最后）。
       const kids = Array.from(frame.children)
       const chipRowIdx = kids.findIndex((k) => k.contains(chip!))
-      const inputIdx = kids.findIndex((k) => k === inputOf(container) || k.contains(inputOf(container)))
+      const inputIdx = kids.findIndex(
+        (k) => k === inputOf(container) || k.contains(inputOf(container))
+      )
       expect(chipRowIdx).toBeGreaterThanOrEqual(0)
       expect(chipRowIdx).toBeLessThan(inputIdx)
     })
@@ -231,7 +233,6 @@ describe('附件 chips 与输入区同框（owner 0813 · Notion 形态）', () 
       'flex-col',
       'gap-1.5',
       'p-2',
-      'transition-colors',
       'duration-fast',
       'data-[dragging=true]:bg-coral/5'
     ]) {
@@ -240,7 +241,7 @@ describe('附件 chips 与输入区同框（owner 0813 · Notion 形态）', () 
     }
   })
 
-  test('邮件面的框自己带皮肤；通用面的皮肤在外层 BorderGlow 卡上', async () => {
+  test('两面的框都自己带皮肤，框里不再套一个框', async () => {
     const { container: mail } = await mount(<ThreadComposer />)
     const mailFrameCls = frameOf(mail).getAttribute('class') ?? ''
     // 邮件面：border/bg/圆角从 textarea 搬到了框（改动前这三样在 textarea 上）。
@@ -259,9 +260,10 @@ describe('附件 chips 与输入区同框（owner 0813 · Notion 形态）', () 
     cleanup()
     capturedAui = null
     const { container: agent } = await mount(<AgentComposer />)
-    // 通用面：皮肤在 BorderGlow 卡上，框只补一个圆角让 data-dragging 底色洗跟着卡走。
-    expect(agent.querySelector('.rb-border-glow-card')).toBeTruthy()
-    expect(frameOf(agent).getAttribute('class') ?? '').toContain('rounded-2xl')
+    const agentFrameCls = frameOf(agent).getAttribute('class') ?? ''
+    expect(agentFrameCls).toContain('rounded-[var(--r-card)]')
+    expect(agentFrameCls).toContain('bg-[var(--surface-card)]')
+    expect(agentFrameCls).not.toMatch(/(^|\s)border(\s|$)/)
   })
 })
 

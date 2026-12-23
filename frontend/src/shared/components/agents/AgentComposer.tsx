@@ -2,7 +2,7 @@
 //
 // 0813: 框内堆栈（附件 chips → 输入 → 工具条）与 dropzone 收进共享的 ComposerFrame
 // （@shared/assistant/components/composer）——本面此前那份 AgentAttachmentChips wrapper 已删，
-// 两个 composer 的 chip 行/长高逻辑自此一份。本面只补 rounded-2xl 与两个对齐值。
+// 两个 composer 的 chip 行/长高逻辑自此一份。本面只补底色、圆角与两个对齐值。
 //
 // 0813 轮4批AE: 会话上下文 chip（当前邮件 / 当前事项）也进框 —— 它此前是整个 composer form 的
 // **兄弟**（AgentThread 的 ViewportFooter 里），实测 `frame.contains(chip) === false`。现在由
@@ -10,18 +10,17 @@
 // 同处一条 flex-wrap。🔴 只改位置与容器：chip 的产地（AgentConversation 的 emailContext /
 // matter 状态）、× 的语义、送出时的 injectedContext 一个字节没动。
 //
-// Demo composer: a rounded shell on bg-ink-2 with a LexicalComposerInput on top (in-field @ mentions +
-// / commands via ComposerTriggerPopover, inline directive chips) and an inline action row below (left:
-// the "+" menu → the SHARED ModelPicker chip; right: send / cancel as round buttons). 08-04 WP6: the
+// A flat gray card with a LexicalComposerInput on top (in-field @ mentions + / commands via
+// ComposerTriggerPopover, inline directive chips) and an inline action row below (left: the "+" menu,
+// tools slider, model, effort, approval mode; right: context usage + send / cancel). 08-04 WP6: the
 // in-file AgentAttachmentButton (a "+" that opened the file picker directly) and the standalone
 // connector chip both moved into the shared ComposerPlusMenu — "+" is now a real menu, identical on
 // both composers. 08-04 W8: the
 // former in-file AgentModelPicker + ModelVendorIcon + vendorOf were folded into
 // @shared/assistant/components/ModelPicker — one component, both composers. 08-05 WP-13+16b: the
 // external-capability entries (connector / skill) moved on again into ComposerToolsMenu (the slider),
-// the model picker moved to the RIGHT group, and an effort tier menu joined it — the agent view no
-// longer just "follows the model" for thinking, it has the same explicit tier ladder as the mail
-// composer. @ runs an async email FTS search (custom sync-adapter + debounced fetch + isLoading
+// and an effort tier menu joined the model picker — the agent view no longer just "follows the model"
+// for thinking, it has the same explicit tier ladder as the mail composer. @ runs an async email FTS search (custom sync-adapter + debounced fetch + isLoading
 // bridge) and inserts a chip; on insert the email is added to controls.mentions so the existing send-time
 // buildMentionContext resolves its body. / inserts a common prompt into the input, or starts a new chat. Reads
 // model / attachment state from useChatComposerControls(); when no provider is mounted only send / cancel
@@ -38,7 +37,6 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowUp,
   Bot,
   ClipboardList,
   FileText,
@@ -57,7 +55,6 @@ import {
 } from 'lucide-react'
 import {
   ComposerPrimitive,
-  ThreadPrimitive,
   unstable_useSlashCommandAdapter,
   unstable_useTriggerPopoverAriaProps,
   useAui,
@@ -69,10 +66,7 @@ import {
 import { LexicalComposerInput } from '@assistant-ui/react-lexical'
 
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
-import { BorderGlow } from '@shared/components/effects/BorderGlow'
-import { HoverTip } from '@shared/components/ui/HoverTip'
 import type { SearchHit, SearchResult } from '@shared/api/types'
-import { cn } from '@shared/lib/cn'
 import { LiveBox } from '@shared/hooks/liveBox'
 import { useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -85,10 +79,13 @@ import {
 } from '@shared/assistant/components/composerControlsContext'
 import { ApprovalModePicker } from '@shared/assistant/components/ApprovalModePicker'
 import { regenerateLastReply, useBranchStore } from '@shared/assistant/components/branchUndo'
-import { ComposerPlusMenu } from '@shared/assistant/components/ComposerPlusMenu'
+import { ComposerPrimaryButton } from '@shared/assistant/components/ComposerPrimaryButton'
 import { ComposerToolsMenu } from '@shared/assistant/components/ComposerToolsMenu'
+import {
+  enqueueComposerText,
+  isQueueModeActive
+} from '@shared/assistant/components/composerQueue.lib'
 import { ContextUsageRing } from '@shared/assistant/components/ContextUsageRing'
-import { EffortPicker } from '@shared/assistant/components/EffortPicker'
 import { ModelPicker } from '@shared/assistant/components/ModelPicker'
 import { resolveAiGatewayBaseUrl } from '@shared/assistant/runtime/flags'
 import { useDraftPrewarm } from '@shared/assistant/runtime/useDraftPrewarm'
@@ -533,59 +530,23 @@ const SLASH_ICONS: Record<string, Unstable_IconComponent> = {
 
 type SlashAction = { kind: 'prompt'; prompt: string } | { kind: 'new' } | { kind: 'model' }
 
-// ── 工具条窄档（侧栏 / 浮窗拖窄时逐级降级） ──────────────────────────────────────────────────
-// 量的是 composer 根 <form> 的宽度 = 侧栏宽度减 33（Viewport 的 px-4 共 32 + 侧栏那圈
-// border-l 1；实测值，别按 32 推）：侧栏 350（AssistantChatModal 的 SIDEBAR_WIDTH_MIN）/ 360 /
-// 400（默认）/ 720（MAX）对应 form 317 / 327 / 367 / 687。
-//   'md'（form ≤ 367 = 侧栏 ≤ 400 默认宽）：授权档 pill 收成纯图标 —— 到这一档右组已在压模型名，
-//     而授权档的信息量在图标与底色（bypass / 未知的警示色）里，文字是这一行最先该让的位置。
-//   'sm'（form ≤ 327 = 侧栏 ≤ 360）：模型名再收一档，别让它把仅剩的余量吃光。
-// 项目没有 container query，宽度自适应的现成范式是 ResizeObserver（量法抄 ComposerToolsMenu：
-// 从自己 closest('form') 拿 composer 根）。
-const NARROW_MD_MAX_W = 367
-const NARROW_SM_MAX_W = 327
+// 工具条窄档：输入框（composer 根 <form>）这么窄时，授权模式只留图标，把宽度让给模型名。
+// form 宽 = 侧栏宽减 33，侧栏默认 400 落在窄档里。
+const NARROW_MAX_W = 400
 
-type NarrowTier = 'md' | 'sm'
-
-function useNarrowTier(ref: React.RefObject<HTMLElement | null>): NarrowTier | undefined {
-  const [tier, setTier] = useState<NarrowTier | undefined>(undefined)
+function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
+  const [narrow, setNarrow] = useState(false)
   useLayoutEffect(() => {
     const host = ref.current?.closest('form')
     if (!host) return undefined
-    const measure = (): void => {
-      const w = host.getBoundingClientRect().width
-      setTier(w <= NARROW_SM_MAX_W ? 'sm' : w <= NARROW_MD_MAX_W ? 'md' : undefined)
-    }
+    const measure = (): void => setNarrow(host.getBoundingClientRect().width <= NARROW_MAX_W)
     measure()
     if (typeof ResizeObserver === 'undefined') return undefined
     const ro = new ResizeObserver(measure)
     ro.observe(host)
     return (): void => ro.disconnect()
   }, [ref])
-  return tier
-}
-
-// ── 排队模式（task 09-03 Lane A）─────────────────────────────────────────────────────────────────
-/** 「这一轮说的话进队列而不是直接发」。判据由宿主给（run 在跑 / 后台在跑 / 有待决审批）。 */
-function isQueueModeActive(controls: ChatComposerControls | null): boolean {
-  return controls?.queuedInputEnabled === true && controls.queueModeActive === true
-}
-
-/** 入队并清空输入；没排上队就把文字放回来（等待期间又写了字时，放在它前面）。
- *  Enter 与发送键共用的是**入队动作本身**；守卫按入口不同：Enter 那条多一道 trigger popover
- *  守卫（`@` / `/` 候选列表要用 Enter 选中），点击没有这重歧义。`sendDisabled`
- *  两条路径都受约束 —— Enter 在守卫里判，键靠 `disabled` 属性。 */
-async function enqueueComposerText(
-  aui: ReturnType<typeof useAui>,
-  controls: ChatComposerControls | null
-): Promise<void> {
-  const text = aui.composer.getState().text.trim()
-  if (text === '' || controls?.onEnqueueQueuedInput === undefined) return
-  const queued = controls.onEnqueueQueuedInput(text)
-  aui.composer.setText('')
-  if ((await queued) !== false) return
-  const written = aui.composer.getState().text
-  aui.composer.setText(written.trim() === '' ? text : `${text}\n\n${written}`)
+  return narrow
 }
 
 /** Lexical 输入 + 排队模式下的 Enter 拦截 + ⌘↩ 发送（库的 submitMode='enter' 只认不带 ⌘ 的 ↩）。
@@ -629,26 +590,25 @@ function AgentComposerInput(): React.JSX.Element {
     <LexicalComposerInput
       directiveChip={AgentDirectiveChip}
       placeholder={isEmptyThread ? t('agentView.composer.placeholder') : ''}
+      // 库拿占位文字当名称；进入对话后没有占位文字，名称要另给。
+      aria-label={isEmptyThread ? undefined : t('agentView.composer.ariaLabel')}
       // codex r2 [D] — the Lexical Enter path calls aui.composer.send() DIRECTLY (no form
       // submit to gate), so busy turns Enter-submit off entirely.
       submitMode={sendDisabled ? 'none' : 'enter'}
       onKeyDownCapture={onKeyDownCapture}
       autoFocus={autoFocus}
-      className="scrollbar-thin relative max-h-32 min-h-[2.5rem] w-full resize-none bg-transparent px-2.5 py-1 text-body leading-snug text-ink-fg outline-none [&_.aui-lexical-input]:min-h-lh [&_.aui-lexical-input]:outline-none [&_.aui-lexical-placeholder]:pointer-events-none [&_.aui-lexical-placeholder]:absolute [&_.aui-lexical-placeholder]:left-0 [&_.aui-lexical-placeholder]:right-0 [&_.aui-lexical-placeholder]:top-0 [&_.aui-lexical-placeholder]:truncate [&_.aui-lexical-placeholder]:px-2.5 [&_.aui-lexical-placeholder]:py-1 [&_.aui-lexical-placeholder]:text-ink-fg-3"
+      className="scrollbar-thin relative max-h-32 min-h-[2.5rem] w-full resize-none bg-transparent px-1.5 py-1 text-body leading-snug text-ink-fg outline-none [&_.aui-lexical-input]:min-h-lh [&_.aui-lexical-input]:outline-none [&_.aui-lexical-placeholder]:pointer-events-none [&_.aui-lexical-placeholder]:absolute [&_.aui-lexical-placeholder]:left-0 [&_.aui-lexical-placeholder]:right-0 [&_.aui-lexical-placeholder]:top-0 [&_.aui-lexical-placeholder]:truncate [&_.aui-lexical-placeholder]:px-1.5 [&_.aui-lexical-placeholder]:py-1 [&_.aui-lexical-placeholder]:text-ink-fg-3"
     />
   )
 }
 
 export function AgentComposer({
-  contextChip,
-  quiet = false
+  contextChip
 }: {
   /** 0813 轮4批AE —— 会话上下文 chips（当前邮件 / 当前事项）。此前由 AgentThread 渲染在
    *  composer **之外**（ViewportFooter 里与 form 平级），owner 参照 Notion 要求进框；故改由
    *  本组件透传进 ComposerFrame 的 chip 行，与附件 chips 同区同换行。省略 → 与引入前逐字一致。 */
   contextChip?: React.ReactNode
-  /** 停在内容旁边时外圈只留一根细线，不抢正文 */
-  quiet?: boolean
 } = {}): React.JSX.Element {
   const { t } = useTranslation()
   const aui = useAui()
@@ -656,12 +616,11 @@ export function AgentComposer({
   const emailMention = useEmailMentionAdapter(controls)
   // 工具条窄档（见上）——ref 挂在工具条那一行，量的是它的 closest('form')。
   const toolbarRef = useRef<HTMLDivElement>(null)
-  const narrowTier = useNarrowTier(toolbarRef)
+  const narrow = useNarrow(toolbarRef)
   // codex r2 [D] — sendDisabled gates EVERY send path, not just the Send button: the Lexical
   // input's Enter calls aui.composer.send() directly (submitMode 'none' turns it off), and the Root
   // form gate covers any residual requestSubmit.
   const sendDisabled = controls?.sendDisabled === true
-  const queueModeActive = isQueueModeActive(controls)
 
   // Privacy guard (codex HIGH-1): the in-field @ inserts a directive chip AND records the email in
   // controls.mentions (the send-time buildMentionContext source). Lexical exposes no "directive removed"
@@ -818,7 +777,7 @@ export function AgentComposer({
       {
         id: 'switchModel',
         label: t('chat.palette.switchModel'),
-        keywords: ['switch model', '切换模型 换模型'],
+        keywords: ['switch model thinking effort', '切换模型 换模型 思考强度'],
         icon: Cpu,
         enabled: canSwitchModel,
         run: () => openPicker('model')
@@ -908,136 +867,39 @@ export function AgentComposer({
         }}
         className="relative flex w-full flex-col"
       >
-        {/* AI 对话框 — reactbits 官方 BorderGlow 包裹（卡片自带 bg/border/圆角 + hover mesh 彩虹边框 +
-            edge-light 辉光环；inner 容器只提供 flex + 内边距，去掉旧 shell 的 bg/rounded/accent 描边以免
-            双层）。glowRadius 20（< 官方 40）控外扩，避免窄浮窗里 edge-light 撑出横向滚动条。 */}
-        {/* 🔴 `[&>.rb-border-glow-inner]:min-w-0` —— 卡是 grid、inner 是它的 grid item，默认
-            `min-width:auto` = 不小于 min-content：工具条那行的 min-content（各 chip 的 max-content
-            之和）于是把整张卡撑到比 form 还宽，发送按钮随之被顶出侧栏（窄宽度下 chip 里的
-            truncate 一律不触发，因为根本没人逼它收缩）。这一层放开后，收缩才会传导到下面
-            ComposerFrame 的 min-w-0 → 工具条 → 各 picker 包裹层的 min-w-0。 */}
-        <BorderGlow
-          borderRadius={16}
-          glowRadius={16}
-          fillOpacity={0.18}
-          glowIntensity={0.45}
-          edgeSensitivity={42}
-          className={cn(
-            'w-full [&>.rb-border-glow-inner]:min-w-0',
-            quiet && '!border-transparent !shadow-[0_0_0_1px_var(--hairline-strong)]'
-          )}
+        {/* 一层装两个文件入口：Dropzone 自己管拖放，onPaste 经它的 ...rest 挂上去给 Lexical 用。
+            焦点环只认输入区：点工具条上的按钮时整框不变样。`mentions` 不传：本面的 @ 提及是正文
+            里的 Lexical directive chip，不走 chip 行。 */}
+        <ComposerFrame
+          controls={controls}
+          leadingChips={contextChip}
+          disabled={sendDisabled}
+          onPaste={onComposerPaste}
+          chipMaxWidthClass="max-w-[220px]"
+          chipRowClassName="px-1.5"
+          className="min-w-0 rounded-[var(--r-card)] bg-[var(--surface-card)] transition-[background-color,box-shadow] has-[[contenteditable=true]:focus]:shadow-[0_0_0_1.5px_rgb(var(--ink-border))]"
         >
-          {/* issue #61 Lane 3 (A2) — one wrapper carries BOTH file entry points: the Dropzone
-              primitive owns drag&drop (handlers + data-dragging highlight), onPaste rides its
-              ...rest spread for the Lexical paste wiring above.
-              0813 — 这一层现在是共享的 ComposerFrame（chips 行 + 竖排堆栈 + dropzone 同源，
-              见 composer.tsx）：本面只补一个 `rounded-2xl`（= BorderGlow 的 borderRadius 16，
-              让 data-dragging 的底色洗跟着卡的圆角），皮肤仍在外面那张 BorderGlow 卡上。
-              `mentions` 不传 —— 本面的 @ 提及是正文里的 Lexical directive chip，不走 chip 行。 */}
-          <ComposerFrame
-            controls={controls}
-            leadingChips={contextChip}
-            disabled={sendDisabled}
-            onPaste={onComposerPaste}
-            chipMaxWidthClass="max-w-[220px]"
-            chipRowClassName="px-2.5"
-            className="rounded-2xl min-w-0"
+          <AgentComposerInput />
+          {/* 左 [＋][授权模式]，右 [上下文占用][模型和思考强度][主按钮]。只有模型名能缩。
+              🔴 `relative` 是弹层的包含块：模型弹层和上下文明细锚在这一行的右缘，窄侧栏里不会
+              伸出边界被裁掉。`data-narrow` 由授权模式用 `group-data-[narrow]/composer:` 读。 */}
+          <div
+            ref={toolbarRef}
+            data-narrow={narrow || undefined}
+            className="group/composer relative flex items-center justify-between gap-1"
           >
-            <AgentComposerInput />
-            {/* 08-05 WP-13+16b — 工具条重组：左 [+][滑块][授权]、右 [环][effort][模型][发送]
-                （两面同一套顺序，见 composer.tsx 文件头）。两个组都 min-w-0：320px 侧栏里
-                chip 的文字要能被 truncate 压掉，否则整行会被撑出去。 */}
-            {/* 🔴 `relative` = WP-22 context 明细弹层的包含块（环在右组第一位，按它自己的右缘
-                锚会在 320px 窄侧栏被 overflow-hidden 裁掉；算式见 ContextUsageRing 的注释）。
-                其余弹层各自有 `div.relative` 包裹，不受这层影响。 */}
-            {/* `group/composer` + `data-narrow` = 窄档的唯一载体：各 picker 用
-                `group-data-[narrow=…]/composer:` 自己读档，没有这层 group 的场地（邮件面
-                composer）恒是宽档，与引入前逐字一致。 */}
-            <div
-              ref={toolbarRef}
-              data-narrow={narrowTier}
-              className="group/composer relative flex items-center justify-between gap-1 px-0.5"
-            >
-              <div className="flex min-w-0 items-center gap-0.5">
-                {/* 「+」= 往这轮对话里加内容。agent 面的 @ 在正文里（Lexical directive chip），
-                    所以这里**不**给 mention 项 —— 见 ComposerPlusMenu 文件头最后一段。 */}
-                {controls && <ComposerPlusMenu variant="chip" />}
-                {/* 滑块 = 配置这轮能用哪些外部能力（外部连接 / 技能 / 去 AI 设置）。 */}
-                {controls && <ComposerToolsMenu variant="chip" />}
-                {/* 07-16 — owner-global 授权模式切换 chip（Manual/Accept Edits/Bypass）。 */}
-                {controls && <ApprovalModePicker variant="chip" />}
-              </div>
-              <div className="flex min-w-0 items-center gap-0.5">
-                {/* WP-15 — 上下文占用（环 / 中性药丸 / 不渲染，见 ContextUsageRing 文件头）。 */}
-                <ContextUsageRing />
-                {/* 08-05 WP-16b — effort 档位（agent 面此前没有任何思考开关，跟着模型走；
-                    现在与邮件面同一套档位菜单）。 */}
-                {controls?.effort && <EffortPicker control={controls.effort} variant="chip" />}
-                {/* 08-04 W8 — 两个 composer 共用的模型选择器（chip variant）。 */}
-                {controls && <ModelPicker controls={controls} variant="chip" />}
-                {/* 🔴 排队模式下 `ComposerPrimitive.Send` 一律不渲染：它是 `type="button"` 直调
-                    send()（不提交 form，Root 的 onSubmit 拦不住），而排队模式有两档 isRunning 为假
-                    （待决审批 / 后台 run）—— 那两档它可点且真发，会与 stash 的审批抢 run lease（409）
-                    或起一条竞争 run。换成下面那颗恒显示的入队键。 */}
-                {!queueModeActive && (
-                  <ThreadPrimitive.If running={false}>
-                    <HoverTip
-                      text={t('chat.composer.send')}
-                      shortcut="sendChat"
-                      portal
-                      className="shrink-0"
-                    >
-                      <ComposerPrimitive.Send
-                        aria-label={t('chat.composer.send')}
-                        // P1-2 — an approval decide holds the session's run lease; sending would 409.
-                        disabled={sendDisabled}
-                        className="grid size-8 shrink-0 place-items-center rounded-full bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
-                      >
-                        <ArrowUp size={17} strokeWidth={2.5} />
-                      </ComposerPrimitive.Send>
-                    </HoverTip>
-                  </ThreadPrimitive.If>
-                )}
-                <ThreadPrimitive.If running>
-                  <HoverTip
-                    text={t('chat.composer.stop')}
-                    shortcut="chatStop"
-                    portal
-                    className="shrink-0"
-                  >
-                    <ComposerPrimitive.Cancel
-                      aria-label={t('chat.composer.stop')}
-                      className="grid size-8 shrink-0 place-items-center rounded-full bg-ink-4 text-ink-fg-1 transition-colors duration-fast hover:bg-[rgb(var(--c-accent))] hover:text-[rgb(var(--c-accent-fg))]"
-                    >
-                      <Square size={14} strokeWidth={2.5} className="fill-current" />
-                    </ComposerPrimitive.Cancel>
-                  </HoverTip>
-                </ThreadPrimitive.If>
-                {/* 排队模式的发送键（点击 = Enter 同一条入队）：恒显示、不分 isRunning，在停止键右边。
-                    disabled 判据与 Enter 那条守卫同源 —— sendDisabled 在事项对话里是持续状态，
-                    只挡 Enter 会变成「回车被拒、点键却入队」。 */}
-                {queueModeActive && (
-                  <HoverTip
-                    text={t('chat.composer.send')}
-                    shortcut="sendChat"
-                    portal
-                    className="shrink-0"
-                  >
-                    <button
-                      type="button"
-                      aria-label={t('chat.composer.send')}
-                      disabled={sendDisabled}
-                      onClick={() => void enqueueComposerText(aui, controls)}
-                      className="grid size-8 shrink-0 place-items-center rounded-full bg-[rgb(var(--c-accent))] text-[rgb(var(--c-accent-fg))] transition-opacity duration-fast hover:opacity-90 disabled:opacity-40"
-                    >
-                      <ArrowUp size={17} strokeWidth={2.5} />
-                    </button>
-                  </HoverTip>
-                )}
-              </div>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {/* @ 提及在正文里（Lexical directive chip），所以「＋」里不给「引用邮件」。 */}
+              {controls && <ComposerToolsMenu variant="chip" />}
+              {controls && <ApprovalModePicker variant="chip" />}
             </div>
-          </ComposerFrame>
-        </BorderGlow>
+            <div className="flex min-w-0 items-center gap-0.5">
+              <ContextUsageRing />
+              {controls && <ModelPicker controls={controls} variant="chip" />}
+              <ComposerPrimaryButton />
+            </div>
+          </div>
+        </ComposerFrame>
 
         {/* @ email mention — async FTS search → inline directive chip + controls.mentions for send context. */}
         {controls && <AgentMentionTrigger controls={controls} emailMention={emailMention} />}

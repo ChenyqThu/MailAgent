@@ -95,7 +95,7 @@ describe('CustomAgentCallCard — six states', () => {
     expect(screen.queryByText('取消')).toBeNull()
   })
 
-  test('completed view renders a library reference chip computed from args', () => {
+  test('completed view names the library references computed from args', () => {
     render(
       <CustomAgentCallCard
         {...props(result('completed', { final_answer: '已完成。' }), {
@@ -103,7 +103,7 @@ describe('CustomAgentCallCard — six states', () => {
         })}
       />
     )
-    expect(screen.getByText('library:42')).toBeTruthy()
+    expect(screen.getByText(/library:42/)).toBeTruthy()
   })
 
   test('outer approval shows server-fact risk and wires approve', async () => {

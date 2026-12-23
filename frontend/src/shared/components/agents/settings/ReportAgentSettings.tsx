@@ -19,7 +19,6 @@ import type { StatefulButtonState } from '@shared/components/ui/stateful-button'
 import { CadencePill } from '../primitives'
 import { AgentIdentityHeader } from '../AgentAvatar'
 import { useKosAvailable, useSetConfig } from '../hooks'
-import { useRunNowWithFeedback } from '../useRunNowWithFeedback'
 import { IS_WEB, PREPROCESS_DOCS, envFlagOn } from '../shared'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
@@ -28,7 +27,6 @@ import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
 import { ChoiceChip, ModelGroup, SwitchCard } from './controls'
 import { INPUT_STYLE } from './inputStyle'
 import { useSettingsForm } from './settingsDraft'
-import { useAgentEnabled } from './useAgentEnabled'
 
 // 顺序固定，与 src/llm_agent/schema.py PRIORITY_ENUM 对齐 —— 勾选的优先级邮件带完整正文。
 // value 是与后端 body_full_priorities 比较的权威值（一字不改）；显示文案走 reportPriorityLabel。
@@ -76,7 +74,6 @@ function ReportMasterRow(): React.ReactElement {
 export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.ReactElement {
   const { t } = useTranslation()
   const { save, isSaving } = useSetConfig()
-  const { start, isRunning } = useRunNowWithFeedback(cfg)
   const [err, setErr] = useState<string | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [saveDone, setSaveDone] = useState(false)
@@ -97,7 +94,6 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
     kosEnrich: cfg.kos_enrich
   })
   const { values, dirty } = form
-  const enable = useAgentEnabled(cfg, form.isDirty)
   const { models: enabledModels } = useEnabledModels()
   const kosAvailable = useKosAvailable()
 
@@ -149,12 +145,6 @@ export function ReportAgentSettings({ cfg }: { cfg: ReportAgentConfig }): React.
       title={cfg.title}
       subtitle={t('agentSettings.role.builtin')}
       error={err}
-      enable={enable}
-      tryRun={{
-        onRun: start,
-        running: isRunning,
-        runningLabel: t('agents.reports.generating')
-      }}
       save={{ state: saveState, onSave }}
       draft={form}
       sections={{

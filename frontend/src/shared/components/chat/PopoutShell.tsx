@@ -15,17 +15,14 @@ import {
   RouterContextProvider,
   type AnyRouter
 } from '@tanstack/react-router'
-import { PenSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { InspectorProvider } from '@shared/assistant/inspector/InspectorProvider'
-import { InspectorTogglePill } from '@shared/assistant/inspector/InspectorTogglePill'
 import { SessionInspectorPane } from '@shared/assistant/inspector/SessionInspectorPane'
-import { ChatModalHistoryDropdown } from '@shared/assistant/modal/ChatModalHistoryDropdown'
+import { ChatSurfaceHeader } from '@shared/assistant/modal/ChatSurfaceHeader'
 import { useActiveSessionItem } from '@shared/assistant/modal/useActiveSessionItem'
 import { AgentConversation } from '@shared/components/agents/AgentConversation'
 import { titleOf } from '@shared/components/agents/sessionTitle'
-import { HoverTip } from '@shared/components/ui/HoverTip'
 import { useGeneralChat } from '@shared/hooks/useGeneralChat'
 import { useKeymapAction } from '@shared/hooks/useKeymapShortcut'
 import { useMailApi } from '@shared/hooks/useMailApi'
@@ -82,43 +79,18 @@ export function PopoutShell(): React.ReactElement {
       <InspectorProvider sessionKey={`popout:${chat.activeSessionId ?? 'new'}`} shortcutEnabled>
         {/* 独立窗口没有外壳，整窗就是内容板。 */}
         <div className="flex h-screen w-screen flex-col bg-ink-1">
-          {/* 无边框窗口靠这一条拖动；左侧 78px 给系统的红绿灯让位。 */}
-          <div
-            className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--hairline)] pl-[78px] pr-3"
-            style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-          >
-            <div className="min-w-0 flex-1">
-              <div
-                className="inline-block max-w-full align-middle"
-                style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-              >
-                <ChatModalHistoryDropdown
-                  title={activeItem ? titleOf(activeItem, t) : t('chat.modal.newChat')}
-                  items={items}
-                  status={listStatusOf(sessionsQ)}
-                  onRetry={() => void sessionsQ.refetch()}
-                  activeSessionId={chat.activeSessionId}
-                  onSelect={(id) => void chat.selectSession(id)}
-                />
-              </div>
-            </div>
-            <div
-              className="flex shrink-0 items-center gap-0.5"
-              style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-            >
-              <InspectorTogglePill compact />
-              <HoverTip text={t('chat.modal.newSession')} shortcut="chatNew" side="bottom" portal>
-                <button
-                  type="button"
-                  onClick={chat.newSession}
-                  aria-label={t('chat.modal.newSession')}
-                  className="grid size-7 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
-                >
-                  <PenSquare size={15} strokeWidth={2} />
-                </button>
-              </HoverTip>
-            </div>
-          </div>
+          <ChatSurfaceHeader
+            windowDrag
+            title={activeItem ? titleOf(activeItem, t) : null}
+            onNew={chat.newSession}
+            history={{
+              items,
+              status: listStatusOf(sessionsQ),
+              onRetry: () => void sessionsQ.refetch(),
+              activeSessionId: chat.activeSessionId,
+              onSelect: (id) => void chat.selectSession(id)
+            }}
+          />
           <div className="relative flex min-h-0 flex-1 flex-col">
             <ChatPanelBoundary resetKeys={[chat.activeSessionId]}>
               <AgentConversation

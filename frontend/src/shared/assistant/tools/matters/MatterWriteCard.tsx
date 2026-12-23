@@ -28,9 +28,9 @@
 // panel via MatterChatSurfaceContext; this card only renders its state.
 
 import { useTranslation } from 'react-i18next'
-import { Briefcase, FileCheck2, Loader2, RotateCcw } from 'lucide-react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import {
@@ -38,7 +38,7 @@ import {
   useMatterChatSurface
 } from '@shared/components/matters/matterChatContext'
 
-import { deriveCardPhase } from '../_cardShell.lib'
+import { CARD_BUTTON, deriveCardPhase } from '../_cardShell.lib'
 import { SimpleApprovalCard } from '../generic/SimpleApprovalCard'
 import { ToolTraceCard } from '../generic/ToolTraceCard'
 
@@ -84,17 +84,10 @@ export function MatterWriteCard(props: ToolCallMessagePartProps): React.JSX.Elem
     <div
       data-testid="matter-write-receipt"
       className={cn(
-        'mt-2 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-aux',
-        undone
-          ? 'border-ink-border bg-ink-3/70 text-ink-fg-2'
-          : 'border-ok/25 bg-ok/[0.07] text-ink-fg-1'
+        'my-2 flex items-center gap-3 rounded-[var(--r-card)] bg-[var(--surface-card)] px-4 py-2 text-aux',
+        undone ? 'text-ink-fg-2' : 'text-ink-fg-1'
       )}
     >
-      {undone ? (
-        <RotateCcw size={13} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
-      ) : (
-        <FileCheck2 size={13} strokeWidth={2} className="shrink-0 text-ok" />
-      )}
       <span className="min-w-0 flex-1 text-pretty">
         {undone
           ? t('matters.chat.receipt.undone')
@@ -105,21 +98,17 @@ export function MatterWriteCard(props: ToolCallMessagePartProps): React.JSX.Elem
       {!undone && descriptor !== null ? (
         // undo.label describes the REVERSE operation — exactly right as this button's tooltip.
         <HoverTip asChild text={descriptor.label}>
-          <button
-            type="button"
-            disabled={state === 'busy'}
+          <Button
+            variant="ghost"
+            size="sm"
+            pending={state === 'busy'}
             onClick={() => surface.runUndo(props.toolCallId, descriptor)}
-            className={cn(
-              'inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-aux text-coral',
-              'transition-colors duration-fast hover:bg-coral/10 disabled:opacity-50'
-            )}
+            className={cn('shrink-0', CARD_BUTTON)}
           >
-            {state === 'busy' ? <Loader2 size={11} className="animate-spin" /> : null}
             {t('matters.chat.receipt.undo')}
-          </button>
+          </Button>
         </HoverTip>
       ) : null}
-      <Briefcase size={11} strokeWidth={2} className="shrink-0 text-ink-fg-3" aria-hidden />
     </div>
   )
 }

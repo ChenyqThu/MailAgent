@@ -30,6 +30,7 @@ import {
 import {
   APPROVAL_REASON_MAX_CHARS,
   approvalActionsMotion,
+  deriveCardPhase,
   normalizeApprovalReason,
   type CardPhase
 } from '@shared/assistant/tools/_cardShell.lib'
@@ -120,7 +121,7 @@ describe('A2 — CardParams (label/value <dl> grid)', () => {
       dt.textContent,
       container.querySelectorAll('dd')[i]?.textContent
     ])
-    expect(pairs).toEqual([
+    expect(pairs.slice(0, 2)).toEqual([
       ['服务', 'notion'],
       ['工具', 'notion_update_page']
     ])
@@ -190,7 +191,7 @@ describe('A3 — status pill', () => {
   ]
   test.each(CASES)('phase %s → pill "%s"', (phase, label) => {
     render(
-      <CardFrame icon={null} title="t" phase={phase}>
+      <CardFrame title="t" phase={phase}>
         <div />
       </CardFrame>
     )
@@ -206,7 +207,7 @@ describe('A3 — status pill', () => {
         release = resolve
       })
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <ApprovalActions onApprove={onApprove} onReject={vi.fn()} />
       </CardFrame>
     )
@@ -222,7 +223,7 @@ describe('A3 — status pill', () => {
   test('a FAILED decision returns the pill to 待确认 (the card is still live)', async () => {
     const onApprove = (): Promise<void> => Promise.reject(new Error('E_NO_GATEWAY'))
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <ApprovalActions onApprove={onApprove} onReject={vi.fn()} />
       </CardFrame>
     )
@@ -246,7 +247,7 @@ describe('A3 — status pill', () => {
           <button type="button" onClick={() => setPhase('done')}>
             advance
           </button>
-          <CardFrame icon={null} title="t" phase={phase}>
+          <CardFrame title="t" phase={phase}>
             <ApprovalActions onApprove={() => new Promise<void>(() => {})} onReject={vi.fn()} />
           </CardFrame>
         </>
@@ -299,7 +300,7 @@ describe('A4 — CardDetails auto-collapse', () => {
           <button type="button" onClick={() => setPhase('done')}>
             advance
           </button>
-          <CardFrame icon={null} title="t" phase={phase}>
+          <CardFrame title="t" phase={phase}>
             <CardDetails>
               <div>payload</div>
             </CardDetails>
@@ -314,7 +315,7 @@ describe('A4 — CardDetails auto-collapse', () => {
 
   test('the aria wiring is a real disclosure (aria-expanded + aria-controls)', () => {
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <CardDetails>
           <div>payload</div>
         </CardDetails>
@@ -326,6 +327,48 @@ describe('A4 — CardDetails auto-collapse', () => {
     expect(document.getElementById(panelId)?.textContent).toBe('payload')
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  })
+})
+
+// ─────────────────── 拒绝不是失败 ───────────────────
+
+describe('用户拒绝之后', () => {
+  // assistant-ui 把拒绝也转成 isError 加一句 { error } 结果；没填理由时那句是固定的英文。
+  function denied(reason?: string): ToolCallMessagePartProps {
+    return mcpProps({
+      status: { type: 'complete' },
+      isError: true,
+      result: { error: reason ?? 'Tool approval denied' },
+      approval: { id: 'apr-1', approved: false, ...(reason ? { reason } : {}) }
+    })
+  }
+
+  test('显示「已拒绝」和用户填的理由，不显示失败和重试', () => {
+    stubToolsFetch()
+    render(<McpApprovalCard {...denied('那天我不在')} />)
+    expect(screen.getByText(i18n.t('chat.approvalShell.phase.rejected'))).toBeTruthy()
+    expect(screen.getByText(i18n.t('chat.approvalShell.rejectedBanner'))).toBeTruthy()
+    expect(screen.getByText(/那天我不在/)).toBeTruthy()
+    expect(screen.queryByText(i18n.t('chat.approvalShell.phase.error'))).toBeNull()
+    expect(screen.queryByText(i18n.t('chat.toolError.askRetry'))).toBeNull()
+  })
+
+  test('没填理由时不露出库里的英文', () => {
+    stubToolsFetch()
+    const { container } = render(<McpApprovalCard {...denied()} />)
+    expect(container.textContent).not.toContain('Tool approval denied')
+  })
+
+  test('批准之后真的执行失败，仍然是失败', () => {
+    expect(
+      deriveCardPhase(
+        mcpProps({
+          isError: true,
+          result: { error: 'boom' },
+          approval: { id: 'apr-1', approved: true }
+        })
+      )
+    ).toBe('error')
   })
 })
 
@@ -389,7 +432,7 @@ describe('L4 批次2 — reject reason (opt-in)', () => {
   test('default (no rejectReason) → one click decides, no box, reason undefined', () => {
     const onReject = vi.fn()
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <ApprovalActions onApprove={vi.fn()} onReject={onReject} />
       </CardFrame>
     )
@@ -401,7 +444,7 @@ describe('L4 批次2 — reject reason (opt-in)', () => {
   test('opted in → the first click only opens the box; the confirm carries the trimmed reason', () => {
     const onReject = vi.fn()
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <ApprovalActions onApprove={vi.fn()} onReject={onReject} rejectReason />
       </CardFrame>
     )
@@ -417,7 +460,7 @@ describe('L4 批次2 — reject reason (opt-in)', () => {
   test('confirming an empty box → undefined (not an empty string on the wire)', () => {
     const onReject = vi.fn()
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <ApprovalActions onApprove={vi.fn()} onReject={onReject} rejectReason />
       </CardFrame>
     )
@@ -429,7 +472,7 @@ describe('L4 批次2 — reject reason (opt-in)', () => {
   test('返回 closes the box without deciding, and the draft does not survive', () => {
     const onReject = vi.fn()
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <ApprovalActions onApprove={vi.fn()} onReject={onReject} rejectReason />
       </CardFrame>
     )
@@ -445,7 +488,7 @@ describe('L4 批次2 — reject reason (opt-in)', () => {
     const onApprove = vi.fn()
     const onReject = vi.fn()
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <ApprovalActions onApprove={onApprove} onReject={onReject} rejectReason />
       </CardFrame>
     )
@@ -458,7 +501,7 @@ describe('L4 批次2 — reject reason (opt-in)', () => {
 
   test('the box is clamped to the shared limit the endpoint enforces', () => {
     render(
-      <CardFrame icon={null} title="t" phase="pending">
+      <CardFrame title="t" phase="pending">
         <ApprovalActions onApprove={vi.fn()} onReject={vi.fn()} rejectReason />
       </CardFrame>
     )

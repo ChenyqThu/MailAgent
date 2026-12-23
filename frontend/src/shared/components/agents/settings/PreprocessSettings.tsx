@@ -240,8 +240,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
       enable={{
         on: enabled,
         onChange: (v) => form.set({ enabled: v }),
-        disabled: !envReady || IS_WEB,
-        onSave: true
+        disabled: !envReady || IS_WEB
       }}
       save={{ state: saveState, onSave: () => void onSave(), disabled: busy }}
       draft={form}

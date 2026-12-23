@@ -1,15 +1,8 @@
-// WP-13 + WP-16b（task 08-05 P1）—— composer 的**滑块菜单**（快捷配置：外部连接 / 技能 /
-// 去 AI 设置）。owner 参照 Notion composer 的「滑块」图标：`+` 管「加东西进这轮对话」，滑块
-// 管「这轮对话能用哪些外部能力」。两个 composer 共用一个组件（icon / chip 双 variant，抄
-// ModelPicker / ApprovalModePicker 先例）。
-//
-// 收编来源：
-//   · 「外部连接」二级面板从 `ComposerPlusMenu` 整块搬来（内容组件 `ConnectorQuickContent`
-//     逐字未动，连同「+」上那颗常驻 coral 点一起搬 —— 点表达的是「外部连接接着东西」，它跟着
-//     外部连接走，不跟着「+」走）。**该点 08-06 已整个退役**（owner dogfood ③，理由见
-//     `triggerBody` 上方那段）：它把「有 connector 启用」这个常态画成了「有新东西」。
-//   · 「技能」二级是新的（WP-13 G2）：复用 `api.chat.listSkills()` / `setSkillEnabled`，后端全
-//     现成，gateway 15s TTL 后对下一轮生效（toast 里说清，否则用户会反复开关一个「没反应」的东西）。
+// 外部连接、技能和附件的菜单，两种样子：
+//   'chip' = AI 对话输入框的「＋」：添加文件或图片、外部连接、技能、去设置；
+//   'icon' = ThreadComposer 的滑块：没有附件项（那里「＋」是 ComposerPlusMenu）。
+// 「技能」二级复用 `api.chat.listSkills()` / `setSkillEnabled`，gateway 15s TTL 后对下一轮生效
+// （toast 里说清，否则用户会反复开关一个「没反应」的东西）。
 //
 // 🔴 **不做**（WP-13 明确裁剪，理由记在案免得下一轮又被当成遗漏）：
 //   · 一级 toggle 行（Memory / Web 之类）—— 它们背后是 env flag + 需重启，做成即时开关 = 说谎；
@@ -37,12 +30,14 @@ import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { Blocks, ChevronLeft, ChevronRight, Puzzle, SlidersHorizontal } from 'lucide-react'
+import { useAuiState } from '@assistant-ui/react'
 
 import { cn } from '@shared/lib/cn'
 import { DUR } from '@shared/lib/gsap'
 import { qk } from '@shared/lib/queryKeys'
 import { skillProblemText } from '@shared/lib/skillProblemText'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
+import { Paperclip, PlusIcon } from '@shared/components/icons'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Switch } from '@shared/components/ui/switch'
 import { useExitAnimation } from '@shared/hooks/useExitAnimation'
@@ -60,6 +55,7 @@ import type { SkillSummary } from '@shared/api/types'
 import { useChatComposerControls } from './composerControlsContext'
 import { sessionKeyForId } from '../sessionConnectors'
 
+import { ComposerFileInput } from './ComposerFileInput'
 import { ConnectorQuickContent } from './ConnectorQuickPanel'
 import { toolsFlyoutFits } from './composerToolsMenu.lib'
 
@@ -67,7 +63,7 @@ const ICON_BTN =
   'grid h-7 w-7 place-items-center rounded-md transition-[color,background-color,transform] duration-fast'
 
 const MENU_ITEM =
-  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta transition-colors duration-fast'
+  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux transition-colors duration-fast'
 
 // 阴影由 `.glass-pop` 自带的 `--pop-shadow` 提供 —— 这里**不能**再挂 `shadow-[…]`：authored 的
 // `.glass-pop` 排在 `@tailwind utilities` 之后，同特异度下源码序后者胜（死类）。
@@ -118,7 +114,7 @@ function SkillsQuickContent(): React.JSX.Element {
   )
 
   if (isLoading) {
-    return <p className="px-3 py-3 text-micro text-ink-fg-3">{t('chat.tools.skillsLoading')}</p>
+    return <p className="px-3 py-3 text-aux text-ink-fg-3">{t('chat.tools.skillsLoading')}</p>
   }
   // 已经显示着的列表，拨完开关那次重读失败也留着；只有一直没读到才换成失败态。
   if (isLoadingError) {
@@ -133,14 +129,14 @@ function SkillsQuickContent(): React.JSX.Element {
     )
   }
   if (!skills || skills.length === 0) {
-    return <p className="px-3 py-3 text-micro text-ink-fg-3">{t('chat.tools.skillsEmpty')}</p>
+    return <p className="px-3 py-3 text-aux text-ink-fg-3">{t('chat.tools.skillsEmpty')}</p>
   }
   return (
     <div className="scrollbar-thin max-h-[280px] overflow-y-auto">
       {skills.map((skill) => (
         <div key={skill.name} className="flex items-center gap-2 px-3 py-1.5">
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-meta font-medium text-ink-fg-1">
+            <span className="block truncate text-aux font-medium text-ink-fg-1">
               {skill.title}
             </span>
             {skill.available ? (
@@ -169,6 +165,42 @@ function SkillsQuickContent(): React.JSX.Element {
           />
         </div>
       ))}
+    </div>
+  )
+}
+
+/** 点了就走的一行（不展开二级）。 */
+function ActionRow({
+  onClick,
+  className,
+  children
+}: {
+  onClick: () => void
+  className: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={cn(MENU_ITEM, 'hover:bg-ink-4 hover:text-ink-fg', className)}
+    >
+      {children}
+    </button>
+  )
+}
+
+function AttachRow({ onPick }: { onPick: () => void }): React.JSX.Element | null {
+  const { t } = useTranslation()
+  const available = useAuiState((s) => s.thread.capabilities.attachments)
+  if (!available) return null
+  return (
+    <div className="mb-1 border-b border-ink-border-soft pb-1">
+      <ActionRow onClick={onPick} className="text-ink-fg-1">
+        <Paperclip size={13} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
+        <span className="min-w-0 flex-1 truncate">{t('chat.tools.attach')}</span>
+      </ActionRow>
     </div>
   )
 }
@@ -202,6 +234,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
   // 一律走替换式，即收编前的行为。
   const [flyout, setFlyout] = React.useState(false)
   const ref = React.useRef<HTMLDivElement>(null)
+  const fileRef = React.useRef<HTMLInputElement>(null)
   // 🔴 与 skill 摘要同一条纪律：**未展开不打请求**。触发器一挂载就在工具条上，这个 hook 若
   // 无条件跑，每渲染一次 composer 就是两发 loopback（flag + list）—— 复核实测
   // `composer_plus_menu.test.tsx` 一轮打 7 发。`enabled=false` 仍读共享缓存（设置页拉过就有
@@ -329,7 +362,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
     }
   }, [open, close])
 
-  const label = t('chat.tools.label')
+  const label = t(variant === 'chip' ? 'chat.composer.plus' : 'chat.tools.label')
   const connectorsLabel = t('chat.connectors.label')
   const skillsLabel = t('chat.tools.skills')
   const subLabel = view === 'connectors' ? connectorsLabel : skillsLabel
@@ -357,7 +390,12 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
   // 就永远亮着，把一个没有新信息的入口训练成需要反复点开的东西。
   // 「接着什么」这件事仍然可知：hover 文案（activeHint）+ 菜单里那行 `N/M` 摘要，两处都是**要去看
   // 才出现**的，不抢注意力。
-  const triggerBody = <SlidersHorizontal size={variant === 'icon' ? 13 : 15} strokeWidth={2} />
+  const triggerBody =
+    variant === 'chip' ? (
+      <PlusIcon size={17} strokeWidth={2} />
+    ) : (
+      <SlidersHorizontal size={13} strokeWidth={2} />
+    )
 
   const trigger = (
     <button
@@ -370,9 +408,9 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
       className={cn(
         variant === 'icon'
           ? ICON_BTN
-          : 'grid size-7 shrink-0 place-items-center rounded-full transition-[color,background-color,transform] duration-fast',
+          : 'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] transition-[color,background-color,transform] duration-fast',
         open
-          ? 'bg-coral/10 text-coral active:scale-[0.96]'
+          ? 'bg-ink-4 text-ink-fg active:scale-[0.96]'
           : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg active:scale-[0.96]'
       )}
     >
@@ -403,14 +441,14 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
         // flyout 形态下一级仍在屏幕上 → 当前展开的那一行高亮（否则看不出二级是谁的）；
         // 替换式形态下一级已被换掉，高亮无处可显，也就不上色。
         view === id && flyout
-          ? 'bg-coral/10 font-medium text-coral'
+          ? 'bg-ink-fg/[0.07] text-ink-fg'
           : 'text-ink-fg-1 hover:bg-ink-4 hover:text-ink-fg'
       )}
     >
       <Icon size={13} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
       <span className="min-w-0 flex-1 truncate">{text}</span>
       {summary !== null && (
-        <span className="shrink-0 text-micro tabular-nums text-ink-fg-3">
+        <span className="shrink-0 text-aux tabular-nums text-ink-fg-3">
           {t('chat.tools.summary', { enabled: summary.enabled, total: summary.total })}
         </span>
       )}
@@ -426,7 +464,6 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
     )
 
   return (
-    // 定宽图标钮 → shrink-0（同 EffortPicker 的注释）：窄宽度下该被压的是旁边的模型 / 授权 chip。
     <div className="relative shrink-0" ref={ref}>
       <HoverTip text={tipText} side="top">
         {trigger}
@@ -445,18 +482,21 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
         >
           {flyout || view === 'root' ? (
             <>
+              {variant === 'chip' && (
+                <AttachRow
+                  onPick={() => {
+                    close()
+                    fileRef.current?.click()
+                  }}
+                />
+              )}
               {connectors.available && row('connectors', Blocks, connectorsLabel, connectorSummary)}
               {row('skills', Puzzle, skillsLabel, skillSummary)}
               {router && (
                 <div className="mt-1 border-t border-ink-border-soft pt-1">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={openSettings}
-                    className={cn(MENU_ITEM, 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg')}
-                  >
+                  <ActionRow onClick={openSettings} className="text-ink-fg-2">
                     <span className="min-w-0 flex-1 truncate">{t('chat.tools.settingsLink')}</span>
-                  </button>
+                  </ActionRow>
                 </div>
               )}
             </>
@@ -476,7 +516,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
                     <ChevronLeft size={13} strokeWidth={2} />
                   </button>
                 </HoverTip>
-                <span className="truncate text-meta font-medium text-ink-fg-1">{subLabel}</span>
+                <span className="truncate text-aux font-medium text-ink-fg-1">{subLabel}</span>
               </div>
               {subContent}
             </>
@@ -494,11 +534,13 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
           className={cn(POPOVER_SHELL, FLYOUT_POS_CLASS)}
         >
           <div className="mb-1 border-b border-ink-border-soft px-3 pb-1">
-            <span className="truncate text-meta font-medium text-ink-fg-1">{subLabel}</span>
+            <span className="truncate text-aux font-medium text-ink-fg-1">{subLabel}</span>
           </div>
           {subContent}
         </div>
       )}
+      {/* 挂在菜单外面：选文件时菜单已经收起来了。 */}
+      {variant === 'chip' && <ComposerFileInput inputRef={fileRef} />}
     </div>
   )
 }

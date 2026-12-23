@@ -364,7 +364,14 @@ export function EventFormModal({
     setErrTitle(false)
     setErrTime(false)
     // focus 标题 (mockup setTimeout 60 让 transition 先跑)
-    const id = window.setTimeout(() => titleRef.current?.focus(), 60)
+    const opener = document.activeElement
+    const id = window.setTimeout(() => {
+      // 这段时间里焦点已经进了后开的弹窗（范围选择、⌘K）：不抢。
+      const active = document.activeElement
+      const layer = active?.closest('[role="dialog"], [role="alertdialog"]')
+      if (active !== opener && layer && layer !== modalRef.current) return
+      titleRef.current?.focus()
+    }, 60)
     return () => window.clearTimeout(id)
   }, [open, base, defaultStart, defaultAllDay, prefill, draftKey, resumeDraft])
 

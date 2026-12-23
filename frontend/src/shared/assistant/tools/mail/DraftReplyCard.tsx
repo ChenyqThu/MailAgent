@@ -12,16 +12,23 @@
 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PenLine } from 'lucide-react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { cn } from '@shared/lib/cn'
 import { formatList } from '@shared/lib/formatList'
 
 import { buildToolA2UIPayload, type DraftReplyCardProps } from '../a2ui'
 import { EmailActionTarget } from '../generic/EmailActionTarget'
-import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import {
+  ApprovalActions,
+  CardFields,
+  CardFrame,
+  CardParams,
+  CardText,
+  CardTextArea,
+  CardTextField,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 function propsOf(args: unknown, result: unknown): DraftReplyCardProps {
@@ -46,7 +53,6 @@ function parseRecipients(text: string): string[] {
 export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { args, result, toolCallId, respondToApproval } = props
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const phase = deriveCardPhase(props)
   const data = propsOf(args, result)
   // composer-parity dogfood-2 #3 — the proposed fields stream in (input-streaming → input-available),
@@ -96,47 +102,48 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
   const title = t('mailToolCard.draftReply.title')
 
   return (
-    <CardFrame icon={<PenLine size={13} strokeWidth={2} />} title={title} phase={phase}>
+    <CardFrame title={title} phase={phase}>
       {phase === 'pending' ? (
         <div className="space-y-2">
           <EmailActionTarget internalId={data.internalId >= 0 ? data.internalId : null} />
           <div className="text-aux text-ink-fg-2">
             {t('mailToolCard.draftReply.pendingHint', { mode: modeLabel })}
           </div>
-          <RecipientField
-            label={t('mailToolCard.draftReply.to')}
-            value={toText}
-            onChange={(v) => {
-              setEdited(true)
-              setToText(v)
-            }}
-          />
-          <RecipientField
-            label={t('mailToolCard.draftReply.cc')}
-            value={ccText}
-            onChange={(v) => {
-              setEdited(true)
-              setCcText(v)
-            }}
-          />
-          {(data.bcc.length > 0 || bccText.length > 0) && (
+          <CardFields>
             <RecipientField
-              label={t('mailToolCard.draftReply.bcc')}
-              value={bccText}
+              label={t('mailToolCard.draftReply.to')}
+              value={toText}
               onChange={(v) => {
                 setEdited(true)
-                setBccText(v)
+                setToText(v)
               }}
             />
-          )}
-          <textarea
+            <RecipientField
+              label={t('mailToolCard.draftReply.cc')}
+              value={ccText}
+              onChange={(v) => {
+                setEdited(true)
+                setCcText(v)
+              }}
+            />
+            {(data.bcc.length > 0 || bccText.length > 0) && (
+              <RecipientField
+                label={t('mailToolCard.draftReply.bcc')}
+                value={bccText}
+                onChange={(v) => {
+                  setEdited(true)
+                  setBccText(v)
+                }}
+              />
+            )}
+          </CardFields>
+          <CardTextArea
             value={body}
             onChange={(e) => {
               setEdited(true)
               setBody(e.target.value)
             }}
             rows={6}
-            className="scrollbar-thin w-full resize-y rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-aux leading-relaxed text-ink-fg outline-none focus:border-coral/50"
             aria-label="reply draft body"
           />
           <ApprovalActions
@@ -156,7 +163,7 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
             )}
           </div>
           <RecipientSummary data={data} />
-          <div className={cn(metaCls, 'text-ink-fg-2')}>
+          <div className="text-aux text-ink-fg-2">
             {data.mailbox
               ? t('common.labelValue', {
                   label: t('mailToolCard.draftReply.folder'),
@@ -173,7 +180,7 @@ export function DraftReplyCard(props: ToolCallMessagePartProps): React.JSX.Eleme
         <>
           <RecipientSummary data={data} />
           <DraftBodyPreview body={data.bodyMarkdown} />
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>
@@ -192,49 +199,33 @@ function RecipientField({
 }): React.JSX.Element {
   const { t } = useTranslation()
   return (
-    <div>
-      <div className="mb-0.5 text-meta font-medium text-ink-fg-2">{label}</div>
-      <input
-        type="text"
-        value={value}
-        placeholder={t('mailToolCard.draftReply.derivedPlaceholder')}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg outline-none placeholder:text-ink-fg-3 focus:border-coral/50"
-        aria-label={label}
-      />
-    </div>
+    <CardTextField
+      label={label}
+      value={value}
+      placeholder={t('mailToolCard.draftReply.derivedPlaceholder')}
+      onChange={onChange}
+    />
   )
 }
 
 /** Read-only recipient-override summary (done / authorized states); hidden when derived. */
-function RecipientSummary({ data }: { data: DraftReplyCardProps }): React.JSX.Element | null {
+function RecipientSummary({ data }: { data: DraftReplyCardProps }): React.JSX.Element {
   const { t, i18n } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
-  if (data.to.length === 0 && data.cc.length === 0 && data.bcc.length === 0) return null
-  const line = (key: 'to' | 'cc' | 'bcc', list: string[]): React.JSX.Element | null =>
-    list.length > 0 ? (
-      <div>
-        {t('common.labelValue', {
-          label: t(`mailToolCard.draftReply.${key}`),
-          value: formatList(list, i18n.language, 'unit')
-        })}
-      </div>
-    ) : null
   return (
-    <div className={cn(metaCls, 'text-ink-fg-2')}>
-      {line('to', data.to)}
-      {line('cc', data.cc)}
-      {line('bcc', data.bcc)}
-    </div>
+    <CardParams
+      items={(['to', 'cc', 'bcc'] as const)
+        .filter((key) => data[key].length > 0)
+        .map((key) => ({
+          id: key,
+          label: t(`mailToolCard.draftReply.${key}`),
+          value: formatList(data[key], i18n.language, 'unit')
+        }))}
+    />
   )
 }
 
 /** Read-only body preview (done / authorized / terminal states). */
 function DraftBodyPreview({ body }: { body: string }): React.JSX.Element {
   const { t } = useTranslation()
-  return (
-    <pre className="scrollbar-thin mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-meta leading-relaxed text-ink-fg-1">
-      {body || t('mailToolCard.draftReply.emptyBody')}
-    </pre>
-  )
+  return <CardText className="mt-1.5">{body || t('mailToolCard.draftReply.emptyBody')}</CardText>
 }

@@ -2779,7 +2779,7 @@
         "step4": "把 https://{host}/mcp 填到上面的公网地址，点「检测」。",
         "hostPlaceholder": "你的主机名",
         "copyForAgent": "复制给 Agent",
-        "agentTask": "请帮我用 Cloudflare Tunnel 把这台 Mac 上的 MailAgent MCP 服务暴露到公网。\n\n目标：把 http://localhost:{port}/mcp 通过 Cloudflare Tunnel 暴露成 https://{host}/mcp。\n\n步骤：\n1. 在 Cloudflare Zero Trust → Networks → Tunnels 新建或选一条隧道，在这台 Mac 上安装并运行 cloudflared。\n2. 给隧道加 Public Hostname：子域名自定（例如 mcp），Path 填 ^/mcp$，Service 填 http://localhost:{port}。\n3. 不要给这个主机名建 Cloudflare Access 应用，否则请求会被拦到登录页。\n4. 完成后告诉我最终地址 https://{host}/mcp，我会把它填到 MailAgent 设置 → MCP 服务的「公网地址」，再点「检测」。\n\n约束：\n- 只放行 /mcp 这一个路径，本机 API 的其他路径不要暴露。\n- 不要给这个主机名加 Cloudflare Access。\n- cloudflared 需要常驻运行，可以用 launchd 或 pm2 托管。\n\n验收：\n- curl -i https://{host}/mcp 应返回 405，并带响应头 Allow: POST。\n- 如果返回 302 并跳到 cloudflareaccess.com，说明被 Access 拦了，需要去掉这个主机名的 Access 应用。"
+        "agentTask": "请帮我用 Cloudflare Tunnel 把这台 Mac 上的 MailAgent MCP 服务暴露到公网。\n\n目标：把 http://localhost:{port}/mcp 通过 Cloudflare Tunnel 暴露成 https://{host}/mcp。\n\n步骤：\n1. 在 Cloudflare Zero Trust → Networks → Tunnels 新建或选一条隧道，在这台 Mac 上安装并运行 cloudflared。\n2. 给隧道加 Public Hostname：子域名自定（例如 mcp），Path 填 ^/mcp$，Service 填 http://localhost:{port}。\n3. 不要给这个主机名建 Cloudflare Access 应用，否则请求会被拦到登录页。\n4. 完成后告诉我最终地址 https://{host}/mcp，我会把它填到 MailAgent 设置 → 工具与 MCP → 对外 MCP 服务的「公网地址」，再点「检测」。\n\n约束：\n- 只放行 /mcp 这一个路径，本机 API 的其他路径不要暴露。\n- 不要给这个主机名加 Cloudflare Access。\n- cloudflared 需要常驻运行，可以用 launchd 或 pm2 托管。\n\n验收：\n- curl -i https://{host}/mcp 应返回 405，并带响应头 Allow: POST。\n- 如果返回 302 并跳到 cloudflareaccess.com，说明被 Access 拦了，需要去掉这个主机名的 Access 应用。"
       },
       "offline": {
         "label": "MCP 服务未运行",

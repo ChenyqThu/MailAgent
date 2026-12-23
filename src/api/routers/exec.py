@@ -485,7 +485,7 @@ async def run_command(request: Request, body: RunRequest):
         raise APIError(
             "E_SKILL_UNRESOLVED",
             f"{unresolved}; move the script outside the skills directory to run it manually, "
-            "or install it via the skill supply chain (Settings → Skills) so it enters the manifest",
+            "or install it via the skill supply chain (Settings → Models & AI → Skills) so it enters the manifest",
             http_status=409,
             source="exec",
         )

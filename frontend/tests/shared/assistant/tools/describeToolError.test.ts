@@ -26,6 +26,18 @@ describe('describeToolError', () => {
     expect(describeToolError({ error: 'boom' }, t)?.message).toBe('boom')
   })
 
+  test('报错本身是 JSON：取里面给人看的那一句', () => {
+    const d = describeToolError({ error: '{"error":{"message":"会议室已被占用"},"trace":"x1"}' }, t)
+    expect(d?.message).toBe('会议室已被占用')
+  })
+
+  test('JSON 里读不出一句话：给通用说法，原文只进详情', () => {
+    const raw = '{"status":502,"trace":"x1"}'
+    const d = describeToolError({ error: raw }, t)
+    expect(d?.message).toBe(t('errors.generic'))
+    expect(d?.details).toContain('"trace":"x1"')
+  })
+
   test('不是失败结果时返回 null', () => {
     expect(describeToolError({ ok: true }, t)).toBeNull()
     expect(describeToolError(undefined, t)).toBeNull()

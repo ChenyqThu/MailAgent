@@ -16,6 +16,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import i18n from '@shared/i18n'
+import { GATEWAY_MATTER_WRITE_TOOL_NAMES } from '../../../../src/ai-gateway/tools/matters'
+import { TOOL_DISPLAY_NAMES_ZH } from '@shared/assistant/toolDisplayNames'
 import { MatterWriteCard } from '@shared/assistant/tools/matters/MatterWriteCard'
 import {
   MatterChatSurfaceContext,
@@ -130,12 +132,16 @@ describe('MatterWriteCard — write receipt inside the Matter Chat panel', () =>
   })
 
   test('the undo button is disabled while the reversal is in flight', () => {
+    const runUndo = vi.fn()
     render(
-      <MatterChatSurfaceContext.Provider value={surface(vi.fn(), { 'tc-1': 'busy' })}>
+      <MatterChatSurfaceContext.Provider value={surface(runUndo, { 'tc-1': 'busy' })}>
         <MatterWriteCard {...mockProps({ result: { matter: {}, undo: UNDO } })} />
       </MatterChatSurfaceContext.Provider>
     )
-    expect(screen.getByText('撤销').closest('button')?.disabled).toBe(true)
+    const button = screen.getByText('撤销').closest('button')!
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(button)
+    expect(runUndo).not.toHaveBeenCalled()
   })
 })
 
@@ -165,6 +171,21 @@ describe('MatterWriteCard — approval-paused', () => {
     expect(screen.queryByTestId('matter-write-receipt')).toBeNull()
     fireEvent.click(screen.getByText('批准'))
     expect(respondToApproval).toHaveBeenCalledWith({ approved: true })
+  })
+
+  test.each([...GATEWAY_MATTER_WRITE_TOOL_NAMES])('%s 的标题写明要做什么', (toolName) => {
+    render(
+      <MatterWriteCard
+        {...mockProps({
+          toolName,
+          status: { type: 'requires-action', reason: 'interrupt' },
+          approval: { id: 'apr-1' }
+        } as Partial<ToolCallMessagePartProps>)}
+      />
+    )
+    expect(TOOL_DISPLAY_NAMES_ZH[toolName]).toBeTruthy()
+    expect(screen.getByText(TOOL_DISPLAY_NAMES_ZH[toolName])).toBeTruthy()
+    expect(screen.queryByText('确认操作')).toBeNull()
   })
 })
 
