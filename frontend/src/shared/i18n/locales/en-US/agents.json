@@ -1262,6 +1262,7 @@
       "custom": "Custom",
       "working": "Working",
       "lastFailed": "Last run failed",
+      "masterOff": "Master switch is off",
       "pending": "{n} awaiting approval",
       "loadFailed": "Couldn't load the other members.",
       "newAgent": "New agent",

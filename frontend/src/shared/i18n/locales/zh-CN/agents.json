@@ -1262,6 +1262,7 @@
       "custom": "自定义",
       "working": "工作中",
       "lastFailed": "上次失败",
+      "masterOff": "总开关未开",
       "pending": "待你批准 {n}",
       "loadFailed": "其他成员没能读取。",
       "newAgent": "新建 Agent",

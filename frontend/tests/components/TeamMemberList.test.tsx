@@ -16,6 +16,7 @@ import { TeamMemberList } from '@shared/components/agents/team/TeamMemberList'
 import { mainMember, type TeamMember } from '@shared/components/agents/team/teamMembers'
 import { useSettingsForm } from '@shared/components/agents/settings/settingsDraft'
 import { memberRefKey } from '@shared/components/agents/shared'
+import { useEnvStore } from '@shared/state/env'
 import { useTeamGroupCollapse } from '@shared/state/team-group-collapse'
 
 // 同 TeamWorkspace.test.tsx 的做法：整体换掉 useMailApi，chat 上不带
@@ -126,6 +127,44 @@ describe('上次运行失败', () => {
     )
     await screen.findByText('已停用')
     expect(screen.queryByText('上次失败')).toBeNull()
+  })
+})
+
+describe('项目周报的状态', () => {
+  function renderProgress(enabled: boolean, master: 'true' | 'false'): void {
+    useEnvStore.setState({
+      state: {
+        status: 'ready',
+        snapshot: { values: { PROJECT_PROGRESS_SYNC_ENABLED: master }, secretKeys: [] }
+      }
+    } as never)
+    const member = {
+      ...customMember(),
+      group: 'builtin',
+      recordSource: 'progress',
+      cfg: { id: 'agent-1', title: '项目周报同步', type: 'project_progress', enabled }
+    } as TeamMember
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TeamMemberList members={[member]} selectedKey={null} onSelect={vi.fn()} isLoading={false} />
+      </QueryClientProvider>
+    )
+  }
+
+  afterEach(() => {
+    useEnvStore.setState({ state: { status: 'idle' } })
+  })
+
+  test.each([
+    [true, 'true', '已启用'],
+    [true, 'false', '总开关未开'],
+    [false, 'false', '已停用'],
+    [false, 'true', '已停用']
+  ] as const)('自己的开关 %s、总开关 %s：写「%s」', (enabled, master, text) => {
+    renderProgress(enabled, master)
+    expect(
+      document.querySelector(`[data-team-member="${CUSTOM_KEY}"] [data-member-state]`)?.textContent
+    ).toBe(text)
   })
 })
 

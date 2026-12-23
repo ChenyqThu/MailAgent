@@ -93,6 +93,9 @@ function MemberRow({
         : member.cfg?.type === 'project_progress'
           ? progressMasterOn && (member.cfg?.enabled ?? false)
           : (member.cfg?.enabled ?? false)
+  // 自己的开关开着、只是总开关没开：写「已停用」会和操作条上开着的开关矛盾。
+  const masterOff =
+    member.cfg?.type === 'project_progress' && member.cfg.enabled && !progressMasterOn
   // 停用的成员不再跑，上次失败也不再是要处理的事。
   const lastFailed = enabled && lastState === 'failed'
 
@@ -110,7 +113,7 @@ function MemberRow({
             working: t('team.list.working'),
             failed: t('team.list.lastFailed'),
             on: t('agents.card.enabled'),
-            off: t('agents.card.disabled')
+            off: t(masterOff ? 'team.list.masterOff' : 'agents.card.disabled')
           }[state]
   const failedReason =
     state === 'failed' && lastRun?.error ? runErrorText(lastRun.error, t) : undefined

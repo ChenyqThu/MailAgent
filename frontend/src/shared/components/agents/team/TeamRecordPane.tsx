@@ -672,9 +672,10 @@ export function TeamRecordPane({
                   ))}
                 </div>
               ) : rows.length === 0 ? (
-                failedQueries.length > 0 ? null : (
+                // 「执行」档的原因写在右边，这里不重复。
+                inChat && failedQueries.length === 0 ? (
                   <p className="px-4 py-2.5 text-aux text-ink-fg-2">{emptyReason()}</p>
-                )
+                ) : null
               ) : (
                 <>
                   {rows.map((row) => (
