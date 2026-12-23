@@ -1,0 +1,162 @@
+---
+/**
+ * 11:00，散在三个地方的事归到一页。宽屏上这一屏会钉住，三张纸片跟着滚动飞进事项页；
+ * 窄屏不钉，走到时自己放一遍。画面在 MatterPanel.astro，事项页换新样式时只改那一个。
+ */
+import type { CollectionEntry } from 'astro:content'
+import Clock from './Clock.astro'
+import Icon from './Icon.astro'
+import MatterPanel from './MatterPanel.astro'
+import Perch from './Perch.astro'
+
+interface Props {
+  matter: CollectionEntry<'landing'>['data']['matter']
+}
+const { matter } = Astro.props
+---
+
+<section class="scene matter" data-scene="matter" data-ground="noon" data-matter>
+  {/* 面板、文字、纸片各自钉住。外面不能再套一层 sticky：它会自成一层，助手就夹不进面板后面了 */}
+  <div class="wrap columns">
+    <div class="column" data-stick>
+      <div class="hold">
+        <Perch />
+        <MatterPanel matter={matter} />
+      </div>
+    </div>
+    <div class="words" data-copy data-stick>
+      <Clock time={matter.time} after="09:20" />
+      <h2>{matter.title.map((line) => <span>{line}</span>)}</h2>
+      <p class="lead">{matter.body}</p>
+    </div>
+    <div class="scraps" data-stick data-stage aria-hidden="true">
+      {
+        matter.scraps.map((scrap) => (
+          <div class:list={['scrap', scrap.icon]} data-scrap>
+            <p class="source">
+              <Icon name={scrap.icon} />
+              {scrap.source}
+            </p>
+            <p class="line">{scrap.text}</p>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  import './matter'
+</script>
+
+<style>
+  .columns {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .hold {
+    position: relative;
+    padding-top: 166px;
+  }
+  .column :global(.perch) {
+    top: 0;
+    left: 42%;
+    width: 232px;
+  }
+  .scraps {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    overflow: clip;
+    pointer-events: none;
+  }
+  .scrap {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 268px;
+    padding: 14px 16px 15px;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--ui-fg);
+    font-size: 15px;
+    line-height: 1.55;
+    box-shadow: 0 22px 44px -20px rgb(20 40 60 / 0.5);
+    visibility: hidden;
+    will-change: transform;
+  }
+  .source {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 5px;
+    font-size: 13px;
+    color: var(--ui-fg-3);
+  }
+  .scrap.teams {
+    border-radius: 18px 18px 18px 4px;
+    background: #e9e8fb;
+  }
+  .scrap.calendar {
+    background: #e0f0e4;
+  }
+
+  @media (min-width: 1001px) and (min-height: 680px) and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .matter {
+      height: 290svh;
+      padding-block: 0;
+    }
+    .matter .columns {
+      height: 100%;
+      align-items: start;
+    }
+    .matter .column,
+    .matter .words[data-copy],
+    .matter .scraps {
+      position: sticky;
+      inset: 0 auto auto;
+      grid-row: 1;
+      height: 100svh;
+    }
+    .column {
+      z-index: 3;
+      grid-column: 1;
+    }
+    .words {
+      grid-column: 2;
+    }
+    .column,
+    .words {
+      display: grid;
+      align-content: center;
+    }
+    .scraps {
+      grid-column: 1 / -1;
+      margin-inline: calc(var(--gutter) * -1);
+    }
+  }
+  @media (max-width: 1000px) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    [data-copy] {
+      order: -1;
+    }
+    .column :global(.perch) {
+      left: 12%;
+    }
+  }
+  @media (max-width: 640px) {
+    .hold {
+      margin-inline: -8px;
+      padding-top: 126px;
+    }
+    .column :global(.perch) {
+      left: auto;
+      right: 8%;
+      width: 172px;
+    }
+    .scrap {
+      width: 220px;
+    }
+  }
+</style>

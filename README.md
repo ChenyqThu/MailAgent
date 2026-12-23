@@ -53,7 +53,7 @@ MailAgent 把邮件、日历、事项、联系人与资料收进同一台本机�
 完整步骤见使用指南的 [安装桌面 App](https://mailagent.chenge.ink/101/install-app/) 与 [首次配置](https://mailagent.chenge.ink/101/onboarding/)。
 
 > [!IMPORTANT]
-> DavMail 目前经 Exchange Web Services（EWS）访问 Exchange Online。微软计划自 2026 年 10 月 1 日起默认阻断 EWS，2027 年 4 月 1 日完全退役。迁移步骤与 `O365Graph` 配置见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](https://mailagent.chenge.ink/101/davmail-setup/#ews-关停与-graph-迁移说明)。
+> 桌面 App 内置的 DavMail 走 Microsoft Graph，不受 EWS 关停影响。自己另外运行、还在用 EWS 的 DavMail 需要更换：微软自 2026 年 10 月 1 日起默认阻断 EWS，2027 年 4 月 1 日完全退役。换法与 `O365Graph` 配置见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](https://mailagent.chenge.ink/101/davmail-setup/#ews-关停与-graph-迁移说明)。
 
 ## 从源码运行
 
@@ -88,7 +88,7 @@ pnpm dev
 SQLite：邮件正文与附件的唯一来源 · FTS5 全文索引 · 事项 · 通讯录 · 通知
         │                                     └──▶ Notion（可选镜像）
         ├─ Python 服务：同步、分类、报告、事项、通讯录、资料库、日历
-        └─ 内嵌 AI Gateway：对话、工具与审批、自定义 Agent、群聊
+        └─ 内嵌 AI Gateway：对话、工具与审批、自定义 Agent
                 │
      桌面 App（macOS / Windows）· 远程网页 · 飞书 · MCP
 ```

@@ -1,0 +1,62 @@
+---
+/** 09:20，收件箱读完再排先后。画面在 MailPanel.astro，邮件页换新样式时只改那一个。 */
+import type { CollectionEntry } from 'astro:content'
+import Clock from './Clock.astro'
+import MailPanel from './MailPanel.astro'
+import Perch from './Perch.astro'
+
+interface Props {
+  mail: CollectionEntry<'landing'>['data']['mail']
+}
+const { mail } = Astro.props
+---
+
+<section class="scene mail" data-scene="mail" data-ground="morning">
+  <div class="wrap columns">
+    <div data-copy data-depth="0.12">
+      <Clock time={mail.time} after="08:00" />
+      <h2>{mail.title.map((line) => <span>{line}</span>)}</h2>
+      <p class="lead">{mail.body}</p>
+    </div>
+    <div class="column">
+      <Perch />
+      <MailPanel mail={mail} />
+    </div>
+  </div>
+</section>
+
+<script>
+  import './mail'
+</script>
+
+<style>
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr);
+  }
+  .column {
+    position: relative;
+    margin-right: calc(var(--gutter) * -1);
+    padding-top: 180px;
+  }
+  .column :global(.perch) {
+    top: 0;
+    left: 13%;
+    width: 248px;
+  }
+  @media (max-width: 1000px) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 640px) {
+    .column {
+      margin-inline: -10px;
+      padding-top: 126px;
+    }
+    .column :global(.perch) {
+      left: auto;
+      right: 6%;
+      width: 172px;
+    }
+  }
+</style>

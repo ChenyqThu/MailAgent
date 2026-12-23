@@ -115,9 +115,9 @@ Key points:
 - **Always use `jq -e` for boolean checks**: `jq -e` exits nonzero when the result is `false` / `null`, which pairs naturally with `if !`.
 - **Exit codes are part of the contract**: handling 4 / 6 / 7 / 8 / 9 with `case "$rc"` branches is the standard posture for agent automation — see [Exit-Code Contract](/agent/exit-codes/).
 
-## EWS Shutdown Migration Warning
+## Impact of the EWS Shutdown
 
-If your automation touches the email **fetch / send / calendar** path: the MailAgent production primary path runs **DavMail**, which bridges Exchange via **EWS**, and **EWS will be blocked by default on 2026-10-01 and retired on 2027-04-01**. At that point a migration to the Graph API path is required; see [Connect Your Corporate Mailbox via DavMail — EWS Shutdown and Graph Migration](/en/101/davmail-setup/#ews-shutdown-and-graph-migration). The AppleScript fallback path is always available and is unaffected by EWS.
+If your automation fetches mail, sends mail or reads the calendar, check which interface DavMail uses. The DavMail built into the desktop App uses Microsoft Graph and is not affected. A DavMail you run yourself that still uses EWS needs to change: EWS is blocked by default from 2026-10-01 and retired completely on 2027-04-01. See [EWS Shutdown and Graph Migration](/en/101/davmail-setup/#ews-shutdown-and-graph-migration). The AppleScript path does not use EWS.
 
 ## Learn More
 

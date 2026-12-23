@@ -1,179 +1,503 @@
-/* ═══════════════════════════════════════════════════════════════════════
-   Starlight theme overrides — map Starlight's CSS custom properties onto OUR
-   design tokens (tokens.css) so the /docs/* chrome matches the dark/coral
-   editorial landing instead of Starlight's default blue/grey theme.
-
-   Load order (astro.config customCss): tokens.css → global.css → docs.css, so
-   `rgb(var(--ink-*))` / `rgb(var(--c-accent))` are already resolved here and
-   auto-swap on data-theme (dark default + :root[data-theme='light']) and
-   data-accent.
-
-   Mapping strategy — Starlight's gray ramp REVERSES meaning per theme
-   (dark: gray-1 = lightest text … gray-6 = darkest surface, black = bg;
-    light: gray-1 = darkest text … gray-7 = lightest surface, black = white bg).
-   Our --ink-* ramp ALSO flips per theme (dark ink-0 = darkest surface; light
-   ink-0 = lightest surface; --ink-fg always = high-emphasis text). Because both
-   ramps flip together, a SINGLE :root mapping by ROLE auto-swaps correctly —
-   no per-theme override needed. We map by role:
-     gray-1 → ink-fg     (high-emphasis text)
-     gray-2 → ink-fg-1   (default body text; Starlight's --sl-color-text)
-     gray-3 → ink-fg-2   (muted text)
-     gray-4 → ink-fg-3   (dimmer text / faint borders)
-     gray-5 → ink-border (borders / hairline-light / inline-code bg in dark)
-     gray-6 → ink-2      (surface tier / hairline / inline-code bg in light)
-     gray-7 → ink-1      (lightest surface, used by nav in light)
-     black  → ink-0      (page bg)
-     white  → ink-fg     (high-emphasis heading color)
-   ═══════════════════════════════════════════════════════════════════════ */
+/* 使用指南的外观。底色、墨色、字体和首页是同一套：文字和目录写在底色上，正文放在白色面板里。
+   Starlight 自己的样式都在 @layer 里，这个文件不分层，所以总能盖过它。 */
+@import './base.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/600.css';
 
 :root {
-  /* ── Accent ramp → our coral (kept from the original minimal override) ── */
-  --sl-color-accent-low: rgb(var(--c-accent-dim));
-  --sl-color-accent: rgb(var(--c-accent));
-  --sl-color-accent-high: rgb(var(--c-accent-hi));
+  color-scheme: light;
+  --ground: var(--dawn);
+  --accent: var(--deep);
+  --code: rgb(246 246 247);
+  --warn: #8a4b00;
+  --warn-wash: #fdefcf;
+  --bad: #a3211b;
+  --bad-wash: #fde6e1;
 
-  /* ── Gray ramp → our ink tokens (by role; auto-swaps with data-theme) ── */
-  --sl-color-white: rgb(var(--ink-fg));
-  --sl-color-gray-1: rgb(var(--ink-fg));
-  --sl-color-gray-2: rgb(var(--ink-fg-1));
-  --sl-color-gray-3: rgb(var(--ink-fg-2));
-  --sl-color-gray-4: rgb(var(--ink-fg-3));
-  --sl-color-gray-5: rgb(var(--ink-border));
-  --sl-color-gray-6: rgb(var(--ink-2));
-  --sl-color-gray-7: rgb(var(--ink-1));
-  --sl-color-black: rgb(var(--ink-0));
+  --muted: color-mix(in srgb, var(--ink) 74%, var(--paper));
+  --line: color-mix(in srgb, var(--ink) 13%, var(--paper));
+  --hover: color-mix(in srgb, var(--ink) 8%, transparent);
 
-  /* ── Text → our foreground ───────────────────────────────────────────── */
-  --sl-color-text: rgb(var(--ink-fg-1));
-  --sl-color-text-accent: rgb(var(--c-accent));
+  --gutter: max(20px, 4vw, (100vw - 1360px) / 2);
+  --gap: clamp(20px, 2.8vw, 40px);
+  --rail: 13.5rem;
+  --helper: 108px;
 
-  /* ── Surfaces → our ink tiers (explicit; not relying on derived grays) ── */
-  --sl-color-bg: rgb(var(--ink-0));
-  --sl-color-bg-nav: rgb(var(--ink-1));
-  --sl-color-bg-sidebar: rgb(var(--ink-1));
-  --sl-color-bg-inline-code: rgb(var(--ink-2));
-  --sl-color-bg-gutter: rgb(var(--ink-1));
-  --sl-color-backdrop-overlay: rgb(var(--ink-0) / 0.66);
+  --sl-font: var(--font);
+  --sl-font-mono: 'JetBrains Mono';
+  --sl-nav-height: 4.5rem;
+  --sl-nav-pad-x: var(--gutter);
+  --sl-nav-pad-y: 0;
+  --sl-nav-gap: var(--gap);
+  --sl-menu-button-size: 2.5rem;
+  --sl-content-width: none;
+  --sl-content-gap-y: 1.15rem;
+  --sl-line-height: 1.8;
+  --sl-line-height-headings: 1.3;
+  --sl-text-body: 1.03rem;
+  --sl-text-h2: 1.75rem;
+  --sl-text-h3: 1.3rem;
+  --sl-text-h4: 1.1rem;
+  --sl-text-code-sm: 0.86em;
 
-  /* ── Hairlines / borders → our border tokens ─────────────────────────── */
-  --sl-color-hairline: rgb(var(--ink-border-soft));
-  --sl-color-hairline-light: rgb(var(--ink-border));
-  --sl-color-hairline-shade: rgb(var(--ink-border-soft));
-
-  /* ── Fonts → the landing families ────────────────────────────────────── */
-  --sl-font: var(--font-sans);
-  --sl-font-mono: var(--font-mono);
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: color-mix(in srgb, var(--ink) 90%, var(--paper));
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: color-mix(in srgb, var(--ink) 50%, var(--paper));
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--code);
+  --sl-color-gray-7: var(--code);
+  --sl-color-black: var(--paper);
+  --sl-color-accent-low: var(--morning);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent);
+  --sl-color-text: var(--sl-color-gray-2);
+  --sl-color-text-accent: var(--accent);
+  --sl-color-text-invert: var(--paper);
+  --sl-color-bg: var(--ground);
+  --sl-color-bg-nav: var(--ground);
+  --sl-color-bg-sidebar: transparent;
+  --sl-color-bg-inline-code: color-mix(in srgb, var(--ink) 7%, var(--paper));
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline-shade: transparent;
+  --sl-color-backdrop-overlay: color-mix(in srgb, var(--night) 55%, transparent);
+}
+/* data-color 由脚本写上；没有脚本时停在日间 */
+:root[data-theme='dark'][data-color] {
+  color-scheme: dark;
+  --ink: #f8ede6;
+  --paper: color-mix(in srgb, var(--night) 90%, #fff);
+  --ground: var(--night);
+  --accent: var(--dawn);
+  --code: color-mix(in srgb, var(--night) 80%, #000);
+  --warn: #f6c667;
+  --warn-wash: color-mix(in srgb, #f6c667 14%, var(--paper));
+  --bad: #ffa99b;
+  --bad-wash: color-mix(in srgb, #ff8674 15%, var(--paper));
 }
 
-/* ── Editorial headings — echo the landing's display serif (Instrument
-   Serif) on Starlight content h1/h2. CJK has no serif glyphs in that face, so
-   zh-CN falls back to the sans family at heavier weight (mirrors how the
-   landing's :root[lang='zh-CN'] .hero-title / .s-title rules do it). ──────── */
-.sl-markdown-content h1,
-.sl-markdown-content h2 {
-  font-family: var(--font-display);
-  font-weight: 400;
-  letter-spacing: -0.01em;
+body {
+  background: var(--ground);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
 }
-:root[lang='zh-CN'] .sl-markdown-content h1,
-:root[lang='zh-CN'] .sl-markdown-content h2,
-:lang(zh) .sl-markdown-content h1,
-:lang(zh) .sl-markdown-content h2 {
-  font-family: var(--font-sans);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
 }
-
-/* ═══════════════════════════════════════════════════════════════════════
-   Asides (:::note / :::tip / :::caution / :::danger) — on-palette.
-
-   Starlight's asides.css (in @layer starlight.components) hardwires each
-   variant to its hue ramp: note=blue, tip=purple, caution=orange, danger=red,
-   each setting two vars (--sl-color-asides-text-accent for title/links,
-   --sl-color-asides-border for the inline-start bar) plus a background-color.
-   Those off-palette hues (esp. the purple tip) clash with our coral/ink look.
-
-   We remap by ROLE to our semantic tokens (tokens.css; they auto-swap on
-   data-theme so dark = bright text, light = darkened text for AA over the
-   faint wash):
-     note    → --c-info  (calm blue — informational)
-     tip     → --c-accent (brand coral — the on-palette "highlight")
-     caution → --c-warn  (amber)
-     danger  → --c-crit  (red)
-   Each gets a matching faint background via rgb(var(--c-x) / alpha). The
-   override is unlayered (this stylesheet sits outside @layer), so it beats
-   Starlight's layered component rules regardless of specificity. ───────── */
-.sl-markdown-content .starlight-aside--note {
-  --sl-color-asides-text-accent: rgb(var(--c-info));
-  --sl-color-asides-border: rgb(var(--c-info));
-  background-color: rgb(var(--c-info) / 0.1);
+::selection {
+  background: var(--accent);
+  color: var(--paper);
 }
-.sl-markdown-content .starlight-aside--tip {
-  --sl-color-asides-text-accent: rgb(var(--c-accent));
-  --sl-color-asides-border: rgb(var(--c-accent));
-  background-color: rgb(var(--c-accent) / 0.1);
-}
-.sl-markdown-content .starlight-aside--caution {
-  --sl-color-asides-text-accent: rgb(var(--c-warn));
-  --sl-color-asides-border: rgb(var(--c-warn));
-  background-color: rgb(var(--c-warn) / 0.1);
-}
-.sl-markdown-content .starlight-aside--danger {
-  --sl-color-asides-text-accent: rgb(var(--c-crit));
-  --sl-color-asides-border: rgb(var(--c-crit));
-  background-color: rgb(var(--c-crit) / 0.1);
-}
-/* Body text inside asides — Starlight sets it to --sl-color-white (our
-   --ink-fg), which is the right high-emphasis foreground in both themes. The
-   title + links pick up the per-variant accent var above. No extra rule needed,
-   but pin the content color explicitly so a future --sl-color-white tweak can't
-   wash out aside body text on the tinted background. */
-.sl-markdown-content .starlight-aside {
-  color: rgb(var(--ink-fg));
+/* 换颜色和日夜时，新样子从点的地方圆形展开，旧的在下面不动 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   Sidebar group <summary> — kill the stray native disclosure marker.
+/* ── 骨架 ── */
+.page > .header {
+  border: 0;
+}
+.page > .main-frame {
+  padding-inline: var(--gutter);
+}
+main {
+  padding: 0;
+}
+.content-panel {
+  position: relative;
+  padding: 0;
+}
+.content-panel + .content-panel {
+  z-index: 1;
+  padding: clamp(24px, 4vw, 56px);
+  border: 0;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 -8px 26px -8px rgb(60 20 0 / 0.26);
+}
+/* 没有目录的页面（404）只有一块面板 */
+:root:not([data-has-sidebar]) main {
+  max-width: 44rem;
+  margin: 8vh auto 0;
+}
+@media (max-width: 49.99rem) {
+  :root {
+    --helper: 84px;
+  }
+  .sl-markdown-content :is(td, th):not(:first-child) {
+    min-width: 9em;
+  }
+  .content-panel + .content-panel {
+    margin-inline: calc(var(--gutter) * -1 + 8px);
+    padding: 24px 20px;
+  }
+}
+@media (min-width: 50rem) {
+  [data-has-sidebar] .page > .main-frame {
+    padding-inline-start: calc(var(--gutter) + var(--rail) + var(--gap));
+  }
+  .page > .sidebar .sidebar-pane {
+    inset-inline-start: calc(var(--gutter) - 12px);
+    width: calc(var(--rail) + 12px);
+    border: 0;
+    scrollbar-gutter: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(#000 calc(100% - 48px), transparent);
+  }
+}
+@media (min-width: 72rem) {
+  .lg\:sl-flex:has(> .main-pane) {
+    gap: var(--gap);
+  }
+  .main-pane {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .right-sidebar-container {
+    flex: none;
+    width: 12rem;
+  }
+  .right-sidebar-container > .right-sidebar {
+    position: sticky;
+    top: var(--sl-nav-height);
+    height: auto;
+    max-height: calc(100vh - var(--sl-nav-height));
+    padding: 32px 0 40px;
+    border: 0;
+  }
+  .right-sidebar .right-sidebar-panel {
+    padding: 0;
+  }
+  .right-sidebar-panel .sl-container {
+    width: auto;
+    max-width: none;
+  }
+}
 
-   Tailwind preflight's UNLAYERED `summary { display: list-item }` beats
-   Starlight's layered (@layer starlight.components) sidebar-summary rule
-   (`summary { display: flex }` + `summary::marker { display: none }`), so the
-   browser re-exposes its native disclosure marker — a lone ">" sitting on the
-   group rows. Restore Starlight's intended flex layout and re-hide the marker
-   with an UNLAYERED rule (this stylesheet sits outside @layer, so it wins over
-   both Tailwind preflight and Starlight's layered rules). Scoped to
-   `.sidebar-content` so the landing FAQ (its own `.faq summary { display:flex }`)
-   is untouched and any nested <details> in docs prose keeps default behavior. */
+/* ── 左边的目录 ── */
+.page .sidebar-content {
+  gap: 20px;
+  padding: 20px 0 64px;
+}
+.sidebar-content ul ul li {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sidebar-content .top-level > li + li {
+  margin-top: 18px;
+}
 .sidebar-content summary {
-  display: flex;
-  list-style: none;
+  padding: 4px 12px;
+  border-radius: 10px;
 }
-.sidebar-content summary::marker,
-.sidebar-content summary::-webkit-details-marker {
-  display: none;
-  content: '';
+.sidebar-content .large {
+  font-size: 15px;
+  font-weight: 700;
+}
+.sidebar-content .caret {
+  width: 16px;
+  height: 16px;
+  opacity: 0.6;
+}
+.sidebar-content a {
+  padding: 5px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.sidebar-content a:hover {
+  background: var(--hover);
+}
+.sidebar-content a[aria-current='page'] {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 650;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   Theme / language <Select> — restore the inline padding Tailwind nukes.
+/* ── 右边的本页内容 ── */
+.right-sidebar-panel h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.right-sidebar-panel li > a {
+  padding: 4px 0 4px calc(0.9rem * var(--depth));
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  opacity: 0.8;
+}
+.right-sidebar-panel li > a:hover,
+.right-sidebar-panel li > a[aria-current='true'] {
+  color: var(--ink);
+  opacity: 1;
+}
+.right-sidebar-panel li > a[aria-current='true'] {
+  font-weight: 700;
+}
+mobile-starlight-toc nav {
+  border: 0;
+}
+mobile-starlight-toc summary {
+  padding: 4px var(--gutter);
+}
+mobile-starlight-toc .toggle {
+  padding: 9px 10px 9px 14px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+mobile-starlight-toc .dropdown {
+  margin: 4px var(--gutter) 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--paper);
+}
+/* 左边有目录时，和正文左右对齐 */
+@media (min-width: 50rem) {
+  mobile-starlight-toc nav {
+    inset-inline: calc(var(--gutter) + var(--rail) + var(--gap)) var(--gutter);
+  }
+  mobile-starlight-toc summary {
+    padding-inline: 0;
+  }
+  mobile-starlight-toc .dropdown {
+    margin-inline: 0;
+  }
+}
 
-   Starlight's Select.astro puts the room-making `select { padding-inline }`
-   (which clears space for the absolutely-positioned label-icon at the start
-   and the caret at the end) inside @layer starlight.core. Tailwind preflight's
-   UNLAYERED `select { padding: 0; margin: 0 }` beats ALL layered rules
-   (unlayered always wins over layered in the cascade), so the select loses its
-   inline padding and the icon + caret overlap the option text ("Light" →
-   "L̲ight", "English" → "E̲nglish"). Same root cause as the sidebar-summary
-   marker fix above. Restore Starlight's exact metrics with an UNLAYERED rule
-   (this stylesheet sits outside @layer, so it wins over both preflight and the
-   layered Starlight rule). Scoped to the two chrome selects — docs prose has no
-   <select>, and the landing (its own layout) never loads docs.css. Values
-   mirror Select.astro: padding-block .625rem; inline-start = icon .875rem +
-   pad .5rem + .25rem = 1.625rem; inline-end = caret 1.25rem + .5rem + .25rem =
-   2rem; margin-inline = -.5rem. ─────────────────────────────────────────── */
-starlight-theme-select select,
-starlight-lang-select select {
-  padding-block: 0.625rem;
-  padding-inline: 1.625rem 2rem;
-  margin-inline: -0.5rem;
+/* ── 顶上的搜索 ── */
+@media (min-width: 50rem) {
+  site-search button[data-open-modal] {
+    max-width: 20rem;
+    height: 40px;
+    padding-inline: 14px 8px;
+    border: 0;
+    border-radius: 99px;
+    background: var(--hover);
+    color: var(--ink);
+    font: 500 15px/1 var(--font);
+  }
+  site-search button[data-open-modal]:hover {
+    background: color-mix(in srgb, var(--ink) 13%, transparent);
+    color: var(--ink);
+  }
+  site-search button > kbd {
+    padding: 5px 9px;
+    border-radius: 99px;
+    background: var(--ground);
+    color: var(--ink);
+  }
+}
+site-search dialog {
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 30px 80px -20px rgb(30 10 0 / 0.45);
+}
+@media (min-width: 50rem) {
+  site-search dialog {
+    border-radius: 22px;
+  }
+}
+#starlight__search {
+  --pagefind-ui-scale: 0.95;
+  --pagefind-ui-border-radius: 14px;
+  --pagefind-ui-border-width: 2px;
+  --sl-search-corners: 14px;
+}
+#starlight__search .pagefind-ui__search-input:focus-visible {
+  outline: 0;
+}
+#starlight__search .pagefind-ui__result-title,
+#starlight__search .pagefind-ui__result-nested {
+  background: var(--code);
+}
+
+/* ── 手机上的菜单 ── */
+starlight-menu-button button {
+  align-items: center;
+  justify-content: center;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+}
+@media (max-width: 49.99rem) {
+  .page > .sidebar .sidebar-pane {
+    background: var(--ground);
+  }
+  .page .sidebar-content {
+    padding: 12px calc(var(--gutter) - 12px) 48px;
+  }
+  .sidebar-content :is(a, .large) {
+    font-size: 17px;
+  }
+  .sidebar-content a {
+    padding-block: 8px;
+  }
+  .mobile-preferences {
+    justify-content: flex-start;
+    gap: 28px;
+    padding: 16px 12px;
+    border-color: var(--hover);
+    font-weight: 500;
+  }
+  .mobile-preferences .social-icons {
+    margin: 0;
+    padding: 0;
+  }
+}
+
+/* ── 正文 ── */
+.sl-markdown-content :is(h2, h3, h4) {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.sl-markdown-content h4 {
+  letter-spacing: 0;
+}
+/* 触屏没有悬停，锚点图标会一直挂在标题后面 */
+@media (hover: none) {
+  .sl-markdown-content .sl-anchor-link {
+    display: none;
+  }
+}
+.sl-markdown-content :not(h1, h2, h3, h4, .sl-heading-wrapper) + .sl-heading-wrapper.level-h2 {
+  margin-top: 2.1em;
+}
+.sl-markdown-content :not(h1, h2, h3, h4, .sl-heading-wrapper) + .sl-heading-wrapper.level-h3 {
+  margin-top: 1.9em;
+}
+.sl-markdown-content .sl-heading-wrapper + :not(.sl-heading-wrapper) {
+  margin-top: 0.7em;
+}
+.sl-markdown-content :is(p, li) {
+  text-wrap: pretty;
+}
+.sl-markdown-content strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.sl-markdown-content a:not(.sl-anchor-link) {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.sl-markdown-content a:not(.sl-anchor-link):hover {
+  color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+.sl-markdown-content :not(pre) > code {
+  border-radius: 6px;
+}
+.sl-markdown-content :is(th, td) {
+  min-width: 6.5em;
+  padding: 11px 18px;
+}
+.sl-markdown-content th {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.sl-markdown-content :is(td, th):first-child {
+  min-width: 7em;
+  padding-inline-start: 0;
+}
+.sl-markdown-content :is(td, th):last-child {
+  padding-inline-end: 0;
+}
+.sl-markdown-content tr:last-child > td {
+  border-bottom: 0;
+}
+.sl-markdown-content blockquote {
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+}
+.sl-markdown-content hr {
+  margin-block: 2.5rem;
+}
+.expressive-code .frame.has-title:not(.is-terminal) .header,
+.expressive-code .frame.is-terminal .header {
+  font-family: var(--font);
+}
+
+/* ── 提示框 ── */
+.starlight-aside {
+  --sl-color-asides-text-accent: var(--ink);
+  padding: 18px 22px 20px;
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--wash) 60%, var(--paper));
+}
+.starlight-aside--note {
+  --wash: var(--noon);
+}
+.starlight-aside--tip {
+  --wash: var(--afternoon);
+}
+.starlight-aside--caution {
+  --sl-color-asides-text-accent: var(--warn);
+  background: var(--warn-wash);
+}
+.starlight-aside--danger {
+  --sl-color-asides-text-accent: var(--bad);
+  background: var(--bad-wash);
+}
+:root[data-theme='dark'][data-color] :is(.starlight-aside--note, .starlight-aside--tip) {
+  background: color-mix(in srgb, var(--wash) 16%, var(--paper));
+}
+.starlight-aside__title {
+  font-size: 1.03rem;
+  font-weight: 700;
+}
+.starlight-aside__title code {
+  padding: 0;
+  background: none;
+}
+.starlight-aside__content a {
+  color: inherit;
+}
+
+/* ── 上一篇、下一篇 ── */
+.pagination-links {
+  margin-top: 16px;
+}
+.pagination-links a {
+  padding: 16px 20px;
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ground) 34%, var(--paper));
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: none;
+  transition: background 0.2s;
+}
+.pagination-links a:hover {
+  background: color-mix(in srgb, var(--ground) 62%, var(--paper));
+}
+:root[data-theme='dark'][data-color] .pagination-links a {
+  background: var(--code);
+}
+.pagination-links .link-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+/* 没翻译的页面在标题下面说明一句，要给右边的助手让位 */
+.content-panel .title ~ :not(.helper, .tip) {
+  margin: -14px calc(var(--helper) + 64px) 28px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
 }

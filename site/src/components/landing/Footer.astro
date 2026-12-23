@@ -1,64 +1,47 @@
 ---
-/**
- * Footer — brand + tagline, link columns (from YAML), and the bottom bar
- * (copyright + built-with). External links open in a new tab; in-page anchors
- * stay same-tab. Mirrors the reference footer structure.
- */
-import Icon from './Icon.astro'
+import type { CollectionEntry } from 'astro:content'
+import { localizePath, t, type Locale } from '../../lib/i18n'
+import { GITHUB } from './links'
 
-interface FooterLink {
-  label: string
-  href: string
-}
-interface Col {
-  heading: string
-  links: FooterLink[]
-}
 interface Props {
-  tagline?: string
-  cols?: Col[]
-  copyright?: string
-  built?: string
-  homeHref?: string
+  locale: Locale
+  nav: CollectionEntry<'landing'>['data']['nav']
+  footer: CollectionEntry<'landing'>['data']['footer']
 }
-
-const { tagline, cols = [], copyright, built, homeHref = '#top' } = Astro.props
-
-const isExternal = (href: string) => href.startsWith('http')
+const { locale, nav, footer } = Astro.props
+const text = t(locale)
 ---
 
-<footer class="footer">
-  <div class="wrap">
-    <div class="footer-top">
-      <div class="footer-brand">
-        <a class="brand" href={homeHref}>
-          <span class="logo" aria-hidden="true"><Icon name="star" size={15} /></span>
-          <span>MailAgent</span>
-        </a>
-        {tagline && <p>{tagline}</p>}
-      </div>
-
-      <div class="footer-cols">
-        {
-          cols.map((col) => (
-            <div class="footer-col">
-              <h5>{col.heading}</h5>
-              {col.links.map((l) =>
-                isExternal(l.href) ? (
-                  <a href={l.href} target="_blank" rel="noopener">{l.label}</a>
-                ) : (
-                  <a href={l.href}>{l.label}</a>
-                )
-              )}
-            </div>
-          ))
-        }
-      </div>
-    </div>
-
-    <div class="footer-bot">
-      {copyright && <span>{copyright}</span>}
-      {built && <span>{built}</span>}
-    </div>
-  </div>
+<footer data-ground="dawn">
+  <a href={localizePath(locale, '/101/overview/')}>{nav.guide}</a>
+  <a href={GITHUB}>GitHub</a>
+  <a href={localizePath(locale, '/privacy/')}>{text.privacy}</a>
+  <a href={localizePath(locale, '/terms/')}>{text.terms}</a>
+  <span>{footer.license}</span>
+  <p>{footer.sample}</p>
 </footer>
+
+<style>
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    position: relative;
+    padding: 32px var(--gutter) 40px;
+    font-size: 15px;
+  }
+  a,
+  span,
+  p {
+    position: relative;
+    z-index: 2;
+  }
+  p {
+    margin-left: auto;
+  }
+  @media (max-width: 640px) {
+    p {
+      margin-left: 0;
+    }
+  }
+</style>

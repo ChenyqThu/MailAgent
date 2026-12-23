@@ -148,7 +148,7 @@ pm2 restart mail-sync && sleep 3 \
 ```
 
 :::caution[PM2 与桌面 app 不可双写]
-用桌面 `.app` 时 PM2 `mail-sync` **必须停**（防双写同一库）。davmail 用户的 `davmail-poc` 进程留着（EWS 桥）。写命令（batch resync / backfill）启动前会检测 PM2 `mail-sync` 是否 online，online 则拒绝退出 `9`（`E_PM2_RUNNING`），需 `--allow-concurrent` 绕过（见 [长任务契约](/agent/long-tasks/)）。
+用桌面 `.app` 时 PM2 `mail-sync` **必须停**（防双写同一库）。davmail 用户的 `davmail-poc` 进程留着。写命令（batch resync / backfill）启动前会检测 PM2 `mail-sync` 是否 online，online 则拒绝退出 `9`（`E_PM2_RUNNING`），需 `--allow-concurrent` 绕过（见 [长任务契约](/agent/long-tasks/)）。
 :::
 
 ## LLM gateway 自检 `llm selftest`
@@ -161,15 +161,13 @@ mailagent llm selftest -o json | jq '.data.healthy'
 mailagent llm stats --days 7 -o json | jq '.data.cost.cache_hit_rate_pct'
 ```
 
-## EWS 2026-10-01 关停 —— 运维必知
+## EWS 关停：自己运行的 DavMail 要检查
 
-:::danger[关键死线]
-生产 davmail 模式下，Mail.app 写操作与邮件同步经 **DavMail → EWS 桥接 Exchange**。Microsoft 已公布 **Exchange Web Services for Office 365 自 2026-10-01 起默认阻断、2027-04-01 完全退役**。
+EWS 自 2026-10-01 起默认阻断，2027-04-01 完全退役。桌面 App 内置的 DavMail 走 Microsoft Graph，AppleScript（macOS）与本机 Outlook（Windows）不经过 DavMail，都不受影响。
 
-切往 DavMail 6.8+ Graph 模式需在 `davmail.properties` 同时配 `davmail.mode=O365Graph`、`davmail.authentication=O365Manual` 与 `davmail.enableOidc=false`，并预先用独立端口 + 独立 `tokenFilePath` 影子实例核验 `O365Token.java::refreshToken()` 已传 `getGraphUrl()`（防 1 小时刷新后清空 `token.dat`）。切换与回切均需重走交互式 OAuth，但本地 SQLite `imap_uid`（MAPI `0x0e23`、`UIDVALIDITY=1`）无需全量重同步。详见 [用 DavMail 接入企业邮箱：EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。AppleScript（macOS）与本机 Outlook（Windows）路径不受 EWS 关停影响。
+:::caution[还在用 EWS 的 DavMail]
+`davmail.properties` 里要同时配 `davmail.mode=O365Graph`、`davmail.authentication=O365Manual` 与 `davmail.enableOidc=false`。先用独立端口和独立 `tokenFilePath` 起一个影子实例，核验 `O365Token.java::refreshToken()` 已传 `getGraphUrl()`，否则约 1 小时后刷新会清空 `token.dat`。切换与回切都要重新登录，本地 SQLite 的 `imap_uid`（MAPI `0x0e23`、`UIDVALIDITY=1`）不用全量重同步。详见 [EWS 关停与 Graph 迁移说明](/101/davmail-setup/#ews-关停与-graph-迁移说明)。
 :::
-
-运维侧已知风险点：cutover 当天曾因 mail-sync 反复 probe `SELECT INBOX` 触发 EWS searchMessages throttling 死锁（已改 `NOOP` probe，8.5s→150ms）。日志里出现 `EWSThrottlingException: The server cannot service this request right now` 即 throttling 信号。
 
 ## 数据库自动备份与损坏恢复
 

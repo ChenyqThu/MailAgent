@@ -1,0 +1,369 @@
+---
+/**
+ * 任务页：先是一整页列表，交出去一条就展开它的步骤，做到一半长出文档。交互在 task.ts。
+ * HTML 里直接是做完的样子。
+ */
+import type { CollectionEntry } from 'astro:content'
+import Icon from './Icon.astro'
+
+interface Props {
+  task: CollectionEntry<'landing'>['data']['task']
+}
+const { task } = Astro.props
+const strings = { running: task.running, done: task.done, stop: task.stop, resume: task.resume, stopped: task.stopped }
+---
+
+<div class="card panel" data-panel data-task data-state="done" data-doc="full" data-strings={JSON.stringify(strings)}>
+  <div class="list" data-list>
+    <p class="write"><span data-write data-text={task.name}>{task.placeholder}</span><b data-hand>{task.hand}</b></p>
+    <div class="group" data-new>
+      <h4 data-group>{task.done}</h4>
+      <p class="row mine" data-mine>
+        <i class="mark"></i>
+        <span>{task.name}<small>{task.byAgent}</small></span>
+      </p>
+    </div>
+    {
+      task.groups.map((group) => (
+        <div class="group" data-old>
+          <h4>{group.name}</h4>
+          {group.items.map((item) => (
+            <p class="row">
+              <i class="mark open" />
+              <span>
+                {item.text}
+                <small>{item.note}</small>
+              </span>
+            </p>
+          ))}
+        </div>
+      ))
+    }
+  </div>
+  <div class="detail" data-detail>
+    <h3>{task.name}</h3>
+    <div class="bar">
+      <p role="status" data-status>{task.byAgent}</p>
+      <button type="button" data-stop hidden>{task.stop}</button>
+    </div>
+    <h4>{task.steps}</h4>
+    <ol>
+      {
+        task.plan.map((step) => (
+          <li data-step data-state="done">
+            <i class="mark" />
+            {step}
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+  <figure class="doc" data-sheet>
+    <figcaption><Icon name="doc" />{task.doc.title}</figcaption>
+    <table>
+      <thead><tr>{task.doc.head.map((cell) => <th scope="col">{cell}</th>)}</tr></thead>
+      <tbody>
+        {task.doc.rows.map((row) => <tr data-record>{row.map((cell) => <td>{cell}</td>)}</tr>)}
+      </tbody>
+    </table>
+    <p>{task.doc.note}</p>
+  </figure>
+</div>
+
+<style>
+  .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 0.74fr) minmax(0, 0.92fr) minmax(0, 1.2fr);
+    min-height: 452px;
+    transition: grid-template-columns 0.7s var(--ease-out);
+  }
+  .panel[data-doc='none'] {
+    grid-template-columns: minmax(0, 0.74fr) minmax(0, 2.12fr) minmax(0, 0fr);
+  }
+  .panel[data-state='empty'] {
+    grid-template-columns: minmax(0, 2.86fr) minmax(0, 0fr) minmax(0, 0fr);
+  }
+  .list {
+    padding: 18px 16px;
+    overflow: hidden;
+    border-right: 1px solid var(--ui-line);
+  }
+  .write {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    padding: 0 6px 0 14px;
+    border-radius: 10px;
+    background: var(--ui-fill);
+    color: var(--ui-fg-3);
+    white-space: nowrap;
+  }
+  .write span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .write[data-typing] {
+    color: var(--ui-fg);
+  }
+  .write[data-typing] span::after {
+    content: '';
+    display: inline-block;
+    width: 1.5px;
+    height: 1.1em;
+    margin-left: 1px;
+    vertical-align: -0.18em;
+    background: var(--ui-accent);
+  }
+  .write b {
+    margin-left: auto;
+    padding: 5px 11px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ui-fg-2);
+    transition:
+      background 0.2s,
+      color 0.2s;
+  }
+  .write b[data-on] {
+    background: var(--ui-accent);
+    color: #fff;
+  }
+  h4 {
+    margin: 18px 4px 5px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ui-fg-3);
+  }
+  .row {
+    display: flex;
+    gap: 11px;
+    padding: 9px 10px 10px;
+    border-radius: 10px;
+    line-height: 1.45;
+    white-space: nowrap;
+  }
+  .row span {
+    min-width: 0;
+  }
+  .row span,
+  .row small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row small {
+    display: block;
+    font-size: 12.5px;
+    color: var(--ui-fg-3);
+  }
+  .row.mine {
+    background: var(--ui-fill);
+    font-weight: 500;
+  }
+  .row.mine small {
+    font-weight: 400;
+  }
+
+  .mark {
+    position: relative;
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin-top: 2px;
+    border-radius: 50%;
+    background: #2f7d4f;
+  }
+  .mark::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 3.2px;
+    width: 3.2px;
+    height: 6.6px;
+    border: solid #fff;
+    border-width: 0 1.8px 1.8px 0;
+    rotate: 42deg;
+  }
+  .mark.open,
+  [data-state='todo'] > .mark {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--ui-edge);
+  }
+  .mark.open::after,
+  [data-state='todo'] > .mark::after,
+  [data-state='doing'] > .mark::after {
+    display: none;
+  }
+  [data-state='doing'] > .mark {
+    background: conic-gradient(var(--ui-accent) 30%, #f1d9cc 0);
+    mask: radial-gradient(circle, #0000 5.6px, #000 6.2px);
+    animation: spin 0.9s linear infinite;
+  }
+  .panel[data-state='stopped'] [data-state='doing'] > .mark {
+    animation-play-state: paused;
+  }
+  @keyframes spin {
+    to {
+      rotate: 1turn;
+    }
+  }
+
+  /* 下限略小于展开后的宽度：展开途中文字不会挤成一长条，把整页撑高 */
+  .detail {
+    min-width: min(340px, 27vw);
+    padding: 26px clamp(18px, 2.4vw, 34px);
+  }
+  h3 {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.4;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+    margin-top: 4px;
+    color: var(--ui-fg-2);
+  }
+  .bar button {
+    padding: 5px 14px;
+    border-radius: 8px;
+    background: var(--ui-fill);
+    font-weight: 600;
+    color: var(--ui-fg);
+  }
+  .bar button:hover {
+    background: var(--ui-line);
+  }
+  .bar button[hidden] {
+    display: none;
+  }
+  .detail h4 {
+    margin-inline: 0;
+  }
+  ol {
+    display: grid;
+    gap: 13px;
+    margin-top: 10px;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  li {
+    display: flex;
+    gap: 11px;
+    transition: color 0.3s;
+  }
+  li[data-state='todo'] {
+    color: var(--ui-fg-3);
+  }
+  li[data-state='doing'] {
+    font-weight: 600;
+  }
+
+  /* 做出来的文档：一张纸，从面板右边伸出去一截 */
+  .doc {
+    align-self: center;
+    min-width: min(430px, 36vw);
+    margin: 0 -26px 0 0;
+    padding: 22px 24px 24px;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ui-fg);
+    box-shadow:
+      0 0 0 1px rgb(60 30 0 / 0.07),
+      0 26px 54px -22px rgb(80 40 0 / 0.5);
+    rotate: 1.4deg;
+  }
+  /* 还没展开的那两栏宽度是 0，不能让里面的文字把面板撑高 */
+  .panel[data-state='empty'] .detail,
+  .panel[data-doc='none'] .doc {
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  figcaption {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.4;
+  }
+  table {
+    width: 100%;
+    margin-top: 14px;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  td {
+    padding: 9px 10px 9px 0;
+    border-bottom: 1px solid var(--ui-line);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ui-fg-3);
+    white-space: nowrap;
+  }
+  td:first-child {
+    font-weight: 500;
+  }
+  td:last-child {
+    font-size: 13px;
+    color: var(--ui-fg-2);
+  }
+  .doc p {
+    margin-top: 14px;
+    font-size: 15px;
+  }
+  tr,
+  td:last-child,
+  .doc p {
+    transition: opacity 0.4s;
+  }
+  tr:global([data-blank]),
+  .panel:not([data-doc='full']) td:last-child,
+  .panel:not([data-doc='full']) .doc p {
+    opacity: 0;
+  }
+
+  /* 窄屏一次只看一样：列表换成步骤，文档最后盖上来 */
+  @media (max-width: 860px) {
+    .panel,
+    .panel[data-doc='none'],
+    .panel[data-state='empty'] {
+      grid-template-columns: minmax(0, 1fr);
+      min-height: 470px;
+    }
+    .panel > * {
+      grid-area: 1 / 1;
+    }
+    .list {
+      padding: 12px;
+      border-right: 0;
+    }
+    .panel:not([data-state='empty']) .group {
+      visibility: hidden;
+    }
+    .detail {
+      padding: 74px 22px 22px;
+    }
+    .doc {
+      align-self: end;
+      margin: 0 14px -34px;
+      padding: 18px 16px 20px;
+      rotate: -0.8deg;
+    }
+    table {
+      font-size: 13px;
+    }
+  }
+</style>

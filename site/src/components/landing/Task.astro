@@ -1,0 +1,67 @@
+---
+/** 14:00，交代一句，它去把活干完。画面在 TaskPanel.astro，任务页换新样式时只改那一个。 */
+import type { CollectionEntry } from 'astro:content'
+import Clock from './Clock.astro'
+import Perch from './Perch.astro'
+import TaskPanel from './TaskPanel.astro'
+
+interface Props {
+  task: CollectionEntry<'landing'>['data']['task']
+}
+const { task } = Astro.props
+---
+
+<section class="scene task" data-scene="task" data-ground="afternoon" data-rest="0.5">
+  <div class="wrap">
+    <div class="intro" data-copy>
+      <div data-depth="0.07">
+        <Clock time={task.time} after="11:00" />
+        <h2>{task.title.map((line) => <span>{line}</span>)}</h2>
+      </div>
+      <p class="lead" data-depth="0.16">{task.body}</p>
+    </div>
+    <div class="column">
+      <Perch />
+      <TaskPanel task={task} />
+    </div>
+  </div>
+</section>
+
+<script>
+  import './task'
+</script>
+
+<style>
+  .intro {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 260px;
+    align-items: end;
+  }
+  .column {
+    position: relative;
+    margin-top: 28px;
+    padding-top: 170px;
+  }
+  .column :global(.perch) {
+    top: 0;
+    left: calc(50% - 118px);
+    width: 236px;
+  }
+  @media (max-width: 1000px) {
+    .intro {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 640px) {
+    .column {
+      margin-inline: -8px;
+      padding-top: 126px;
+    }
+    .column :global(.perch) {
+      left: auto;
+      right: 8%;
+      width: 172px;
+    }
+  }
+</style>

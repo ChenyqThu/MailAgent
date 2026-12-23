@@ -1,0 +1,13 @@
+---
+/** 放在 <head> 里：各种颜色的底色，并在首次绘制前换上访客上次选的那种。 */
+import { DEFAULT_LOOK, LOOK_KEY, paletteCss } from '../landing/looks'
+---
+
+<style is:inline set:html={paletteCss()} />
+<script is:inline define:vars={{ LOOK_KEY, usual: DEFAULT_LOOK.color }}>
+  let color
+  try {
+    color = JSON.parse(localStorage.getItem(LOOK_KEY)).color
+  } catch {}
+  document.documentElement.dataset.color = color || usual
+</script>

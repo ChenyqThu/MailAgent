@@ -27,7 +27,7 @@ MailAgent 使用 Apple Developer ID 签名并经过公证。首次打开时，ma
 
 ### 第 4 步：走完首次配置向导
 
-第一次启动会进入配置向导：检测系统权限、选择邮件后端、连接 Notion（可选）、首次同步、按需开启功能。完整走查见 **[应用内首次配置](/101/onboarding/)**。
+第一次启动会进入配置向导：选择邮件源、检查系统权限、连接 Notion（可选）、首次同步、按需开启功能。完整走查见 **[应用内首次配置](/101/onboarding/)**。
 
 ## Windows（x64）
 
@@ -39,18 +39,18 @@ MailAgent 使用 Apple Developer ID 签名并经过公证。首次打开时，ma
 
 双击 `.exe`，按提示选择安装目录并完成安装。Windows 安装包目前没有代码签名，安装或首次运行时可能出现 **Windows 已保护你的电脑**（SmartScreen）提示——点 **更多信息**，再点 **仍要运行**。
 
-### 第 3 步：准备好 Outlook（若使用本机 Outlook 后端）
+### 第 3 步：准备好 Outlook（若使用本机 Outlook）
 
-Windows 上推荐的邮件后端是本机**经典版 Outlook**（不是新版「New Outlook」，新版没有自动化接口）。安装前确认：
+Windows 上推荐的邮件源是本机**经典版 Outlook**（不是新版「New Outlook」，新版没有自动化接口）。安装前确认：
 
 - 已安装并登录经典版 Outlook；
 - 同步期间保持 Outlook 处于运行状态；
 - 首次运行 MailAgent 时，Outlook 会弹出「有程序正尝试访问」的授权提示，选 **允许访问** 并选最长时长。
 
-企业 Exchange / Microsoft 365 邮箱也可以改用 DavMail，见 [用 DavMail 接入企业邮箱](/101/davmail-setup/)。
+企业 Exchange / Microsoft 365 邮箱也可以改用内置的 DavMail，见 [用 DavMail 接入企业邮箱](/101/davmail-setup/)。
 
 :::caution[Windows 暂不提供日历]
-本机 Outlook 后端目前不同步日历。需要日历功能的话，改用 DavMail 后端。
+Windows 版目前没有日历，用哪种邮件源都一样。需要日历的话，请用 macOS 版。
 :::
 
 ### 第 4 步：走完首次配置向导
