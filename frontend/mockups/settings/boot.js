@@ -1,0 +1,21 @@
+// 小样控制：说明的两种样子
+const ctl = document.createElement('div')
+ctl.className = 'floatctl'
+document.body.append(ctl)
+const drawCtl = () => { ctl.innerHTML = `<span class="f2">每页开头</span>${seg('art', [['a', '动态图标'], ['b', '小插图']], 'b')}` }
+drawCtl()
+const playIcon = () => { const b = document.querySelector('[data-play]'); if (b) b.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })) }
+let seen = ''
+new MutationObserver(() => {
+  drawCtl()
+  const k = S.d + S.id[S.d] + V('art', 'b')
+  if (k !== seen) { seen = k; requestAnimationFrame(playIcon) }
+}).observe(document.getElementById('main'), { childList: true })
+// 每次重新画插图时重播：鼠标移进说明区
+document.addEventListener('pointerover', (e) => {
+  const s = e.target.closest?.('.intro')?.querySelector('.scene')
+  if (!s || s.dataset.hot) return
+  s.dataset.hot = 1; s.classList.remove('run'); void s.offsetWidth; s.classList.add('run')
+  s.closest('.intro').addEventListener('pointerleave', () => delete s.dataset.hot, { once: true })
+})
+go('settings', decodeURIComponent(location.hash.slice(1)) || 'ai/rules')

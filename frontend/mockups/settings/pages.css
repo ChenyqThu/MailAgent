@@ -1,0 +1,147 @@
+/* 每一页开头的说明：左边一枚动态图标或一幅小插图，右边标题和一句话。 */
+.intro {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 6px;
+}
+.intro p {
+  margin-top: 4px;
+  color: var(--fg2);
+  font-size: 14px;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+.pic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--fg);
+}
+.scene {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 168px;
+  height: 84px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--fg2);
+  overflow: hidden;
+}
+.node {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--canvas);
+  box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.node.on {
+  color: var(--accent);
+}
+.wire {
+  position: relative;
+  width: 24px;
+  height: 1.5px;
+  background: repeating-linear-gradient(90deg, var(--fg3) 0 3px, transparent 3px 6px);
+  opacity: 0.55;
+}
+.wire.stop::after {
+  content: '';
+  position: absolute;
+  inset: -5px auto auto 11px;
+  width: 1.5px;
+  height: 11px;
+  background: var(--crit);
+}
+.dotm {
+  position: absolute;
+  top: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+}
+.run .dotm {
+  animation: hop 1.3s var(--ease) var(--d, 0s) 2 both;
+}
+@keyframes hop {
+  0% { left: -8px; opacity: 0; }
+  20% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { left: 26px; opacity: 0; }
+}
+.run .dotm.back { animation-name: hopb; }
+@keyframes hopb {
+  0% { left: 26px; opacity: 0; }
+  20%, 80% { opacity: 1; }
+  100% { left: -8px; opacity: 0; }
+}
+.run .node.on { animation: bump 0.5s var(--ease) 0.75s both; }
+@keyframes bump { 40% { transform: scale(1.1); } }
+
+/* 几幅不是「谁连到谁」的插图 */
+.w1 { position: relative; width: 92px; height: 56px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: #fff; }
+.w1::after { content: ''; position: absolute; inset: 0; background: #1c1d21; clip-path: inset(0 0 0 50%); }
+.run .w1::after { animation: wipe 1s var(--ease) both; }
+@keyframes wipe { from { clip-path: inset(0 0 0 100%); } }
+.w1 i { position: absolute; z-index: 1; left: 10px; height: 5px; border-radius: 3px; background: #8b8f98; }
+.w1 i:nth-child(1) { top: 14px; width: 26px; background: var(--accent-fill); }
+.w1 i:nth-child(2) { top: 25px; width: 70px; opacity: 0.55; }
+.w1 i:nth-child(3) { top: 36px; width: 52px; opacity: 0.55; }
+.lines { display: grid; gap: 9px; width: 92px; }
+.lines i { height: 5px; border-radius: 3px; background: var(--fg3); opacity: 0.6; }
+.lines i:nth-child(1) { width: 60%; background: var(--fg); opacity: 0.9; }
+.lines i:nth-child(4) { width: 72%; }
+.run .lines { animation: spread 0.9s var(--ease) both; }
+@keyframes spread { from { gap: 3px; } }
+.tabsv { display: flex; gap: 4px; align-items: flex-end; }
+.tabsv i { width: 34px; height: 22px; border-radius: 7px 7px 3px 3px; background: var(--canvas); box-shadow: 0 0 0 1px var(--line); }
+.tabsv i:last-child { border-bottom: 2px solid var(--accent); }
+.run .tabsv i:last-child { animation: tabin 0.6s var(--ease) 0.2s both; }
+@keyframes tabin { from { width: 0; opacity: 0; } }
+.lvl { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 112px; padding: 3px; border-radius: 10px; background: var(--sel); font-size: 12px; text-align: center; line-height: 24px; }
+.lvl b { position: relative; z-index: 1; font-weight: 500; }
+.lvl::before { content: ''; position: absolute; inset: 3px 3px 3px 50%; border-radius: 8px; background: var(--canvas); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.run .lvl::before { animation: slide 0.7s var(--ease) 0.2s both; }
+@keyframes slide { from { transform: translateX(-100%); } }
+.swap { font: 600 13px/1 ui-monospace, Menlo, monospace; display: grid; place-items: center; }
+.swap > * { grid-area: 1 / 1; padding: 7px 10px; border-radius: 8px; background: var(--canvas); box-shadow: 0 0 0 1px var(--line); }
+.swap .a { opacity: 0; }
+.run .swap .a { animation: fadeo 1.6s 0.1s both; }
+.run .swap .b { animation: fadei 1.6s 0.1s both; }
+@keyframes fadeo { 0%, 45% { opacity: 1; } 65%, 100% { opacity: 0; } }
+@keyframes fadei { 0%, 45% { opacity: 0; } 65%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .run, .run *, .run *::before, .run *::after { animation: none !important; }
+}
+
+.nav1 .chev { color: var(--fg3); transition: transform 0.2s var(--ease); }
+.nav1[aria-expanded='true'] .chev { transform: rotate(90deg); }
+.hit { align-items: flex-start; }
+.ptabs { margin: 14px 0 0; }
+.floatctl {
+  position: fixed;
+  right: 14px;
+  bottom: 9px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.set > .intro + .sec { margin-top: 18px; }
+/* 单选没选中时也占住勾的位置，两行标题才对得齐 */
+.set .tick { flex: none; width: 14px; }
