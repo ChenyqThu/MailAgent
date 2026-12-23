@@ -8,9 +8,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
-import { RefreshCw, Settings2, Tags } from 'lucide-react'
 
 import type { MatterTagDefinition } from '@shared/api/types/matter'
+import { RefreshCwIcon, SlidersHorizontalIcon, TagIcon } from '@shared/components/icons'
 import { useMatterFlags, useMattersApi } from '@shared/components/matters/hooks'
 import { MatterGlobalAgentModal } from '@shared/components/matters/MatterGlobalAgentModal'
 import { MatterTagManagerModal } from '@shared/components/matters/MatterTagManagerModal'
@@ -70,34 +70,34 @@ export function MattersTab(): React.ReactElement {
           <div className="flex items-center gap-2">
             {tagsQuery.isError ? (
               <Button
-                variant="outline"
+                variant="secondary"
                 size="sm"
-                disabled={tagsQuery.isFetching}
+                pending={tagsQuery.isFetching}
                 onClick={() => void tagsQuery.refetch()}
               >
-                <RefreshCw size={13} />
+                <RefreshCwIcon size={14} />
                 {t('common.reload')}
               </Button>
             ) : null}
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={!mattersEnabled}
               onClick={() => setTagManagerOpen(true)}
             >
-              <Tags size={13} />
+              <TagIcon size={14} />
               {t('settings.matters.tags.open')}
             </Button>
           </div>
         </Row>
         <Row label={t('settings.matters.agent.label')} helper={t('settings.matters.agent.helper')}>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
             disabled={!mattersEnabled || !matterAgentEnabled}
             onClick={() => setGlobalAgentOpen(true)}
           >
-            <Settings2 size={13} />
+            <SlidersHorizontalIcon size={14} />
             {t('settings.matters.agent.open')}
           </Button>
         </Row>

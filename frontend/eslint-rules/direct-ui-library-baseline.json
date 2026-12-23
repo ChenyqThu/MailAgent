@@ -237,7 +237,6 @@
   "src/shared/components/settings/parts/EnvField.tsx": 1,
   "src/shared/components/settings/parts/EnvSecretField.tsx": 1,
   "src/shared/components/settings/providers/UsageDashboardSection.tsx": 3,
-  "src/shared/components/settings/tabs/MattersTab.tsx": 3,
   "src/shared/components/tabs/TabStrip.tsx": 2,
   "src/shared/components/today/TodaySurface.tsx": 2,
   "src/shared/components/today/assistant/QuickAddButton.tsx": 1,

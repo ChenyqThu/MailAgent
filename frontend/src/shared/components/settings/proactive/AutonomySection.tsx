@@ -24,13 +24,6 @@ import {
 } from '@shared/components/icons'
 import { useMatterAgentProfiles } from '@shared/components/matters/hooks'
 import { RadioGroup, RadioGroupItem } from '@shared/components/ui/radio-group'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@shared/components/ui/select'
 import { patchCache, useOptimisticMutation } from '@shared/hooks/useOptimisticMutation'
 import { useQueryView } from '@shared/hooks/useQueryView'
 import { cn } from '@shared/lib/cn'
@@ -38,6 +31,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 
 import { Section } from '../parts/Section'
+import { SettingSelect } from '../parts/SettingSelect'
 
 const LEVELS = ['careful', 'proactive'] as const
 type Level = (typeof LEVELS)[number]
@@ -69,7 +63,8 @@ const RULES: readonly ({ id: string } & Record<Level, Outcome>)[] = [
 const ALWAYS_ASK = ['send', 'calendar', 'exec', 'web', 'external'] as const
 
 const BLOCK = 'py-3'
-const HEADING = 'text-aux font-medium text-ink-fg'
+const HEADING = 'text-body font-semibold text-ink-fg'
+const LIST = 'mt-1 divide-y divide-[var(--hairline)] text-aux'
 
 export function AutonomySection(): React.ReactElement {
   const { t } = useTranslation()
@@ -109,13 +104,13 @@ function AutonomyBlocks({ settings }: { settings: ProactiveSettingsDto }): React
         value={level}
         onValueChange={(next) => save.mutate({ autonomy: next })}
         aria-label={t('settings.autonomy.title')}
-        className={cn(BLOCK, 'gap-3')}
+        className={cn(BLOCK, 'gap-0 divide-y divide-[var(--hairline)] pt-0')}
       >
         {LEVELS.map((id) => (
-          <label key={id} className="flex cursor-pointer items-start gap-2.5">
+          <label key={id} className="flex cursor-pointer items-start gap-2.5 py-2.5">
             <RadioGroupItem value={id} className="mt-[3px] shrink-0" />
             <span className="min-w-0">
-              <span className={cn('block', HEADING)}>
+              <span className="block text-body text-ink-fg">
                 {t(`settings.autonomy.levels.${id}.name`)}
               </span>
               <span className="block text-aux text-ink-fg-2">
@@ -128,7 +123,7 @@ function AutonomyBlocks({ settings }: { settings: ProactiveSettingsDto }): React
 
       <div className={BLOCK}>
         <h3 className={HEADING}>{t('settings.autonomy.rulesTitle')}</h3>
-        <ul className="mt-1.5 divide-y divide-ink-border-soft">
+        <ul className={LIST}>
           {RULES.map((rule) => {
             const outcome = rule[level]
             const Icon = OUTCOME_ICON[outcome]
@@ -136,9 +131,9 @@ function AutonomyBlocks({ settings }: { settings: ProactiveSettingsDto }): React
               <li
                 key={rule.id}
                 data-testid={`autonomy-rule-${rule.id}`}
-                className="flex items-start justify-between gap-4 py-1.5 text-aux"
+                className="flex items-start justify-between gap-4 py-1.5"
               >
-                <span className="min-w-0 text-ink-fg-1">
+                <span className="min-w-0 text-ink-fg">
                   {t(`settings.autonomy.rules.${rule.id}`)}
                 </span>
                 <span
@@ -160,9 +155,9 @@ function AutonomyBlocks({ settings }: { settings: ProactiveSettingsDto }): React
 
       <div className={BLOCK}>
         <h3 className={HEADING}>{t('settings.autonomy.alwaysTitle')}</h3>
-        <ul className="mt-1.5 text-aux text-ink-fg-1">
+        <ul className={LIST}>
           {ALWAYS_ASK.map((id) => (
-            <li key={id} className="py-0.5">
+            <li key={id} className="py-1.5 text-ink-fg">
               {t(`settings.autonomy.always.${id}`)}
             </li>
           ))}
@@ -209,37 +204,31 @@ function AgentLevels({
         <div className={BLOCK} data-testid="autonomy-agents">
           <h3 className={HEADING}>{t('settings.autonomy.agents.title')}</h3>
           <p className="text-aux text-ink-fg-2">{t('settings.autonomy.agents.helper')}</p>
-          <ul className="mt-1.5">
+          <ul className="mt-1 divide-y divide-[var(--hairline)]">
             {agents
               .filter((agent) => agent.enabled)
               .map((agent) => (
-                <li key={agent.id} className="flex items-center gap-2.5 py-1.5">
+                <li key={agent.id} className="flex items-center gap-2.5 py-2">
                   <AgentAvatar agentId={agent.id} config={agent.avatar} size={24} />
-                  <span className="min-w-0 flex-1 truncate text-aux text-ink-fg">
+                  <span className="min-w-0 flex-1 truncate text-body text-ink-fg">
                     {agent.title}
                     {agent.description ? (
-                      <span className="ml-2 text-ink-fg-3">{agent.description}</span>
+                      <span className="ml-2 text-aux text-ink-fg-2">{agent.description}</span>
                     ) : null}
                   </span>
-                  <Select
+                  <SettingSelect
+                    className="shrink-0"
+                    ariaLabel={t('settings.autonomy.agents.label', { name: agent.title })}
                     value={overrides[agent.id] ?? FOLLOW}
-                    onValueChange={(value) => set(agent.id, value)}
-                  >
-                    <SelectTrigger
-                      className="w-[140px] shrink-0"
-                      aria-label={t('settings.autonomy.agents.label', { name: agent.title })}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={FOLLOW}>{t('settings.autonomy.agents.follow')}</SelectItem>
-                      {LEVELS.map((id) => (
-                        <SelectItem key={id} value={id}>
-                          {t(`settings.autonomy.levels.${id}.name`)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    options={[
+                      { value: FOLLOW, label: t('settings.autonomy.agents.follow') },
+                      ...LEVELS.map((id) => ({
+                        value: id,
+                        label: t(`settings.autonomy.levels.${id}.name`)
+                      }))
+                    ]}
+                    onChange={(value) => set(agent.id, value)}
+                  />
                 </li>
               ))}
           </ul>
