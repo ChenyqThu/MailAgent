@@ -286,12 +286,12 @@ actor Link {
     // MARK: 配对
 
     /// 连上 Mac 并等用户点「允许」。`show` 收到两边要核对的六位数字。
-    func pair(_ invite: Invite, name: String, show: @MainActor @Sendable (String) -> Void) async throws -> Pairing {
+    func pair(_ invite: Invite, name: String, model: String?, show: @MainActor @Sendable (String) -> Void) async throws -> Pairing {
         var pairing = Pairing(mac: invite.mac, relay: invite.relay, key: SecretKey.generate().toBytes())
         let phone = try SecretKey.fromBytes(bytes: pairing.key).public().toBytes()
         use(pairing)
         do {
-            let body = try JSONSerialization.data(withJSONObject: ["code": invite.code, "name": name])
+            let body = try JSONSerialization.data(withJSONObject: ["code": invite.code, "name": name, "model": model ?? ""])
             var misses = 0
             while true {
                 let connection: Connection
@@ -301,17 +301,24 @@ actor Link {
                     if misses > 2 { throw error }
                     continue
                 }
+                try Task.checkCancellation()
                 await show(Self.digits(mac: connection.remoteId().toBytes(), phone: phone, code: invite.code))
                 // 等待时切到别的 App 会断线，回来后用同一个码接着等
-                guard let reply = try? await Self.exchange(connection, ["method": "POST", "path": "/pair"], body), let data = try? await reply.rest() else {
+                let data = await withTaskCancellationHandler {
+                    try? await Self.exchange(connection, ["method": "POST", "path": "/pair"], body).rest()
+                } onCancel: {
+                    // 告诉 Mac 不用再等，它随即答复，这里也就结束
+                    Task { await self.leave() }
+                }
+                guard let data else {
                     try Task.checkCancellation()
                     if case .unpaired = Self.reason(connection) { throw Failure.refused("二维码已经失效") }
                     hangUp()
                     continue
                 }
+                try Task.checkCancellation()
                 let answer = try JSONDecoder().decode(Envelope<Welcome>.self, from: data)
                 guard let welcome = answer.data else { throw Failure.refused(answer.error?.message ?? "没有配对成功") }
-                try Task.checkCancellation()
                 pairing.name = welcome.name
                 return pairing
             }
@@ -323,10 +330,15 @@ actor Link {
 
     private struct Welcome: Decodable, Sendable { let name: String }
 
-    /// 手机这边主动断开时告诉 Mac，让它也删掉记录。连不上就算了。
+    /// 手机这边主动断开时告诉 Mac，让它也删掉记录。
     func unpair() async {
-        if let live { _ = try? await within(2) { try await Self.exchange(live, ["method": "POST", "path": "/unpair"], Data()) } }
+        await leave()
         use(nil)
+    }
+
+    /// 连不上就算了。
+    private func leave() async {
+        if let live { _ = try? await within(2) { try await Self.exchange(live, ["method": "POST", "path": "/unpair"], Data()) } }
     }
 
     /// 两边各自算出的六位数字，一样才说明没有别的设备抢先扫码。算法和 Mac 端一致。
