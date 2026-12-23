@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle } from 'lucide-react'
 
+import { TriangleAlert } from '@shared/components/icons'
 import { libraryWarningLabelKey } from '@shared/components/command/paletteLibrary'
 import { cn } from '@shared/lib/cn'
 
@@ -18,14 +18,14 @@ export function LibrarySearchWarnings({
   return (
     <div className={cn('space-y-1', className)}>
       {warnings.map((code) => (
-        <div key={code} className="flex items-start gap-1.5 text-micro text-ink-fg-2">
-          <AlertTriangle
-            size={12}
+        <div key={code} className="flex items-start gap-2 text-aux text-ink-fg-1">
+          <TriangleAlert
+            size={14}
             strokeWidth={2}
-            className="mt-px shrink-0 text-warn"
+            className="mt-[3px] shrink-0 text-warn"
             aria-hidden
           />
-          <span className="min-w-0 leading-snug">{t(libraryWarningLabelKey(code))}</span>
+          <span className="min-w-0 leading-5">{t(libraryWarningLabelKey(code))}</span>
         </div>
       ))}
     </div>

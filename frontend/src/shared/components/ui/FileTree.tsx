@@ -223,7 +223,7 @@ function FileTreeRow(props: {
         aria-hidden="true"
         className={cn(
           'relative z-10 grid size-4 shrink-0 place-items-center transition-colors',
-          isSelected ? 'text-coral' : 'text-ink-fg-2 group-hover/file-tree:text-ink-fg',
+          isSelected ? 'text-ink-fg' : 'text-ink-fg-2 group-hover/file-tree:text-ink-fg',
           classNames?.icon
         )}
       >
@@ -235,7 +235,7 @@ function FileTreeRow(props: {
       </span>
 
       {node.trailing != null ? (
-        <span className="relative z-10 shrink-0 text-micro text-ink-fg-3">{node.trailing}</span>
+        <span className="relative z-10 shrink-0 text-aux text-ink-fg-2">{node.trailing}</span>
       ) : null}
     </button>
   )

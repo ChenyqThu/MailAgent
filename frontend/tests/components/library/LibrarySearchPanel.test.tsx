@@ -317,7 +317,7 @@ describe('P2-L7 资料库页内搜索', () => {
     expect(onChange).toHaveBeenCalledWith('合同')
   })
 
-  test('邮件附件也在结果里：带「邮件附件」标记、显示来源邮件，点开按附件编号', async () => {
+  test('邮件附件也在结果里：在「邮件附件」一节、显示来源邮件，点开按附件编号', async () => {
     api.search.mockResolvedValue(
       response({
         hits: [
@@ -349,13 +349,13 @@ describe('P2-L7 资料库页内搜索', () => {
       }
     )
     // 附件单独一节放在最上面，不沉到库内文件后面。
-    expect(rows[0].textContent).toContain(i18n.t('library.search.fromMailAttachment'))
     expect(rows[0].textContent).toContain('Q3 报价 · Alice')
     expect(rows[0].getAttribute('data-file-key')).toBe('a:7')
-    expect(rows[1].textContent).not.toContain(i18n.t('library.search.fromMailAttachment'))
-    expect(
-      screen.getByRole('region', { name: i18n.t('library.search.attachmentsSection') })
-    ).toBeTruthy()
+    const section = screen.getByRole('region', {
+      name: i18n.t('library.search.attachmentsSection')
+    })
+    expect(section.contains(rows[0])).toBe(true)
+    expect(section.contains(rows[1])).toBe(false)
     fireEvent.click(rows[0])
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: null, attachment_id: 7 }))
   })

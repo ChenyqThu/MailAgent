@@ -1,0 +1,21 @@
+{
+  "移到…": [
+    "button「新建文件夹」 [不可用]",
+    "button「取消」",
+    "button「移到这里」 [不可用]",
+    "button「关闭」"
+  ],
+  "移到… / 文件夹": [
+    "treeitem「对话附件」",
+    "treeitem「Agent 文档」",
+    "treeitem「我的文档」",
+    "treeitem「specs」",
+    "treeitem「handbook 当前位置」 [不可用]",
+    "treeitem「regions」",
+    "treeitem「shared-templates-for-every-regional-team」",
+    "treeitem「drafts」",
+    "treeitem「挂载的文件夹」",
+    "treeitem「team-share」 [不可用]",
+    "treeitem「travel-disk」 [不可用]"
+  ]
+}

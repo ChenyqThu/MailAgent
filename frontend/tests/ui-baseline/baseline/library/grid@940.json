@@ -3,9 +3,9 @@
     "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
   "资料库": [
-    "textbox「搜索整个资料库」",
     "button「排序方式」",
-    "button「这个文件夹的操作」",
+    "button「新建」",
+    "textbox「搜索整个资料库」",
     "treeitem「邮件附件 4」",
     "treeitem「2026-03 4」",
     "treeitem「对话附件」",
@@ -15,16 +15,19 @@
     "treeitem「挂载的文件夹」",
     "treeitem「废纸篓」",
     "button「添加文件夹」",
-    "textbox「在当前文件夹中过滤」",
-    "button「新建 Markdown」 快捷键 N",
-    "button「导入文件…」",
-    "button「新建文件夹」",
+    "button「这个文件夹的操作」",
     "button「打开文件夹 specs」",
     "button「打开「〈文件〉」」",
+    "checkbox「选中「〈文件〉」」",
     "button「更多」"
   ],
+  "资料库 / banner": [
+    "textbox「在当前文件夹中过滤」",
+    "button「新建 Markdown」 快捷键 N",
+    "button「导入文件…」"
+  ],
   "资料库 / 视图": [
-    "tab「网格」",
-    "tab「列表」"
+    "tab「列表」",
+    "tab「网格」"
   ]
 }

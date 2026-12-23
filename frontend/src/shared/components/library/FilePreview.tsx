@@ -1,9 +1,8 @@
-// 预览面（design §2.3 动作条 + §2.4 预览矩阵；mockup C1–C8）：文件头 + 状态横幅 + 按 kind 分派
-// 的正文 + 历史抽屉。
+// 文件页：操作条 + 一栏正文（信息行、关联、提示条、按 kind 分派的正文），右边可以并排开历史版本。
 //
 // 这一层只做三件事，别的都下沉给子视图：
 //   ① 取行对象（`useLibraryFileQuery`，投影行走 attachment 兄弟端点，端点选择在 hooks 层）；
-//   ② 按「文件在哪个根 / 是什么类型 / 解析好没有 / 还在不在」算动作条与正文形态；
+//   ② 按「文件在哪个根 / 是什么类型 / 解析好没有 / 还在不在」算操作条与正文形态；
 //   ③ 把动作交给 `useLibraryFileActions`（文件夹行菜单与这里共用一份实现）。
 //
 // 🔴 三条判据不要各写各的：
@@ -18,28 +17,29 @@ import {
   useState,
   type FormEvent,
   type ReactElement,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ArrowLeft,
-  BriefcaseBusiness,
-  Clock3,
-  Download,
-  ExternalLink,
-  FileDown,
-  FolderInput,
-  FolderOpen,
-  Mail,
-  Pencil,
-  RotateCcw,
-  Sparkles,
+  ArrowLeftIcon,
+  BriefcaseBusinessIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  FileDownIcon,
+  FolderInputIcon,
+  FolderOpenIcon,
+  HistoryIcon,
+  MailIcon,
+  PencilIcon,
+  SparklesIcon,
   TextCursorInput,
   Trash2
-} from 'lucide-react'
+} from '@shared/components/icons'
 
 import type { LibraryFile, LibraryFileDetail } from '@shared/api/types/library'
 import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import type { ShortcutId } from '@shared/keymap'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
@@ -68,14 +68,13 @@ import {
   fileBlockedReason,
   displayName,
   displayPath,
-  fileTimeLabel,
+  fileTime,
   headingFilename,
   isProjection,
   isUntitledName,
   LIBRARY_TRASH_HIDE_SCOPE,
   libraryErrorReason,
   libraryErrorText,
-  libraryIconTone,
   matterResourceKeyOf,
   openActionLabel,
   splitFilename,
@@ -84,15 +83,15 @@ import {
 } from './fileMeta'
 import { toastLibraryFailure } from './failure'
 import { FileRelations } from './FileRelations'
-import { HistoryDrawer } from './HistoryDrawer'
+import { HistoryPanel } from './HistoryPanel'
 import { useLibraryFileQuery, useLibraryTextQuery, useMountSummary } from './hooks'
 import { HtmlPreview } from './HtmlPreview'
 import { ImagePreview } from './ImagePreview'
 import { activatesFocusedControl, isLibraryContentKey } from './libraryKeys'
 import { MarkdownEditor, type MarkdownMode } from './MarkdownEditor'
 import { OtherFilePreview } from './OtherFilePreview'
-import { OpenWithButton, ParsedTextView } from './ParsedTextView'
-import { FileStatusPill, Notice, Pill, SourcePill, TextStatusPill } from './parts'
+import { ParsedTextView } from './ParsedTextView'
+import { ActorName, Notice, PreviewEmpty } from './parts'
 import { TeamsProvenanceBar } from './TeamsProvenanceBar'
 import type { LibraryFileActions } from './useLibraryFileActions'
 
@@ -117,38 +116,31 @@ function StatusBanner({
 }): ReactElement | null {
   const { t } = useTranslation()
   if (mountUnavailable) {
-    return (
-      <div className="px-4 pt-3">
-        <Notice tone="warn">{t('library.tree.mountUnavailable')}</Notice>
-      </div>
-    )
+    return <Notice tone="warn">{t('library.tree.mountUnavailable')}</Notice>
   }
   if (file.status === 'missing') {
     return (
-      <div className="px-4 pt-3">
-        <Notice tone="warn">
-          <span className="font-medium">{t('library.preview.fileStatusMissing')}</span>
-          <span className="ml-1.5 text-ink-fg-2">{t('library.preview.fileStatusMissingHint')}</span>
-        </Notice>
-      </div>
+      <Notice tone="warn">
+        <span className="font-medium">{t('library.preview.fileStatusMissing')}</span>
+        <span className="ml-1.5">{t('library.preview.fileStatusMissingHint')}</span>
+      </Notice>
     )
   }
   if (file.status === 'trashed') {
     return (
-      <div className="flex items-center gap-2 px-4 pt-3">
-        <div className="min-w-0 flex-1">
-          <Notice tone="info">
-            {t('library.trash.fileTrashedLabel')}
-            <span className="ml-1.5 text-ink-fg-2">
-              {t('library.trash.fileTrashedHint', { days: trashDaysLeft(file) })}
-            </span>
-          </Notice>
-        </div>
-        <Button size="sm" variant="secondary" disabled={restoring} onClick={onRestore}>
-          <RotateCcw size={13} aria-hidden />
-          {t(restoring ? 'library.trash.restoring' : 'library.trash.restoreAction')}
-        </Button>
-      </div>
+      <Notice
+        tone="info"
+        actions={
+          <Button size="sm" variant="ghost" disabled={restoring} onClick={onRestore}>
+            {t(restoring ? 'library.trash.restoring' : 'library.trash.restoreAction')}
+          </Button>
+        }
+      >
+        {t('library.trash.fileTrashedLabel')}
+        <span className="ml-1.5 text-ink-fg-2">
+          {t('library.trash.fileTrashedHint', { days: trashDaysLeft(file) })}
+        </span>
+      </Notice>
     )
   }
   return null
@@ -165,10 +157,61 @@ interface ActionSpec {
   /** 开关型动作的当前状态。 */
   pressed?: boolean
   shortcutId?: ShortcutId
+  /** 图标旁边写不写字。操作条窄了，`roomy` 的先只剩图标，`always` 的最后才收。 */
+  text?: 'always' | 'roomy'
+}
+
+function ToolButton({
+  action,
+  buttonRef
+}: {
+  action: ActionSpec
+  buttonRef?: RefObject<HTMLButtonElement | null>
+}): ReactElement {
+  const blocked = action.blockedReason
+  return (
+    <HoverTip
+      asChild
+      side="bottom"
+      text={blocked ?? action.label}
+      shortcut={blocked === undefined ? action.shortcutId : undefined}
+    >
+      <Button
+        ref={buttonRef}
+        type="button"
+        size="sm"
+        variant="ghost"
+        disabled={blocked === undefined ? action.disabled : undefined}
+        aria-disabled={blocked === undefined ? undefined : true}
+        aria-pressed={action.pressed}
+        aria-label={action.label}
+        className={cn(
+          'shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-pressed:bg-ink-3 aria-pressed:text-ink-fg',
+          !action.text && 'w-8 px-0'
+        )}
+        onClick={() => {
+          if (blocked === undefined) action.onClick()
+        }}
+      >
+        {action.icon}
+        {action.text ? (
+          <span
+            className={
+              action.text === 'always'
+                ? '[@container_(max-width:380px)]:hidden'
+                : '[@container_(max-width:560px)]:hidden'
+            }
+          >
+            {action.label}
+          </span>
+        ) : null}
+      </Button>
+    </HoverTip>
+  )
 }
 
 /** 返回入口。从搜索结果打开的文件回到结果列表，其余回到当前文件夹。 */
-function BackLink({
+function BackButton({
   folder,
   searchQuery,
   onBack
@@ -183,19 +226,25 @@ function BackLink({
       ? t('library.preview.back', { folder })
       : t('library.search.backToResults', { q: searchQuery })
   return (
-    <HoverTip asChild text={label} shortcut="libraryBack">
-      <button
+    <HoverTip asChild side="bottom" text={label} shortcut="libraryBack">
+      <Button
         type="button"
+        size="sm"
+        variant="ghost"
+        aria-label={label}
         onClick={onBack}
         data-testid="library-preview-back"
-        className="-ml-1 mb-2 flex max-w-full items-center gap-1 rounded px-1 py-0.5 text-meta text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg"
+        className="w-8 shrink-0 px-0"
       >
-        <ArrowLeft size={13} strokeWidth={2} aria-hidden className="shrink-0" />
-        <span className="truncate">{label}</span>
-      </button>
+        <ArrowLeftIcon size={16} />
+      </Button>
     </HoverTip>
   )
 }
+
+/** 正文栏：左右留白和页面标题一样，宽度分两档。 */
+const COLUMN_CLASS = 'mx-auto w-full px-8 pb-10 pt-3'
+const TOOLBAR_CLASS = 'flex h-11 shrink-0 items-center gap-0.5 px-3 [container-type:inline-size]'
 
 /** 编辑时文件名就地可改：只改主文件名，扩展名固定（校验同「重命名」对话框）。回车或离开输入框时提交。 */
 function FilenameField({
@@ -247,14 +296,14 @@ function FilenameField({
 
   return (
     <form
-      className="min-w-0"
+      className="relative min-w-0 max-w-[420px] flex-1"
       onSubmit={(event: FormEvent) => {
         event.preventDefault()
         void commit()
       }}
     >
       <div className="flex min-w-0 items-center gap-1">
-        <input
+        <Input
           value={name}
           onChange={(e) => {
             setName(e.target.value)
@@ -276,12 +325,15 @@ function FilenameField({
           }}
           aria-label={t('library.rename.label')}
           aria-invalid={message !== null}
-          className="h-7 min-w-0 flex-1 rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 px-2 text-lead font-medium text-ink-fg outline-none transition-colors duration-fast focus-visible:border-coral/60"
+          className="h-7 min-w-0 flex-1 px-2 font-medium"
         />
         {ext === '' ? null : <span className="shrink-0 text-aux text-ink-fg-2">{ext}</span>}
       </div>
       {message === null ? null : (
-        <p role="alert" className="mt-1 text-meta text-fail">
+        <p
+          role="alert"
+          className="absolute left-0 top-full z-20 mt-1 rounded-[var(--r-ctl)] bg-ink-1 px-2 py-1 text-aux text-fail [box-shadow:var(--pop-shadow)]"
+        >
           {message}
         </p>
       )}
@@ -289,112 +341,48 @@ function FilenameField({
   )
 }
 
-function FileHeader({
-  file,
-  primary,
-  onHistory,
-  menu,
-  backLink,
-  onChat,
-  nameEditor
-}: {
-  file: LibraryFileDetail
-  /** 这类文件最常用的那一个动作。 */
-  primary: ActionSpec
-  /** 投影行没有历史。 */
-  onHistory?(): void
-  menu: readonly PopmenuItem[]
-  backLink: ReactNode
-  onChat(): void
-  /** 编辑时代替标题，就地改文件名。 */
-  nameEditor?: ReactNode
-}): ReactElement {
+/** 这类内容要靠宽度才看得清，不收成窄的阅读栏。 */
+function needsWidth(file: Pick<LibraryFile, 'kind' | 'mime' | 'filename'>): boolean {
+  if (file.kind === 'markdown') return false
+  if (file.kind === 'office') return !/\.(docx?|rtf|odt)$/i.test(file.filename)
+  return file.kind !== 'text' || /\.(csv|tsv)$/i.test(file.filename)
+}
+
+/** 正文上面那一行：类型、大小、时间、作者、来源、所在位置。 */
+function FileMeta({ file }: { file: LibraryFileDetail }): ReactElement {
   const { t } = useTranslation()
   const unsaved = useLibraryDraft(file.id) !== undefined
-  const tone = libraryIconTone(file)
-  const I = tone.Icon
+  const time = fileTime(file, t)
   const path = displayPath(file.path, t)
-  const blocked = primary.blockedReason
-  const primaryButton = (
-    <Button
-      size="sm"
-      disabled={blocked === undefined ? primary.disabled : undefined}
-      aria-disabled={blocked === undefined ? undefined : true}
-      aria-pressed={primary.pressed}
-      variant={primary.pressed ? 'secondary' : 'default'}
-      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-      onClick={() => {
-        if (blocked === undefined) primary.onClick()
-      }}
-    >
-      {primary.icon}
-      {primary.label}
-    </Button>
-  )
   return (
-    <header className="border-b border-ink-border px-4 py-3">
-      {/* dogfood 0903：预览面**整块顶掉**文件夹视图（不是抽屉、不是分栏），所以没有返回入口时
-          只能靠左树重新点一次文件夹才回得去。这一行就是那条回路。 */}
-      {backLink}
-      <div className="flex items-start gap-3">
-        <span
-          className={cn(
-            'grid size-10 shrink-0 place-items-center rounded-lg border',
-            tone.bg,
-            tone.border
-          )}
-        >
-          <I size={18} strokeWidth={1.9} className={tone.text} />
-        </span>
-        <div className="min-w-0 flex-1">
-          {nameEditor ?? (
-            <h1 className="truncate text-lead font-medium text-ink-fg">{displayName(file)}</h1>
-          )}
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-fg-2">
-            <span className="font-mono tabular-nums">
-              {file.size_bytes != null ? formatFileSize(file.size_bytes) : '—'}
-            </span>
-            <span className="text-ink-fg-3">·</span>
-            <span>{t(`library.common.kind.${file.kind}`)}</span>
-            <span className="text-ink-fg-3">·</span>
-            <span className="font-mono tabular-nums">{fileTimeLabel(file)}</span>
-            <SourcePill file={file} />
-            <TextStatusPill file={file} />
-            <FileStatusPill file={file} />
-            {unsaved ? <Pill tone="warn">{t('library.preview.unsavedPill')}</Pill> : null}
-          </div>
-          <div className="mt-1 truncate text-micro text-ink-fg-3" title={path}>
-            {path}
-          </div>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-          {blocked !== undefined ? (
-            <HoverTip asChild text={blocked}>
-              {primaryButton}
-            </HoverTip>
-          ) : primary.shortcutId === undefined ? (
-            primaryButton
-          ) : (
-            <HoverTip asChild text={primary.label} shortcut={primary.shortcutId}>
-              {primaryButton}
-            </HoverTip>
-          )}
-          <Button size="sm" variant="secondary" onClick={onChat}>
-            <Sparkles size={13} aria-hidden />
-            {t('library.actions.chat')}
-          </Button>
-          {onHistory ? (
-            <HoverTip asChild text={t('library.actions.history')} shortcut="libraryHistory">
-              <Button size="sm" variant="secondary" onClick={onHistory}>
-                <Clock3 size={13} aria-hidden />
-                {t('library.actions.history')}
-              </Button>
-            </HoverTip>
-          ) : null}
-          <OverflowMenu items={menu} />
-        </div>
-      </div>
-    </header>
+    <p className="text-aux leading-5 text-ink-fg-2">
+      {t(`library.common.kind.${file.kind}`)}
+      {file.size_bytes != null ? (
+        <span className="tabular-nums"> · {formatFileSize(file.size_bytes)}</span>
+      ) : null}
+      {' · '}
+      <span className="tabular-nums" title={time.full}>
+        {time.label}
+      </span>
+      {file.created_by === null ? null : (
+        <>
+          {' · '}
+          <ActorName who={file.created_by} />
+        </>
+      )}
+      {/* 自己写的和 Agent 写的，作者名字已经说明了来源。 */}
+      {file.source === 'user' || file.source === 'agent'
+        ? null
+        : ` · ${t(`library.common.sourceLabel.${file.source}`)}`}
+      {' · '}
+      <span title={path}>{displayPath(file.parent_path, t)}</span>
+      {unsaved ? (
+        <>
+          {' · '}
+          <span>{t('library.preview.unsavedPill')}</span>
+        </>
+      ) : null}
+    </p>
   )
 }
 
@@ -429,12 +417,15 @@ export function FilePreview({
   const detail = useLibraryFileQuery(fileRef)
   const [mode, setMode] = useState<MarkdownMode>(initialMode)
   const [history, setHistory] = useState(false)
+  const historyButton = useRef<HTMLButtonElement>(null)
   const loaded = detail.data ?? null
   const mount = useMountSummary(loaded?.mount_id ?? 0)
   // 「另存解析版」在头部，正文在 ParsedTextView —— 同一个 query key，TanStack 只发一次请求。
   const { text } = useLibraryTextQuery(fileRef, loaded !== null && loaded.kind !== 'markdown')
   // 解析状态以正文那份为准：它会在解析途中自己更新，文件信息不会。
   const file = loaded && { ...loaded, text_status: text.data?.text_status ?? loaded.text_status }
+
+  const draft = useLibraryDraft(loaded?.id ?? null)
 
   const projection = file !== null && isProjection(file)
   const mountUnavailable = mount !== null && mount.status !== 'ok'
@@ -478,7 +469,7 @@ export function FilePreview({
     setMode('edit')
     return true
   }, [])
-  const editable = canEdit && !editing && !history
+  const editable = canEdit && !editing
   useKeymapShortcut('libraryEdit', startEdit, { enabled: editable })
   useKeymapShortcut(
     'libraryRename',
@@ -488,7 +479,7 @@ export function FilePreview({
       actions.rename(file)
       return true
     },
-    { enabled: canRename && !history }
+    { enabled: canRename }
   )
   useKeymapShortcut(
     'libraryTrash',
@@ -502,17 +493,17 @@ export function FilePreview({
       actions.trash(file)
       return true
     },
-    { enabled: canTrash && !trashBlocked && !history }
+    { enabled: canTrash && !trashBlocked }
   )
   useKeymapShortcut(
     'libraryHistory',
     (event) => {
       if (!isLibraryContentKey(event)) return false
       event.preventDefault()
-      setHistory(true)
+      setHistory((open) => !open)
       return true
     },
-    { enabled: canHistory && !history }
+    { enabled: canHistory }
   )
   const parsedMarkdown = text.data?.markdown ?? null
   useRegisterPaletteCommands(
@@ -524,7 +515,7 @@ export function FilePreview({
             id: 'edit',
             label: t('palette.commands.editFile'),
             keywords: ['edit', '编辑'],
-            icon: Pencil,
+            icon: PencilIcon,
             shortcut: 'libraryEdit',
             enabled: editable,
             run: () => setMode('edit')
@@ -533,14 +524,14 @@ export function FilePreview({
             id: 'chat',
             label: t('library.actions.chat'),
             keywords: ['ask ai', 'chat', '问 AI', '对话'],
-            icon: Sparkles,
+            icon: SparklesIcon,
             run: () => onChat(file)
           },
           {
             id: 'keep',
             label: t('library.actions.keepToLibrary'),
             keywords: ['save to library', '存到资料库'],
-            icon: FileDown,
+            icon: FileDownIcon,
             enabled: projection && present,
             run: () => actions.keep(file)
           },
@@ -548,7 +539,7 @@ export function FilePreview({
             id: 'open',
             label: openActionLabel(file, t),
             keywords: ['open', 'download', '打开', '下载'],
-            icon: caps.nativeFiles ? ExternalLink : Download,
+            icon: caps.nativeFiles ? ExternalLinkIcon : DownloadIcon,
             enabled: present && !mountUnavailable,
             run: () => actions.open(file)
           },
@@ -556,7 +547,7 @@ export function FilePreview({
             id: 'reveal',
             label: t('library.actions.reveal'),
             keywords: ['finder', 'reveal', '访达'],
-            icon: FolderOpen,
+            icon: FolderOpenIcon,
             enabled: !projection && present && !mountUnavailable && desktopOnly === null,
             run: () => actions.reveal(file)
           },
@@ -564,7 +555,7 @@ export function FilePreview({
             id: 'addToMatter',
             label: t('library.crossLink.addToMatter'),
             keywords: ['matter', 'link', '事项', '关联'],
-            icon: BriefcaseBusiness,
+            icon: BriefcaseBusinessIcon,
             enabled: canAddToMatter,
             run: () => setMatterPickerOpen(true)
           },
@@ -572,7 +563,7 @@ export function FilePreview({
             id: 'sendByEmail',
             label: t('library.crossLink.sendByEmail'),
             keywords: ['email', 'send', 'attach', '邮件', '发送', '附件'],
-            icon: Mail,
+            icon: MailIcon,
             enabled: canSendByEmail,
             run: () => sendByEmail(file)
           },
@@ -580,16 +571,16 @@ export function FilePreview({
             id: 'history',
             label: t('library.actions.history'),
             keywords: ['history', 'versions', '历史', '版本'],
-            icon: Clock3,
+            icon: HistoryIcon,
             shortcut: 'libraryHistory',
             enabled: canHistory,
-            run: () => setHistory(true)
+            run: () => setHistory((open) => !open)
           },
           {
             id: 'savemd',
             label: t('library.actions.saveParsedMd'),
             keywords: ['markdown', '另存'],
-            icon: FileDown,
+            icon: FileDownIcon,
             enabled: file.kind !== 'markdown' && !readonly && parsedMarkdown !== null,
             run: () => {
               if (parsedMarkdown !== null) actions.saveParsedMarkdown(file, parsedMarkdown)
@@ -608,7 +599,7 @@ export function FilePreview({
             id: 'move',
             label: t('library.actions.moveTo'),
             keywords: ['move', '移动'],
-            icon: FolderInput,
+            icon: FolderInputIcon,
             enabled: canTrash,
             run: () => actions.move(file)
           },
@@ -624,20 +615,21 @@ export function FilePreview({
         ],
     {
       title: t('palette.context.libraryFile', { name: file === null ? '' : displayName(file) }),
-      enabled: file !== null && !history
+      enabled: file !== null
     }
   )
   const goBack = useCallback(
     (event: KeyboardEvent): boolean => {
       if (!isLibraryContentKey(event)) return false
       event.preventDefault()
-      onBack()
+      if (history) setHistory(false)
+      else onBack()
       return true
     },
-    [onBack]
+    [history, onBack]
   )
-  // 编辑时的 Esc 归编辑器（收起编辑），再按一次才返回。
-  useKeymapShortcut('libraryBack', goBack, { enabled: !editing && !history })
+  // 编辑时的 Esc 归编辑器（收起编辑），之后依次是收起历史版本、返回。
+  useKeymapShortcut('libraryBack', goBack, { enabled: !editing })
 
   // 第一次保存时还叫「未命名」、正文有一级标题：用标题给它起名（回执里可撤销）。只试一次。
   const autoNamed = useRef(false)
@@ -681,29 +673,29 @@ export function FilePreview({
     }
   }, [actions, initialMode, t])
 
-  // 解析文字自己带滚动区（ParsedTextView），这里只管 Markdown。
+  // 记滚动位置的只有正文读得出来的文件：Markdown 随详情一起到，其余等解析文字。
   const scrollRef = useRef<HTMLDivElement>(null)
-  const { onScroll } = useViewMemory('file', file?.kind === 'markdown' ? file.id : null, {
+  const { onScroll } = useViewMemory('file', file?.id ?? null, {
     scrollRef,
-    ready: file !== null
+    ready: file?.kind === 'markdown' || text.data?.text_status === 'extracted'
   })
 
   // 🔴 返回入口在这两个早退分支里也要有：文件读不出来（挂载拔了 / 行被清了）时，没有它
   // 用户就被钉在一个空错误面上，只能去左树重新点一次文件夹。
-  const backLink = <BackLink folder={backLabel} searchQuery={searchQuery} onBack={onBack} />
+  const backButton = <BackButton folder={backLabel} searchQuery={searchQuery} onBack={onBack} />
   if (detail.isPending) {
     return (
-      <div className="p-4">
-        {backLink}
-        <Skeleton rows={8} width="2/3" />
+      <div className="h-full">
+        <header className={TOOLBAR_CLASS}>{backButton}</header>
+        <Skeleton rows={8} className={cn(COLUMN_CLASS, 'max-w-[var(--page-w-text)]')} width="2/3" />
       </div>
     )
   }
   // 有旧内容时，重新加载失败不该把正在看（或正在改）的文件换成错误页；文件没了除外。
   if (file === null || (detail.isError && errorKindOf(detail.error) === 'notFound')) {
     return (
-      <div className="p-4">
-        {backLink}
+      <div className="h-full">
+        <header className={TOOLBAR_CLASS}>{backButton}</header>
         <QueryErrorState
           title={t('library.preview.loadFailed')}
           hint={libraryErrorText(detail.error, t)}
@@ -718,65 +710,81 @@ export function FilePreview({
   const openSpec: ActionSpec = {
     id: 'open',
     label: openActionLabel(file, t),
-    icon: caps.nativeFiles ? (
-      <ExternalLink size={13} aria-hidden />
-    ) : (
-      <Download size={13} aria-hidden />
-    ),
+    icon: caps.nativeFiles ? <ExternalLinkIcon size={16} /> : <DownloadIcon size={16} />,
+    // 能在这里编辑的文件多半不用去别的应用打开，只留图标。
+    text: canEdit ? undefined : 'roomy',
     disabled: !present || mountUnavailable,
     blockedReason,
     onClick: () => actions.open(file)
   }
   const editLabel = t(editing ? 'library.preview.hideEditor' : 'library.actions.edit')
-  const primary: ActionSpec = canEdit
-    ? {
-        id: 'edit',
-        label: editLabel,
-        shortcutId: editing ? 'libraryBack' : 'libraryEdit',
-        pressed: editing,
-        icon: <Pencil size={13} aria-hidden />,
-        onClick: () => setMode(editing ? 'read' : 'edit')
-      }
-    : projection
-      ? {
-          id: 'keep',
-          label: t('library.actions.keepToLibrary'),
-          icon: <FileDown size={13} aria-hidden />,
-          disabled: !present,
-          blockedReason,
-          onClick: () => actions.keep(file)
-        }
-      : openSpec
-
-  const menu: PopmenuItem[] = []
-  if (primary !== openSpec) {
-    menu.push({
-      kind: 'action',
-      id: openSpec.id,
-      label: openSpec.label,
-      icon: openSpec.icon,
-      disabled: openSpec.disabled,
-      description: openSpec.blockedReason,
-      onSelect: openSpec.onClick
+  const tools: ActionSpec[] = []
+  if (canEdit) {
+    tools.push({
+      id: 'edit',
+      label: editLabel,
+      text: 'always',
+      shortcutId: editing ? 'libraryBack' : 'libraryEdit',
+      pressed: editing,
+      icon: <PencilIcon size={16} />,
+      onClick: () => setMode(editing ? 'read' : 'edit')
     })
   }
-  if (!projection) {
+  if (projection) {
+    tools.push({
+      id: 'keep',
+      label: t('library.actions.keepToLibrary'),
+      text: 'always',
+      icon: <FileDownIcon size={16} />,
+      disabled: !present,
+      blockedReason,
+      onClick: () => actions.keep(file)
+    })
+  }
+  tools.push(
+    {
+      id: 'chat',
+      label: t('library.actions.chat'),
+      text: 'always',
+      icon: <SparklesIcon size={16} />,
+      onClick: () => onChat(file)
+    },
+    openSpec
+  )
+  if (file.id !== null) {
+    tools.push({
+      id: 'history',
+      label: t('library.actions.history'),
+      shortcutId: 'libraryHistory',
+      pressed: history,
+      icon: <HistoryIcon size={16} />,
+      onClick: () => setHistory((open) => !open)
+    })
+  }
+
+  const menu: PopmenuItem[] = []
+  // 邮件附件平时用「存到资料库」拿出来；这里看不了内容时，多给一条去访达里找原件的路。
+  if (
+    !projection ||
+    isNonInlineKind(file) ||
+    file.text_status === 'failed' ||
+    file.text_status === 'unsupported'
+  )
     menu.push({
       kind: 'action',
       id: 'reveal',
       label: t('library.actions.reveal'),
-      icon: <FolderOpen size={13} aria-hidden />,
+      icon: <FolderOpenIcon size={13} />,
       disabled: !present || mountUnavailable || desktopOnly !== null,
       description: desktopOnly ?? undefined,
       onSelect: () => actions.reveal(file)
     })
-  }
   if (resourceKey !== null && file.status !== 'trashed') {
     menu.push({
       kind: 'action',
       id: 'addToMatter',
       label: t('library.crossLink.addToMatter'),
-      icon: <BriefcaseBusiness size={13} aria-hidden />,
+      icon: <BriefcaseBusinessIcon size={13} />,
       disabled: !mattersEnabled,
       description: mattersEnabled ? undefined : t('library.crossLink.mattersOff'),
       onSelect: () => setMatterPickerOpen(true)
@@ -785,7 +793,7 @@ export function FilePreview({
       kind: 'action',
       id: 'sendByEmail',
       label: t('library.crossLink.sendByEmail'),
-      icon: <Mail size={13} aria-hidden />,
+      icon: <MailIcon size={13} />,
       disabled: !canSendByEmail,
       description: blockedReason,
       onSelect: () => sendByEmail(file)
@@ -796,7 +804,7 @@ export function FilePreview({
       kind: 'action',
       id: 'savemd',
       label: t('library.actions.saveParsedMd'),
-      icon: <FileDown size={13} aria-hidden />,
+      icon: <FileDownIcon size={13} />,
       onSelect: () => actions.saveParsedMarkdown(file, parsedMarkdown)
     })
   }
@@ -815,7 +823,7 @@ export function FilePreview({
       kind: 'action',
       id: 'move',
       label: t('library.actions.moveTo'),
-      icon: <FolderInput size={13} aria-hidden />,
+      icon: <FolderInputIcon size={13} />,
       onSelect: () => actions.move(file)
     })
     menu.push({ kind: 'separator', id: 'before-delete' })
@@ -833,17 +841,14 @@ export function FilePreview({
     })
   }
 
+  const conflicted = editing && draft !== undefined && draft.baseHash !== file.content_hash
+  const wide = needsWidth(file) || conflicted
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <FileHeader
-        file={file}
-        primary={primary}
-        onHistory={file.id === null ? undefined : () => setHistory(true)}
-        menu={menu}
-        backLink={backLink}
-        onChat={() => onChat(file)}
-        nameEditor={
-          editing ? (
+    <div className="relative flex h-full min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className={TOOLBAR_CLASS}>
+          {backButton}
+          {editing ? (
             <FilenameField
               file={file}
               onRename={(filename) => {
@@ -852,79 +857,120 @@ export function FilePreview({
                 return actions.renameTo(file, filename)
               }}
             />
-          ) : undefined
-        }
-      />
-      {detail.isError ? (
-        <StaleDataNotice
-          updatedAt={detail.dataUpdatedAt}
-          onRetry={() => void detail.refetch()}
-          className="mx-4 mt-3"
-        />
-      ) : null}
-      <StatusBanner
-        file={file}
-        mountUnavailable={mountUnavailable}
-        restoring={file.id !== null && actions.restoringIds.has(file.id)}
-        onRestore={() => actions.restore(file)}
-      />
-      {/* dogfood 0903 第 2 件：这份资料与邮件 / 会话 / 原文件 / 事项的关联（design §9.2 的
-          「反向」那条）。数据全来自已有的列与已有的端点，本组件不新造关联。 */}
-      <TeamsProvenanceBar file={file} />
-      <FileRelations file={file} onSelectFile={onSelectFile} />
-      <div
-        ref={scrollRef}
-        onScroll={(e) => onScroll(e.currentTarget.scrollTop)}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-thin"
-      >
-        {mountUnavailable ? (
-          // 挂载不可用 = 一次盘都不读；元信息与历史仍在（design §8.2）。
-          <div className="grid flex-1 place-items-center px-6 py-10 text-center text-aux text-ink-fg-3">
-            {t('library.preview.mountOffline')}
+          ) : (
+            <h1 className="flex min-w-0 text-body font-semibold text-ink-fg">
+              {canRename ? (
+                <HoverTip
+                  asChild
+                  side="bottom"
+                  text={t('library.actions.rename')}
+                  shortcut="libraryRename"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="min-w-0 shrink px-2 text-body font-semibold text-ink-fg"
+                    onClick={() => actions.rename(file)}
+                  >
+                    <span className="truncate">{displayName(file)}</span>
+                  </Button>
+                </HoverTip>
+              ) : (
+                <span className="truncate px-2" title={displayName(file)}>
+                  {displayName(file)}
+                </span>
+              )}
+            </h1>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+            {tools.map((action) => (
+              <ToolButton
+                key={action.id}
+                action={action}
+                buttonRef={action.id === 'history' ? historyButton : undefined}
+              />
+            ))}
+            <OverflowMenu items={menu} />
           </div>
-        ) : file.kind === 'markdown' ? (
-          <MarkdownEditor
-            file={file}
-            mode={editing ? 'edit' : 'read'}
-            readonly={!canEdit}
-            onModeChange={setMode}
-            onSaved={nameFromHeading}
-          />
-        ) : file.kind === 'html' && present && caps.libPreviewHtml ? (
-          <HtmlPreview file={file} />
-        ) : file.kind === 'html' &&
-          present &&
-          text.isSuccess &&
-          (parsedMarkdown ?? '').trim() === '' ? (
-          // 网页版没有桌面端的 libpreview:// 协议，网页框只会是一片白；也没有解析文字可看。
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center text-aux text-ink-fg-3">
-            <span>{t('library.preview.htmlWebOnly')}</span>
-            <OpenWithButton file={file} onOpen={() => actions.open(file)} />
+        </header>
+        <div
+          ref={scrollRef}
+          onScroll={(e) => onScroll(e.currentTarget.scrollTop)}
+          className="min-h-0 flex-1 overflow-y-auto scrollbar-thin"
+        >
+          <div
+            className={cn(
+              COLUMN_CLASS,
+              'flex flex-col',
+              // 编辑时正好占满一屏：编辑框和冲突时的当前版本各自滚动，保存一直看得到。
+              editing ? 'h-full min-h-[480px]' : 'min-h-full',
+              wide ? 'max-w-[var(--page-w-wide)]' : 'max-w-[var(--page-w-text)]'
+            )}
+          >
+            <FileMeta file={file} />
+            {/* 这份资料与邮件、会话、原文件、事项的关联。数据全来自已有的列与已有的端点。 */}
+            <FileRelations file={file} onSelectFile={onSelectFile} />
+            <div className="mt-3 space-y-2 empty:hidden">
+              {detail.isError ? (
+                <StaleDataNotice
+                  updatedAt={detail.dataUpdatedAt}
+                  onRetry={() => void detail.refetch()}
+                />
+              ) : null}
+              <StatusBanner
+                file={file}
+                mountUnavailable={mountUnavailable}
+                restoring={file.id !== null && actions.restoringIds.has(file.id)}
+                onRestore={() => actions.restore(file)}
+              />
+              {projection && present ? <Notice>{t('library.tree.readonlyRoot')}</Notice> : null}
+              <TeamsProvenanceBar file={file} />
+            </div>
+            <div className={cn('flex flex-1 flex-col pt-3', editing && 'min-h-0')}>
+              {mountUnavailable ? (
+                // 挂载不可用 = 一次盘都不读；元信息与历史仍在。
+                <PreviewEmpty title={t('library.preview.mountOffline')} />
+              ) : file.kind === 'markdown' ? (
+                <MarkdownEditor
+                  file={file}
+                  mode={editing ? 'edit' : 'read'}
+                  readonly={!canEdit}
+                  onModeChange={setMode}
+                  onSaved={nameFromHeading}
+                />
+              ) : file.kind === 'html' && present && caps.libPreviewHtml ? (
+                <HtmlPreview file={file} />
+              ) : file.kind === 'html' &&
+                present &&
+                text.isSuccess &&
+                (parsedMarkdown ?? '').trim() === '' ? (
+                // 网页版没有桌面端的 libpreview:// 协议，网页框只会是一片白；也没有解析文字可看。
+                <PreviewEmpty title={t('library.preview.htmlWebOnly')} />
+              ) : file.kind === 'html' && !present && (parsedMarkdown ?? '').trim() === '' ? (
+                // 原件不在了，网页框只会指向一个空地址：说明原因，不留一片白。
+                <PreviewEmpty title={t('library.preview.imageMissing')} />
+              ) : file.kind === 'image' ? (
+                <ImagePreview file={file} fileRef={fileRef} />
+              ) : isNonInlineKind(file) ? (
+                <OtherFilePreview file={file} />
+              ) : (
+                <ParsedTextView file={file} fileRef={fileRef} />
+              )}
+            </div>
           </div>
-        ) : file.kind === 'html' && !present && (parsedMarkdown ?? '').trim() === '' ? (
-          // 原件不在了，网页框只会指向一个空地址：说明原因，不留一片白。
-          <div className="grid flex-1 place-items-center px-6 py-10 text-center text-aux text-ink-fg-3">
-            {t('library.preview.imageMissing')}
-          </div>
-        ) : file.kind === 'image' ? (
-          <ImagePreview file={file} fileRef={fileRef} onOpenExternal={() => actions.open(file)} />
-        ) : isNonInlineKind(file) ? (
-          <OtherFilePreview
-            file={file}
-            onOpenExternal={() => actions.open(file)}
-            onReveal={() => actions.reveal(file)}
-          />
-        ) : (
-          <ParsedTextView
-            file={file}
-            fileRef={fileRef}
-            onOpenExternal={() => actions.open(file)}
-            onReveal={() => actions.reveal(file)}
-          />
-        )}
+        </div>
       </div>
       {file.id !== null ? (
-        <HistoryDrawer open={history} onOpenChange={setHistory} file={file} />
+        <HistoryPanel
+          open={history}
+          onOpenChange={(open) => {
+            setHistory(open)
+            // 关闭按钮随侧栏一起消失：焦点交回打开它的那个按钮。
+            if (!open) historyButton.current?.focus()
+          }}
+          file={file}
+        />
       ) : null}
       {resourceKey !== null && mattersEnabled ? (
         <MatterPickerDialog
@@ -932,11 +978,6 @@ export function FilePreview({
           onOpenChange={setMatterPickerOpen}
           resource={{ externalKey: resourceKey, title: file.filename }}
         />
-      ) : null}
-      {projection && present ? (
-        <div className="shrink-0 border-t border-ink-border px-4 py-2">
-          <Pill tone="info">{t('library.tree.readonlyRoot')}</Pill>
-        </div>
       ) : null}
     </div>
   )

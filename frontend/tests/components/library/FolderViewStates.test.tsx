@@ -75,7 +75,7 @@ function renderView(path = 'my-docs', readonly = false) {
         onOpenFolder={vi.fn()}
         onDropFiles={vi.fn()}
         onNewMarkdown={vi.fn()}
-        onNewFolder={vi.fn()}
+        onFolderMenu={vi.fn()}
         onImport={vi.fn()}
         onSearchLibrary={onSearchLibrary}
       />

@@ -1,0 +1,32 @@
+{
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "资料库": [
+    "button「排序方式」",
+    "button「新建」",
+    "textbox「搜索整个资料库」",
+    "treeitem「邮件附件 4」",
+    "treeitem「2026-03 4」",
+    "treeitem「对话附件」",
+    "treeitem「Agent 文档 1」",
+    "treeitem「我的文档 3」",
+    "treeitem「specs 1」",
+    "treeitem「handbook 17」",
+    "treeitem「regions 12」",
+    "treeitem「shared-templates-for-every-regional-team 3」",
+    "treeitem「drafts」",
+    "treeitem「挂载的文件夹 2」",
+    "treeitem「team-share 2」",
+    "treeitem「travel-disk」 [不可用]",
+    "treeitem「废纸篓 2」",
+    "button「添加文件夹」"
+  ],
+  "资料库 / banner": [
+    "button「返回 team-share」 快捷键 Escape",
+    "button「问 AI」",
+    "button「用系统应用打开」",
+    "button「查看历史」 快捷键 H",
+    "button「更多」"
+  ]
+}

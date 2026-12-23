@@ -89,7 +89,7 @@ export function AddMountDialog({ absPath, onClose, onAdded }: Props): ReactEleme
           <div className="space-y-3">
             <div
               data-testid="library-mount-picked-path"
-              className="break-all rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-2 px-3 py-2 font-mono text-meta text-ink-fg-1"
+              className="break-all rounded-[var(--r-ctl)] bg-ink-fg/[0.04] px-3 py-2 font-mono text-aux text-ink-fg-1"
             >
               {absPath}
             </div>
@@ -116,7 +116,7 @@ export function AddMountDialog({ absPath, onClose, onAdded }: Props): ReactEleme
                   { value: 'rw', label: t('library.mount.rw') }
                 ]}
               />
-              <p className="mt-1 text-meta leading-relaxed text-ink-fg-3">
+              <p className="mt-1 text-aux leading-relaxed text-ink-fg-2">
                 {t(mode === 'ro' ? 'library.mount.roHint' : 'library.mount.rwHint')}
               </p>
             </div>

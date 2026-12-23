@@ -13,10 +13,7 @@ import { LOCALES_DIR, loadLocaleDict, type SupportedLocale } from '../helpers/lo
 const LOCALES: readonly SupportedLocale[] = ['zh-CN', 'en-US']
 
 /** 已知的重复键，只许删不许加。格式「locale/文件 路径」。 */
-const KNOWN_DUPLICATES: readonly string[] = [
-  'zh-CN/library.json library.preview.ocrBadge',
-  'en-US/library.json library.preview.ocrBadge'
-]
+const KNOWN_DUPLICATES: readonly string[] = []
 
 /** 逐个 token 扫一遍 JSON，返回在同一对象里重复出现的键路径。 */
 function findDuplicateKeys(raw: string): string[] {
