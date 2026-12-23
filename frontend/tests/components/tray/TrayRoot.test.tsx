@@ -106,6 +106,8 @@ describe('状态句', () => {
     backend.setRunning(3)
     render(<TrayRoot />)
     await waitFor(() => expect(status().textContent).toBe('2 件事需要我'))
+    await screen.findByTestId('tray-deck')
+    expect(screen.getAllByText('2 件事需要我')).toHaveLength(1)
   })
 
   test('没有等我的卡、助手在做事：说助手正在做几件事', async () => {

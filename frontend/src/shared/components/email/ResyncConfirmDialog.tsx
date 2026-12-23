@@ -56,7 +56,7 @@ export function ResyncConfirmDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="resync-confirm-title"
-      className="z-50 flex items-center justify-center bg-black/40"
+      className="z-50 flex items-center justify-center"
       dismiss="free"
       onDismiss={onCancel}
       onKeyDown={handleKeyDown}

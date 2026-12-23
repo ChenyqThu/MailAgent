@@ -383,7 +383,7 @@ describe('保存后会怎样', () => {
 
   test('条件没启用、总开关没开时分别说明', async () => {
     await open({ enabled: false, trigger: { v: 2, triggers: [schedule('a')] } })
-    expect(screen.getByTestId('when-after-save').textContent).toContain('页头的「启用此 Agent」')
+    expect(screen.getByTestId('when-after-save').textContent).toContain('页头的「启用」')
     expect(screen.getByText(/^启用后接下来的 \d+ 次运行$/)).toBeTruthy()
     fireEvent.click(within(rows()[0]).getByRole('switch'))
     expect(button('不定时 · 你找它才动').getAttribute('aria-pressed')).toBe('false')
@@ -698,7 +698,7 @@ describe('立即运行', () => {
     await open({ enabled: false })
     fireEvent.click(button('立即运行'))
     expect(run).not.toHaveBeenCalled()
-    expect(toasts()).toContain('先打开页头的「启用此 Agent」，才能运行。')
+    expect(toasts()).toContain('先打开页头的「启用」，才能运行。')
   })
 
   test('改动没保存时不拿旧配置去跑；保存过就能跑', async () => {

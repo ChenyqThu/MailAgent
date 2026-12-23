@@ -350,7 +350,12 @@ export function TeamMemberList({
           )}
         </h2>
         {showCreate && onCreate && onImported && (
-          <TeamCreateMenu onCreate={onCreate} onImported={onImported} onUnmet={setUnmet} />
+          <TeamCreateMenu
+            searchMissing={!incomplete && !members.some((m) => m.cfg?.type === 'search')}
+            onCreate={onCreate}
+            onImported={onImported}
+            onUnmet={setUnmet}
+          />
         )}
       </div>
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-1 pb-2">

@@ -23,6 +23,7 @@ vi.mock('@shared/components/settings/custom-ai/shared', () => ({
 vi.mock('@shared/state/appearance', () => ({ bootAppearance: () => {} }))
 
 const { default: TrayPopoverApp } = await import('../../src/electron/renderer/tray/TrayPopoverApp')
+const { ToastContainer } = await import('@shared/components/Toast')
 const { default: i18n } = await import('@shared/i18n')
 const { __resetDeferredCommits } = await import('@shared/lib/deferredCommit')
 const { __resetToastStore } = await import('@shared/state/toast')
@@ -99,18 +100,23 @@ describe('TrayPopoverApp 读取失败', () => {
 describe('TrayPopoverApp 稍后提醒', () => {
   async function snoozeRow(): Promise<void> {
     listNotifications.mockResolvedValue({ items: [notification] })
-    render(<TrayPopoverApp />)
+    render(
+      <>
+        <TrayPopoverApp />
+        <ToastContainer />
+      </>
+    )
     fireEvent.click(await screen.findByRole('tab', { name: /未读通知/ }))
     fireEvent.click(await screen.findByRole('button', { name: '1 小时后提醒' }))
   }
 
-  test('点了立即隐藏这一行，底部给撤销；撤销后行回来，不发请求', async () => {
+  test('点了立即隐藏这一行，只出一条带撤销的提示；撤销后行回来，不发请求', async () => {
     await snoozeRow()
     expect(screen.queryByText('审批等你处理')).toBeNull()
     expect(screen.getByText('已推迟 1 小时')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '撤销' }))
+    fireEvent.click(screen.getByRole('button', { name: /撤销/ }))
     expect(screen.getByText('审批等你处理')).toBeTruthy()
-    expect(screen.queryByText('已推迟 1 小时')).toBeNull()
+    await waitFor(() => expect(screen.queryByText('已推迟 1 小时')).toBeNull())
     expect(snooze).not.toHaveBeenCalled()
   })
 

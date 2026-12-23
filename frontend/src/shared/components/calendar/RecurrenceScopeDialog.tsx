@@ -78,7 +78,7 @@ export function RecurrenceScopeDialog({
     <div className="contents" role="presentation" onClick={(e) => e.stopPropagation()}>
       <OverlayScrim
         ref={scopeRef}
-        className="z-[110] flex items-center justify-center bg-black/40"
+        className="z-[110] flex items-center justify-center"
         dismiss="free"
         onDismiss={onCancel}
         role="dialog"

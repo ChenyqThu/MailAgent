@@ -6,7 +6,7 @@
 //   3. Folder picker double-check (Sprint 18 keeps native dialog; not used)
 //
 // Animation uses `data-[state=open]:animate-in` from tailwindcss-animate.
-// Overlay backdrop is `bg-ink-0/70 backdrop-blur-sm`, content rides
+// Overlay backdrop is `bg-black/40`, content rides
 // `glass-pop`. DESIGN.md §14 #4 (no rounded-3xl) is honored — 主题 v3 C8/批 4
 // 对齐内容浮层档 --r-pop(14)（原 rounded-lg 8px）。
 
@@ -34,7 +34,7 @@ export const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 bg-ink-0/70 backdrop-blur-sm',
+      'fixed inset-0 z-50 bg-black/40',
       'data-[state=open]:animate-in data-[state=closed]:animate-out',
       'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
       className

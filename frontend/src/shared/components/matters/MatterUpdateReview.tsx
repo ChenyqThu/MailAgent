@@ -166,7 +166,7 @@ export function MatterUpdateReview({
   return (
     <div
       ref={animRef}
-      className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4"
+      className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
       role="presentation"
       tabIndex={-1}
       onKeyDown={onKeyDown}

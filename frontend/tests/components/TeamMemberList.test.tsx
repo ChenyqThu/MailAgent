@@ -157,7 +157,7 @@ describe('项目周报的状态', () => {
 
   test.each([
     [true, 'true', '已启用'],
-    [true, 'false', '总开关未开'],
+    [true, 'false', '总开关没开，不会运行'],
     [false, 'false', '已停用'],
     [false, 'true', '已停用']
   ] as const)('自己的开关 %s、总开关 %s：写「%s」', (enabled, master, text) => {

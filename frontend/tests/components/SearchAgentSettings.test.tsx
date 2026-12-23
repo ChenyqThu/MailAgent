@@ -230,7 +230,7 @@ describe('能碰什么 — 真实的多选工具', () => {
 describe('删除', () => {
   test('写明后果；点一下就从列表藏起，8 秒内可撤销，到期才真正删除', async () => {
     renderSettings()
-    expect(screen.getByText(/8 秒内可以撤销，之后无法恢复/)).toBeTruthy()
+    expect(screen.getByText(/8 秒内可以撤销，之后改过的提示词和模型无法恢复/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
     expect(isDeferredHidden(AGENT_HIDE_SCOPE, 'email_search_agent')).toBe(true)
     expect(mockRemove).not.toHaveBeenCalled()

@@ -1,7 +1,7 @@
 // 自绘弹窗的全屏遮罩。点遮罩本身才算「点外面」：从卡片里按下、拖到遮罩上松开（拖选文字时
 // 常见）不算。关不关按 `dismiss` 的约定走，见 `@shared/lib/overlayDismiss`。
 //
-// 遮罩就是原来那个 `fixed inset-0` 的 div：层级、底色、布局、role、键盘处理照旧由调用方给。
+// 底色和 `DialogContent` 的遮罩一致；层级、布局、role、键盘处理由调用方给。
 // Esc、× 和取消按钮不归这里管。能用 Radix 的弹窗优先用 `DialogContent` 的 `dismiss`。
 
 import * as React from 'react'
@@ -29,7 +29,7 @@ export const OverlayScrim = React.forwardRef<HTMLDivElement, OverlayScrimProps>(
     return (
       <div
         ref={ref}
-        className={cn('fixed inset-0', className)}
+        className={cn('fixed inset-0 bg-black/40', className)}
         {...props}
         onPointerDown={(event) => {
           pressedInside.current = event.target !== event.currentTarget

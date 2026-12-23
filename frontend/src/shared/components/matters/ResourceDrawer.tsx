@@ -394,7 +394,7 @@ export function ResourceDrawer({
         data-anim-backdrop
         aria-label={t('common.close')}
         onClick={onClose}
-        className="absolute inset-0 bg-black/35"
+        className="absolute inset-0 bg-black/40"
       />
       <div
         data-anim-card

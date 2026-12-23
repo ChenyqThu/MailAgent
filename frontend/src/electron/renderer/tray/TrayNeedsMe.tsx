@@ -110,6 +110,8 @@ export function TrayNeedsMe({
           <DecisionDeck
             store={store}
             density="compact"
+            // 「N 件事需要我」已经写在上面的状态句里。
+            header={false}
             keyboard
             keyboardRoot={deckRef}
             onOpen={onOpen}

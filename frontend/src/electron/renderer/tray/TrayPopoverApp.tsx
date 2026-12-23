@@ -40,12 +40,7 @@ import { ListRow } from '@shared/components/ui/ListRow'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusText'
 import { cn } from '@shared/lib/cn'
-import {
-  deferCommit,
-  flushDeferredCommits,
-  useDeferredHidden,
-  type DeferredCommitHandle
-} from '@shared/lib/deferredCommit'
+import { deferCommit, flushDeferredCommits, useDeferredHidden } from '@shared/lib/deferredCommit'
 import { describeError } from '@shared/lib/describeError'
 import { bootAppearance } from '@shared/state/appearance'
 
@@ -172,9 +167,6 @@ export default function TrayPopoverApp({
   const [snapshot, setSnapshot] = React.useState<TraySnapshot>(EMPTY_SNAPSHOT)
   const snapshotRef = React.useRef<TraySnapshot>(EMPTY_SNAPSHOT)
   const [snoozeError, setSnoozeError] = React.useState<{ id: number; message: string } | null>(null)
-  // 还在撤销窗口里的那次「稍后提醒」；底部的撤销条跟着它。
-  const [pendingSnooze, setPendingSnooze] = React.useState<DeferredCommitHandle | null>(null)
-  const pendingSnoozeRef = React.useRef<DeferredCommitHandle | null>(null)
   const snoozeHidden = useDeferredHidden(TRAY_SNOOZE_HIDE_SCOPE)
 
   const mailApi = React.useMemo(() => new ElectronApi(), [])
@@ -261,26 +253,16 @@ export default function TrayPopoverApp({
     }
   }, [])
 
-  const settlePendingSnooze = (handle: DeferredCommitHandle): void => {
-    if (pendingSnoozeRef.current !== handle) return
-    pendingSnoozeRef.current = null
-    setPendingSnooze(null)
-  }
-
   // 与通知中心一致：先从列表里拿掉、给撤销，窗口结束才写入；失败时行放回原处并说明。
   const snoozeUntil = (item: NotificationItem, until: number): void => {
     setSnoozeError(null)
-    // 底部只有一条撤销条，上一次的先提交。
-    void pendingSnoozeRef.current?.commitNow()
-    const handle: DeferredCommitHandle = deferCommit({
+    deferCommit({
       title: t('tray.snoozedHour'),
       hide: { scope: TRAY_SNOOZE_HIDE_SCOPE, ids: [item.id] },
       commit: async () => {
-        settlePendingSnooze(handle)
         await notificationsApi.snooze(item.id, until)
         await fetchSnapshot()
       },
-      undo: () => settlePendingSnooze(handle),
       onError: (err) =>
         setSnoozeError({
           id: item.id,
@@ -291,8 +273,6 @@ export default function TrayPopoverApp({
         }),
       undoneTitle: false
     })
-    pendingSnoozeRef.current = handle
-    setPendingSnooze(handle)
   }
 
   const healthLabel =
@@ -563,18 +543,6 @@ export default function TrayPopoverApp({
               })
             )}
           </div>
-
-          {pendingSnooze && (
-            <div
-              role="status"
-              className="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--hairline)] py-1 pl-4 pr-2 text-aux"
-            >
-              <span className="truncate text-ink-fg">{t('tray.snoozedHour')}</span>
-              <Button variant="ghost" size="sm" onClick={(): void => pendingSnooze.undo()}>
-                {t('common.undo')}
-              </Button>
-            </div>
-          )}
 
           <div className="flex shrink-0 items-center justify-end px-2 pb-1">
             <Button

@@ -511,8 +511,9 @@
       "emptyTranscript": "No messages in this conversation yet"
     },
     "search": {
-      "newAgent": "New Search Agent",
-      "newAgentHint": "Custom prompt, model & tools",
+      "newAgent": "Add “Mail search” back",
+      "newAgentHint": "Built-in member with the default prompt and model. You can change them afterwards.",
+      "defaultTitle": "Mail search",
       "titlePlaceholder": "e.g. Mail search assistant",
       "promptLabel": "Search prompt",
       "promptHint": "Built-in default search prompt below — edit to override; placeholders auto-filled at runtime",
@@ -523,7 +524,7 @@
         "email_search_fulltext": "Email full-text search"
       },
       "delete": "Delete",
-      "deleteConsequence": "You can undo for 8 seconds after deleting. After that it can't be restored or recreated here. AI search still works, using the default prompt and model.",
+      "deleteConsequence": "You can undo for 8 seconds after deleting. After that, your changes to its prompt and model can't be restored. AI search still works, using the default prompt and model. To get this member back, use the “New agent” menu.",
       "errConflict": "That id already exists — pick another name.",
       "errGeneric": "Operation failed, please retry."
     },
@@ -741,7 +742,7 @@
       "meetingScribeTemplateHint": "Turns a discussion into decisions and action items",
       "calendarRequired": "Calendar sync must be enabled",
       "creating": "Creating…",
-      "createdDisabled": "Created “{name}”. It's off for now — review its settings, then turn on “Enable this Agent”.",
+      "createdDisabled": "Created “{name}”. It's off for now — review its settings, then turn on “Enable”.",
       "followup": {
         "title": "Follow up: {subject}",
         "started": "Now following up: “{name}”",
@@ -780,8 +781,8 @@
       "errEmailPredicate": "Email trigger needs at least one of: sender / subject / folders / thread IDs.",
       "errCalendarLead": "Lead time must be between 1 minute and 30 days.",
       "errMaxRunMinutes": "The longest single run must be between 1 and {max} minutes.",
-      "errMaxRunsPerDay": "Max runs per day must be at least 1. To pause this agent, turn off “Enable this Agent” at the top.",
-      "runNeedsEnable": "Turn on “Enable this Agent” at the top before running it.",
+      "errMaxRunsPerDay": "Max runs per day must be at least 1. To pause this agent, turn off “Enable” at the top.",
+      "runNeedsEnable": "Turn on “Enable” at the top before running it.",
       "runNeedsSave": "You have unsaved changes. Save before running.",
       "trigger": {
         "label": "Trigger",
@@ -1140,7 +1141,7 @@
           "loadError": "Couldn't load the skill list."
         }
       },
-      "deleteConsequence": "You can undo for 8 seconds after deleting. After that it can't be restored, and its approval-free rules are deleted too. To just stop it, turn off “Enable this Agent”.",
+      "deleteConsequence": "You can undo for 8 seconds after deleting. After that it can't be restored, and its approval-free rules are deleted too. To just stop it, turn off “Enable”.",
       "deleted": "Deleted “{name}”",
       "deleteFailed": "Couldn't delete “{name}”",
       "errComputerUseScope": "Computer Use requires at least one concrete domain or app name (wildcards like * or all are not allowed)."
@@ -1200,7 +1201,7 @@
       "runs": "It runs automatically: {sentence}",
       "separator": "; ",
       "triggerOff": "“Run automatically” is off for this trigger, so it won't run on its own after saving.",
-      "agentOff": "“Enable this Agent” at the top is off, so it won't run on its own after saving.",
+      "agentOff": "“Enable” at the top is off, so it won't run on its own after saving.",
       "dailyHourLabel": "Daily run hour",
       "dailyHourOnly": "This member runs one batch per day and only supports whole-hour times."
     },
@@ -1245,7 +1246,7 @@
       "custom": "Custom",
       "working": "Working",
       "lastFailed": "Last run failed",
-      "masterOff": "Master switch is off",
+      "masterOff": "Master switch off, won't run",
       "pending": "{n} awaiting approval",
       "loadFailed": "Couldn't load the other members.",
       "newAgent": "New agent",

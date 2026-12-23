@@ -168,7 +168,7 @@ export function KeyboardHelpModal(): React.ReactElement | null {
       aria-modal="true"
       aria-labelledby="kbd-help-title"
       tabIndex={-1}
-      className="z-50 flex items-center justify-center bg-black/40 focus:outline-none"
+      className="z-50 flex items-center justify-center focus:outline-none"
       dismiss="free"
       onDismiss={closeKeyboardHelp}
       onKeyDown={handleKeyDown}

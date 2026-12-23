@@ -138,7 +138,7 @@ export function ComposeNewModal(): React.ReactElement | null {
       tabIndex={-1}
       dismiss={scrimDismiss}
       onDismiss={guardedClose}
-      className="z-50 flex items-start justify-center px-4 py-[6vh] bg-black/40 focus:outline-none"
+      className="z-50 flex items-start justify-center px-4 py-[6vh] focus:outline-none"
     >
       {/* 拖拽位移层 — 独立于 GSAP 动画目标 (data-anim-card), 见文件头注释。 */}
       <div

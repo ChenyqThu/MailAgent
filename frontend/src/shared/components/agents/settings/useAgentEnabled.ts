@@ -1,4 +1,4 @@
-// 页头「启用此 Agent」：拨动即生效，可撤销。只写 enabled 这一列，别的设置仍随「保存」提交。
+// 页头「启用」：拨动即生效，可撤销。只写 enabled 这一列，别的设置仍随「保存」提交。
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 

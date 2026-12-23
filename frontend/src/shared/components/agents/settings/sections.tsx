@@ -103,7 +103,7 @@ export function SettingsScaffold({
               {enable && (
                 <label className="flex items-center gap-2 text-aux text-ink-fg-2">
                   <span>
-                    {t('agents.config.enable')}
+                    {t('palette.commands.agentEnable')}
                     <span className="ml-1.5">{t('agentSettings.takesEffectOnSave')}</span>
                   </span>
                   <Switch

@@ -12,12 +12,13 @@ import { SegmentedControl } from '@shared/components/ui/segmented'
 import { Switch } from '@shared/components/ui/switch'
 import { cn } from '@shared/lib/cn'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
+import { useEnvStore } from '@shared/state/env'
 import { toastInfo } from '@shared/state/toast'
 
 import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
 import { useAgentRunning } from '../reportRuns'
-import { MAIN_ASSISTANT_SEED } from '../shared'
+import { envFlagOn, MAIN_ASSISTANT_SEED } from '../shared'
 import type { StartOptions } from '../useRunNowWithFeedback'
 import { memberMenuItems } from './memberMenu'
 import {
@@ -73,6 +74,14 @@ export function TeamMemberBar({
   const running = useAgentRunning(member.cfg)
   const isMain = member.ref.kind === 'main'
   const { run, toggle, runNeedsEnable } = actions
+  // 自己的开关开着、同步总开关没开：不说一声，会以为它在跑。
+  const masterOff = useEnvStore(
+    (s) =>
+      member.cfg?.type === 'project_progress' &&
+      member.cfg.enabled &&
+      s.state.status === 'ready' &&
+      !envFlagOn(s.state.snapshot.values['PROJECT_PROGRESS_SYNC_ENABLED'] ?? '')
+  )
   const runLabel = running
     ? t(
         member.cfg?.type === 'report'
@@ -118,6 +127,11 @@ export function TeamMemberBar({
           ariaLabel={t('team.tabs.aria')}
           options={member.tabs.map((value) => ({ value, label: t(memberTabKey(member, value)) }))}
         />
+      )}
+      {masterOff && (
+        <span className="ml-1 shrink-0 text-aux text-ink-fg-2" data-member-master-off>
+          {t('team.list.masterOff')}
+        </span>
       )}
       {toggle !== null && (
         <label className="ml-1 flex shrink-0 items-center gap-1.5 text-aux text-ink-fg-2">

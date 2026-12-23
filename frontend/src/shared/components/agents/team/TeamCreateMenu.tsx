@@ -1,4 +1,4 @@
-// 团队列表标题栏的「＋」：新建、导入、用模板创建。
+// 团队列表标题栏的「＋」：新建、导入、用模板创建；「邮件搜索」被删掉时可以加回来。
 //
 // 导入和模板同一条链路：POST /report-agents/import，body 两形态
 //   • { payload: <导出的 JSON> } —— 与设置页「导出配置」的 agent-*.json 互为逆操作
@@ -31,12 +31,12 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastSuccess } from '@shared/state/toast'
 
-import { useAgentPluginsEnabled, useCalendarTriggerState } from '../hooks'
+import { useAgentPluginsEnabled, useCalendarTriggerState, useCreateAgent } from '../hooks'
 import { CREATE_DRAFT_KEY, useHasUnsaved } from '../settings/settingsDraft'
 
 /**
  * 出厂预设模板（0901）—— 与后端 src/agents/agent_templates.py 的 key 一一对应。
- * 新装机器没有任何 custom agent 时群聊候选池为空，这几项是「一键有队友」的入口。
+ * 新装机器没有任何 custom agent，这几项是「一键有队友」的入口。
  * 顺序即展示顺序；后端不认的 key 会 404，加行前先在 AGENT_TEMPLATES 里落条目。
  */
 const TEMPLATES: ReadonlyArray<{
@@ -68,6 +68,9 @@ const TEMPLATES: ReadonlyArray<{
     descriptionKey: 'agents.custom.meetingScribeTemplateHint'
   }
 ]
+
+/** 后端播种「邮件搜索」时用的 id；加回来沿用它，头像和引用都不变。 */
+const SEARCH_AGENT_ID = 'email_search_agent'
 
 export interface UnmetDependency {
   type: string
@@ -159,10 +162,13 @@ export function UnmetDependencyNotice({
 }
 
 export function TeamCreateMenu({
+  searchMissing = false,
   onCreate,
   onImported,
   onUnmet
 }: {
+  /** 内置的「邮件搜索」已被删掉。 */
+  searchMissing?: boolean
   onCreate: () => void
   /** 导入落地后的流转：选中新成员并落设置档（同新建）。 */
   onImported: (agentId: string) => void
@@ -172,6 +178,8 @@ export function TeamCreateMenu({
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const agentPluginsEnabled = useAgentPluginsEnabled()
+  const { create } = useCreateAgent()
+  const hasMenu = agentPluginsEnabled || searchMissing
   const calendarOff = useCalendarTriggerState() === false
   const fileRef = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -225,14 +233,29 @@ export function TeamCreateMenu({
     }
   }
 
-  const items: PopmenuItem[] = [
-    {
-      kind: 'action',
-      id: 'new',
-      label: t('team.list.newAgent'),
-      description: hasDraft ? t('team.list.newAgentDraft') : undefined,
-      onSelect: onCreate
-    },
+  async function restoreSearch(): Promise<void> {
+    if (inFlight.current) return
+    inFlight.current = true
+    setCreating(true)
+    try {
+      // 提示词、模型和工具不传，后端按默认处理。
+      const agent = await create({
+        id: SEARCH_AGENT_ID,
+        type: 'search',
+        title: t('agents.search.defaultTitle'),
+        enabled: true
+      })
+      await queryClient.invalidateQueries({ queryKey: qk.report.config() })
+      onImported(agent.id)
+    } catch (error) {
+      toastFailure({ title: t('agents.custom.importFailed'), error, t })
+    } finally {
+      inFlight.current = false
+      setCreating(false)
+    }
+  }
+
+  const pluginItems: PopmenuItem[] = [
     {
       kind: 'action',
       id: 'import',
@@ -252,6 +275,27 @@ export function TeamCreateMenu({
         onSelect: () => void importAgent(() => Promise.resolve({ template: template.key }))
       }
     })
+  ]
+  const items: PopmenuItem[] = [
+    {
+      kind: 'action',
+      id: 'new',
+      label: t('team.list.newAgent'),
+      description: hasDraft ? t('team.list.newAgentDraft') : undefined,
+      onSelect: onCreate
+    },
+    ...(searchMissing
+      ? [
+          {
+            kind: 'action',
+            id: 'search',
+            label: t('agents.search.newAgent'),
+            description: t('agents.search.newAgentHint'),
+            onSelect: () => void restoreSearch()
+          } satisfies PopmenuItem
+        ]
+      : []),
+    ...(agentPluginsEnabled ? pluginItems : [])
   ]
   const label = t(creating ? 'agents.custom.creating' : 'team.list.newAgent')
 
@@ -276,9 +320,9 @@ export function TeamCreateMenu({
           size="sm"
           pending={creating}
           aria-label={label}
-          {...(agentPluginsEnabled && { 'aria-haspopup': 'menu', 'aria-expanded': open })}
-          // 导入和模板没开时只剩「新建」一项，不必再过一层菜单。
-          onClick={() => (agentPluginsEnabled ? setOpen((prev) => !prev) : onCreate())}
+          {...(hasMenu && { 'aria-haspopup': 'menu', 'aria-expanded': open })}
+          // 只剩「新建」一项时，不必再过一层菜单。
+          onClick={() => (hasMenu ? setOpen((prev) => !prev) : onCreate())}
           data-team-create-menu
           className={cn('relative w-7 shrink-0 px-0 text-ink-fg-2', open && 'bg-ink-3 text-ink-fg')}
         >

@@ -1256,6 +1256,40 @@ describe('导入 Agent / 用模板创建', () => {
     )
   })
 
+  test('「邮件搜索」被删掉 → 菜单里能加回来，加回后选中它；还在时不出现这一项', async () => {
+    mockChatConfigFlags(true, { agentPluginsEnabled: false })
+    let served = AGENTS.filter((a) => a.type !== 'search')
+    mockGetConfig.mockImplementation(async () => served)
+    mockCreateAgent.mockImplementation(async () => {
+      served = [...AGENTS]
+      return AGENTS.find((a) => a.type === 'search')
+    })
+    const container = await renderWorkspace()
+    const items = await openCreateMenu(container)
+    expect(items.map((item) => item.querySelector('[data-popmenu-label]')?.textContent)).toEqual([
+      '新建 Agent',
+      '加回「邮件搜索」'
+    ])
+    fireEvent.click(items[1])
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-team-member-detail="member:agent:email_search_agent"]')
+      ).toBeTruthy()
+    )
+    expect(mockCreateAgent).toHaveBeenCalledWith({
+      id: 'email_search_agent',
+      type: 'search',
+      title: '邮件搜索',
+      enabled: true
+    })
+    // 已经有了，「＋」又回到直接新建。
+    await waitFor(() =>
+      expect(
+        container.querySelector('[data-team-create-menu]')?.getAttribute('aria-haspopup')
+      ).toBeNull()
+    )
+  })
+
   test('日历同步没开 → 只有靠日历触发的「会前准备」不可用，并写明原因', async () => {
     mockChatConfigFlags(true, { calendarTriggerEnabled: false })
     const container = await renderWorkspace()
@@ -1285,7 +1319,7 @@ describe('导入 Agent / 用模板创建', () => {
     expect((call[1] as { method?: string }).method).toBe('POST')
     expect(importBodyOf(call)).toEqual({ template: 'meeting_prep' })
     expect(useToastStore.getState().items.map((item) => item.title)).toContain(
-      '已创建「会前准备」，目前未启用。检查设置后打开「启用此 Agent」。'
+      '已创建「会前准备」，目前未启用。检查设置后打开「启用」。'
     )
   })
 
@@ -1783,6 +1817,31 @@ describe('顶部条和成员菜单', () => {
     const bar = container.querySelector<HTMLElement>('[data-team-member-bar]')!
     fireEvent.click(within(bar).getByRole('button', { name: '更多' }))
     expect(labels()).toEqual(all.filter((label) => label !== '切到「执行」'))
+  })
+
+  test('项目周报自己开着、同步总开关没开 → 顶部开关旁说明不会运行；总开关开着就不写', async () => {
+    const note = (container: HTMLElement): string | null | undefined =>
+      container.querySelector('[data-member-master-off]')?.textContent
+    for (const [master, text] of [
+      ['false', '总开关没开，不会运行'],
+      ['true', undefined]
+    ] as const) {
+      useEnvStore.setState({
+        state: {
+          status: 'ready',
+          snapshot: envSnapshot({ PROJECT_PROGRESS_SYNC_ENABLED: master })
+        }
+      })
+      const container = await renderWorkspace()
+      act(() => useAgentsNavigation.getState().openConfig('project_progress_sync'))
+      await waitFor(() =>
+        expect(
+          container.querySelector('[data-team-member-detail="member:agent:project_progress_sync"]')
+        ).toBeTruthy()
+      )
+      expect(note(container)).toBe(text)
+      cleanup()
+    }
   })
 
   test('每位成员的启用只有一处：预处理在设置里随保存生效，其余有配置的在顶部条', async () => {

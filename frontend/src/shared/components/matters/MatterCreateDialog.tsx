@@ -475,7 +475,7 @@ export function MatterCreateDialog({
     <div
       ref={scopeRef}
       // 顶部对齐而不是垂直居中：重复候选出现或消失时卡片只在底部伸缩，上面正在填的字段不动。
-      className="fixed inset-0 z-50 grid items-start justify-items-center bg-black/45 p-4 pt-[8vh]"
+      className="fixed inset-0 z-50 grid items-start justify-items-center bg-black/40 p-4 pt-[8vh]"
       role="presentation"
       tabIndex={-1}
       onKeyDown={onKeyDown}

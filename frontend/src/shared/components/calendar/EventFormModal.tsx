@@ -959,7 +959,7 @@ export function EventFormModal({
     // 改过内容时点到外面不关，免得手滑；取消、×、Esc 照常关，内容存成草稿。
     <OverlayScrim
       ref={scopeRef}
-      className="z-[100] flex items-center justify-center bg-black/40"
+      className="z-[100] flex items-center justify-center"
       data-testid="event-form-backdrop"
       dismiss={{ dirty: isDirty() }}
       onDismiss={requestClose}

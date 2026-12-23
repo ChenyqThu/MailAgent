@@ -511,8 +511,9 @@
       "emptyTranscript": "这个对话还没有消息"
     },
     "search": {
-      "newAgent": "新建搜索 Agent",
-      "newAgentHint": "自定义提示词、模型与工具",
+      "newAgent": "加回「邮件搜索」",
+      "newAgentHint": "内置成员，用默认的提示词和模型，加回后可以再改",
+      "defaultTitle": "邮件搜索",
       "titlePlaceholder": "如 邮件搜索助手",
       "promptLabel": "搜索提示词",
       "promptHint": "下方为内置默认搜索提示词，可直接覆写；占位符会在运行时自动替换",
@@ -523,7 +524,7 @@
         "email_search_fulltext": "邮件全文搜索"
       },
       "delete": "删除",
-      "deleteConsequence": "删除后 8 秒内可以撤销，之后无法恢复，也不能在这里重新创建。AI 搜索仍然能用，会改用默认的提示词和模型。",
+      "deleteConsequence": "删除后 8 秒内可以撤销，之后改过的提示词和模型无法恢复。AI 搜索仍然能用，会改用默认的提示词和模型。想要回这个成员，可以在「新建 Agent」菜单里加回来。",
       "errConflict": "该 id 已存在，请换一个名称。",
       "errGeneric": "操作失败，请重试。"
     },
@@ -741,7 +742,7 @@
       "meetingScribeTemplateHint": "把一段讨论整理成决议和行动项",
       "calendarRequired": "需启用日历同步",
       "creating": "正在创建…",
-      "createdDisabled": "已创建「{name}」，目前未启用。检查设置后打开「启用此 Agent」。",
+      "createdDisabled": "已创建「{name}」，目前未启用。检查设置后打开「启用」。",
       "followup": {
         "title": "跟进：{subject}",
         "started": "「{name}」已开始跟进",
@@ -780,8 +781,8 @@
       "errEmailPredicate": "邮件触发至少填一项：发件人 / 主题 / 文件夹 / 线程 ID。",
       "errCalendarLead": "会前时间需在 1 分钟到 30 天之间。",
       "errMaxRunMinutes": "单次最长运行时间需在 1–{max} 分钟之间。",
-      "errMaxRunsPerDay": "每日运行上限至少为 1；想暂停它，请关掉页头的「启用此 Agent」。",
-      "runNeedsEnable": "先打开页头的「启用此 Agent」，才能运行。",
+      "errMaxRunsPerDay": "每日运行上限至少为 1；想暂停它，请关掉页头的「启用」。",
+      "runNeedsEnable": "先打开页头的「启用」，才能运行。",
       "runNeedsSave": "改动还没保存，保存后才能运行。",
       "trigger": {
         "label": "触发方式",
@@ -1140,7 +1141,7 @@
           "loadError": "没能读取技能清单。"
         }
       },
-      "deleteConsequence": "删除后 8 秒内可以撤销，之后无法恢复，它的免审批规则会一起删除。只想让它停下，关掉「启用此 Agent」即可。",
+      "deleteConsequence": "删除后 8 秒内可以撤销，之后无法恢复，它的免审批规则会一起删除。只想让它停下，关掉「启用」即可。",
       "deleted": "已删除「{name}」",
       "deleteFailed": "没能删除「{name}」",
       "errComputerUseScope": "开启电脑/浏览器自动化时，请填写至少一个具体域名或桌面应用名称（禁止使用 * / all 通配符）。"
@@ -1200,7 +1201,7 @@
       "runs": "会自动运行：{sentence}",
       "separator": "；",
       "triggerOff": "这个条件的「启用自动触发」还没打开，保存后不会自动运行。",
-      "agentOff": "页头的「启用此 Agent」还没打开，保存后不会自动运行。",
+      "agentOff": "页头的「启用」还没打开，保存后不会自动运行。",
       "dailyHourLabel": "每日运行时刻",
       "dailyHourOnly": "这位成员按天跑一轮，只支持整点时刻。"
     },
@@ -1245,7 +1246,7 @@
       "custom": "自定义",
       "working": "工作中",
       "lastFailed": "上次失败",
-      "masterOff": "总开关未开",
+      "masterOff": "总开关没开，不会运行",
       "pending": "待你批准 {n}",
       "loadFailed": "其他成员没能读取。",
       "newAgent": "新建 Agent",

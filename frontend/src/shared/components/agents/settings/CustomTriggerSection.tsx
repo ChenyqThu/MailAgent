@@ -124,7 +124,7 @@ export function CustomTriggerSection({
   calendarEvents: boolean
   /** 触发条件有没保存的改动。 */
   changed: boolean
-  /** 页头「启用此 Agent」开着。 */
+  /** 页头「启用」开着。 */
   agentOn: boolean
   fieldError: Pick<FieldError<TriggerField>, 'props' | 'show'>
 }): React.ReactElement {
