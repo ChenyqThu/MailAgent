@@ -157,6 +157,11 @@ final class API {
         return (data, http)
     }
 
+    /// 直连断了或连回来了。页面这时可能没在读数据，状态要单独更新。
+    func linkChanged(online: Bool) {
+        health = online ? nil : Link.shared.hasNetwork ? .macOffline : .noNetwork
+    }
+
     private func fail(_ error: Error) -> Error {
         guard let error = error as? URLError else { return error }
         switch error.code {

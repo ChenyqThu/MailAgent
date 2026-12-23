@@ -184,11 +184,17 @@ actor Link {
             defer { retrying = nil }
             for wait in [0.5, 2, 3, 5, 8] + Array(repeating: 15, count: 100) {
                 do { try await Task.sleep(for: .seconds(wait)) } catch { return }
-                guard (try? await connection()) != nil else { continue }
-                await MainActor.run { NotificationCenter.default.post(name: Self.restored, object: nil) }
-                return
+                let online = (try? await connection()) != nil
+                guard !Task.isCancelled else { return }
+                await Self.tell(online: online)
+                if online { return }
             }
         }
+    }
+
+    @MainActor private static func tell(online: Bool) {
+        API.shared.linkChanged(online: online)
+        if online { NotificationCenter.default.post(name: restored, object: nil) }
     }
 
     private func recover(_ event: String) async {
@@ -200,7 +206,7 @@ actor Link {
         if let retrying {
             retrying.cancel()
             self.retrying = nil
-            await MainActor.run { NotificationCenter.default.post(name: Self.restored, object: nil) }
+            await Self.tell(online: true)
         }
         guard let status else { return }
         let net = network.currentPath.usesInterfaceType(.cellular) ? "手机流量" : "Wi-Fi"
