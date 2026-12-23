@@ -143,7 +143,6 @@ function TodayExpiredGroup({
   onOpen: (card: DecisionCardModel) => void
 }): React.ReactElement | null {
   const { t, i18n } = useTranslation()
-  const microCls = useCjkMonoSwap('text-micro')
   const cards = useMemo(
     () =>
       (items ?? [])
@@ -157,13 +156,7 @@ function TodayExpiredGroup({
   if (cards.length === 0) return null
   return (
     <div data-testid="today-expired" className="mt-3">
-      <div className="flex items-center gap-2 pb-1 pt-1.5">
-        <span className="grid size-4 shrink-0 place-items-center rounded bg-ink-fg/[0.07] text-ink-fg-3">
-          <TimerOff size={10} strokeWidth={2} />
-        </span>
-        <span className={cn('text-ink-fg-3', microCls)}>{t('today.expired.title')}</span>
-        <span aria-hidden className="h-px flex-1 bg-ink-border-soft" />
-      </div>
+      <p className="pb-1 pt-1.5 text-aux text-ink-fg-3">{t('today.expired.title')}</p>
       {cards.map((card) => (
         <ExpiredRow key={card.id} card={card} nowMs={nowMs} onOpen={onOpen} />
       ))}
@@ -181,34 +174,31 @@ function ExpiredRow({
   onOpen: (card: DecisionCardModel) => void
 }): React.ReactElement {
   const { t } = useTranslation()
+  const smallCls = useCjkMonoSwap('text-meta')
   const waitingSince = card.dto?.waiting_since_ms ?? 0
   return (
-    <div
-      data-testid="today-expired-item"
-      className="mb-1.5 flex items-start gap-2.5 rounded-[var(--r-ctl)] border border-ink-border bg-ink-fg/[0.035] px-3 py-2.5"
-    >
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className="truncate text-aux font-medium text-ink-fg">{card.title}</span>
-          {waitingSince > 0 && (
-            <span className="shrink-0 font-mono text-micro text-ink-fg-3">
-              {ageLabel(t, Math.max(0, nowMs - waitingSince))}
-            </span>
-          )}
-        </span>
-        <span className="mt-0.5 text-aux text-ink-fg-2">{t('today.expired.reason')}</span>
+    <div data-testid="today-expired-item" className="flex items-center gap-3 py-[7px] pr-1">
+      <span className="grid size-5 shrink-0 place-items-center text-ink-fg-3">
+        <TimerOff size={16} strokeWidth={2} />
       </span>
-      <button
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-body text-ink-fg">{card.title}</span>
+        <span className={cn('text-ink-fg-3', smallCls)}>{t('today.expired.reason')}</span>
+      </span>
+      {waitingSince > 0 && (
+        <span className={cn('shrink-0 tabular-nums text-ink-fg-3', smallCls)}>
+          {ageLabel(t, Math.max(0, nowMs - waitingSince))}
+        </span>
+      )}
+      <Button
         type="button"
+        variant="ghost"
+        size="sm"
         data-today-row={card.id}
         onClick={() => onOpen(card)}
-        className={cn(
-          'mt-px shrink-0 rounded-[var(--r-ctl)] px-2 py-1 text-aux font-medium text-ink-fg-2',
-          'bg-ink-fg/[0.07] transition-colors duration-fast hover:bg-ink-3'
-        )}
       >
         {t('today.expired.open')}
-      </button>
+      </Button>
     </div>
   )
 }

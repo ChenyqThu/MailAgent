@@ -759,18 +759,6 @@
     "noBody": "无正文可翻译",
     "banner": "AI 译文 · 仅供参考"
   },
-  "thread": {
-    "title": "线程",
-    "empty": "无线程关联",
-    "loadFailed": "线程加载失败",
-    "count": "{n, plural, =1 {1 封} other {# 封}}",
-    "current": "当前",
-    "bundleTitle": "线程中较早的邮件",
-    "bundleSummary": "{n, plural, =1 {1 封早期邮件} other {# 封早期邮件}}",
-    "expandAll": "全部展开",
-    "collapseAll": "全部收起",
-    "loading": "加载中…"
-  },
   "llm": {
     "title": "AI 用量",
     "subtitle": "AI 处理了多少内容、用了多少 token、有没有失败，以及知识大脑收进了多少邮件。",

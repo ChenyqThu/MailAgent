@@ -1187,6 +1187,8 @@
       "heading": "Proposal · {title}",
       "run": "Run #{id}",
       "confidence": "Confidence {value}%",
+      "checkSource": "check the sources first",
+      "createdAt": "Created {time}",
       "stale": "The matter changed after this proposal was made",
       "watermark": "Event range {from} → {to}",
       "proposedSummary": "Proposed current state",

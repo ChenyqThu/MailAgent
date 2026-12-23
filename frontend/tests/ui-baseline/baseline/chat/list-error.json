@@ -1,8 +1,5 @@
 {
   "AI 对话": [
-    "button「重新加载」",
-    "button「复制详情」",
-    "button「关闭」",
     "textbox「给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）」",
     "button「添加」",
     "button「授权模式」",

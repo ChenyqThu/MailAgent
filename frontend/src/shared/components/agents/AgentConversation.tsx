@@ -1350,9 +1350,7 @@ export function AgentConversation({
         <ConversationErrorNotice
           error={loadError}
           retrying={chat.retryingLoad === true}
-          disabledReason={
-            aiSdkRunning && loadError.op !== 'list' ? t('chat.pagination.loadOlderBusy') : undefined
-          }
+          disabledReason={aiSdkRunning ? t('chat.pagination.loadOlderBusy') : undefined}
           onRetry={onRetryLoad}
           onDismiss={chat.clearError}
         />

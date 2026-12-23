@@ -13,7 +13,7 @@ import { sentenceText } from '@shared/components/agents/schedule/sentence'
 import { DEFAULT_RULE } from '@shared/components/agents/schedule/types'
 import { CopyDetailsButton } from '@shared/components/feedback/QueryErrorState'
 import { Checkbox } from '@shared/components/ui/checkbox'
-import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import {
   Select,
   SelectContent,
@@ -174,7 +174,6 @@ export function MatterAgentConfigModal({
     else dropDraft()
   }, [saveDraft, dropDraft, dirty, baseVersion, fields])
   const [advancedOpen, setAdvancedOpen] = useState(false)
-  const [contractOpen, setContractOpen] = useState(false)
   const [globalAgentOpen, setGlobalAgentOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<DescribedError | null>(null)
@@ -460,131 +459,120 @@ export function MatterAgentConfigModal({
           >
             {/* 设计 `matter-agent.jsx:394-426` 的顺序：**高级折叠在触发列表之前**（收起时
                 只有一行字 + 覆盖计数，展开才是那个虚线框）。 */}
-            <button
-              type="button"
-              onClick={() => setAdvancedOpen((value) => !value)}
-              aria-expanded={advancedOpen}
-              aria-controls="matter-agent-advanced"
-              className="flex items-center gap-1.5 text-aux text-ink-fg-2 hover:text-ink-fg"
-            >
-              <CollapseChevron expanded={advancedOpen} size={11} />
-              {t('matters.agentConfig.advanced')}
-              {!advancedOpen && overrideCount > 0 ? (
-                <span className="rounded-full bg-warn/[0.14] px-1.5 py-px text-aux text-warn">
-                  {t('matters.agentConfig.overrideCount', { count: overrideCount })}
+            <Disclosure
+              open={advancedOpen}
+              onOpenChange={setAdvancedOpen}
+              title={
+                <span className="inline-flex items-center gap-1.5">
+                  {t('matters.agentConfig.advanced')}
+                  {!advancedOpen && overrideCount > 0 ? (
+                    <span className="rounded-full bg-warn/[0.14] px-1.5 py-px text-aux text-warn">
+                      {t('matters.agentConfig.overrideCount', { count: overrideCount })}
+                    </span>
+                  ) : null}
                 </span>
-              ) : null}
-            </button>
-            <CollapsibleRegion
-              expanded={advancedOpen}
-              id="matter-agent-advanced"
-              bodyClassName="mt-2 rounded-[var(--r-card)] bg-[var(--surface-card)] p-3"
+              }
             >
-              <label className="text-aux font-medium text-ink-fg-1" htmlFor="matter-agent-profile">
-                {t('matters.agentConfig.profileLabel')}
-              </label>
-              <Select value={profileId} onValueChange={setProfileId}>
-                <SelectTrigger id="matter-agent-profile" className="mt-1.5 w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={BUILTIN_PROFILE_VALUE}>
-                    {t('matters.agentBinding.builtinOption')}
-                  </SelectItem>
-                  {profiles.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.title}
+              <div className="rounded-[var(--r-card)] bg-[var(--surface-card)] p-3">
+                <label
+                  className="text-aux font-medium text-ink-fg-1"
+                  htmlFor="matter-agent-profile"
+                >
+                  {t('matters.agentConfig.profileLabel')}
+                </label>
+                <Select value={profileId} onValueChange={setProfileId}>
+                  <SelectTrigger id="matter-agent-profile" className="mt-1.5 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={BUILTIN_PROFILE_VALUE}>
+                      {t('matters.agentBinding.builtinOption')}
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {profiles.length === 0 ? (
-                <p className="mt-1.5 text-aux leading-5 text-ink-fg-3">
-                  {t('matters.agentBinding.empty')}
-                </p>
-              ) : null}
+                    {profiles.map((item) => (
+                      <SelectItem key={item.id} value={item.id}>
+                        {item.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {profiles.length === 0 ? (
+                  <p className="mt-1.5 text-aux leading-5 text-ink-fg-3">
+                    {t('matters.agentBinding.empty')}
+                  </p>
+                ) : null}
 
-              {/* 模型三项（0813 dogfood 轮 3 #10）。控件与全局配置面共用 `MatterModelFields`
+                {/* 模型三项（0813 dogfood 轮 3 #10）。控件与全局配置面共用 `MatterModelFields`
                   —— 那边配的是**默认**、这里配的是**覆盖**，跟随时落到那一层。「跟随」这一档
                   必须存在：覆盖面得能说"没配过"（composer 那个图标钮表达不了）。 */}
-              <MatterModelFields
-                idPrefix="matter-agent"
-                draft={agentDraft}
-                onDraftChange={setAgentDraft}
-                followKeys={{
-                  model: 'matters.agentConfig.modelFollow',
-                  effort: 'matters.agentConfig.effortFollow',
-                  fallback: 'matters.agentConfig.fallbackFollow'
-                }}
-                fallbackHintKey="matters.agentConfig.fallbackHint"
-              />
-
-              <label
-                className="mt-3 block text-aux font-medium text-ink-fg-1"
-                htmlFor="matter-agent-instructions"
-              >
-                {t('matters.agentConfig.instructionsLabel')}
-              </label>
-              <textarea
-                id="matter-agent-instructions"
-                maxLength={4000}
-                rows={3}
-                value={instructions}
-                onChange={(event) => setInstructions(event.target.value)}
-                placeholder={t('matters.agentConfig.instructionsPlaceholder')}
-                className="mt-1.5 w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-2 text-aux leading-relaxed text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
-              />
-              <p className="mt-1.5 text-aux leading-5 text-ink-fg-3">
-                {t('matters.agentConfig.instructionsHint')}
-              </p>
-
-              {/* 「被追加在谁之后」的那个"谁"，就地可读。只读：改的入口是上面那颗
-                  「全局配置」，同一份文档两个可写面只会各改各的。 */}
-              <button
-                type="button"
-                onClick={() => setContractOpen((value) => !value)}
-                aria-expanded={contractOpen}
-                aria-controls="matter-agent-contract"
-                className="mt-2 flex items-center gap-1.5 text-aux text-ink-fg-2 hover:text-ink-fg"
-              >
-                <CollapseChevron expanded={contractOpen} size={11} />
-                {t('matters.agentConfig.contractDisclosure')}
-              </button>
-              <CollapsibleRegion expanded={contractOpen} id="matter-agent-contract">
-                {contractDoc.isLoading ? (
-                  <p className="mt-1.5 flex items-center gap-1.5 text-aux text-ink-fg-3">
-                    <Loader2 size={11} className="animate-spin" />
-                    {t('common.loading')}
-                  </p>
-                ) : contractDoc.isError ? (
-                  /* 🔴 失败必须说出来。静默留白正是 owner 把「有默认契约」读成
-                     「完全没预设」的成因。 */
-                  <p className="mt-1.5 text-aux leading-5 text-warn">
-                    {t('matters.agentConfig.contractFailed')}
-                  </p>
-                ) : contractText ? (
-                  <pre className="mt-1.5 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-[var(--r-ctl)] bg-[var(--surface-card)] p-2 font-mono text-meta leading-relaxed text-ink-fg-2 scrollbar-thin">
-                    {contractText}
-                  </pre>
-                ) : (
-                  <p className="mt-1.5 text-aux leading-5 text-ink-fg-3">
-                    {t('matters.agentConfig.contractEmpty')}
-                  </p>
-                )}
-              </CollapsibleRegion>
-              {matter.agent_profile_id ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProfileId(BUILTIN_PROFILE_VALUE)
-                    setAgentOn(false)
+                <MatterModelFields
+                  idPrefix="matter-agent"
+                  draft={agentDraft}
+                  onDraftChange={setAgentDraft}
+                  followKeys={{
+                    model: 'matters.agentConfig.modelFollow',
+                    effort: 'matters.agentConfig.effortFollow',
+                    fallback: 'matters.agentConfig.fallbackFollow'
                   }}
-                  className="mt-3 text-aux text-fail hover:underline"
+                  fallbackHintKey="matters.agentConfig.fallbackHint"
+                />
+
+                <label
+                  className="mt-3 block text-aux font-medium text-ink-fg-1"
+                  htmlFor="matter-agent-instructions"
                 >
-                  {t('matters.agentBinding.unbind')}
-                </button>
-              ) : null}
-            </CollapsibleRegion>
+                  {t('matters.agentConfig.instructionsLabel')}
+                </label>
+                <textarea
+                  id="matter-agent-instructions"
+                  maxLength={4000}
+                  rows={3}
+                  value={instructions}
+                  onChange={(event) => setInstructions(event.target.value)}
+                  placeholder={t('matters.agentConfig.instructionsPlaceholder')}
+                  className="mt-1.5 w-full resize-y rounded-[var(--r-ctl)] border border-ink-border bg-ink-2 p-2 text-aux leading-relaxed text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
+                />
+                <p className="mt-1.5 text-aux leading-5 text-ink-fg-3">
+                  {t('matters.agentConfig.instructionsHint')}
+                </p>
+
+                {/* 「被追加在谁之后」的那个"谁"，就地可读。只读：改的入口是上面那颗
+                  「全局配置」，同一份文档两个可写面只会各改各的。 */}
+                <Disclosure className="mt-2" title={t('matters.agentConfig.contractDisclosure')}>
+                  {contractDoc.isLoading ? (
+                    <p className="flex items-center gap-1.5 text-aux text-ink-fg-3">
+                      <Loader2 size={11} className="animate-spin" />
+                      {t('common.loading')}
+                    </p>
+                  ) : contractDoc.isError ? (
+                    /* 🔴 失败必须说出来。静默留白正是 owner 把「有默认契约」读成
+                     「完全没预设」的成因。 */
+                    <p className="text-aux leading-5 text-warn">
+                      {t('matters.agentConfig.contractFailed')}
+                    </p>
+                  ) : contractText ? (
+                    <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-[var(--r-ctl)] bg-[var(--surface-card)] p-2 font-mono text-meta leading-relaxed text-ink-fg-2 scrollbar-thin">
+                      {contractText}
+                    </pre>
+                  ) : (
+                    <p className="text-aux leading-5 text-ink-fg-3">
+                      {t('matters.agentConfig.contractEmpty')}
+                    </p>
+                  )}
+                </Disclosure>
+                {matter.agent_profile_id ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileId(BUILTIN_PROFILE_VALUE)
+                      setAgentOn(false)
+                    }}
+                    className="mt-3 text-aux text-fail hover:underline"
+                  >
+                    {t('matters.agentBinding.unbind')}
+                  </button>
+                ) : null}
+              </div>
+            </Disclosure>
 
             {/* 设计 `triggers.jsx:274-282` 的小标题行：左「触发方式」+ 右侧 ai 色推荐药丸。 */}
             <div className="mt-4 flex items-center justify-between gap-2">
@@ -637,7 +625,9 @@ export function MatterAgentConfigModal({
               <div className="flex justify-between gap-3">
                 <dt className="text-ink-fg-3">{t('matters.agentBinding.next')}</dt>
                 <dd className="text-ink-fg-1">
-                  {next && next.kind === 'run' ? formatMatterDateTime(next.utcMs, i18n.language) : '—'}
+                  {next && next.kind === 'run'
+                    ? formatMatterDateTime(next.utcMs, i18n.language)
+                    : '—'}
                 </dd>
               </div>
               <div className="flex justify-between gap-3">

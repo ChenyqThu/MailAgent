@@ -1187,6 +1187,8 @@
       "heading": "提案 · {title}",
       "run": "运行 #{id}",
       "confidence": "把握 {value}%",
+      "checkSource": "建议先核对来源",
+      "createdAt": "{time} 生成",
       "stale": "提案生成后事项又被改过",
       "watermark": "事件范围 {from} → {to}",
       "proposedSummary": "提议的当前状态",

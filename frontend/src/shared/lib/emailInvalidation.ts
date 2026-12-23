@@ -80,7 +80,7 @@ export function isEmailSupplementKey(key: QueryKeyLike): boolean {
 
 /**
  * True for a thread-members query (`['email', 'thread', threadId]`) — the list
- * of a thread's emails that ThreadSidebar / ThreadBundle render from their OWN
+ * of a thread's emails, held in its OWN
  * cache, independent of the main mailbox list. Rooted at 'email' (singular), so
  * it is not one of the 'emails' supplement families above and needs its own
  * id-gated routing (see the 'thread-members' directive below).

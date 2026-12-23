@@ -6,7 +6,7 @@
 //   ② 缩略图点不开：待发送 chip 里的、以及已发出消息里那张受气泡宽度约束的图，都只能看个大概。
 //
 // 修复面：共享 chip 组件对 type==='image' 的附件用 URL.createObjectURL(attachment.file) 出缩略图，
-// 两个 composer（邮件面 ThreadComposer / 通用面 AgentComposer）共用同一份 —— 之前是两份逐字节
+// AI 对话和团队对话的输入框共用同一份 —— 之前是两份逐字节
 // 复制的 chip，本文件的「两个面都断言」正是防它们再次分叉。点击缩略图与历史图都开既有的
 // ImageLightbox（EmailBodyFrame 导出，邮件附件列表已在用同一枚，不新造第二个浮层）。
 //
@@ -21,7 +21,6 @@ import { useAui } from '@assistant-ui/react'
 import i18n from '@shared/i18n'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { AssistantThread } from '@shared/assistant/components/thread'
-import { ThreadComposer } from '@shared/assistant/components/composer'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
@@ -99,14 +98,14 @@ function stubChatFetch(): void {
   )
 }
 
-function renderComposer(children?: React.ReactNode): ReturnType<typeof render> {
+function renderComposer(): ReturnType<typeof render> {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(
     <QueryClientProvider client={qc}>
       <AiSdkRuntimeProvider gatewayBaseUrl="http://127.0.0.1:1" sessionId={7}>
         <ChatComposerControlsProvider value={stubControls()}>
           <AuiProbe />
-          {children ?? <ThreadComposer />}
+          <AgentComposer />
         </ChatComposerControlsProvider>
       </AiSdkRuntimeProvider>
     </QueryClientProvider>
@@ -160,7 +159,7 @@ function lightbox(): HTMLElement | null {
 }
 
 describe('composer 待发送 chip — 图片出缩略图', () => {
-  test('ThreadComposer：图片附件的 chip 渲染缩略图 <img>（src = 该 File 的 objectURL）', async () => {
+  test('图片附件的 chip 渲染缩略图 <img>（src = 该 File 的 objectURL）', async () => {
     stubChatFetch()
     const { created } = stubObjectUrls()
     const { container } = renderComposer()
@@ -187,7 +186,7 @@ describe('composer 待发送 chip — 图片出缩略图', () => {
     expect(chip.querySelector('.lucide-paperclip')).toBeNull()
   })
 
-  test('ThreadComposer：非图片附件仍是回形针药丸，不塞 <img>', async () => {
+  test('非图片附件仍是回形针药丸，不塞 <img>', async () => {
     stubChatFetch()
     const { created } = stubObjectUrls()
     const { container } = renderComposer()
@@ -204,26 +203,6 @@ describe('composer 待发送 chip — 图片出缩略图', () => {
     expect(container.querySelector('.lucide-paperclip')).toBeTruthy()
     // 非图片连 objectURL 都不该创建（不为一个 zip 占着 blob）
     expect(created).toHaveLength(0)
-  })
-
-  test('AgentComposer：共用同一份 chip → 通用面的图片 chip 同样出缩略图', async () => {
-    stubChatFetch()
-    const { created } = stubObjectUrls()
-    const { container } = renderComposer(<AgentComposer />)
-    await waitFor(() =>
-      expect(capturedAui!.thread().getState().capabilities.attachments).toBe(true)
-    )
-
-    await act(async () => {
-      await capturedAui!.composer().addAttachment(pngFile('agent.png'))
-    })
-
-    await waitFor(() => {
-      const img = container.querySelector('img')
-      expect(img).toBeTruthy()
-      expect(img!.getAttribute('src')).toBe(created[0])
-    })
-    expect(screen.queryByText('agent.png')).not.toBeNull()
   })
 
   test('移除附件 → 该 chip 的 objectURL 被 revoke（不泄漏 blob）', async () => {

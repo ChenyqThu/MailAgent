@@ -5,6 +5,7 @@
 //
 // 按键都挂在卡片和牌堆自己的根节点上，多张卡时只作用于焦点所在的那一张。
 
+import { $setSelection, type LexicalEditor } from 'lexical'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { matchesKeymap, useKeymapPresence } from '@shared/hooks/useKeymapShortcut'
@@ -62,6 +63,19 @@ function mayTakeFocus(card: HTMLElement): boolean {
   )
 }
 
+/**
+ * 把焦点从输入框移到卡片。Lexical 输入框自己记着光标，网页的选区也还留在里面：之后任何一次更新
+ * 只要看到光标在、焦点不在，它就会把焦点要回去。所以两处的光标一起放下；再点进或移回输入框时会重新建立。
+ */
+function takeFocus(card: HTMLElement): void {
+  const from = document.activeElement
+  card.focus({ preventScroll: true })
+  const editor = (from as { __lexicalEditor?: LexicalEditor | null } | null)?.__lexicalEditor
+  if (!editor) return
+  editor.update(() => $setSelection(null), { discrete: true })
+  window.getSelection()?.removeAllRanges()
+}
+
 /** 待批准卡片的根节点属性。`approvalKey` 换一个值就是换了一条审批；null = 不在等批准。 */
 export function useApprovalCard(
   approvalKey: string | null,
@@ -83,7 +97,7 @@ export function useApprovalCard(
   useLayoutEffect(() => {
     const card = ref.current
     if (approvalKey === null || card === null) return
-    if (mayTakeFocus(card)) card.focus({ preventScroll: true })
+    if (mayTakeFocus(card)) takeFocus(card)
     return () => {
       if (!focusInside.current) return
       handoffThread = threadOf(card)

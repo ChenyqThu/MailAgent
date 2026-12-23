@@ -225,8 +225,16 @@ export function ToastContainer(): React.ReactElement | null {
       ref={listRef}
       aria-live="polite"
       aria-atomic="false"
-      onMouseOver={(event) => {
+      onMouseMove={(event) => {
         hoveredIdRef.current = toastIdAt(event.target)
+        syncPaused()
+      }}
+      // 提示出现在不动的指针下面时，浏览器也发 mouseover，那不算悬停，否则它一直不消失。
+      // 只有一种情况要认：正悬停的那条关掉了，下面更早的一条补到指针底下。
+      onMouseOver={(event) => {
+        const id = toastIdAt(event.target)
+        if (id === null || hoveredIdRef.current === null || id > hoveredIdRef.current) return
+        hoveredIdRef.current = id
         syncPaused()
       }}
       onMouseLeave={() => {

@@ -81,7 +81,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ connector: connectorApi, chat: chatApi })
 }))
 
-// 「＋」那一面要读线程能不能加附件；这里不搭 runtime，直接给。
+// 「＋」要读线程能不能加附件；这里不搭 runtime，直接给。
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
   useAuiState: (select: (s: unknown) => unknown) =>
@@ -148,29 +148,25 @@ const TOOLS: ConnectorToolSummary[] = [
 ]
 
 const LABEL = 'chat.connectors.label'
-const TOOLS_LABEL = 'chat.tools.label'
+const TOOLS_LABEL = 'chat.composer.plus'
 const ENABLE_SWITCH = 'settings.connectors.enabled · Notion'
 
-function renderUi(variant: 'icon' | 'chip' = 'icon') {
+function renderUi() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(
-    createElement(
-      QueryClientProvider,
-      { client: qc },
-      createElement(ComposerToolsMenu, { variant })
-    )
+    createElement(QueryClientProvider, { client: qc }, createElement(ComposerToolsMenu))
   )
 }
 
-/** 打开滑块菜单（一级）。菜单恒在，所以这一步永远成立。 */
-async function openToolsMenu(name = TOOLS_LABEL): Promise<void> {
-  fireEvent.click(await screen.findByRole('button', { name }))
-  await screen.findByRole('menu', { name })
+/** 打开「＋」菜单（一级）。菜单恒在，所以这一步永远成立。 */
+async function openToolsMenu(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: TOOLS_LABEL }))
+  await screen.findByRole('menu', { name: TOOLS_LABEL })
 }
 
-/** 滑块 →「外部连接」→ 二级面板。 */
-async function openPanel(name = TOOLS_LABEL): Promise<void> {
-  await openToolsMenu(name)
+/** 「＋」→「外部连接」→ 二级面板。 */
+async function openPanel(): Promise<void> {
+  await openToolsMenu()
   fireEvent.click(await screen.findByRole('menuitem', { name: LABEL }))
   await screen.findByRole('dialog', { name: LABEL })
 }
@@ -227,12 +223,6 @@ describe('ConnectorQuickPanel — 显隐三态', () => {
     fireEvent.click(screen.getByRole('button', { name: 'chat.composer.back' }))
     expect(screen.getByRole('menu', { name: TOOLS_LABEL })).toBeTruthy()
     expect(screen.queryByRole('dialog', { name: LABEL })).toBeNull()
-  })
-
-  test('chip 变体同一套菜单（AgentComposer 落点）', async () => {
-    renderUi('chip')
-    await openPanel('chat.composer.plus')
-    expect(screen.getByText('Notion')).toBeTruthy()
   })
 
   // 🔴 check-WP6 修：从二级面板**用触发器**关掉再点开，必须回到一级菜单。原实现的触发器走裸

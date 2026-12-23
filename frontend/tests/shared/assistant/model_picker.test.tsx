@@ -3,8 +3,7 @@
 // ModelPicker — 两个 composer 共用的模型选择器（task 08-04 WP2 / chat-ui W8）。
 //
 // 覆盖的契约（每条都是「改错了用户会中招」的那种）：
-//   1. **双 variant 一份实现**：icon（邮件面）与 chip（agent 面）渲染同一份菜单内容。
-//      这条正是收编 ComposerModelPicker / AgentModelPicker 的理由——两份漂移过一次。
+//   1. **触发按钮**写当前模型的名字；名字长时收成省略号，不撑开工具条。
 //   2. **值仍是完整 providerRef**：菜单里显示的是 displayName（人话），点下去回调必须拿到
 //      `providerId:modelId` 全串。显示与取值搞混 = 发给 gateway 的模型 id 直接失效。
 //   3. **一家厂商一格**：图标栏按模型属于哪一家分，切厂商只换右边的列表；只有一家时没有图标栏。
@@ -25,7 +24,7 @@ import i18n from '@shared/i18n'
 import { AnthropicColorIcon, OpenAiIcon } from '@shared/components/icons/providers/brandIcons'
 import type { ProviderIconRender } from '@shared/components/icons/providers/providerIconMap'
 import { ModelPicker } from '@shared/assistant/components/ModelPicker'
-import { ThreadComposer } from '@shared/assistant/components/composer'
+import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { AI_TAB_ANCHOR_IDS, llmProviderAnchorId } from '@shared/components/settings/aiTabAnchors'
@@ -143,24 +142,18 @@ const TWO_PROVIDERS: ComposerModelOption[] = [
   })
 ]
 
-function openMenu(variant: 'icon' | 'chip'): void {
+function openMenu(): void {
   fireEvent.click(screen.getByLabelText(i18n.t('chat.composer.model')))
-  expect(variant).toBeTruthy()
 }
 
 const tab = (name: string): HTMLElement => screen.getByRole('tab', { name })
 const rowTexts = (): (string | null)[] =>
   screen.getAllByRole('menuitemradio').map((r) => r.querySelector('[title]')!.textContent)
 
-describe('ModelPicker — 双 variant 一份实现', () => {
-  test.each(['icon', 'chip'] as const)('%s variant: 同一份厂商栏 + 服务商小标题', (variant) => {
-    render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-        variant={variant}
-      />
-    )
-    openMenu(variant)
+describe('ModelPicker — 触发按钮和厂商栏', () => {
+  test('厂商栏 + 服务商小标题', () => {
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />)
+    openMenu()
     expect(screen.getAllByRole('tab')).toHaveLength(2)
     // 打开时停在当前模型的那家。
     expect(tab('Anthropic').getAttribute('aria-selected')).toBe('true')
@@ -171,20 +164,15 @@ describe('ModelPicker — 双 variant 一份实现', () => {
     expect(rowTexts()).toEqual(['GPT-5.5'])
   })
 
-  test('chip variant 的触发器显示当前模型的 displayName（不是裸 ref）', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-        variant="chip"
-      />
-    )
+  test('触发器显示当前模型的 displayName（不是裸 ref）', () => {
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />)
     expect(screen.getByLabelText(i18n.t('chat.composer.model')).textContent).toContain(
       'Claude Sonnet 4.6'
     )
   })
 
   test('零模型 → 整个入口不渲染（不占 composer 的位）', () => {
-    const { container } = render(<ModelPicker controls={controlsFor([], null)} variant="icon" />)
+    const { container } = render(<ModelPicker controls={controlsFor([], null)} />)
     expect(container.innerHTML).toBe('')
   })
 
@@ -192,7 +180,7 @@ describe('ModelPicker — 双 variant 一份实现', () => {
   // happy-dom 不排版（getBoundingClientRect 恒 0），验不了真实溢出，机械化验两件事：
   // ①触发器有 `min-w-0`（没有它，flex 布局按钮会保留 max-content 宽度不跟着收缩）
   // ②内部文字仍是 `truncate` + 有界 `max-w`（省略号靠这个生效，不是靠字符串截断）。
-  test('chip variant 触发器：长模型名下 min-w-0 + truncate 齐全（防撑爆浮窗工具条）', () => {
+  test('触发器：长模型名下 min-w-0 + truncate 齐全（防撑爆浮窗工具条）', () => {
     const LONG_NAME = 'Claude Opus 4.8 Extended Thinking Preview (2026-08-13 build)'
     render(
       <ModelPicker
@@ -200,7 +188,6 @@ describe('ModelPicker — 双 variant 一份实现', () => {
           [option({ ref: 'anthropic:x', displayName: LONG_NAME })],
           'anthropic:x'
         )}
-        variant="chip"
       />
     )
     const trigger = screen.getByLabelText(i18n.t('chat.composer.model'))
@@ -220,10 +207,9 @@ describe('ModelPicker — 选中值仍是完整 providerRef', () => {
     render(
       <ModelPicker
         controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6', onModelChange)}
-        variant="chip"
       />
     )
-    openMenu('chip')
+    openMenu()
     fireEvent.click(tab('OpenAI'))
     fireEvent.click(screen.getByText('GPT-5.5'))
     expect(onModelChange).toHaveBeenCalledTimes(1)
@@ -232,15 +218,12 @@ describe('ModelPicker — 选中值仍是完整 providerRef', () => {
 
   test('点了模型弹层不关，勾选和触发按钮马上跟着变', () => {
     const { rerender } = render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-        variant="chip"
-      />
+      <ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />
     )
-    openMenu('chip')
+    openMenu()
     fireEvent.click(tab('OpenAI'))
     fireEvent.click(screen.getByText('GPT-5.5'))
-    rerender(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'openai:gpt-5.5')} variant="chip" />)
+    rerender(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'openai:gpt-5.5')} />)
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(screen.getByRole('menuitemradio').getAttribute('aria-checked')).toBe('true')
     expect(document.querySelector('[data-composer-picker="model"]')!.textContent).toContain(
@@ -249,8 +232,8 @@ describe('ModelPicker — 选中值仍是完整 providerRef', () => {
   })
 
   test('当前项 aria-checked，其余不 checked', () => {
-    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'openai:gpt-5.5')} variant="chip" />)
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'openai:gpt-5.5')} />)
+    openMenu()
     const rows = screen.getAllByRole('menuitemradio')
     const checked = rows.filter((r) => r.getAttribute('aria-checked') === 'true')
     expect(checked).toHaveLength(1)
@@ -266,10 +249,9 @@ describe('ModelPicker — 分组只在多 provider 时出现', () => {
           [option({ ref: 'claude-sonnet-4-6' }), option({ ref: 'gpt-5.5' })],
           'claude-sonnet-4-6'
         )}
-        variant="icon"
       />
     )
-    openMenu('icon')
+    openMenu()
     // 只有一家：没有图标栏，也没有 'default（主网关）' 小标题。
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByText(i18n.t('settings.providers.group.default'))).toBeNull()
@@ -283,10 +265,9 @@ describe('ModelPicker — 分组只在多 provider 时出现', () => {
           [option({ ref: 'claude-sonnet-4-6' }), option({ ref: 'zhipu:glm-4.6' })],
           'claude-sonnet-4-6'
         )}
-        variant="icon"
       />
     )
-    openMenu('icon')
+    openMenu()
     // 目录里查不到厂商时图标栏的那一格也用服务商的名字。
     expect(screen.getByText(i18n.t('settings.providers.group.default'))).toBeTruthy()
     fireEvent.click(tab('zhipu'))
@@ -299,10 +280,9 @@ describe('ModelPicker — 能力与上下文长度', () => {
     render(
       <ModelPicker
         controls={controlsFor([option({ ref: 'anthropic:x', capabilities: null })], 'anthropic:x')}
-        variant="icon"
       />
     )
-    openMenu('icon')
+    openMenu()
     expect(screen.queryByLabelText(i18n.t('settings.providers.models.cap.vision'))).toBeNull()
     expect(screen.queryByLabelText(i18n.t('settings.providers.models.cap.tools'))).toBeNull()
     expect(screen.queryByLabelText(i18n.t('settings.providers.models.cap.reasoning'))).toBeNull()
@@ -316,10 +296,9 @@ describe('ModelPicker — 能力与上下文长度', () => {
           [option({ ref: 'anthropic:x', capabilities, catalogMeta: meta({ capabilities }) })],
           'anthropic:x'
         )}
-        variant="icon"
       />
     )
-    openMenu('icon')
+    openMenu()
     const row = screen.getByRole('menuitemradio')
     expect(row.textContent).toBe('x')
     // 键盘走到这一行也出卡，和鼠标悬停一样。
@@ -346,10 +325,9 @@ describe('ModelPicker — 能力与上下文长度', () => {
           ],
           'a:with'
         )}
-        variant="icon"
       />
     )
-    openMenu('icon')
+    openMenu()
     expect(screen.getByText('200K')).toBeTruthy()
     const withoutRow = screen
       .getAllByRole('menuitemradio')
@@ -367,10 +345,9 @@ describe('ModelPicker — 能力与上下文长度', () => {
           ],
           'a:m'
         )}
-        variant="icon"
       />
     )
-    openMenu('icon')
+    openMenu()
     expect(screen.getByText('1M')).toBeTruthy()
     expect(screen.getByText('1.1M')).toBeTruthy()
   })
@@ -378,13 +355,8 @@ describe('ModelPicker — 能力与上下文长度', () => {
 
 describe('ModelPicker — 孤儿当前值', () => {
   test('当前模型不在启用列表里时仍作为一行出现并标「（未启用）」', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-opus-4-8')}
-        variant="chip"
-      />
-    )
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-opus-4-8')} />)
+    openMenu()
     const rows = screen.getAllByRole('menuitemradio')
     expect(rows).toHaveLength(2)
     const notEnabled = i18n.t('settings.ai.enabledModels.notEnabled')
@@ -399,13 +371,8 @@ describe('ModelPicker — 孤儿当前值', () => {
   })
 
   test('孤儿不影响启用列表本身（归到同一家，不新开一格也不新开一组）', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-opus-4-8')}
-        variant="chip"
-      />
-    )
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-opus-4-8')} />)
+    openMenu()
     expect(screen.getAllByRole('tab')).toHaveLength(2)
     expect(screen.getAllByText('Anthropic')).toHaveLength(1)
   })
@@ -462,8 +429,8 @@ describe('ModelPicker — 🔴 厂商 logo 按「模型属于哪一家」，不�
   }
 
   test('protocol=anthropic 的中转下，搜索结果里 GPT 行打 OpenAI、claude 行仍打 Anthropic', () => {
-    render(<ModelPicker controls={controlsFor(RELAY, 'default:claude-opus-5')} variant="icon" />)
-    openMenu('icon')
+    render(<ModelPicker controls={controlsFor(RELAY, 'default:claude-opus-5')} />)
+    openMenu()
     search('5')
     // 搜索跨全部厂商，图标栏收起来。
     expect(screen.queryByRole('tablist')).toBeNull()
@@ -474,8 +441,8 @@ describe('ModelPicker — 🔴 厂商 logo 按「模型属于哪一家」，不�
   })
 
   test('图标栏按模型属于哪一家分格：同一家的模型来自几个服务商时，列表里按服务商分组', () => {
-    render(<ModelPicker controls={controlsFor(RELAY, 'default:claude-opus-5')} variant="icon" />)
-    openMenu('icon')
+    render(<ModelPicker controls={controlsFor(RELAY, 'default:claude-opus-5')} />)
+    openMenu()
     expect(screen.getAllByRole('tab').map((t) => t.getAttribute('aria-label'))).toEqual([
       'Anthropic',
       'OpenAI'
@@ -488,21 +455,16 @@ describe('ModelPicker — 🔴 厂商 logo 按「模型属于哪一家」，不�
     expect(screen.getByText('OpenAI-crs')).toBeTruthy()
   })
 
-  // 🔴 **两个 variant 都验**：两个触发器是各写一遍的 JSX（本文件契约 1 —— 它们漂移过一次），
-  // 只验 chip 时把 icon 那份的 catalogProviderId 删掉能一路全绿（实测）。而 icon 恰是邮件面用的。
-  test.each(['icon', 'chip'] as const)(
-    '%s 触发器上的 logo 跟着当前模型走（不是跟着它挂在哪个 provider 下）',
-    (variant) => {
-      render(<ModelPicker controls={controlsFor(RELAY, 'default:gpt-5.5')} variant={variant} />)
-      const trigger = screen.getByLabelText(i18n.t('chat.composer.model'))
-      expect(svgOf(trigger)).toBe(iconMarkup(OpenAiIcon))
-      expect(svgOf(trigger)).not.toBe(iconMarkup(AnthropicColorIcon))
-    }
-  )
+  test('触发器上的 logo 跟着当前模型走（不是跟着它挂在哪个 provider 下）', () => {
+    render(<ModelPicker controls={controlsFor(RELAY, 'default:gpt-5.5')} />)
+    const trigger = screen.getByLabelText(i18n.t('chat.composer.model'))
+    expect(svgOf(trigger)).toBe(iconMarkup(OpenAiIcon))
+    expect(svgOf(trigger)).not.toBe(iconMarkup(AnthropicColorIcon))
+  })
 
   test('组标题：全组同一家才采纳目录厂商；混装组落回 provider 自己的 protocol', () => {
-    render(<ModelPicker controls={controlsFor(RELAY, 'default:claude-opus-5')} variant="icon" />)
-    openMenu('icon')
+    render(<ModelPicker controls={controlsFor(RELAY, 'default:claude-opus-5')} />)
+    openMenu()
     fireEvent.click(tab('OpenAI'))
     // 「OpenAI-crs」组只有 OpenAI 模型 → 组标题也出 OpenAI（改动前是灰 Cpu，与底下的行自相矛盾）。
     const openaiHeader = screen.getByText('OpenAI-crs').closest('div')
@@ -517,8 +479,8 @@ describe('ModelPicker — 🔴 厂商 logo 按「模型属于哪一家」，不�
     // 一致才采纳」给出的答案**一样**（实测把 every(...) 改成取第一行，上面那条仍全绿）。
     // 故两种行序各渲一遍 —— 无论 claude 在前还是 gpt 在前，混装组标题都必须是 protocol 兜底。
     for (const opts of [RELAY, [RELAY[1], RELAY[0], RELAY[2]]]) {
-      render(<ModelPicker controls={controlsFor(opts, 'default:claude-opus-5')} variant="icon" />)
-      openMenu('icon')
+      render(<ModelPicker controls={controlsFor(opts, 'default:claude-opus-5')} />)
+      openMenu()
       const relayHeader = screen.getByText('Anthropic-crs').closest('div')
       expect(svgOf(relayHeader)).toBe(iconMarkup(AnthropicColorIcon))
       expect(svgOf(relayHeader)).not.toBe(iconMarkup(OpenAiIcon))
@@ -530,8 +492,8 @@ describe('ModelPicker — 🔴 厂商 logo 按「模型属于哪一家」，不�
     // `catalogProviderId` 是**可选** prop：哪个消费点漏传都只是静默退回旧的错图标，
     // TS 不报错。这条专盯 ModelDetailCard —— 实测把那一行删掉，其余用例全绿。
     // 卡的页脚就印着「来源：OpenAI」，头上打 Anthropic 标是当场自相矛盾。
-    render(<ModelPicker controls={controlsFor(RELAY, 'default:claude-opus-5')} variant="chip" />)
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(RELAY, 'default:claude-opus-5')} />)
+    openMenu()
     fireEvent.click(tab('OpenAI'))
     fireEvent.mouseEnter(rowNamed('GPT-5.5')!)
     const card = screen.getByTestId('model-detail-card')
@@ -543,13 +505,8 @@ describe('ModelPicker — 🔴 厂商 logo 按「模型属于哪一家」，不�
 
 describe('ModelPicker — hover 能力卡', () => {
   test('hover 一行 → 出卡；卡里有全名/上下文/最大输出/能力/定价/来源', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-        variant="chip"
-      />
-    )
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />)
+    openMenu()
     expect(screen.queryByTestId('model-detail-card')).toBeNull()
     const row = screen
       .getAllByRole('menuitemradio')
@@ -575,13 +532,8 @@ describe('ModelPicker — hover 能力卡', () => {
   })
 
   test('🔴 目录未命中的行（catalogMeta=null）hover 不出卡（静默降级，不摆空卡）', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-        variant="chip"
-      />
-    )
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />)
+    openMenu()
     fireEvent.click(tab('OpenAI'))
     const row = screen
       .getAllByRole('menuitemradio')
@@ -603,10 +555,9 @@ describe('ModelPicker — hover 能力卡', () => {
           ],
           'relay:claude-opus-5[1m]'
         )}
-        variant="chip"
       />
     )
-    openMenu('chip')
+    openMenu()
     fireEvent.mouseEnter(screen.getAllByRole('menuitemradio')[0])
     expect(screen.getByTestId('model-detail-card').textContent).toContain(
       i18n.t('chat.composer.modelCard.inferred', { id: 'claude-opus-5' })
@@ -614,13 +565,8 @@ describe('ModelPicker — hover 能力卡', () => {
   })
 
   test('弹层关闭时卡跟着消失（卡在 body 上，弹层没了它不会自己走）', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-        variant="chip"
-      />
-    )
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />)
+    openMenu()
     fireEvent.mouseEnter(
       screen.getAllByRole('menuitemradio').find((r) => r.textContent?.includes('Sonnet'))!
     )
@@ -632,13 +578,8 @@ describe('ModelPicker — hover 能力卡', () => {
 
 describe('ModelPicker — 组标题齿轮深链', () => {
   test('点齿轮 → 跳到设置的模型服务商页，并优先滚到这一家 provider 的卡（找不到才退到整区）', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-        variant="chip"
-      />
-    )
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />)
+    openMenu()
     fireEvent.click(tab('OpenAI'))
     fireEvent.click(
       screen.getByLabelText(i18n.t('chat.composer.modelProviderSettings', { name: 'OpenAI' }))
@@ -664,8 +605,8 @@ describe('ModelPicker — 打开时滚到选中项', () => {
       seen.push([this.textContent, arg])
     } as typeof orig
     try {
-      render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'openai:gpt-5.5')} variant="chip" />)
-      openMenu('chip')
+      render(<ModelPicker controls={controlsFor(TWO_PROVIDERS, 'openai:gpt-5.5')} />)
+      openMenu()
       expect(seen).toHaveLength(1)
       expect(String((seen[0] as [string])[0])).toContain('GPT-5.5')
     } finally {
@@ -676,14 +617,11 @@ describe('ModelPicker — 打开时滚到选中项', () => {
 
 // 弹层锚在工具条整行的右缘（包裹层不能 relative），最宽 100%：窄侧栏里不会被裁掉。
 describe('ModelPicker — 右组布局红线', () => {
-  test.each(['icon', 'chip'] as const)('%s：弹层锚在整行右缘，不锚自己的触发器', (variant) => {
+  test('弹层锚在整行右缘，不锚自己的触发器', () => {
     const { container } = render(
-      <ModelPicker
-        controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-        variant={variant}
-      />
+      <ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />
     )
-    openMenu(variant)
+    openMenu()
     const classes = screen.getByRole('dialog').className.split(/\s+/)
     expect(classes).toEqual(expect.arrayContaining(['absolute', 'right-0', 'max-w-full']))
     expect(classes).not.toContain('left-0')
@@ -692,7 +630,7 @@ describe('ModelPicker — 右组布局红线', () => {
     )
   })
 
-  test('🔴 位置前提：在真的 ThreadComposer 里，模型钮在右组、发送钮之前', async () => {
+  test('🔴 位置前提：在真的输入框里，模型钮在右组、发送钮之前', async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
     render(
       <QueryClientProvider client={qc}>
@@ -700,14 +638,14 @@ describe('ModelPicker — 右组布局红线', () => {
           <ChatComposerControlsProvider
             value={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
           >
-            <ThreadComposer />
+            <AgentComposer />
           </ChatComposerControlsProvider>
         </AiSdkRuntimeProvider>
       </QueryClientProvider>
     )
     const trigger = await screen.findByLabelText(i18n.t('chat.composer.model'))
     // 弹层贴着整行的右缘，触发器要挨着发送钮（右组倒数第二），两者才对得上。
-    const group = trigger.closest('div.ml-auto')
+    const group = trigger.closest('div.gap-0\\.5')
     expect(group).toBeTruthy()
     const buttons = Array.from(group!.querySelectorAll('button'))
     expect(buttons.indexOf(trigger as HTMLButtonElement)).toBe(buttons.length - 2)
@@ -720,7 +658,7 @@ describe('ModelPicker — disabled 态', () => {
       ...controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6'),
       modelPickerDisabled: true
     }
-    render(<ModelPicker controls={controls} variant="icon" />)
+    render(<ModelPicker controls={controls} />)
     fireEvent.click(screen.getByLabelText(i18n.t('chat.composer.model')))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -732,10 +670,9 @@ describe('ModelPicker — 键盘与筛选', () => {
     render(
       <ModelPicker
         controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6', onModelChange)}
-        variant="chip"
       />
     )
-    openMenu('chip')
+    openMenu()
     const filter = screen.getByLabelText(i18n.t('chat.composer.modelFilter'))
     await waitFor(() => expect(document.activeElement).toBe(filter))
     fireEvent.change(filter, { target: { value: 'gpt' } })
@@ -750,10 +687,9 @@ describe('ModelPicker — 键盘与筛选', () => {
     render(
       <ModelPicker
         controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6', onModelChange)}
-        variant="chip"
       />
     )
-    openMenu('chip')
+    openMenu()
     const filter = screen.getByLabelText(i18n.t('chat.composer.modelFilter'))
     fireEvent.change(filter, { target: { value: '没有这个模型' } })
     expect(screen.getByText('没有匹配的模型')).toBeTruthy()
@@ -768,8 +704,8 @@ describe('ModelPicker — 键盘与筛选', () => {
       option({ ref: 'openai:gpt-5.5', providerLabel: 'OpenAI', displayName: 'GPT-5.5' }),
       option({ ref: 'gpt-4o', displayName: 'GPT-4o' })
     ]
-    render(<ModelPicker controls={controlsFor(models, null, onModelChange)} variant="chip" />)
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(models, null, onModelChange)} />)
+    openMenu()
     const filter = screen.getByLabelText(i18n.t('chat.composer.modelFilter'))
     await waitFor(() => expect(document.activeElement).toBe(filter))
     fireEvent.change(filter, { target: { value: 'gpt' } })
@@ -784,7 +720,7 @@ describe('ModelPicker — 键盘与筛选', () => {
   ]
 
   test('↓ 从筛选框进列表、在行间移动；没有输入框时 Esc 关闭后焦点回到触发按钮', async () => {
-    render(<ModelPicker controls={controlsFor(THREE_IN_ONE, 'openai:gpt-5.5')} variant="icon" />)
+    render(<ModelPicker controls={controlsFor(THREE_IN_ONE, 'openai:gpt-5.5')} />)
     const trigger = screen.getByLabelText(i18n.t('chat.composer.model'))
     fireEvent.click(trigger)
     const filter = screen.getByLabelText(i18n.t('chat.composer.modelFilter'))
@@ -801,13 +737,8 @@ describe('ModelPicker — 键盘与筛选', () => {
   })
 
   test('图标栏：↑↓ 切厂商，→ 进列表，← 回到图标栏', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(THREE_IN_ONE, 'anthropic:claude-sonnet-4-6')}
-        variant="chip"
-      />
-    )
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(THREE_IN_ONE, 'anthropic:claude-sonnet-4-6')} />)
+    openMenu()
     tab('Anthropic').focus()
     fireEvent.keyDown(tab('Anthropic'), { key: 'ArrowDown' })
     expect(document.activeElement).toBe(tab('OpenAI'))
@@ -830,13 +761,10 @@ describe('ModelPicker — 键盘与筛选', () => {
     render(
       <form>
         <textarea aria-label="draft" />
-        <ModelPicker
-          controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')}
-          variant="chip"
-        />
+        <ModelPicker controls={controlsFor(TWO_PROVIDERS, 'anthropic:claude-sonnet-4-6')} />
       </form>
     )
-    openMenu('chip')
+    openMenu()
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByLabelText(i18n.t('chat.composer.modelFilter'))
@@ -847,13 +775,8 @@ describe('ModelPicker — 键盘与筛选', () => {
   })
 
   test('切厂商时列表区的高度不变', () => {
-    render(
-      <ModelPicker
-        controls={controlsFor(THREE_IN_ONE, 'anthropic:claude-sonnet-4-6')}
-        variant="chip"
-      />
-    )
-    openMenu('chip')
+    render(<ModelPicker controls={controlsFor(THREE_IN_ONE, 'anthropic:claude-sonnet-4-6')} />)
+    openMenu()
     const height = (): string => screen.getByRole('menu').parentElement!.style.height
     const before = height()
     expect(Number.parseInt(before)).toBeGreaterThan(0)

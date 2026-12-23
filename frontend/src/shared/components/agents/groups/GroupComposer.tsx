@@ -565,7 +565,6 @@ function GroupComposerBody({
         }}
       >
         <ComposerFrame
-          controls={null}
           disabled={disabled}
           aria-disabled={disabled}
           chipRowClassName="px-1.5"
@@ -591,7 +590,7 @@ function GroupComposerBody({
             )}
           />
           <div className="flex items-center gap-1">
-            {/* 「+」= 附件入口（不给 mention 项：群的 @ 在正文里）。 */}
+            {/* 「+」= 附件入口（群的 @ 在正文里）。 */}
             <ComposerPlusMenu />
             {/* 禁用的按钮收不到悬停，提示挂在外层。 */}
             <HoverTip

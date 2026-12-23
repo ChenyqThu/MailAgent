@@ -32,9 +32,8 @@ export interface ChatComposerControls {
   modelPickerDisabled: boolean
   /** P1-2 (07-15 codex r1) — hard-disable SENDING while an approval decide → server-side resume
    *  holds this session's run lease (a send would 409 E_RUN_ACTIVE). codex r2 [D] — consumed as
-   *  the composer's real submit gate, not just the Send button: Input disabled + Root submit
-   *  preventDefault (ThreadComposer), Lexical submitMode 'none' + slash execute guard
-   *  (AgentComposer), quick-action Suggestion disabled (AgentQuickActions). codex r2 [E] — the
+   *  the composer's real submit gate, not just the Send button: Lexical submitMode 'none' +
+   *  slash execute guard (AgentComposer), quick-action Suggestion disabled (AgentQuickActions). codex r2 [E] — the
    *  value is session-scoped by useApprovalDecideBusy (only the deciding session is fenced).
    *  Optional: absent/undefined → byte-identical to the pre-P1-2 composer. */
   sendDisabled?: boolean

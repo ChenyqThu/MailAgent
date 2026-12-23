@@ -21,7 +21,6 @@ import { useAISDKRuntime } from '@assistant-ui/react-ai-sdk'
 import i18n from '@shared/i18n'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
-import { ThreadComposer } from '@shared/assistant/components/composer'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 
 beforeAll(async () => {
@@ -150,153 +149,6 @@ async function typeIntoComposer(text: string): Promise<void> {
 
 // 🔴 running 档只证「Enter / 按钮确实入队」——「没有真发」在这一档是恒绿的（库自己就把发送关了），
 // 真发的风险全在 isRunning 为假的那一档（待决审批 / 后台 run），见每个 describe 末尾那两条。
-describe('ThreadComposer —— 运行中 Enter / 发送键入队（弹出窗场地）', () => {
-  test('running + 排队模式：Enter 走入队、清空输入', async () => {
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    render(
-      <Harness
-        status="streaming"
-        sendMessage={vi.fn(async () => {})}
-        controls={{ ...QUEUE_ON, onEnqueueQueuedInput }}
-      >
-        <ThreadComposer />
-      </Harness>
-    )
-    await typeIntoComposer('等它跑完再看这条')
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
-
-    fireEvent.keyDown(textarea, { key: 'Enter' })
-
-    expect(onEnqueueQueuedInput).toHaveBeenCalledWith('等它跑完再看这条')
-    await flushTapStore()
-    expect(capturedAui!.composer().getState().text).toBe('')
-  })
-
-  test('running + 排队模式：Shift+Enter 不入队（仍是换行）', async () => {
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    render(
-      <Harness
-        status="streaming"
-        sendMessage={vi.fn(async () => {})}
-        controls={{ ...QUEUE_ON, onEnqueueQueuedInput }}
-      >
-        <ThreadComposer />
-      </Harness>
-    )
-    await typeIntoComposer('换行不发')
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', shiftKey: true })
-    expect(onEnqueueQueuedInput).not.toHaveBeenCalled()
-  })
-
-  test('running + 排队模式：停止键旁有发送键，点击入队', async () => {
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    render(
-      <Harness
-        status="streaming"
-        sendMessage={vi.fn(async () => {})}
-        controls={{ ...QUEUE_ON, onEnqueueQueuedInput }}
-      >
-        <ThreadComposer />
-      </Harness>
-    )
-    await typeIntoComposer('点按钮也要能发')
-    expect(screen.getByRole('button', { name: i18n.t('chat.composer.stop') })).toBeTruthy()
-    const send = sendButtons()
-    expect(send).toHaveLength(1)
-
-    fireEvent.click(send[0]!)
-    expect(onEnqueueQueuedInput).toHaveBeenCalledWith('点按钮也要能发')
-  })
-
-  test('running 但非排队场地：只有停止键，Enter 不入队（现状不变）', async () => {
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    render(
-      <Harness
-        status="streaming"
-        sendMessage={vi.fn(async () => {})}
-        controls={{ queuedInputEnabled: false, queueModeActive: false, onEnqueueQueuedInput }}
-      >
-        <ThreadComposer />
-      </Harness>
-    )
-    await typeIntoComposer('这条不该进队列')
-    expect(screen.getByRole('button', { name: i18n.t('chat.composer.stop') })).toBeTruthy()
-    expect(sendButtons()).toHaveLength(0)
-
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
-    expect(onEnqueueQueuedInput).not.toHaveBeenCalled()
-  })
-
-  test('排队模式但没有前台流（待决审批 / 后台 run）：Enter 入队，不真发', async () => {
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    const sendMessage = vi.fn(async () => {})
-    render(
-      <Harness
-        status="ready"
-        sendMessage={sendMessage}
-        controls={{ ...QUEUE_ON, onEnqueueQueuedInput }}
-      >
-        <ThreadComposer />
-      </Harness>
-    )
-    await typeIntoComposer('审批还没决，先排着')
-
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
-
-    expect(onEnqueueQueuedInput).toHaveBeenCalledWith('审批还没决，先排着')
-    await flushTapStore()
-    expect(sendMessage).not.toHaveBeenCalled()
-  })
-
-  // R1 —— `ComposerPrimitive.Send` 是 type="button" 直调 send()（不提交 form，Root 的 onSubmit
-  // 拦不住），所以排队模式下它一颗都不能渲染：这一档 isRunning 为假，它可点且真发。
-  test('排队模式但没有前台流：发送位只有入队键，点击不真发', async () => {
-    const onEnqueueQueuedInput = vi.fn(async () => true)
-    const sendMessage = vi.fn(async () => {})
-    render(
-      <Harness
-        status="ready"
-        sendMessage={sendMessage}
-        controls={{ ...QUEUE_ON, onEnqueueQueuedInput }}
-      >
-        <ThreadComposer />
-      </Harness>
-    )
-    await typeIntoComposer('点键也只进队列')
-    expect(screen.queryByRole('button', { name: i18n.t('chat.composer.stop') })).toBeNull()
-    const send = sendButtons()
-    expect(send).toHaveLength(1)
-
-    fireEvent.click(send[0]!)
-
-    expect(onEnqueueQueuedInput).toHaveBeenCalledWith('点键也只进队列')
-    await flushTapStore()
-    expect(sendMessage).not.toHaveBeenCalled()
-  })
-
-  // R3 —— sendDisabled（事项对话里的持续状态 / 审批占着 run lease）时 Enter 被守卫拒掉，
-  // 入队键必须一起禁，否则变成「回车被拒、点键却入队」。
-  test('排队模式 + sendDisabled：入队键禁用', async () => {
-    render(
-      <Harness
-        status="ready"
-        sendMessage={vi.fn(async () => {})}
-        controls={{
-          ...QUEUE_ON,
-          sendDisabled: true,
-          onEnqueueQueuedInput: vi.fn(async () => true)
-        }}
-      >
-        <ThreadComposer />
-      </Harness>
-    )
-    await typeIntoComposer('上下文还没解析完')
-    const send = sendButtons()
-    expect(send).toHaveLength(1)
-    expect((send[0] as HTMLButtonElement).disabled).toBe(true)
-  })
-})
-
 describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主场地）', () => {
   test('running + 排队模式：Enter 走入队、清空输入', async () => {
     const onEnqueueQueuedInput = vi.fn(async () => true)
@@ -430,7 +282,7 @@ describe('AgentComposer —— 运行中 Enter / 发送键入队（AI Chat 主�
     expect(sendMessage).not.toHaveBeenCalled()
   })
 
-  // R1 —— 同 ThreadComposer：排队模式下不走库的 send()。
+  // R1 —— 排队模式下不走库的 send()。
   test('排队模式但没有前台流：主按钮是入队，点击不真发', async () => {
     const onEnqueueQueuedInput = vi.fn(async () => true)
     const sendMessage = vi.fn(async () => {})

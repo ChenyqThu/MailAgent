@@ -6,10 +6,11 @@
 // 按钮只调状态机的 undoPending、stopRest（普通作答那条调 undo，和 Z 相同）；「停止其余」只在 canStopRest 为真时出现。
 
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, CircleSlash, Clock, Square, Undo2 } from 'lucide-react'
+import { Check, CircleSlash, Clock, Undo2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { useSharedMotion } from '@shared/agent-activity'
+import { StopIcon } from '@shared/components/icons'
 import { Kbd } from '@shared/components/ui/Kbd'
 import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 import { cn } from '@shared/lib/cn'
@@ -121,7 +122,7 @@ export function UndoBar({
       if (canStop) {
         action = (
           <button type="button" data-undo-action="stop" onClick={onStop} className={ACTION_CLASS}>
-            <Square size={10} className="fill-current" />
+            <StopIcon size={14} />
             {t('decisions.deck.undo.stopRest')}
           </button>
         )

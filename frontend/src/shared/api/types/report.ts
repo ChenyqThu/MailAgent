@@ -174,6 +174,10 @@ export interface ReportMatterItemBlock {
 /** 未知 block 优雅降级（BlockRenderer 渲染 UnknownBlock）。 */
 export interface ReportUnknownBlock {
   type: string
+  /** 报告里原来写的类型；校验没过的块 `type` 是 'invalid'。 */
+  original_type?: string
+  /** 校验没过的原因，英文技术原文，只放进技术详情。 */
+  detail?: string
   [k: string]: unknown
 }
 export type ReportBlock =

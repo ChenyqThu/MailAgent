@@ -189,9 +189,12 @@ export function openActionLabel(
 ): string {
   if (!caps.nativeFiles) return t('library.actions.downloadOriginal')
   const app = openWithApp(file)
-  return app
-    ? t('library.actions.openWith', { app: t(`library.common.app.${app}`) })
-    : t('library.actions.openSystem')
+  if (!app) return t('library.actions.openSystem')
+  const name = { app: t(`library.common.app.${app}`) }
+  // Word、Excel、PowerPoint 在中文里也写英文名，两边要留空格；「预览」「浏览器」不用。
+  return app === 'word' || app === 'excel' || app === 'powerpoint'
+    ? t('library.actions.openWithOffice', name)
+    : t('library.actions.openWith', name)
 }
 
 /** 只有桌面应用做得到的动作（在访达中显示、移到系统废纸篓、添加文件夹）在网页版的禁用原因；桌面端为 null。 */

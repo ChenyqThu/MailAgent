@@ -3,9 +3,10 @@
 // 在场态两态 + 排队，不做五态（服务端无 waiting / resting 语义，红线 1）。
 
 import { useTranslation } from 'react-i18next'
-import { PanelRight, Square, X } from 'lucide-react'
+import { PanelRight, X } from 'lucide-react'
 
 import { cn } from '@shared/lib/cn'
+import { StopIcon } from '@shared/components/icons'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
 import { AgentAvatar } from '../AgentAvatar'
@@ -107,7 +108,7 @@ export function GroupHeader({
               aria-label={t('groupChat.stop')}
               className="grid size-7 place-items-center rounded-md text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg disabled:opacity-40"
             >
-              <Square size={12} strokeWidth={2} fill="currentColor" />
+              <StopIcon size={16} />
             </button>
           </HoverTip>
         )}

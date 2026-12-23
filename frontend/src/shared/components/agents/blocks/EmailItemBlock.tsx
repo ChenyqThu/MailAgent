@@ -1,10 +1,10 @@
-// Extracted from BlockRenderer.tsx — expandable email item card & source link chrome.
+// 报告里的一封邮件：点行在旁边打开原文。
 
 import type React from 'react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ReportEmailItemBlock } from '@shared/api/types'
-import { type RenderCtx, fmtClock, priorityTone, toneColor } from '../lib'
+import { type RenderCtx, priorityTone } from '../lib'
 import { reportFullTime, reportTimeText } from '../reportName'
 import { REPORT_ROW } from './reportRow'
 import { ChevronRight, Sparkles } from '@shared/components/icons'
@@ -18,7 +18,6 @@ import {
   reportBadgeLabel,
   reportPriorityLabel
 } from '@shared/lib/ai_labels'
-import { Badge, Pip, ReportIcon } from '../primitives'
 
 /** priorityTone 只分紧急、重要和其他。 */
 const PRIORITY_TEXT: Record<string, StatusTextTone> = {
@@ -43,14 +42,6 @@ export function EmailItemBlock({
   // 新报告给键，老报告只有中文；两种都按界面语言显示。
   const badges = (block.badge_keys ?? block.badges ?? []).map((b) => reportBadgeLabel(b, t))
   const action = actionTypeLabel(block.ai_action, t)
-  const pad = ctx.dense ? '9px 12px' : '13px 14px'
-  const avatarInitials =
-    (block.sender_name || '?')
-      .replace(/[^\p{L}\p{N}]/gu, '')
-      .slice(0, 2)
-      .toUpperCase() ||
-    block.sender_name?.slice(0, 1) ||
-    '?'
 
   const keyboardProps = {
     onKeyDown: (e: React.KeyboardEvent): void => {
@@ -65,50 +56,16 @@ export function EmailItemBlock({
     }
   }
 
-  if (ctx.rowStyle === 'list') {
-    const meta = [
-      block.priority && (
-        <StatusText key="priority" tone={PRIORITY_TEXT[tone]} icon={null}>
-          {reportPriorityLabel(block.priority, t)}
-        </StatusText>
-      ),
-      block.category && <span key="category">{categoryLabel(block.category, t)}</span>,
-      action && <span key="action">{action}</span>,
-      ...badges.map((b) => <span key={b}>{b}</span>)
-    ].filter(Boolean)
-    return (
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => ctx.onOpenEmail(block)}
-        {...keyboardProps}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        id={`email-${block.internal_id}`}
-        className={cn(REPORT_ROW, 'cursor-default items-center')}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-body text-ink-fg">{block.subject}</div>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 text-aux text-ink-fg-2">
-            <span className="min-w-0 truncate">{block.sender_name}</span>
-            <HoverTip asChild text={reportFullTime(block.time, i18n.language)}>
-              <span className="tabular-nums">{reportTimeText(block.time, t)}</span>
-            </HoverTip>
-            {meta}
-          </div>
-          {showSummary && block.ai_summary && (
-            <p className="mt-1 flex gap-1.5 text-aux text-ink-fg-1">
-              <Sparkles size={13} aria-hidden className="mt-[3.5px] shrink-0 text-ink-fg-2" />
-              <span>{block.ai_summary}</span>
-            </p>
-          )}
-        </div>
-        <SourceLink onClick={(e) => openSource(e, block, ctx)} />
-      </div>
-    )
-  }
-
-  // card style
+  const meta = [
+    block.priority && (
+      <StatusText key="priority" tone={PRIORITY_TEXT[tone]} icon={null}>
+        {reportPriorityLabel(block.priority, t)}
+      </StatusText>
+    ),
+    block.category && <span key="category">{categoryLabel(block.category, t)}</span>,
+    action && <span key="action">{action}</span>,
+    ...badges.map((b) => <span key={b}>{b}</span>)
+  ].filter(Boolean)
   return (
     <div
       role="button"
@@ -118,136 +75,25 @@ export function EmailItemBlock({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       id={`email-${block.internal_id}`}
-      style={{
-        position: 'relative',
-        display: 'block',
-        width: '100%',
-        textAlign: 'left',
-        cursor: 'pointer',
-        padding: pad,
-        borderRadius: 10,
-        overflow: 'hidden',
-        background: 'rgb(var(--ink-2))',
-        border: `1px solid ${hover ? 'rgb(var(--ink-border))' : 'rgb(var(--ink-border-soft))'}`,
-        boxShadow: hover ? 'var(--shadow-raised)' : 'none',
-        transition: 'box-shadow 120ms, border-color 120ms'
-      }}
+      className={cn(REPORT_ROW, 'cursor-default items-center')}
     >
-      {tone === 'critical' && (
-        <span
-          style={{
-            position: 'absolute',
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: 3,
-            background: toneColor('critical')
-          }}
-        />
-      )}
-      <div className="flex" style={{ gap: 11 }}>
-        <span
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-            flexShrink: 0,
-            display: 'grid',
-            placeItems: 'center',
-            fontSize: 12,
-            fontWeight: 600,
-            color: 'rgb(var(--ink-fg-1))',
-            background: 'rgb(var(--ink-4))',
-            // #11 类图片方块用中性低透明描边（ink-fg/0.10 暗亮自动取中性黑白）。
-            border: '1px solid rgb(var(--ink-fg) / 0.10)'
-          }}
-        >
-          {avatarInitials}
-        </span>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="flex items-baseline" style={{ gap: 8 }}>
-            <span
-              style={{
-                fontSize: 14,
-                fontWeight: 600,
-                color: 'rgb(var(--ink-fg))',
-                flex: 1,
-                minWidth: 0,
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              {block.subject}
-            </span>
-            <span
-              style={{
-                fontFamily: 'ui-monospace, monospace',
-                fontSize: 11,
-                color: 'rgb(var(--ink-fg-3))',
-                flexShrink: 0
-              }}
-            >
-              {fmtClock(block.time)}
-            </span>
-          </div>
-          <div className="flex items-center" style={{ gap: 7, marginTop: 3 }}>
-            <span style={{ fontSize: 12.5, color: 'rgb(var(--ink-fg-1))' }}>
-              {block.sender_name}
-            </span>
-            {block.sender_addr && (
-              <span
-                style={{
-                  fontSize: 11.5,
-                  color: 'rgb(var(--ink-fg-3))',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                {block.sender_addr}
-              </span>
-            )}
-          </div>
-          {showSummary && block.ai_summary && (
-            <p
-              style={{
-                fontSize: 12.5,
-                color: 'rgb(var(--ink-fg-1))',
-                marginTop: 8,
-                lineHeight: 1.55,
-                display: 'flex',
-                gap: 6,
-                padding: '7px 9px',
-                background: 'rgb(var(--c-ai) / 0.07)',
-                borderRadius: 7,
-                border: '1px solid rgb(var(--c-ai) / 0.15)'
-              }}
-            >
-              <ReportIcon
-                name="sparkles"
-                size={11}
-                style={{ color: 'rgb(var(--c-ai))', flexShrink: 0, marginTop: 3 }}
-              />
-              <span>{block.ai_summary}</span>
-            </p>
-          )}
-          <div className="flex items-center flex-wrap" style={{ gap: 6, marginTop: 9 }}>
-            {block.priority && <Pip tone={tone}>{reportPriorityLabel(block.priority, t)}</Pip>}
-            {block.category && <Pip tone="neutral">{categoryLabel(block.category, t)}</Pip>}
-            {badges.map((b) => (
-              <Badge key={b}>{b}</Badge>
-            ))}
-            <span style={{ flex: 1 }} />
-            {action && (
-              <span style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-2))', fontWeight: 500 }}>
-                {action}
-              </span>
-            )}
-            <SourceLink onClick={(e) => openSource(e, block, ctx)} label />
-          </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-body text-ink-fg">{block.subject}</div>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 text-aux text-ink-fg-2">
+          <span className="min-w-0 truncate">{block.sender_name}</span>
+          <HoverTip asChild text={reportFullTime(block.time, i18n.language)}>
+            <span className="tabular-nums">{reportTimeText(block.time, t)}</span>
+          </HoverTip>
+          {meta}
         </div>
+        {showSummary && block.ai_summary && (
+          <p className="mt-1 flex gap-1.5 text-aux text-ink-fg-1">
+            <Sparkles size={13} aria-hidden className="mt-[3.5px] shrink-0 text-ink-fg-2" />
+            <span>{block.ai_summary}</span>
+          </p>
+        )}
       </div>
+      <SourceLink onClick={(e) => openSource(e, block, ctx)} />
     </div>
   )
 }
@@ -257,57 +103,20 @@ function openSource(e: React.MouseEvent, block: ReportEmailItemBlock, ctx: Rende
   ctx.onOpenEmail(block)
 }
 
-function SourceLink({
-  onClick,
-  label
-}: {
-  onClick: (e: React.MouseEvent) => void
-  label?: boolean
-}): React.ReactElement {
+function SourceLink({ onClick }: { onClick: (e: React.MouseEvent) => void }): React.ReactElement {
   const { t } = useTranslation()
-  if (!label) {
-    return (
-      <HoverTip asChild text={t('agents.source.title')} side="left">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onClick}
-          aria-label={t('agents.block.source')}
-          className="size-7 shrink-0 text-ink-fg-2"
-        >
-          <ChevronRight size={14} aria-hidden />
-        </Button>
-      </HoverTip>
-    )
-  }
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={t('agents.block.source')}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        fontSize: 11.5,
-        color: 'rgb(var(--ink-fg-2))',
-        background: 'transparent',
-        border: 0,
-        cursor: 'pointer',
-        padding: '2px 4px',
-        borderRadius: 4,
-        fontFamily: 'inherit'
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.color = 'rgb(var(--c-accent))'
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.color = 'rgb(var(--ink-fg-2))'
-      }}
-    >
-      <ReportIcon name="external" size={11} />
-      <span>{t('agents.block.source')}</span>
-    </button>
+    <HoverTip asChild text={t('agents.source.title')} side="left">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        onClick={onClick}
+        aria-label={t('agents.block.source')}
+        className="size-7 shrink-0 text-ink-fg-2"
+      >
+        <ChevronRight size={14} aria-hidden />
+      </Button>
+    </HoverTip>
   )
 }

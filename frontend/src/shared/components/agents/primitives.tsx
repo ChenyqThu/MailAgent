@@ -1,4 +1,4 @@
-// Sprint 20 — /agents 共享原子：ReportIcon / Pip / Badge / StatusBadge /
+// Sprint 20 — /agents 共享原子：ReportIcon / StatusBadge /
 // CadencePill / Switch。跨 BlockRenderer / ReportsPage / settings 配置页 /
 // EmailSourcePanel 复用。组件集中在本文件（react-refresh：组件文件只导出组件），
 // 纯函数 helpers 在 ./lib。
@@ -42,7 +42,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 
-import type { ReportCadence, ReportStatus, ReportTone } from '@shared/api/types'
+import type { ReportCadence, ReportStatus } from '@shared/api/types'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { enumLabel } from '@shared/lib/enumLabel'
 import { STATUS_META, toneAlpha, toneColor } from './lib'
@@ -100,54 +100,6 @@ export function ReportIcon({
 }): React.ReactElement {
   const C = ICON_MAP[name] ?? Folder
   return <C size={size} strokeWidth={1.75} className={className} style={style} aria-hidden="true" />
-}
-
-export function Pip({
-  tone = 'neutral',
-  children
-}: {
-  tone?: ReportTone
-  children: React.ReactNode
-}): React.ReactElement {
-  return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 4,
-        fontSize: 11,
-        lineHeight: 1,
-        padding: '3px 7px',
-        borderRadius: 5,
-        color: tone === 'neutral' ? 'rgb(var(--ink-fg-1))' : toneColor(tone),
-        background: tone === 'neutral' ? 'rgb(var(--ink-fg) / 0.05)' : toneAlpha(tone, 0.12),
-        border: `1px solid ${tone === 'neutral' ? 'rgb(var(--ink-border))' : toneAlpha(tone, 0.25)}`,
-        whiteSpace: 'nowrap'
-      }}
-    >
-      {children}
-    </span>
-  )
-}
-
-export function Badge({ children }: { children: React.ReactNode }): React.ReactElement {
-  return (
-    <span
-      style={{
-        fontFamily: 'ui-monospace, monospace',
-        fontSize: 10,
-        letterSpacing: '0.02em',
-        padding: '2px 6px',
-        borderRadius: 4,
-        color: 'rgb(var(--c-accent))',
-        background: 'rgb(var(--c-accent) / 0.10)',
-        border: '1px solid rgb(var(--c-accent) / 0.25)',
-        whiteSpace: 'nowrap'
-      }}
-    >
-      {children}
-    </span>
-  )
 }
 
 export function StatusBadge({

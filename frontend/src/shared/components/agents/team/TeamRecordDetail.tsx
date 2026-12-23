@@ -52,7 +52,7 @@ import { Skeleton } from '@shared/components/feedback/LoadingSkeleton'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { ExternalLink, RotateCcwIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
-import { CollapseChevron } from '@shared/components/ui/collapsible'
+import { Disclosure } from '@shared/components/ui/Disclosure'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { StatusText } from '@shared/components/ui/StatusText'
 
@@ -529,37 +529,26 @@ function RunReportFullBlock({
       className="mx-auto mb-5 w-full max-w-[var(--thread-max-width)]"
       data-run-report-full={reportId}
     >
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex min-w-0 items-center gap-1.5 rounded-[var(--r-small)] text-left text-aux text-ink-fg-1 transition-colors duration-fast hover:text-ink-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/60"
-      >
-        <CollapseChevron expanded={open} />
-        {t('team.detail.report.fullText')}
-      </button>
-      {open && (
-        <div className="pt-3">
-          {isLoading ? (
-            <Skeleton rows={4} />
-          ) : isError ? (
-            <QueryErrorState title={t('agents.reports.contentLoadFailed')} onRetry={refetch} />
-          ) : report?.doc ? (
-            // 块是 LLM 生成的：一个畸形块不该把整个执行详情打白（报告页同款兜底）。
-            <ErrorBoundary
-              label="team-run-report-blocks"
-              resetKeys={[reportId]}
-              fallback={() => (
-                <div className="text-aux text-fail">{t('agents.reports.renderError')}</div>
-              )}
-            >
-              <BlockRenderer blocks={report.doc.blocks} ctx={ctx} />
-            </ErrorBoundary>
-          ) : (
-            <div className="text-aux text-ink-fg-2">{t('agents.reports.none')}</div>
-          )}
-        </div>
-      )}
+      <Disclosure title={t('team.detail.report.fullText')} open={open} onOpenChange={setOpen}>
+        {!open ? null : isLoading ? (
+          <Skeleton rows={4} />
+        ) : isError ? (
+          <QueryErrorState title={t('agents.reports.contentLoadFailed')} onRetry={refetch} />
+        ) : report?.doc ? (
+          // 块是 LLM 生成的：一个畸形块不该把整个执行详情打白（报告页同款兜底）。
+          <ErrorBoundary
+            label="team-run-report-blocks"
+            resetKeys={[reportId]}
+            fallback={() => (
+              <div className="text-aux text-fail">{t('agents.reports.renderError')}</div>
+            )}
+          >
+            <BlockRenderer blocks={report.doc.blocks} ctx={ctx} />
+          </ErrorBoundary>
+        ) : (
+          <div className="text-aux text-ink-fg-2">{t('agents.reports.none')}</div>
+        )}
+      </Disclosure>
     </div>
   )
 }

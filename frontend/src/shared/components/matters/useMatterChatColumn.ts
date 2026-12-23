@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useDockAnchor } from '@shared/assistant/modal/dockAnchor'
 import { openDockForTab } from '@shared/assistant/modal/dockForTab'
 import { useMediaQuery } from '@shared/hooks/useMediaQuery'
+import { focusTextInput } from '@shared/lib/focusTextInput'
 import { hideChatModal, useAIChatPanel } from '@shared/state/ai-chat-panel'
 
 import { readMatterChatOpen, writeMatterChatOpen } from './matterChatPref'
@@ -95,8 +96,9 @@ export function useMatterChatColumn(): MatterChatPlacement | undefined {
 /** 对话栏常驻，重新打开时输入框早就挂好了，要自己把焦点放进去。 */
 function focusDockComposer(): void {
   requestAnimationFrame(() => {
-    document
-      .querySelector<HTMLElement>('[data-chat-dock] form [contenteditable="true"]')
-      ?.focus({ preventScroll: true })
+    focusTextInput(
+      document.querySelector<HTMLElement>('[data-chat-dock] form [contenteditable="true"]'),
+      { preventScroll: true }
+    )
   })
 }

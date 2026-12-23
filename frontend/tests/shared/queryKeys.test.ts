@@ -74,8 +74,7 @@ describe('qk.chat', () => {
     expect(qk.chat.config('opennessFlags')).toEqual(['chat', 'config', 'opennessFlags'])
   })
 
-  test('agentOriginSessions — 与 ChatsTab 内联组合的字面量共享缓存（P4a 团队页）', () => {
-    // 🔴 尾段 'agent' 必须与 `[...qk.chat.allSessions(), 'agent']` 字节一致，改任一段 = 缓存分家。
+  test('agentOriginSessions — 挂在 allSessions 前缀下（P4a 团队页）', () => {
     expect(qk.chat.agentOriginSessions()).toEqual([...qk.chat.allSessions(), 'agent'])
     expect(qk.chat.agentOriginSessions()).toEqual(['chat', 'allSessions', 'agent'])
   })
@@ -214,9 +213,8 @@ describe('qk — agent-runs / agent / ai-gateway / compose / report / misc', () 
     expect(qk.team.preprocessRecent(30)).toEqual(['team', 'preprocess-recent', 30])
   })
 
-  test('palette / mention / contactSuggest / attachment', () => {
+  test('palette / contactSuggest / attachment', () => {
     expect(qk.palette.search('q')).toEqual(['palette', 'search', 'q'])
-    expect(qk.mention.search('q')).toEqual(['mention', 'search', 'q'])
     expect(qk.contactSuggest('q', ['a@x'])).toEqual(['contactSuggest', 'q', ['a@x']])
     expect(qk.attachment.dataUrl('att1')).toEqual(['attachment', 'att1', 'dataUrl'])
   })

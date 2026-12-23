@@ -16,7 +16,7 @@ import {
   _resetOwnRunsForTest,
   type OwnRunOwner
 } from '@shared/assistant/runtime/ownRuns'
-import { ThreadComposer } from '@shared/assistant/components/composer'
+import { PlainComposer } from '../../helpers/plainComposer'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import type { ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import type { MailAgentUIMessage } from '@shared/assistant/uiMessage'
@@ -421,7 +421,7 @@ describe('AiSdkRuntimeProvider live stream reattach on reopen', () => {
           }}
         >
           <ChatComposerControlsProvider value={stubControls()}>
-            <ThreadComposer />
+            <PlainComposer />
           </ChatComposerControlsProvider>
           <ThreadMessagesProbe />
         </AiSdkRuntimeProvider>

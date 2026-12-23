@@ -28,11 +28,12 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import i18n from '@shared/i18n'
+import { PlainComposer } from '../../helpers/plainComposer'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import type { ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
 import { ModelPicker } from '@shared/assistant/components/ModelPicker'
-import { ThreadComposer } from '@shared/assistant/components/composer'
+import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import { resolveEffortTier, useComposerEffort } from '@shared/hooks/useComposerEffort'
 import type { ComposerModelOption } from '@shared/hooks/useComposerModels'
 import { EFFORT_PREF_KEY } from '@shared/modelCatalog/effort'
@@ -209,7 +210,6 @@ function PickerHarness({
   return (
     <ModelPicker
       controls={controls({ model, availableModels: models, onModelChange, effort: effort.control })}
-      variant="chip"
     />
   )
 }
@@ -388,7 +388,7 @@ function WireHarness({ effort }: { effort?: string }): React.JSX.Element {
         effort={effort as never}
       >
         <ChatComposerControlsProvider value={controls()}>
-          <ThreadComposer />
+          <PlainComposer />
         </ChatComposerControlsProvider>
       </AiSdkRuntimeProvider>
     </QueryClientProvider>
@@ -402,7 +402,7 @@ describe('Brain 布尔开关零残留', () => {
       <QueryClientProvider client={qc}>
         <AiSdkRuntimeProvider gatewayBaseUrl="http://127.0.0.1:1" sessionId={7}>
           <ChatComposerControlsProvider value={controls()}>
-            <ThreadComposer />
+            <AgentComposer />
           </ChatComposerControlsProvider>
         </AiSdkRuntimeProvider>
       </QueryClientProvider>
@@ -415,7 +415,7 @@ describe('Brain 布尔开关零残留', () => {
 
 // 思考强度在模型弹层里，右组只剩两颗。
 describe('composer 右组控件序', () => {
-  test('真 ThreadComposer 里右组 = [模型][发送]，思考强度在模型弹层里', () => {
+  test('右组 = [模型][发送]，思考强度在模型弹层里', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
     const stub: ChatComposerControls = controls({
       effort: {
@@ -431,12 +431,14 @@ describe('composer 右组控件序', () => {
       <QueryClientProvider client={qc}>
         <AiSdkRuntimeProvider gatewayBaseUrl="http://127.0.0.1:1" sessionId={7}>
           <ChatComposerControlsProvider value={stub}>
-            <ThreadComposer />
+            <AgentComposer />
           </ChatComposerControlsProvider>
         </AiSdkRuntimeProvider>
       </QueryClientProvider>
     )
-    const group = container.querySelector('div.ml-auto')
+    const group = container
+      .querySelector('[data-composer-picker="model"]')
+      ?.closest('div.gap-0\\.5')
     expect(group).toBeTruthy()
     const buttons = Array.from(group!.querySelectorAll('button'))
     // send/cancel 同一时刻只渲染一个 → [模型, 发送]。

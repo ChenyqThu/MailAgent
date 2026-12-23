@@ -5,12 +5,15 @@
 
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { $getSelection } from 'lexical'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import i18n from '@shared/i18n'
 import { ApprovalActions, CardFrame } from '@shared/assistant/tools/_cardShell'
 import { APPROVE_ARM_MS } from '@shared/assistant/tools/approvalKeyboard'
 import { liveShortcutScopes } from '@shared/hooks/useKeymapShortcut'
+import { focusTextInput } from '@shared/lib/focusTextInput'
+import { caretOffset, mountLexicalEditor } from '../../../helpers/lexicalEditor'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -127,6 +130,41 @@ describe('新审批出现时的焦点', () => {
     reason.focus()
     show()
     expect(document.activeElement).toBe(reason)
+  })
+})
+
+// AI 输入框是 Lexical 编辑器：它记着自己的光标，下一次更新时发现焦点不在输入框里，会自己要回来。
+describe('AI 输入框是空的', () => {
+  /** 发送后输入框清空、光标还在里面；然后审批卡出现。 */
+  function sendThenShow() {
+    render(<Thread />)
+    const input = mountLexicalEditor('', document.querySelector<HTMLElement>('[data-chat-thread]')!)
+    focusTextInput(input.root)
+    expect(document.activeElement).toBe(input.root)
+    show()
+    return input
+  }
+
+  test('卡片拿到焦点后，输入框再怎么更新都不抢回去', () => {
+    const { editor } = sendThenShow()
+    expect(document.activeElement).toBe(card())
+    editor.update(
+      () => {
+        const selection = $getSelection()
+        if (selection) selection.dirty = true
+      },
+      { discrete: true }
+    )
+    expect(document.activeElement).toBe(card())
+    act(() => void document.dispatchEvent(new Event('selectionchange')))
+    expect(document.activeElement).toBe(card())
+  })
+
+  test('之后回到输入框：光标照常出现', () => {
+    const { editor, root } = sendThenShow()
+    focusTextInput(root)
+    expect(document.activeElement).toBe(root)
+    expect(caretOffset(editor)).toBe(0)
   })
 })
 

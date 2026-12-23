@@ -1,3 +1,4 @@
+import { patch } from '../lib/patch'
 import { test, type App } from '../lib/test'
 
 const openDetail = async (app: App): Promise<void> => {
@@ -100,9 +101,116 @@ test('panels', async ({ app }) => {
   }
 })
 
-test('review', async ({ app }) => {
-  const { page } = app
+/** 提案详情 `/api/matters/<编号>/updates/<编号>`。 */
+const PROPOSAL = /^\/api\/matters\/[^/]+\/updates\/\d+$/
+
+const openReview = async (app: App): Promise<void> => {
   await openDetail(app)
-  await app.click(page.getByRole('button', { name: '逐项看' }))
-  await app.capture('review', { tall: true })
+  await app.click(app.page.getByRole('button', { name: '逐项看' }))
+}
+
+test('review', async ({ app }) => {
+  await openReview(app)
+  await app.capture('review', { narrow: true, tall: true })
+})
+
+// 每种变化各一条：长文字、完成标志、记进展、关联资料、推断，加待解问题。
+test('review-changes', async ({ app }) => {
+  const { page } = app
+  await patch(page, PROPOSAL, ({ update }) => {
+    const due = update.created_at + 2 * 86_400_000
+    update.original_proposal.open_questions = ['Who owns the follow-up?']
+    update.changes = [
+      {
+        id: 'c1',
+        kind: 'field',
+        target: { field: 'due_at' },
+        before: update.created_at,
+        after: due,
+        confidence: 0.88,
+        sources: [{ resource_id: 1 }]
+      },
+      {
+        id: 'c2',
+        kind: 'field',
+        target: { field: 'status' },
+        before: 'active',
+        after: 'waiting',
+        confidence: 0.91,
+        sources: []
+      },
+      {
+        id: 'c3',
+        kind: 'field',
+        target: { field: 'goal' },
+        before: 'Finish by end of the month.',
+        after:
+          'Finish by end of the month, with the pricing page and the partner briefing approved.',
+        sources: []
+      },
+      {
+        id: 'c4',
+        kind: 'field',
+        target: { field: 'goal_checks' },
+        before: [{ id: 'g1', text: 'Plan agreed', done: false }],
+        after: [
+          { id: 'g1', text: 'Plan agreed', done: true },
+          { id: 'g3', text: 'Rollout finished', done: false }
+        ],
+        sources: []
+      },
+      {
+        id: 'c5',
+        kind: 'action',
+        text: 'Send the summary to stakeholders',
+        reason: 'Nobody has picked this up yet.',
+        confidence: 0.76,
+        sources: [{ resource_id: 1 }, { change_id: 'c7' }]
+      },
+      {
+        id: 'c6',
+        kind: 'progress',
+        progress: { kind: 'milestone', title: 'Plan signed off', body: 'Sample detail.' },
+        confidence: 0.95,
+        sources: [{ resource_id: 2 }]
+      },
+      {
+        id: 'c7',
+        kind: 'resource',
+        text: 'Onboarding spec',
+        resource: {
+          provider: 'notion',
+          kind: 'doc',
+          external_key: 'page-1',
+          canonical_url: 'https://example.com/spec',
+          title: 'Onboarding spec',
+          summary: 'Sample summary of the spec.'
+        },
+        confidence: 0.74,
+        sources: []
+      },
+      {
+        id: 'c8',
+        kind: 'inference',
+        text: 'Waiting on legal review',
+        confidence: 0.52,
+        sources: []
+      }
+    ]
+  })
+  await openReview(app)
+  await page.getByRole('checkbox').last().uncheck({ force: true })
+  await app.capture('review-changes', { tall: true })
+  await app.click(page.getByRole('button', { name: '编辑后接受' }))
+  await app.capture('review-edit', { tall: true })
+  await app.click(page.getByRole('button', { name: '拒绝' }))
+  await app.capture('review-reject')
+})
+
+test('review-stale', async ({ app }) => {
+  await patch(app.page, PROPOSAL, ({ update }) => {
+    update.is_stale = true
+  })
+  await openReview(app)
+  await app.capture('review-stale')
 })

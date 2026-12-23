@@ -127,6 +127,7 @@
     "actions": {
       "edit": "编辑",
       "openWith": "用{app}打开",
+      "openWithOffice": "用 {app} 打开",
       "openSystem": "用系统应用打开",
       "downloadOriginal": "下载原件",
       "reveal": "在访达中显示",

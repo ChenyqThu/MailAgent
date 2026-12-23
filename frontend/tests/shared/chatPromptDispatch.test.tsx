@@ -49,6 +49,7 @@ vi.mock('@assistant-ui/react', () => ({
 }))
 
 const { ChatPromptDispatcher } = await import('@shared/assistant/components/ChatPromptDispatcher')
+const { caretOffset, mountLexicalEditor } = await import('../helpers/lexicalEditor')
 const { useAIChatPanel, startChatWithPrompt } = await import('@shared/state/ai-chat-panel')
 
 /** 模拟 thread 真的收下了这条用户消息（optimistic 落地）。 */
@@ -150,6 +151,20 @@ describe('ChatPromptDispatcher — 发出 or 预填', () => {
     expect(append).not.toHaveBeenCalled()
     expect(setText).toHaveBeenCalledWith('创建事项')
     expect(onDispatched).toHaveBeenCalledWith(1, false)
+  })
+
+  test('预填时输入框已有草稿：光标在末尾', () => {
+    const form = document.body.appendChild(document.createElement('form'))
+    const { editor, root } = mountLexicalEditor('先写一半', form)
+    render(
+      <ChatPromptDispatcher
+        request={{ nonce: 1, text: '创建事项', prefillOnly: true }}
+        onDispatched={vi.fn()}
+      />
+    )
+    expect(document.activeElement).toBe(root)
+    expect(caretOffset(editor)).toBe(4)
+    form.remove()
   })
 
   test('同一个 nonce 只派发一次（重渲染不重发）', () => {

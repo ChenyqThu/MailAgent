@@ -12,7 +12,6 @@ import type { RenderCtx } from '../../../src/shared/components/agents/lib'
 
 const ctx: RenderCtx = {
   layout: 'console',
-  rowStyle: 'list',
   dense: true,
   aiSummary: 'hover',
   onOpenEmail: vi.fn(),
@@ -40,21 +39,19 @@ afterAll(async () => {
 afterEach(cleanup)
 
 describe('EmailItemBlock 徽章与处理方式', () => {
-  for (const rowStyle of ['list', 'card'] as const) {
-    test(`${rowStyle}：新报告的 badge_keys 按界面语言显示`, () => {
-      render(
-        <EmailItemBlock
-          block={block({ badge_keys: ['replied', 'flagged', 'pinned'], ai_action: '需要回复' })}
-          ctx={{ ...ctx, rowStyle }}
-        />
-      )
-      expect(screen.getByText('Replied')).toBeTruthy()
-      expect(screen.getByText('Flagged')).toBeTruthy()
-      expect(screen.getByText('Pinned')).toBeTruthy()
-      expect(screen.getByText(new RegExp(i18n.t('actionType.reply')))).toBeTruthy()
-      expect(screen.queryByText(/需要回复/)).toBeNull()
-    })
-  }
+  test('新报告的 badge_keys 按界面语言显示', () => {
+    render(
+      <EmailItemBlock
+        block={block({ badge_keys: ['replied', 'flagged', 'pinned'], ai_action: '需要回复' })}
+        ctx={ctx}
+      />
+    )
+    expect(screen.getByText('Replied')).toBeTruthy()
+    expect(screen.getByText('Flagged')).toBeTruthy()
+    expect(screen.getByText('Pinned')).toBeTruthy()
+    expect(screen.getByText(new RegExp(i18n.t('actionType.reply')))).toBeTruthy()
+    expect(screen.queryByText(/需要回复/)).toBeNull()
+  })
 
   test('老报告只有中文 badges：同样翻成界面语言；没登记的值原样显示', () => {
     render(<EmailItemBlock block={block({ badges: ['已回复', '置顶', '自定义'] })} ctx={ctx} />)

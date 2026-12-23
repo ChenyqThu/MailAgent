@@ -346,7 +346,7 @@
       "jump": "定位消息",
       "resolve": "已解决",
       "dismiss": "忽略",
-      "snooze": "稍后（1小时）",
+      "snooze": "稍后（1 小时）",
       "resolvedToast": "已标记为已解决",
       "dismissedToast": "已忽略此待处理项",
       "snoozedToast": "已推迟 1 小时提醒",

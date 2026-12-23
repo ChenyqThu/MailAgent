@@ -13,7 +13,6 @@ import { describeError } from '@shared/lib/describeError'
 
 function titleKeyOf(error: ChatError): string {
   if (error.code !== 'E_LOAD') return 'chat.error.upstream'
-  if (error.op === 'list') return 'agentView.historyLoadFailed'
   if (error.op === 'older') return 'chat.error.olderLoadFailed'
   return 'agentView.messagesLoadFailed'
 }

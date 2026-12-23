@@ -17,7 +17,6 @@ import i18n from '@shared/i18n'
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
-import { ThreadComposer } from '@shared/assistant/components/composer'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 
 const NOTICE_KEY = 'mailagent.chat.attachmentLibraryNotice.v1'
@@ -96,26 +95,19 @@ async function mount(node: React.ReactNode, attachments: string[] = []): Promise
   return container
 }
 
-const SURFACES = [
-  { name: '邮件面 ThreadComposer', node: <ThreadComposer /> },
-  { name: '通用面 AgentComposer', node: <AgentComposer /> }
-] as const
-
 describe('对话附件入库的一次性告知', () => {
-  for (const surface of SURFACES) {
-    test(`${surface.name} — 有待发附件时出现`, async () => {
-      await mount(surface.node, ['notes.txt'])
-      expect(screen.queryByText(i18n.t('library.chip.composerNotice'))).toBeTruthy()
-    })
+  test('有待发附件时出现', async () => {
+    await mount(<AgentComposer />, ['notes.txt'])
+    expect(screen.queryByText(i18n.t('library.chip.composerNotice'))).toBeTruthy()
+  })
 
-    test(`${surface.name} — 没有附件时不出现（不打扰只打字的人）`, async () => {
-      await mount(surface.node)
-      expect(screen.queryByText(i18n.t('library.chip.composerNotice'))).toBeNull()
-    })
-  }
+  test('没有附件时不出现（不打扰只打字的人）', async () => {
+    await mount(<AgentComposer />)
+    expect(screen.queryByText(i18n.t('library.chip.composerNotice'))).toBeNull()
+  })
 
   test('点掉之后写进 localStorage，并且重新挂载也不再出现', async () => {
-    await mount(<ThreadComposer />, ['notes.txt'])
+    await mount(<AgentComposer />, ['notes.txt'])
     const notice = screen.getByText(i18n.t('library.chip.composerNotice'))
     const dismiss = notice.parentElement!.querySelector('button')
     expect(dismiss).toBeTruthy()
@@ -127,13 +119,13 @@ describe('对话附件入库的一次性告知', () => {
     expect(window.localStorage.getItem(NOTICE_KEY)).toBe('1')
 
     cleanup()
-    await mount(<ThreadComposer />, ['again.txt'])
+    await mount(<AgentComposer />, ['again.txt'])
     expect(screen.queryByText(i18n.t('library.chip.composerNotice'))).toBeNull()
   })
 
   test('localStorage 已有标记 → 一开始就不出现', async () => {
     window.localStorage.setItem(NOTICE_KEY, '1')
-    await mount(<ThreadComposer />, ['notes.txt'])
+    await mount(<AgentComposer />, ['notes.txt'])
     expect(screen.queryByText(i18n.t('library.chip.composerNotice'))).toBeNull()
   })
 })

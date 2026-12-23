@@ -1017,7 +1017,7 @@ function Row({
           >
             {item.label}
           </span>
-          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+          <span className="mt-0.5 block text-aux leading-snug text-muted-foreground">
             {description}
           </span>
         </span>

@@ -8,6 +8,7 @@ import { ChevronDown } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { cn } from '@shared/lib/cn'
 
 import { MatterListSkeleton } from '../matters/MatterSkeleton'
 import { TaskAddInput } from './TaskAddInput'
@@ -38,6 +39,7 @@ export function TaskListPane({
   notice,
   empty,
   footer,
+  selecting,
   onSelectMany
 }: {
   inputRef: Ref<HTMLInputElement>
@@ -52,6 +54,8 @@ export function TaskListPane({
   /** 一条都没有时写什么 */
   empty: ReactNode
   footer: ReactNode
+  /** 正在多选：操作条浮在列表底部，最后几行要能滚到它上面 */
+  selecting: boolean
   /** 没有能选的时候不传 */
   onSelectMany: (() => void) | undefined
 }): React.ReactElement {
@@ -87,7 +91,7 @@ export function TaskListPane({
             rowProps={rowProps}
             overscanCount={6}
             defaultHeight={DEFAULT_VIEWPORT_HEIGHT}
-            className="scrollbar-thin"
+            className={cn('scrollbar-thin', selecting && 'pb-[72px]')}
             style={{ height: '100%' }}
             aria-label={t('matters.tasks.label')}
             onScroll={(event) => {

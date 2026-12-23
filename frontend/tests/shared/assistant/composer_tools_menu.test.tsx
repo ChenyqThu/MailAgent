@@ -10,8 +10,8 @@
 //      键 → 两处即时同步），且 toast 说清「约 15s 内生效」（gateway /chat/config 的 TTL）。
 //      不可用的技能（KOS 凭证缺失等）开关灰掉 —— 打开一个注册不了工具的东西是纯误导。
 //   3. **响应式二级形态（方案 C）**：量出来的可用宽度够 → 一二级**并排**（flyout），不够 →
-//      替换式（收编前的行为，零回归）。判据是宽度**不是 variant**（chip 同时出现在 320px
-//      侧栏与 704px agent 面，按 variant 分叉必然错一边）。
+//      替换式（收编前的行为，零回归）。判据是宽度（同一个输入框既在 320px
+//      侧栏里，也在 704px 的整页里）。
 //      🔴 并排形态下**点二级不能把一级关掉** —— 计划书 §5 风险 10 记的第一个坑。本实现没有
 //      portal（二级是同一子树里的绝对定位兄弟），所以单 ref `contains` 仍是对的判据；这条
 //      测试就是钉住「将来若改 portal，必须同时换判据」。
@@ -69,7 +69,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ connector: connectorApi, chat: chatApi })
 }))
 
-// 「＋」那一面要读线程能不能加附件；这里不搭 runtime，直接给。
+// 「＋」要读线程能不能加附件；这里不搭 runtime，直接给。
 const { thread } = vi.hoisted(() => ({ thread: { attachments: true } }))
 vi.mock('@assistant-ui/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@assistant-ui/react')>()),
@@ -139,7 +139,7 @@ const NOTION: ConnectorSummary = {
   superseded_by_catalog: false
 }
 
-const TOOLS_LABEL = 'chat.tools.label'
+const TOOLS_LABEL = 'chat.composer.plus'
 const SKILLS_ITEM = 'chat.tools.skills'
 const CONNECTORS_ITEM = 'chat.connectors.label'
 
@@ -158,15 +158,14 @@ function stubWidth(room: number): void {
   } as DOMRect)
 }
 
-/** 🔴 必须包一层 `<form>`：组件量的是 composer 容器（两个 composer 的 ComposerPrimitive.Root
- *  都是 form）到弹层左锚点之间还剩多少宽度。 */
-function renderMenu(variant: 'icon' | 'chip' = 'icon') {
+/** 🔴 必须包一层 `<form>`：组件量的是 composer 容器（ComposerPrimitive.Root 是 form）到弹层左锚点之间还剩多少宽度。 */
+function renderMenu() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   return render(
     createElement(
       QueryClientProvider,
       { client: qc },
-      createElement('form', null, createElement(ComposerToolsMenu, { variant }))
+      createElement('form', null, createElement(ComposerToolsMenu))
     )
   )
 }
@@ -434,11 +433,10 @@ describe('ComposerToolsMenu — 响应式二级形态（方案 C）', () => {
   })
 })
 
-describe('ComposerToolsMenu — AI 对话输入框的「＋」', () => {
-  const PLUS = 'chat.composer.plus'
+describe('ComposerToolsMenu — 一级菜单的几行', () => {
   const open = async (): Promise<string[]> => {
-    renderMenu('chip')
-    fireEvent.click(await screen.findByRole('button', { name: PLUS }))
+    renderMenu()
+    fireEvent.click(await screen.findByRole('button', { name: TOOLS_LABEL }))
     await screen.findByRole('menuitem', { name: 'chat.connectors.label' })
     return screen
       .getAllByRole('menuitem')
@@ -468,7 +466,7 @@ describe('ComposerToolsMenu — AI 对话输入框的「＋」', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: SKILLS_ITEM }))
     expect(await screen.findByRole('dialog', { name: SKILLS_ITEM })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'chat.composer.back' }))
-    expect(screen.getByRole('menu', { name: PLUS })).toBeTruthy()
+    expect(screen.getByRole('menu', { name: TOOLS_LABEL })).toBeTruthy()
   })
 })
 

@@ -20,7 +20,6 @@ import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProv
 import type { AttachmentPanelBridge } from '@shared/assistant/runtime/chatAttachmentAdapter'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { type ChatComposerControls } from '@shared/assistant/components/composerControlsContext'
-import { ThreadComposer } from '@shared/assistant/components/composer'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import { buildAttachmentBlock, type ChatAttachment } from '@shared/lib/chat-attachments'
 
@@ -111,11 +110,9 @@ function makePanel(): {
 }
 
 function Harness({
-  children,
   bridge,
   buildInjectedContext
 }: {
-  children?: React.ReactNode
   bridge?: AttachmentPanelBridge
   buildInjectedContext?: () => Promise<string>
 }): React.ReactElement {
@@ -129,7 +126,7 @@ function Harness({
       >
         <ChatComposerControlsProvider value={stubControls()}>
           <AuiProbe />
-          {children ?? <ThreadComposer />}
+          <AgentComposer />
         </ChatComposerControlsProvider>
       </AiSdkRuntimeProvider>
     </QueryClientProvider>
@@ -162,41 +159,14 @@ function fireDrop(el: Element, files: File[]): void {
 }
 
 describe('AttachmentDropzone — 拖拽落进 adapter 通路', () => {
-  test('ThreadComposer：drop PNG → composer state + chip 可见；Remove 删除', async () => {
+  test('drop PNG → composer state + chip 可见；Remove 删除', async () => {
     stubChatFetch()
     const { container } = render(<Harness />)
     await waitFor(() =>
       expect(capturedAui!.thread().getState().capabilities.attachments).toBe(true)
     )
-    const textarea = screen.getByRole('textbox')
-
-    fireDrop(textarea, [pngFile()])
-    await waitFor(() => {
-      expect(capturedAui!.composer().getState().attachments).toHaveLength(1)
-    })
-    // chip 从 composer state 渲染出来（可见反馈 —— issue #61 的观感修复本体）。
-    expect(screen.queryByText('dropped.png')).not.toBeNull()
     // dropzone 元素存在（data-dragging 高亮属性由 primitive 管理）。
     expect(container.querySelector('form > div')).toBeTruthy()
-
-    // AttachmentPrimitive.Remove → composer.removeAttachment → chip 消失。
-    fireEvent.click(screen.getByRole('button', { name: '移除附件' }))
-    await waitFor(() => {
-      expect(capturedAui!.composer().getState().attachments).toHaveLength(0)
-    })
-    expect(screen.queryByText('dropped.png')).toBeNull()
-  })
-
-  test('AgentComposer：drop PNG → composer state + chip 可见；Remove 删除', async () => {
-    stubChatFetch()
-    const { container } = render(
-      <Harness>
-        <AgentComposer />
-      </Harness>
-    )
-    await waitFor(() =>
-      expect(capturedAui!.thread().getState().capabilities.attachments).toBe(true)
-    )
     const editable = container.querySelector('[contenteditable="true"]')!
     fireDrop(editable, [pngFile('agent-drop.png')])
     await waitFor(() => {
@@ -233,9 +203,8 @@ describe('文本附件 — injectedContext 老路端到端不变', () => {
     expect(screen.queryByText('notes.txt')).not.toBeNull()
     expect(capturedAui!.composer().getState().attachments[0]!.id).toBe(panel.added[0].id)
 
-    const textarea = screen.getByRole('textbox')
-    fireEvent.change(textarea, { target: { value: '总结一下附件' } })
-    fireEvent.submit(container.querySelector('form')!)
+    act(() => capturedAui!.composer().setText('总结一下附件'))
+    fireEvent.keyDown(container.querySelector('[contenteditable="true"]')!, { key: 'Enter' })
 
     await waitFor(() => expect(lastChatBody(fetchMock).messages).toBeTruthy())
     const body = lastChatBody(fetchMock)

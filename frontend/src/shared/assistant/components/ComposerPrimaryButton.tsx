@@ -14,7 +14,7 @@ import { useAui, useAuiState } from '@assistant-ui/react'
 
 import { cn } from '@shared/lib/cn'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
-import { ArrowUpIcon } from '@shared/components/icons'
+import { ArrowUpIcon, StopIcon } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 
@@ -88,7 +88,9 @@ export function ComposerPrimaryButton(): React.JSX.Element {
           <span className={cn(ICON, stopping && ICON_HIDDEN)}>
             <ArrowUpIcon strokeWidth={2} />
           </span>
-          <span className={cn(ICON, 'size-[9px] bg-current', !stopping && ICON_HIDDEN)} />
+          <span className={cn(ICON, !stopping && ICON_HIDDEN)}>
+            <StopIcon />
+          </span>
         </span>
       </Button>
     </HoverTip>

@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test'
 
+import { NOW_MS } from '../lib/constants'
 import { fail, patch } from '../lib/patch'
 import { test, type App } from '../lib/test'
 
@@ -92,7 +93,24 @@ test('select', async ({ app }) => {
   await app.click(page.getByRole('menuitem', { name: '多选' }))
   await app.click(row(app, 'Approve the cover image'))
   await app.capture('select')
+  // 滚到底时最后一行要能露在操作条上面。
+  await list(app).evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  await app.settle()
+  await app.capture('select-bottom')
   await app.pop('select-move', page.getByRole('button', { name: '移到事项…' }))
+})
+
+// 列表已经读到了，之后重新读取失败：旧内容留着，上面加一行说明。
+test('stale', async ({ app }) => {
+  const { page } = app
+  const rail = page.locator('[data-nav-rail]')
+  await app.open('tasks')
+  await app.click(rail.getByRole('button', { name: /^今日/ }))
+  await fail(page, TASKS)
+  await page.clock.setFixedTime(NOW_MS + 10 * 60_000)
+  await app.click(rail.getByRole('button', { name: /^任务/ }))
+  await page.getByText(/^刷新失败/).waitFor()
+  await app.capture('stale', { narrow: true })
 })
 
 // 需要我决定的几条：每种卡片的按钮不同。

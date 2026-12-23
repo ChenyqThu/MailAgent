@@ -17,6 +17,7 @@ vi.mock('@assistant-ui/react', async (importOriginal) => ({
 }))
 
 import i18n from '@shared/i18n'
+import { ToolRunFailure } from '@shared/assistant/tools/_cardShell'
 import { ApprovalActionCard } from '@shared/assistant/tools/generic/ApprovalActionCard'
 import { CustomAgentApprovalCard } from '@shared/assistant/tools/generic/CustomAgentApprovalCard'
 import { FeedbackApprovalCard } from '@shared/assistant/tools/generic/FeedbackApprovalCard'
@@ -25,6 +26,8 @@ import { SkillToggleCard } from '@shared/assistant/tools/generic/SkillToggleCard
 import { SkillUninstallCard } from '@shared/assistant/tools/generic/SkillUninstallCard'
 import { SystemDocApprovalCard } from '@shared/assistant/tools/generic/SystemDocApprovalCard'
 import { DraftComposeCard } from '@shared/assistant/tools/mail/DraftComposeCard'
+
+import { caretOffset, mountLexicalEditor } from '../../../helpers/lexicalEditor'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -81,5 +84,20 @@ describe('审批卡执行失败', () => {
     expect(screen.getByRole('button', { name: '复制详情' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '让 AI 重试' }))
     expect(mockComposer.setText).toHaveBeenCalledTimes(1)
+  })
+
+  test('让 AI 重试：输入框里已有草稿时，光标在末尾', () => {
+    const { container } = render(
+      <div data-chat-thread="">
+        <ToolRunFailure title="没有完成" action="整理邮件" result={{ error: RAW }} />
+      </div>
+    )
+    const { editor, root } = mountLexicalEditor(
+      '先写一半',
+      container.querySelector<HTMLElement>('[data-chat-thread]')!
+    )
+    fireEvent.click(screen.getByRole('button', { name: '让 AI 重试' }))
+    expect(document.activeElement).toBe(root)
+    expect(caretOffset(editor)).toBe(4)
   })
 })

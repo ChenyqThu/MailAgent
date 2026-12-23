@@ -759,18 +759,6 @@
     "noBody": "No body to translate",
     "banner": "AI translation · for reference only"
   },
-  "thread": {
-    "title": "Thread",
-    "empty": "No thread relations",
-    "loadFailed": "Thread load failed",
-    "count": "{n, plural, =1 {1 message} other {# messages}}",
-    "current": "Current",
-    "bundleTitle": "Earlier messages",
-    "bundleSummary": "{n, plural, =1 {1 earlier message} other {# earlier messages}}",
-    "expandAll": "Expand all",
-    "collapseAll": "Collapse all",
-    "loading": "Loading…"
-  },
   "llm": {
     "title": "AI Usage",
     "subtitle": "How much AI has processed, how many tokens it used, whether anything failed, and how much mail the knowledge brain took in.",

@@ -70,7 +70,7 @@ kbd,
 .row {
   position: relative;
 }
-/* 主题 v2 — 选中左条升级为 .acc-bar 光条配方 (伪元素挂不了类, 配方内联;
+/* 主题 v2 — 选中左条是一条光条 (伪元素挂不了类, 配方内联;
  * 顶端提亮渐变; 主题 v3/C3: 9px 辉光退役, 左条本体保留 — owner 红线)。
  * 几何照 demo .it.on::before: 上下 inset 6px + 圆角 2px 的「胶囊光条」,
  * 区别于 EmailRow 的通高直角条 (demo .erow.sel::before 即通高, 两者有意
@@ -121,23 +121,6 @@ mark {
   color: #1a1d22;
   padding: 0 2px;
   border-radius: 2px;
-}
-
-/* ─── Traffic-light placeholders (titlebar — real ones from macOS) ──── */
-.tl {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: inline-block;
-}
-.tl-close {
-  background: #ff5f57;
-}
-.tl-min {
-  background: #febc2e;
-}
-.tl-max {
-  background: #28c840;
 }
 
 /* ─── HTML email body styling (mockup §<style>) ─────────────────────── */
@@ -366,37 +349,6 @@ mark {
   transform: rotate(-45deg) translate(1px, -1px);
 }
 
-/* ─── AI tab — coral underline indicator ────────────────────────────── */
-.tab-active {
-  color: rgb(var(--c-accent));
-  position: relative;
-}
-.tab-active::after {
-  content: '';
-  position: absolute;
-  bottom: -1px;
-  left: 8px;
-  right: 8px;
-  height: 2px;
-  background: rgb(var(--c-accent));
-  border-radius: 1px;
-}
-
-/* AI panel subtle gradient bg */
-/* Pulse dot for "新邮件" pill etc. */
-@keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 0.55;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.dot-pulse {
-  animation: pulse-dot 1.4s ease-in-out infinite;
-}
-
 /* Sprint 6 §2.2 — accent swatch preview pills for SettingsPage.
  *
  * The currently-active accent drives --c-accent at :root via data-accent
@@ -484,23 +436,8 @@ body::before {
  * 换色自动跟。主题 v3 (C3): 静态装饰辉光全线退役 — 这些配方类一律无 glow,
  * 不得自行给新组件加 glow。 */
 
-/* 主按钮，和 ui/Button 的 default 同一套颜色。 */
-.btn-cta {
-  background: rgb(var(--c-cta-bg));
-  color: rgb(var(--c-cta-fg));
-  transition:
-    background-color 120ms cubic-bezier(0.4, 0, 0.2, 1),
-    transform 120ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.btn-cta:hover:not(:disabled) {
-  background: rgb(var(--c-cta-bg-hover));
-}
-.btn-cta:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
-/* 选中行 / 选中邮箱 — 向右衰减的 accent wash (左光条配方见 .acc-bar;
- * EmailRow / .row-selected 的左条是伪元素, 配方直接写进对应 rule)。
+/* 选中行 / 选中邮箱 — 向右衰减的 accent wash (EmailRow /
+ * .row-selected 的左条是伪元素, 配方直接写进对应 rule)。
  * wash 铺满整个元素 — 圆角跟随元素自身 rounded-*; 光条与 wash 的间距由
  * 光条往左悬挂实现 (.app-nav 内 left:-8px, 见 .row-selected::before),
  * 不要反过来内缩 wash (会把左侧圆角切成 hard edge)。 */
@@ -518,27 +455,10 @@ body::before {
 [data-orientation='vertical'] [role='tab'] {
   position: relative;
 }
-.acc-bar {
-  background: linear-gradient(180deg, oklch(from var(--A) calc(l + 0.1) c h), var(--A));
-}
 
 /* 激活 tab 下划线 — 同样的光条语言 (当前无下划线式 tab 挂接点, 配方先就位)。 */
-.acc-underline {
-  background: var(--A);
-}
 [data-orientation='horizontal'] .tabs-indicator {
   background: var(--A);
-}
-
-/* 计数 pill / 轻 chip (Sidebar 未读计数等) */
-.acc-pill {
-  color: rgb(var(--ink-fg));
-  background: rgb(var(--c-accent) / 0.16);
-  border: 1px solid rgb(var(--c-accent) / 0.32);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
-}
-:root[data-theme='light'] .acc-pill {
-  color: rgb(var(--c-accent-dim));
 }
 
 /* 亮色护栏 — accent 文字落在 accent wash 上的 chip / badge 组合

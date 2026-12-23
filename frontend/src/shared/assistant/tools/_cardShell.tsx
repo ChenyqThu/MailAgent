@@ -39,6 +39,7 @@ import { StatusText, type StatusTextTone } from '@shared/components/ui/StatusTex
 import { Surface } from '@shared/components/ui/Surface'
 import { useReducedMotion } from '@shared/hooks/useReducedMotion'
 import { cn } from '@shared/lib/cn'
+import { focusTextInput } from '@shared/lib/focusTextInput'
 import { shortcutDisplay } from '@shared/lib/formatShortcut'
 import { SPRING_PRESS } from '@shared/lib/motion-tokens'
 // 纯逻辑面拆去 _cardShell.lib.ts（08-02 review F9），组件侧按需引回。
@@ -614,10 +615,11 @@ export function ToolRunFailure({
     const composer = aui.thread.composer()
     const current = composer.getState().text
     composer.setText(current.trim() === '' ? prompt : `${current.trimEnd()}\n\n${prompt}`)
-    event.currentTarget
-      .closest('[data-chat-thread]')
-      ?.querySelector<HTMLElement>('[contenteditable="true"], textarea')
-      ?.focus()
+    focusTextInput(
+      event.currentTarget
+        .closest('[data-chat-thread]')
+        ?.querySelector<HTMLElement>('[contenteditable="true"], textarea')
+    )
   }
   return (
     <FailureInline

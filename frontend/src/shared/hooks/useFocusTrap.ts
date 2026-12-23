@@ -30,6 +30,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { focusTextInput } from '@shared/lib/focusTextInput'
+
 /** W3C-aligned focusable selector. Mirrors the EmailToolbar /
  *  KeyboardHelpModal / CommandPalette duplicated constants pre-Sprint 9. */
 export const FOCUSABLE_SELECTOR =
@@ -151,7 +153,7 @@ export function useFocusTrap({
       }
       const target = targetRef?.current ?? opener
       if (target && target.isConnected) {
-        target.focus({ preventScroll: true })
+        focusTextInput(target, { preventScroll: true })
       }
     }
   }, [open, fallbackRef, dialogRef, renderOpener])

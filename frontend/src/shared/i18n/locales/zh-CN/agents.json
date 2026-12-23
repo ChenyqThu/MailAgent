@@ -63,8 +63,6 @@
     "filterLabel": "按 AI 服务筛选",
     "filterAll": "全部",
     "untitled": "未命名对话",
-    "emptyTitle": "还没有 AI 对话",
-    "emptyHint": "在邮件详情里打开 AI 助手，开始你的第一段对话",
     "noMatchTitle": "没有匹配的对话",
     "clearSearch": "清除搜索",
     "noMatchHint": "换个关键词，或换一个 AI 服务筛选",
@@ -515,11 +513,6 @@
       "openInbox": "在收件箱打开"
     },
     "chats": {
-      "title": "Agent 执行时的对话",
-      "filterAgent": "按 Agent 筛选",
-      "allAgents": "全部 Agent",
-      "continue": "在收件箱继续",
-      "selectHint": "选择左侧一个对话查看",
       "emptyTranscript": "这个对话还没有消息"
     },
     "search": {

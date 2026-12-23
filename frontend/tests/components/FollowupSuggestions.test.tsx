@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // chat UI 优化 W6 — follow-up chips render from the LAST assistant message's suggest_followups
-// tool part, on BOTH chat surfaces (AgentThread footer + the email AssistantThread), and degrade
+// tool part under the last AgentThread message, and degrade
 // to nothing when the model didn't call the tool / the prompts cleaned to empty.
 //
 // 0804 dogfood 1d — the chip row moved from a THREAD-level row (above the composer) into a
@@ -119,16 +119,11 @@ const seeded = (prompts: string[], rawArgs?: string[]): ChatMessage[] => [
   assistantWithFollowups(prompts, rawArgs)
 ]
 
-describe('W6 follow-up chips — parts → chips on both surfaces', () => {
+describe('W6 follow-up chips — parts → chips', () => {
   test('AgentThread: chips render from the tool part (agent surface)', async () => {
     mount(seeded(['接下来做什么？', '帮我起草回复']), <AgentThread />)
     await waitFor(() => expect(screen.getByText('接下来做什么？')).toBeTruthy())
     expect(screen.getByText('帮我起草回复')).toBeTruthy()
-  })
-
-  test('AssistantThread (email surface): the SAME chips render above the composer', async () => {
-    mount(seeded(['查看相关附件']), <AssistantThread />)
-    await waitFor(() => expect(screen.getByText('查看相关附件')).toBeTruthy())
   })
 
   test('no suggest_followups part → no chips (graceful degrade, no empty block)', async () => {
@@ -155,8 +150,8 @@ describe('W6 follow-up chips — parts → chips on both surfaces', () => {
     expect(screen.queryByText('接下来做什么？')).toBeNull()
   })
 
-  test('readOnly suppresses chips on the email surface too (same ThreadReadOnlyContext wiring)', async () => {
-    mount(seeded(['查看相关附件']), <AssistantThread readOnly />)
+  test('the read-only transcript shows no chips', async () => {
+    mount(seeded(['查看相关附件']), <AssistantThread />)
     await waitFor(() => expect(screen.getByText('总结完了。')).toBeTruthy())
     expect(screen.queryByText('查看相关附件')).toBeNull()
   })
@@ -182,19 +177,6 @@ describe('W6 follow-up chips — parts → chips on both surfaces', () => {
         fakeMessage({ id: 3, role: 'user', content: '继续' })
       ],
       <AgentThread />
-    )
-    await waitFor(() => expect(screen.getByText('继续')).toBeTruthy())
-    expect(screen.queryByText('该消失的追问')).toBeNull()
-  })
-
-  test('the SAME regression on the email surface: pushing a new user turn clears the prior chips', async () => {
-    mount(
-      [
-        fakeMessage({ id: 1, role: 'user', content: '帮我总结' }),
-        assistantWithFollowups(['该消失的追问']),
-        fakeMessage({ id: 3, role: 'user', content: '继续' })
-      ],
-      <AssistantThread />
     )
     await waitFor(() => expect(screen.getByText('继续')).toBeTruthy())
     expect(screen.queryByText('该消失的追问')).toBeNull()

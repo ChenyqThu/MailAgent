@@ -1,5 +1,5 @@
 // Sprint 2 D0 — ai_mapping.ts unit tests. The interesting axis is the
-// emoji-Chinese → enum bridge for AIBadge: production sample shows only 3 of
+// emoji-Chinese → enum bridge: production sample shows only 3 of
 // the 5 priority tiers exist in the LLM output (`🟡 重要 / 🟢 一般 / ⚪ 低`),
 // but the agent prompt may produce the other two (`🔴 紧急 / 🟠 严重`) for
 // high-stakes mail. We pre-wire the rare tiers and verify all 5 stable.

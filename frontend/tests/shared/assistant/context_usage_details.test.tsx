@@ -10,8 +10,7 @@
 //   3. **权威与估算分得开**：Total Used 不带 ≈（模型实报），四段全带 ≈（字符数换算）。
 //   4. **拉不到配置就说拉不到**：`/chat/config` 不可达 → 只出总量 + 一句「分段明细暂不可用」，
 //      绝不拿 0 顶上（0 会被读成「身份文档没占地方」）。
-//   5. **两个 composer 面都能开**（邮件面 ThreadComposer + agent 面 AgentComposer 共用同一个
-//      组件，这是本仓「一份组件双面挂载」纪律的验收位）。
+//   5. 长在 AI 对话的输入框里，点它不会误触发送。
 //   6. **弹层锚定与宽度**：happy-dom 不排版（getBoundingClientRect 恒 0），所以抄
 //      model_picker/composer_plus_menu 的机械验法 —— 断言右锚类 + 固定宽度（320px 侧栏里
 //      右锚 260px 才不越界），并断言几何**走类不走内联 style**（reduced-motion 分支的
@@ -47,7 +46,6 @@ vi.mock('@shared/hooks/useMailApi', () => ({ useMailApi: () => stableMailApi }))
 import { AiSdkRuntimeProvider } from '@shared/assistant/runtime/AiSdkRuntimeProvider'
 import { ChatComposerControlsProvider } from '@shared/assistant/components/composerControls'
 import { ContextUsageRing } from '@shared/assistant/components/ContextUsageRing'
-import { ThreadComposer } from '@shared/assistant/components/composer'
 import { AgentComposer } from '@shared/components/agents/AgentComposer'
 import {
   buildContextBreakdown,
@@ -389,19 +387,19 @@ describe('ContextUsageDetails — 点环出明细', () => {
     }
   })
 
-  // 🔴 **两面各一格**。这条不变式在 agent 面比邮件面更要紧（350px 是侧栏的 SIDEBAR_WIDTH_MIN），
-  // 偏偏 agent 面的 `ComposerPrimitive.Root` 自己就是 `relative` —— 把行上的 relative 拿掉，
+  // 🔴 侧栏最窄 350px（SIDEBAR_WIDTH_MIN），而 `ComposerPrimitive.Root` 自己就是 `relative` —— 把行上的 relative 拿掉，
   // 包含块会**静默**上移到那个 Root 而不是报错，「往上第一个 relative 装着发送钮」这种判据
   // 因此在 agent 面恒真、拦不住任何东西（复核时实测：删掉 agent 行的 relative，全部用例照绿）。
   // 所以判据取**同一性**：往上第一个 relative 必须**就是**工具条那一行本身。
-  // 行 = 环包裹层的祖父（两面同构：行 > 组 > 环包裹层 > 弹层）。
-  test.each([
-    ['邮件面 ThreadComposer', <ThreadComposer key="mail" />],
-    ['agent 面 AgentComposer', <AgentComposer key="agent" />]
-  ])('🔴 包含块是**工具条整行**而不是环自己（%s）—— 320px 窄面不越界的唯一依据', async (_n, ui) => {
+  // 行 = 环包裹层的祖父（行 > 组 > 环包裹层 > 弹层）。
+  test('🔴 包含块是**工具条整行**而不是环自己 —— 320px 窄面不越界的唯一依据', async () => {
     listMessages.mockResolvedValue([row({ id: 1, context_tokens: 9_000 })])
     stubFetch({ standingContext: 'a'.repeat(40) })
-    const { container } = render(<Harness>{ui}</Harness>)
+    const { container } = render(
+      <Harness>
+        <AgentComposer />
+      </Harness>
+    )
     const pop = await openDetails()
     // 环自己的包裹层**不能**是 relative（否则 right-0 锚到环的右缘 → 260px 的面在 320px 里
     // 左缘落到负值被裁）。
@@ -551,15 +549,15 @@ describe('08-06 ① hover 出明细', () => {
   })
 })
 
-// ── 4. 两个 composer 面 ─────────────────────────────────────────────────────
+// ── 4. 输入框里 ─────────────────────────────────────────────────────
 
-describe('两面挂载 —— 同一个组件，两个 composer 都能开', () => {
-  test('邮件面 ThreadComposer：点环出明细，且不会误触发送（type="button"）', async () => {
+describe('挂在 AI 对话输入框里', () => {
+  test('点环出明细，且不会误触发送（type="button"）', async () => {
     listMessages.mockResolvedValue([row({ id: 1, context_tokens: 9_000 })])
     stubFetch({ standingContext: 'a'.repeat(40) })
     const { container } = render(
       <Harness>
-        <ThreadComposer />
+        <AgentComposer />
       </Harness>
     )
     const trigger = await screen.findByTestId('context-usage')
@@ -567,18 +565,6 @@ describe('两面挂载 —— 同一个组件，两个 composer 都能开', () =
     expect((trigger as HTMLButtonElement).type).toBe('button')
     expect(container.querySelector('form')).toBeTruthy()
     fireEvent.click(trigger)
-    expect(await screen.findByTestId('context-usage-details')).toBeTruthy()
-  })
-
-  test('agent 面 AgentComposer：同一个组件同样能开', async () => {
-    listMessages.mockResolvedValue([row({ id: 1, context_tokens: 9_000 })])
-    stubFetch({ standingContext: 'a'.repeat(40) })
-    render(
-      <Harness>
-        <AgentComposer />
-      </Harness>
-    )
-    fireEvent.click(await screen.findByTestId('context-usage'))
     expect(await screen.findByTestId('context-usage-details')).toBeTruthy()
   })
 })

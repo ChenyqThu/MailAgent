@@ -19,7 +19,7 @@ import type { ChatMessage, ChatSession } from '../api/types'
 export const INITIAL_MESSAGE_WINDOW = 50
 
 /** 哪一步读取失败了 —— retryLoad 据此重做同一步。 */
-export type ChatLoadOp = 'list' | 'select' | 'reload' | 'older'
+export type ChatLoadOp = 'select' | 'reload' | 'older'
 
 export interface ChatError {
   code: string
@@ -163,8 +163,7 @@ export function useGeneralChat(): UseGeneralChatReturn {
       setMessages(fresh)
       setHasOlderMessages(hasMore)
       setLoadingOlderMessages(false)
-      // 对话列表的错误不归这里管：消息读到了不代表列表也读到了。
-      setError((cur) => (cur !== null && cur.op !== 'list' ? null : cur))
+      setError(null)
       return true
     },
     [mailApi]
@@ -178,7 +177,6 @@ export function useGeneralChat(): UseGeneralChatReturn {
       // 轮 4 —— 活跃会话的行必须存活（见 mergeKeepingActive 的注释：general-only 服务端列表
       // 会驱逐 adopt 进来的 matter 行，正是「跟进 run 结束回到默认首页」的病根）。
       setSessions((cur) => mergeKeepingActive(cur, fresh, activeSessionRef.current))
-      setError((cur) => (cur?.op === 'list' ? null : cur))
     } catch {
       // History list is non-critical — swallow.
     }
@@ -210,10 +208,9 @@ export function useGeneralChat(): UseGeneralChatReturn {
           setHasOlderMessages(false)
           setLoadingOlderMessages(false)
         }
-      } catch (err) {
-        // 已经选中了某个对话：它的正文由自己的读取负责，列表失败不该压到它头上。
-        if (cancelled || activeSessionRef.current !== null) return
-        setError({ code: 'E_LOAD', message: errorMessage(err), op: 'list', cause: err })
+      } catch {
+        // 列表自己会报错并给「重新加载」（左侧列表、停靠栏的历史菜单各有一份查询）。这里再报一次
+        // 就是同一句话出现两遍，正文照常是新对话。
       }
     })()
     return (): void => {
@@ -366,18 +363,6 @@ export function useGeneralChat(): UseGeneralChatReturn {
     setRetryEpoch(epoch)
     try {
       if (op === 'older') return await loadOlderMessages()
-      if (op === 'list') {
-        try {
-          const fresh = await mailApi.chat.listGeneralSessions()
-          if (!mountedRef.current || epoch !== navGenerationRef.current) return false
-          setSessions((cur) => mergeKeepingActive(cur, fresh, activeSessionRef.current))
-          setError((cur) => (cur?.op === 'list' ? null : cur))
-        } catch (err) {
-          if (!mountedRef.current || epoch !== navGenerationRef.current) return false
-          setError({ code: 'E_LOAD', message: errorMessage(err), op: 'list', cause: err })
-        }
-        return false
-      }
       return await reloadActiveSession()
     } finally {
       if (retryEpochRef.current === epoch) {
@@ -385,7 +370,7 @@ export function useGeneralChat(): UseGeneralChatReturn {
         if (mountedRef.current) setRetryEpoch(null)
       }
     }
-  }, [mailApi, loadOlderMessages, reloadActiveSession])
+  }, [loadOlderMessages, reloadActiveSession])
 
   return {
     messages,

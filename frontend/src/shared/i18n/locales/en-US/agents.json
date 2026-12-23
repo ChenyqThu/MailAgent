@@ -63,8 +63,6 @@
     "filterLabel": "Filter by AI service",
     "filterAll": "All",
     "untitled": "Untitled chat",
-    "emptyTitle": "No AI chats yet",
-    "emptyHint": "Open the AI assistant from an email to start your first conversation",
     "noMatchTitle": "No matching chats",
     "clearSearch": "Clear search",
     "noMatchHint": "Try a different keyword or switch the AI service filter",
@@ -515,11 +513,6 @@
       "openInbox": "Open in inbox"
     },
     "chats": {
-      "title": "Agent run conversations",
-      "filterAgent": "Filter by agent",
-      "allAgents": "All agents",
-      "continue": "Continue in inbox",
-      "selectHint": "Select a conversation on the left",
       "emptyTranscript": "No messages in this conversation yet"
     },
     "search": {

@@ -74,7 +74,7 @@
     "rail": {
       "byMonth": "按月份跳转",
       "byQuarter": "按季度跳转",
-      "quarter": "{year}年第 {quarter} 季度",
+      "quarter": "{year} 年第 {quarter} 季度",
       "title": "{name}，{n} 条",
       "jump": "跳到{name}，{n} 条"
     },

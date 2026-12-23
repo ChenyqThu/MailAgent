@@ -17,6 +17,7 @@ import {
   KosContextBlock
 } from '../../src/shared/components/agents/blocks/InsightBlocks'
 import { UnknownBlock } from '../../src/shared/components/agents/blocks/TrendAndMiscBlocks'
+import { validateReportBlocks } from '../../src/shared/api/reportBlocks'
 
 await i18n.changeLanguage('zh-CN')
 
@@ -79,5 +80,25 @@ describe('认不出的块', () => {
     const toggle = screen.getByRole('button', { name: i18n.t('agents.reports.technicalDetails') })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(screen.getByText(/fancy_chart/)).toBeTruthy()
+  })
+
+  test('内容不合格式的块：报告里写的标题照常显示，校验原文只在技术详情里', () => {
+    const [titled, bare] = validateReportBlocks([
+      { type: 'callout', tone: 'warn', title: '注意排期' },
+      { type: 'timeline' }
+    ])
+    const { rerender } = render(<UnknownBlock block={titled} />)
+    expect(screen.getByText('注意排期')).toBeTruthy()
+    const outsideDetails = (): string => {
+      const copy = document.body.cloneNode(true) as HTMLElement
+      copy.querySelectorAll('[inert]').forEach((region) => region.remove())
+      return copy.textContent ?? ''
+    }
+    expect(outsideDetails()).not.toMatch(/Invalid|expected/i)
+    expect(screen.getByText(/type: callout/).textContent).toMatch(/Invalid|expected/i)
+
+    rerender(<UnknownBlock block={bare} />)
+    expect(outsideDetails()).not.toMatch(/Invalid|expected|timeline/i)
+    expect(screen.getByText(/type: timeline/)).toBeTruthy()
   })
 })

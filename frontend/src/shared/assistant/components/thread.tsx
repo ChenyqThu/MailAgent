@@ -1,6 +1,6 @@
 // chat-panel P4 Phase 01 — Thread shell (assistant-ui ThreadPrimitive).
 //
-// The viewport + message list + composer composition. Messages route to the
+// The viewport + message list of a read-only transcript. Messages route to the
 // MailAgent-token renderers (message.tsx). `pendingSlot` lets the panel inject
 // the legacy ConfirmToolDialog fallback inside the scroll area, after the
 // messages — exactly where the legacy MessageList renders it (bottom of stream,
@@ -12,7 +12,6 @@ import { ArrowDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { cn } from '@shared/lib/cn'
-import { ThreadComposer } from './composer'
 import { ThreadReadOnlyContext } from './threadReadOnlyContext'
 import { AssistantMessage, EditComposer, SystemMessage, UserMessage } from './message'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -23,10 +22,6 @@ interface AssistantThreadProps {
   pendingSlot?: React.ReactNode
   /** Shown by ThreadPrimitive.Empty when the thread has no messages. */
   emptyState?: React.ReactNode
-  /** Phase 06a (cutover) — read-only mode for a retired-backend (notion-agent) session opened
-   *  from history: render the prior messages but suppress the composer (no new turns on a
-   *  retired agent). Default false keeps the live composer for the ai-sdk / custom-api paths. */
-  readOnly?: boolean
 }
 
 const THREAD_MESSAGE_COMPONENTS = {
@@ -55,15 +50,12 @@ function AssistantScrollToBottom(): React.JSX.Element {
 
 export function AssistantThread({
   pendingSlot,
-  emptyState,
-  readOnly = false
+  emptyState
 }: AssistantThreadProps): React.JSX.Element {
   const isEmpty = useAuiState((s) => s.thread.messages.length === 0)
   return (
-    // 0804 dogfood 1d — ThreadReadOnlyContext carries `readOnly` down to the per-message
-    // FollowupSuggestions mounted inside AssistantMessage (message.tsx); the thread-level chip
-    // row + its own `!readOnly &&` gate that used to live here are gone (see message.tsx).
-    <ThreadReadOnlyContext.Provider value={readOnly}>
+    // 每条消息里的追问建议（message.tsx）读它，只读的对话里不出。
+    <ThreadReadOnlyContext.Provider value>
       {/* --aa-cutout：回合头像行圆点外那圈挖空的颜色，要等于这里的底色（ink-1）。 */}
       <ThreadPrimitive.Root className="relative flex min-h-0 flex-1 flex-col bg-ink-1 text-ink-fg [--aa-cutout:rgb(var(--ink-1))]">
         <ThreadPrimitive.ViewportProvider>
@@ -85,7 +77,6 @@ export function AssistantThread({
             <AssistantScrollToBottom />
           </div>
         </ThreadPrimitive.ViewportProvider>
-        {!readOnly && <ThreadComposer />}
       </ThreadPrimitive.Root>
     </ThreadReadOnlyContext.Provider>
   )

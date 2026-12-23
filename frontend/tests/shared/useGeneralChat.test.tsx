@@ -190,23 +190,17 @@ describe('useGeneralChat — 失败后重新加载', () => {
     expect(result.current.retryingLoad).toBe(false)
   })
 
-  test('对话列表读取失败：retryLoad 重新读列表，再失败也会继续报错', async () => {
+  test('对话列表读取失败：由左边的列表报错，正文这里不报，仍是新对话', async () => {
     mockListGeneralSessions.mockRejectedValueOnce(new Error('offline'))
     const { result } = renderHook(() => useGeneralChat())
-    await waitFor(() => expect(result.current.error?.op).toBe('list'))
-
-    mockListGeneralSessions.mockRejectedValueOnce(new Error('still offline'))
-    await act(async () => {
-      await result.current.retryLoad?.()
-    })
-    expect(result.current.error?.message).toContain('still offline')
+    await waitFor(() => expect(mockListGeneralSessions).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(result.current.error).toBeNull()
+    expect(result.current.activeSessionId).toBeNull()
 
     mockListGeneralSessions.mockResolvedValueOnce([fakeSession({ id: 10 })])
-    await act(async () => {
-      await result.current.retryLoad?.()
-    })
+    await act(() => result.current.refreshSessions())
     expect(result.current.sessions.map((s) => s.id)).toEqual([10])
-    expect(result.current.error).toBeNull()
   })
 
   test('加载更早消息失败：retryLoad 重新加载那一页', async () => {

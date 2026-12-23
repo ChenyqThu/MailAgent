@@ -438,7 +438,7 @@ export function ReportList({
       >
         {keys?.enabled && onDelete && <ReportListKeys nav={nav} onDelete={onDelete} />}
         {staleSince !== null && (
-          <StaleDataNotice updatedAt={staleSince} onRetry={onReload} className="mb-2" />
+          <StaleDataNotice updatedAt={staleSince} onRetry={onReload} className="mx-2 mb-2" />
         )}
         {isError ? (
           <QueryErrorState
