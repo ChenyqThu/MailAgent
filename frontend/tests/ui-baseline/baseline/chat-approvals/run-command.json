@@ -6,12 +6,12 @@
     "button「重新生成」",
     "button「复制」 [不可用]",
     "button「答复用时」",
-    "textbox「（无名称）」",
+    "textbox「输入消息」",
     "button「添加」",
     "button「快捷配置」",
-    "button「授权模式」",
-    "button「思考强度」",
     "button「切换模型」",
+    "button「思考强度」",
+    "button「授权模式」",
     "button「发送」 [不可用]"
   ],
   "AI 对话 / banner": [
@@ -35,8 +35,8 @@
   ],
   "AI 对话 / 运行本机命令": [
     "checkbox「以后直接运行这条完全一样的命令（免审批） 仅对你信任的操作勾选：本机执行没有沙箱。」",
-    "button「拒绝」",
-    "button「批准并运行」"
+    "button「批准并运行」",
+    "button「拒绝」"
   ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"

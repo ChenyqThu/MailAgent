@@ -175,19 +175,18 @@ mark {
 }
 .mail-body code {
   font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 12.5px;
-  background: rgb(232 155 74 / 0.1);
-  padding: 1px 6px;
-  border-radius: var(--r-small);
-  color: rgb(232 155 74);
+  font-size: 13px;
+  background: rgb(var(--ink-fg) / 0.07);
+  padding: 1px 5px;
+  border-radius: var(--r-tag);
+  color: rgb(var(--ink-fg));
 }
 .mail-body pre {
   font-family: ui-monospace, 'SF Mono', monospace;
-  font-size: 12.5px;
-  background: rgb(var(--ink-0) / 0.5);
-  border: 1px solid rgb(var(--ink-border));
-  border-radius: 6px;
-  padding: 14px 16px;
+  font-size: 13px;
+  background: var(--surface-card);
+  border-radius: var(--r-card);
+  padding: 10px 14px;
   overflow-x: auto;
   color: rgb(var(--ink-fg-1));
   line-height: 1.6;
@@ -233,9 +232,93 @@ mark {
 }
 .mail-body table td,
 .mail-body table th {
-  border: 1px solid rgb(var(--ink-border));
-  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline);
+  padding: 6px 12px 6px 0;
   font-size: 13px;
+  text-align: left;
+}
+.mail-body table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Streamdown 的代码块和表格自带三层框，这里收成一层：代码块只剩浅灰底，表格只剩行间细线。
+   工具按钮浮在右上角，悬停或键盘聚焦时出现。 */
+.mail-body [data-streamdown='code-block'],
+.mail-body [data-streamdown='table-wrapper'] {
+  position: relative;
+  gap: 0;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.mail-body [data-streamdown='code-block'] {
+  border-radius: var(--r-card);
+  background: var(--surface-card);
+}
+.mail-body [data-streamdown='code-block-header'] {
+  padding: 0 14px;
+  color: rgb(var(--ink-fg-3));
+}
+.mail-body [data-streamdown='code-block-header'] > span {
+  margin: 0;
+}
+/* 按钮那一行原本靠负外边距叠在语言名上；没有语言名时改成叠在代码上，不占高度。 */
+.mail-body [data-streamdown='code-block-header'] + div:has(> [data-streamdown='code-block-actions']) {
+  margin: -32px 6px 0;
+}
+.mail-body [data-streamdown='code-block-header']:has(> span:empty) {
+  display: none;
+}
+.mail-body
+  [data-streamdown='code-block-header']:has(> span:empty)
+  + div:has(> [data-streamdown='code-block-actions']) {
+  margin: 0 6px -32px;
+}
+.mail-body [data-streamdown='code-block-actions'],
+.mail-body [data-streamdown='table-wrapper'] > div:first-child:not(:last-child) {
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-tag);
+  background: rgb(var(--ink-2));
+  opacity: 0;
+  transition: opacity var(--dur-fast, 120ms);
+}
+.mail-body [data-streamdown='table-wrapper'] > div:first-child:not(:last-child) {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  z-index: 1;
+}
+.mail-body [data-streamdown='code-block']:is(:hover, :focus-within) [data-streamdown='code-block-actions'],
+.mail-body [data-streamdown='table-wrapper']:is(:hover, :focus-within) > div:first-child {
+  opacity: 1;
+}
+.mail-body [data-streamdown='code-block-body'],
+.mail-body [data-streamdown='code-block-body'] pre {
+  border: 0;
+  background: none;
+}
+.mail-body [data-streamdown='code-block-body'] {
+  padding: 10px 14px;
+}
+.mail-body [data-streamdown='code-block-header']:not(:has(> span:empty)) ~ [data-streamdown='code-block-body'] {
+  padding-top: 0;
+}
+.mail-body [data-streamdown='code-block-body'] pre {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+}
+.mail-body [data-streamdown='table-wrapper'] > div:last-child {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.mail-body [data-streamdown='table'] :is(thead, tbody, tr) {
+  border: 0;
+  background: none;
 }
 
 /* ─── Custom checkbox for batch select (cb / cb-on) ─────────────────── */
@@ -392,7 +475,7 @@ body::before {
 /* ─── 主题 v2 — accent 材质化表达 (theme-v2.css §accent 材质化) ──────
  * accent 预算规则不变 (每主界面 ≤4 处)。全部相对色法从 --c-accent 派生,
  * 换色自动跟。主题 v3 (C3): 静态装饰辉光全线退役 — 这些配方类一律无 glow,
- * 不得自行给新组件加 glow (交互反馈辉光如 composer BorderGlow 不在此列)。 */
+ * 不得自行给新组件加 glow。 */
 
 /* 主按钮，和 ui/Button 的 default 同一套颜色。 */
 .btn-cta {

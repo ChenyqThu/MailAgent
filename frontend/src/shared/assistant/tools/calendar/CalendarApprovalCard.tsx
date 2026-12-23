@@ -16,11 +16,11 @@
 // stale approval just fails server-side (no silent success).
 
 import { useEffect, useState } from 'react'
-import { CalendarClock, CalendarX2, MailCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type CalendarApprovalCardProps } from '../a2ui'
+import { ChatNotice } from '../../components/ChatNotice'
 import {
   ApprovalActions,
   CardFrame,
@@ -123,12 +123,6 @@ function propsOf(toolName: string, args: unknown, result: unknown): CalendarAppr
     eventId: '',
     scope: 'series'
   }) as unknown as CalendarApprovalCardProps
-}
-
-function iconFor(kind: CalendarApprovalCardProps['kind']): React.ReactNode {
-  if (kind === 'rsvp') return <MailCheck size={13} strokeWidth={2} />
-  if (kind === 'delete') return <CalendarX2 size={13} strokeWidth={2} />
-  return <CalendarClock size={13} strokeWidth={2} />
 }
 
 /** What the write will do to which event: the server's current facts next to the model's proposal.
@@ -239,18 +233,18 @@ export function CalendarProposal({
     <>
       <CardParams items={params} />
       {pending && (factsState === 'missing' || factsState === 'error') && (
-        <div className="mt-2 rounded-md border border-warn/30 bg-warn/10 px-2.5 py-1.5 text-aux text-warn">
+        <ChatNotice tone="warn" className="mt-2">
           {t(
             factsState === 'missing'
               ? 'chat.calendarApprovalCard.factsMissing'
               : 'chat.calendarApprovalCard.factsError'
           )}
-        </div>
+        </ChatNotice>
       )}
       {pending && warningKey && (
-        <div className="mt-2 rounded-md border border-fail/30 bg-fail/10 px-2.5 py-1.5 text-aux text-fail">
+        <ChatNotice tone="warn" className="mt-2">
           {t(`chat.calendarApprovalCard.${warningKey}`)}
-        </div>
+        </ChatNotice>
       )}
     </>
   )
@@ -267,11 +261,7 @@ export function CalendarApprovalCard(props: ToolCallMessagePartProps): React.JSX
     respondToApproval({ approved: false, reason })
 
   return (
-    <CardFrame
-      icon={iconFor(data.kind)}
-      title={t(`chat.calendarApprovalCard.${data.kind}.title`)}
-      phase={phase}
-    >
+    <CardFrame title={t(`chat.calendarApprovalCard.${data.kind}.title`)} phase={phase}>
       {phase === 'error' ? (
         <ToolRunFailure
           title={t('chat.calendarApprovalCard.error')}
@@ -286,7 +276,7 @@ export function CalendarApprovalCard(props: ToolCallMessagePartProps): React.JSX
       {phase === 'pending' ? (
         <ApprovalActions onApprove={onApprove} onReject={onReject} rejectReason />
       ) : phase === 'rejected' || phase === 'expired' ? (
-        <TerminalBanner phase={phase} />
+        <TerminalBanner phase={phase} reason={props.approval?.reason} />
       ) : null}
     </CardFrame>
   )

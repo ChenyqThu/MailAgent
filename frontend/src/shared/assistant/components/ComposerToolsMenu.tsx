@@ -67,7 +67,7 @@ const ICON_BTN =
   'grid h-7 w-7 place-items-center rounded-md transition-[color,background-color,transform] duration-fast'
 
 const MENU_ITEM =
-  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta transition-colors duration-fast'
+  'flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux transition-colors duration-fast'
 
 // 阴影由 `.glass-pop` 自带的 `--pop-shadow` 提供 —— 这里**不能**再挂 `shadow-[…]`：authored 的
 // `.glass-pop` 排在 `@tailwind utilities` 之后，同特异度下源码序后者胜（死类）。
@@ -118,7 +118,7 @@ function SkillsQuickContent(): React.JSX.Element {
   )
 
   if (isLoading) {
-    return <p className="px-3 py-3 text-micro text-ink-fg-3">{t('chat.tools.skillsLoading')}</p>
+    return <p className="px-3 py-3 text-aux text-ink-fg-3">{t('chat.tools.skillsLoading')}</p>
   }
   // 已经显示着的列表，拨完开关那次重读失败也留着；只有一直没读到才换成失败态。
   if (isLoadingError) {
@@ -133,14 +133,14 @@ function SkillsQuickContent(): React.JSX.Element {
     )
   }
   if (!skills || skills.length === 0) {
-    return <p className="px-3 py-3 text-micro text-ink-fg-3">{t('chat.tools.skillsEmpty')}</p>
+    return <p className="px-3 py-3 text-aux text-ink-fg-3">{t('chat.tools.skillsEmpty')}</p>
   }
   return (
     <div className="scrollbar-thin max-h-[280px] overflow-y-auto">
       {skills.map((skill) => (
         <div key={skill.name} className="flex items-center gap-2 px-3 py-1.5">
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-meta font-medium text-ink-fg-1">
+            <span className="block truncate text-aux font-medium text-ink-fg-1">
               {skill.title}
             </span>
             {skill.available ? (
@@ -370,9 +370,9 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
       className={cn(
         variant === 'icon'
           ? ICON_BTN
-          : 'grid size-7 shrink-0 place-items-center rounded-full transition-[color,background-color,transform] duration-fast',
+          : 'grid size-7 shrink-0 place-items-center rounded-[var(--r-ctl)] transition-[color,background-color,transform] duration-fast',
         open
-          ? 'bg-coral/10 text-coral active:scale-[0.96]'
+          ? 'bg-ink-4 text-ink-fg active:scale-[0.96]'
           : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg active:scale-[0.96]'
       )}
     >
@@ -410,7 +410,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
       <Icon size={13} strokeWidth={2} className="shrink-0 text-ink-fg-3" />
       <span className="min-w-0 flex-1 truncate">{text}</span>
       {summary !== null && (
-        <span className="shrink-0 text-micro tabular-nums text-ink-fg-3">
+        <span className="shrink-0 text-aux tabular-nums text-ink-fg-3">
           {t('chat.tools.summary', { enabled: summary.enabled, total: summary.total })}
         </span>
       )}
@@ -476,7 +476,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
                     <ChevronLeft size={13} strokeWidth={2} />
                   </button>
                 </HoverTip>
-                <span className="truncate text-meta font-medium text-ink-fg-1">{subLabel}</span>
+                <span className="truncate text-aux font-medium text-ink-fg-1">{subLabel}</span>
               </div>
               {subContent}
             </>
@@ -494,7 +494,7 @@ export function ComposerToolsMenu({ variant }: { variant: 'icon' | 'chip' }): Re
           className={cn(POPOVER_SHELL, FLYOUT_POS_CLASS)}
         >
           <div className="mb-1 border-b border-ink-border-soft px-3 pb-1">
-            <span className="truncate text-meta font-medium text-ink-fg-1">{subLabel}</span>
+            <span className="truncate text-aux font-medium text-ink-fg-1">{subLabel}</span>
           </div>
           {subContent}
         </div>

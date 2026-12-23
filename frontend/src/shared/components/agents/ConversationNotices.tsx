@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { PlugZap, RefreshCw, X } from 'lucide-react'
 
 import type { ChatError } from '@shared/hooks/useGeneralChat'
+import { ChatNotice } from '@shared/assistant/components/ChatNotice'
 import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { EmptyState } from '@shared/components/feedback/EmptyState'
 import { Button } from '@shared/components/ui/button'
@@ -35,8 +36,9 @@ export function ConversationErrorNotice({
   const { message, details } = describeError(error.cause ?? error, t)
   const reload = (
     <Button
-      variant="secondary"
+      variant="ghost"
       size="sm"
+      className="bg-ink-fg/[0.07] hover:bg-ink-fg/10"
       disabled={retrying || disabledReason !== undefined}
       onClick={onRetry}
     >
@@ -45,35 +47,36 @@ export function ConversationErrorNotice({
     </Button>
   )
   return (
-    <div
+    <ChatNotice
       role="alert"
       data-chat-error-notice
-      className="mx-3 my-2 flex flex-wrap items-center gap-2 rounded-md border border-fail/30 bg-fail/10 px-3 py-2 text-aux text-fail"
+      tone="fail"
+      className="mx-3 my-2"
+      actions={
+        <span className="flex items-center gap-2">
+          {error.op !== undefined &&
+            (disabledReason !== undefined ? (
+              <HoverTip text={disabledReason} side="bottom">
+                {reload}
+              </HoverTip>
+            ) : (
+              reload
+            ))}
+          <CopyDetailsButton details={details} />
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label={t('common.close')}
+            className="grid size-6 shrink-0 place-items-center rounded-[var(--r-tag)] text-ink-fg-2 transition-colors duration-fast hover:bg-ink-4 hover:text-ink-fg"
+          >
+            <X size={14} strokeWidth={2} />
+          </button>
+        </span>
+      }
     >
-      <span className="min-w-[8rem] flex-1">
-        {t(titleKeyOf(error))}
-        {error.code === 'E_LOAD' && (
-          <span className="block text-meta text-ink-fg-2">{message}</span>
-        )}
-      </span>
-      {error.op !== undefined &&
-        (disabledReason !== undefined ? (
-          <HoverTip text={disabledReason} side="bottom">
-            {reload}
-          </HoverTip>
-        ) : (
-          reload
-        ))}
-      <CopyDetailsButton details={details} />
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label={t('common.close')}
-        className="grid size-6 shrink-0 place-items-center rounded-md text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg-1"
-      >
-        <X size={14} strokeWidth={2} />
-      </button>
-    </div>
+      {t(titleKeyOf(error))}
+      {error.code === 'E_LOAD' && <span className="block text-ink-fg-2">{message}</span>}
+    </ChatNotice>
   )
 }
 
@@ -113,7 +116,7 @@ export function EngineUnavailable({
     <div data-gateway-error-notice className="flex min-h-0 flex-1 flex-col">
       <EmptyState
         fill
-        icon={<PlugZap size={20} strokeWidth={1.75} className="text-coral" />}
+        icon={<PlugZap size={20} strokeWidth={1.75} className="text-ink-fg-3" />}
         title={t(onRetry ? 'chat.aiSdk.unavailableEmpty' : 'chat.aiSdk.notStarted')}
         action={
           onRetry && (

@@ -179,14 +179,18 @@ export function ModelPicker({
   const ref = useRef<HTMLDivElement>(null)
   const activeRowRef = useRef<HTMLButtonElement>(null)
   // 出入场（WP-03）：配方与同一条工具条上的 MentionPopover 逐字同款（bottom-full 向上展开）。
-  // 🔴 唯一偏离：transformOrigin 'bottom **right**' —— WP-16b 起本弹层是右缘锚定（见文件头），
-  // 照抄 'bottom left' 会让它从触发器左侧 264px 处长出来。scopeRef 兼作原 menuRef —— hover 卡
-  // 量的就是这个弹层的 rect。
+  // transformOrigin 跟着弹层锚定的那一侧走。scopeRef 兼作原 menuRef —— hover 卡量的就是这个
+  // 弹层的 rect。
   // W8 重写这个组件时把旧 ComposerModelPicker 的出入场丢了（motion-gsap.md §8 却一直登记着
   // 「已落地」），这里是把台账补回事实。
   const { shouldRender, scopeRef: menuRef } = useExitAnimation<HTMLDivElement>(open, {
     backdrop: false,
-    from: { autoAlpha: 0, y: 4, scale: 0.98, transformOrigin: 'bottom right' },
+    from: {
+      autoAlpha: 0,
+      y: 4,
+      scale: 0.98,
+      transformOrigin: variant === 'chip' ? 'bottom left' : 'bottom right'
+    },
     enterDuration: DUR.fast
   })
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -330,11 +334,11 @@ export function ModelPicker({
           // 能在工具条里收缩，光靠内部 `<span>` 的 `truncate` 不够：没有 `min-w-0`，flex 布局
           // 会让按钮保留 max-content 宽度不收缩，模型名较长时叠上行内其余控件（+/滑块/授权/
           // 环/effort/发送）能撑爆浮窗（见 AssistantChatModal 同批把浮窗宽度 28rem→32rem）。
-          'flex h-7 min-w-0 items-center gap-1.5 rounded-full px-2 text-meta font-medium transition-colors duration-fast',
+          'flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--r-ctl)] px-1.5 text-aux transition-colors duration-fast',
           disabled
             ? 'cursor-not-allowed text-ink-fg-3 opacity-50'
             : open
-              ? 'bg-coral/10 text-coral'
+              ? 'bg-ink-4 text-ink-fg'
               : 'text-ink-fg-2 hover:bg-ink-4 hover:text-ink-fg'
         )}
       >
@@ -356,7 +360,13 @@ export function ModelPicker({
     // 🔴 触发器自己的 `min-w-0`（见上）只有在**这一层也能收缩**时才生效：包裹层是工具条那行的
     // flex item，默认 `min-width:auto` 会把整枚 chip 钉在 max-content 宽度，里面的 truncate 永远
     // 不触发。chip 面（可变宽的胶囊）→ min-w-0；icon 面是固定 28px 方钮，反过来要 shrink-0。
-    <div className={cn('relative', variant === 'chip' ? 'min-w-0' : 'shrink-0')} ref={ref}>
+    <div
+      className={cn(
+        'relative',
+        variant === 'chip' ? 'min-w-0 group-data-[narrow]/composer:static' : 'shrink-0'
+      )}
+      ref={ref}
+    >
       <HoverTip
         text={disabled ? t('chat.composer.modelHint') : `${label} · ${activeText}`}
         side="top"
@@ -372,7 +382,9 @@ export function ModelPicker({
           // 阴影走 `.glass-pop` 自带的 --pop-shadow（authored 规则排在 utilities 之后，
           // 同特异度源码序胜 —— 再挂 `shadow-[…]` 是死类）。
           className={cn(
-            'absolute bottom-full right-0 z-50 mb-1.5 w-[264px] rounded-[var(--r-ctl)] py-1',
+            'absolute bottom-full z-50 mb-1.5 w-[264px] rounded-[var(--r-ctl)] py-1',
+            // chip 面的触发器在左组，icon 面在右组
+            variant === 'chip' ? 'left-0' : 'right-0',
             'glass-pop'
           )}
           onMouseLeave={() => setHovered(null)}
@@ -412,7 +424,7 @@ export function ModelPicker({
                     // 组标题也要清卡：光标从模型行挪到标题上时，卡若不清就变成「悬在标题上却
                     // 显示着上一个模型的详情」。
                     onMouseEnter={() => setHovered(null)}
-                    className="flex items-center gap-1.5 px-3 pb-0.5 pt-1.5 text-micro font-medium text-ink-fg-3"
+                    className="flex items-center gap-1.5 px-3 pb-0.5 pt-1.5 text-aux font-medium text-ink-fg-3"
                   >
                     <ProviderBrandIcon
                       catalogProviderId={groupCatalogProviderId(group)}
@@ -461,7 +473,7 @@ export function ModelPicker({
                       onMouseEnter={() => showCard(option.ref)}
                       onFocus={() => showCard(option.ref)}
                       className={cn(
-                        'flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta',
+                        'flex w-full items-center gap-2 px-3 py-1.5 text-left text-aux',
                         'transition-colors duration-fast',
                         // coral 选中（08-05 dogfood-4 owner 拍板，见文件头 ③）：与
                         // ApprovalModePicker 的选中行同一套写法；hover 仍是中性 ink-4，两态分得清。
@@ -479,7 +491,7 @@ export function ModelPicker({
                       <span className="min-w-0 flex-1 truncate" title={option.ref}>
                         {option.displayName}
                         {isOrphan && (
-                          <span className="ml-1 text-micro text-ink-fg-3">
+                          <span className="ml-1 text-aux text-ink-fg-3">
                             {t('settings.ai.enabledModels.notEnabled')}
                           </span>
                         )}

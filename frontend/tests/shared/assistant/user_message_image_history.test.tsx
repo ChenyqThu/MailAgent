@@ -163,8 +163,8 @@ describe('用户气泡 — 重载出来的图片消息', () => {
       userMessage([filePart(PNG_DATA_URL, 'image/png', 'only.png')])
     ])
     await waitFor(() => expect(container.querySelectorAll('img')).toHaveLength(1))
-    // 没有文本 part → content 为空 → 不渲染 accent 气泡（否则是一枚空药丸）
-    expect(messageRoot(container).querySelector('[class*="c-accent"]')).toBeNull()
+    // 没有文本 part → content 为空 → 不渲染 气泡（否则是一枚空药丸）
+    expect(messageRoot(container).querySelector('.chat-user-enter')).toBeNull()
   })
 
   test('非图片附件仍是回形针 + 文件名药丸（不塞 <img>）', async () => {
@@ -187,8 +187,8 @@ describe('用户气泡 — 重载出来的图片消息', () => {
     await waitFor(() => expect(screen.queryByText('只有文字')).toBeTruthy())
 
     const root = messageRoot(container)
-    // accent 气泡仍在且带原文
-    const bubble = root.querySelector('[class*="c-accent"]')
+    // 气泡仍在且带原文
+    const bubble = root.querySelector('.chat-user-enter')
     expect(bubble).toBeTruthy()
     expect(bubble!.textContent).toBe('只有文字')
     // 附件那一路整段不激活：既无 <img> 也无回形针

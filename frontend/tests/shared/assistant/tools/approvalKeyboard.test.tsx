@@ -24,7 +24,7 @@ const reject = vi.fn()
 
 function Card({ name = '归档', reason = false }: { name?: string; reason?: boolean }) {
   return (
-    <CardFrame icon={null} title={name} phase="pending">
+    <CardFrame title={name} phase="pending">
       <input aria-label={`${name}参数`} />
       <ApprovalActions
         onApprove={() => approve(name)}
@@ -237,7 +237,7 @@ test('快捷键帮助只在有待批准的卡时列出这一组', () => {
   const { rerender } = render(<Card />)
   expect(liveShortcutScopes().has('approval')).toBe(true)
   rerender(
-    <CardFrame icon={null} title="归档" phase="done">
+    <CardFrame title="归档" phase="done">
       {null}
     </CardFrame>
   )

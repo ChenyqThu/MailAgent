@@ -2,7 +2,6 @@
   "AI 对话": [
     "button「将写入的内容」",
     "button「打开交互预览」",
-    "button「打开它的对话」",
     "button「查看详情」",
     "button「已完成 1 步 · Notion · create page」",
     "button「创建事项 〈事项〉」",
@@ -10,12 +9,12 @@
     "button「下载」",
     "button「复制」",
     "button「重新生成」",
-    "textbox「（无名称）」",
+    "textbox「输入消息」",
     "button「添加」",
     "button「快捷配置」",
-    "button「授权模式」",
-    "button「思考强度」",
     "button「切换模型」",
+    "button「思考强度」",
+    "button「授权模式」",
     "button「发送」 [不可用]"
   ],
   "AI 对话 / banner": [
@@ -50,6 +49,9 @@
     "button「在系统浏览器中打开: https://docs.example.com/launch/2026/q2/readiness/checklist-and-open-dependencies?owner=ada-lin&view=full&section=partner-briefing」",
     "button「连接器 1」",
     "button「在这个对话里暂停」"
+  ],
+  "AI 对话 / 调用自定义 Agent": [
+    "button「打开它的对话」"
   ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"

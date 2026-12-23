@@ -4,12 +4,12 @@
     "button「下载」",
     "button「复制」",
     "button「重新生成」",
-    "textbox「（无名称）」",
+    "textbox「输入消息」",
     "button「添加」",
     "button「快捷配置」",
-    "button「授权模式」",
-    "button「思考强度」",
     "button「切换模型」",
+    "button「思考强度」",
+    "button「授权模式」",
     "button「发送」"
   ],
   "AI 对话 / banner": [
@@ -34,15 +34,14 @@
   "AI 对话 / 待批准": [
     "button「「〈邮件主题〉」· 〈人名〉」",
     "button「查看原始参数」",
-    "button「收起参数」",
     "textbox「收件人 ada.lin@example.com ben.ortiz@example.com」",
     "textbox「抄送 grace.osei@example.com」",
     "textbox「主题 〈邮件主题〉」",
     "textbox「正文 Ada， 上线清单里还有两项没定： - 合同赔偿条款，等法务回复 - 价格页中文文案 周四前能给个答复吗？ 谢谢」",
     "textbox「拒绝理由（可选）」",
-    "button「返回」",
+    "button「批准」",
     "button「确认拒绝」",
-    "button「批准」"
+    "button「返回」"
   ],
   "主导航": [
     "separator「拖动调整导航栏宽度，双击恢复默认」"

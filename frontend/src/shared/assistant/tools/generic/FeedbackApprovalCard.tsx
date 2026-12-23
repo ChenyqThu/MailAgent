@@ -13,21 +13,22 @@
 // 🔴 截图恒为「无」——agent 截不了图，schema 里根本没有这个字段。
 
 import { useState } from 'react'
-import { MessageSquareWarning } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { cn } from '@shared/lib/cn'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
+import { Button } from '@shared/components/ui/button'
 import { FEEDBACK_FREQUENCIES, FEEDBACK_KINDS } from '@shared/feedback/contract'
 import {
   ApprovalActions,
+  CardFields,
   CardFrame,
   CardParams,
+  CardTextArea,
+  CardTextField,
   TerminalBanner,
   ToolRunFailure
 } from '../_cardShell'
-import { deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
+import { CARD_BUTTON, deriveCardPhase, postApprovalEdit } from '../_cardShell.lib'
 
 interface FeedbackArgs {
   kind: string
@@ -69,7 +70,6 @@ function parseArgs(args: unknown, argsText: string | undefined): FeedbackArgs {
 export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX.Element {
   const { args, argsText, result, toolCallId, respondToApproval } = props
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const phase = deriveCardPhase(props)
   const proposed = parseArgs(args, argsText)
 
@@ -141,99 +141,47 @@ export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX
   ]
 
   return (
-    <CardFrame
-      icon={<MessageSquareWarning size={13} strokeWidth={2} />}
-      title={t('chat.feedbackApprovalCard.cardTitle')}
-      phase={phase}
-    >
+    <CardFrame title={t('chat.feedbackApprovalCard.cardTitle')} phase={phase}>
       {phase === 'pending' ? (
         <div className="space-y-2">
           {editing ? (
             <div className="space-y-2">
-              <div>
-                <FieldLabel>{t('chat.feedbackApprovalCard.kind')}</FieldLabel>
-                <div className="flex gap-1.5">
-                  {FEEDBACK_KINDS.map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => edit(setKind)(k)}
-                      aria-pressed={kind === k}
-                      className={
-                        kind === k
-                          ? 'rounded-md border border-coral/40 bg-coral/15 px-2 py-1 text-meta text-coral'
-                          : 'rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1 text-meta text-ink-fg-2 hover:bg-ink-3'
-                      }
-                    >
-                      {k}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <FieldLabel>{t('chat.feedbackApprovalCard.title')}</FieldLabel>
-                <input
-                  type="text"
+              <CardFields>
+                <ChoiceRow
+                  label={t('chat.feedbackApprovalCard.kind')}
+                  options={FEEDBACK_KINDS}
+                  value={kind}
+                  onChange={edit(setKind)}
+                />
+                {/* 🔴 复现频率只在「问题」类出现（与设置里那个弹窗同一条判据）。 */}
+                {isProblem ? (
+                  <ChoiceRow
+                    label={t('chat.feedbackApprovalCard.freq')}
+                    options={FEEDBACK_FREQUENCIES}
+                    value={freq}
+                    onChange={edit(setFreq)}
+                  />
+                ) : null}
+                <CardTextField
+                  label={t('chat.feedbackApprovalCard.title')}
                   value={title}
-                  onChange={(e) => edit(setTitle)(e.target.value)}
-                  aria-label={t('chat.feedbackApprovalCard.title')}
-                  className="w-full rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-1.5 text-aux text-ink-fg outline-none focus:border-coral/50"
+                  onChange={edit(setTitle)}
                 />
-              </div>
-              <div>
-                <FieldLabel>{t('chat.feedbackApprovalCard.detail')}</FieldLabel>
-                <textarea
-                  value={detail}
-                  rows={5}
-                  onChange={(e) => edit(setDetail)(e.target.value)}
-                  aria-label={t('chat.feedbackApprovalCard.detail')}
-                  className="scrollbar-thin w-full resize-y rounded-lg border border-ink-border-soft bg-ink-2 px-2.5 py-2 text-aux leading-relaxed text-ink-fg outline-none focus:border-coral/50"
-                />
-              </div>
-              {/* 🔴 复现频率只在「问题」类出现（与设置里那个弹窗同一条判据）。 */}
-              {isProblem ? (
-                <div>
-                  <FieldLabel>{t('chat.feedbackApprovalCard.freq')}</FieldLabel>
-                  <div className="flex gap-1.5">
-                    {FEEDBACK_FREQUENCIES.map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => edit(setFreq)(f)}
-                        aria-pressed={freq === f}
-                        className={
-                          freq === f
-                            ? 'rounded-md border border-coral/40 bg-coral/15 px-2 py-1 text-meta text-coral'
-                            : 'rounded-md border border-ink-border-soft bg-ink-2 px-2 py-1 text-meta text-ink-fg-2 hover:bg-ink-3'
-                        }
-                      >
-                        {f}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
+              </CardFields>
+              <CardTextArea
+                value={detail}
+                rows={5}
+                onChange={(e) => edit(setDetail)(e.target.value)}
+                aria-label={t('chat.feedbackApprovalCard.detail')}
+              />
             </div>
           ) : (
             <CardParams items={params} />
           )}
 
-          <div className="text-meta text-ink-fg-3">
+          <div className="text-aux text-ink-fg-3">
             {t('chat.feedbackApprovalCard.viaAgentNote')}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setEditing(!editing)}
-            className={cn(
-              'rounded-md text-ink-fg-3 transition-colors duration-fast hover:text-ink-fg-2',
-              metaCls
-            )}
-          >
-            {editing
-              ? t('chat.feedbackApprovalCard.editDone')
-              : t('chat.feedbackApprovalCard.edit')}
-          </button>
 
           <ApprovalActions
             onApprove={onApprove}
@@ -241,6 +189,13 @@ export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX
             approveLabel={t('chat.feedbackApprovalCard.approve')}
             disabled={title.trim().length === 0}
             rejectReason
+            extra={
+              <Button variant="ghost" size="sm" onClick={() => setEditing(!editing)}>
+                {t(
+                  editing ? 'chat.feedbackApprovalCard.editDone' : 'chat.feedbackApprovalCard.edit'
+                )}
+              </Button>
+            }
           />
         </div>
       ) : phase === 'done' ? (
@@ -258,17 +213,45 @@ export function FeedbackApprovalCard(props: ToolCallMessagePartProps): React.JSX
           {/* 诊断包在批准之后才组装，3.2G 库上要几十秒；不说一句的话「执行中」的卡看起来
               就是不动了。只在真会等的那条路（带诊断包）上出现。 */}
           {phase === 'authorized' && proposed.attachDiagnostics ? (
-            <div data-diagnostics-hint className="text-meta text-ink-fg-3">
+            <div data-diagnostics-hint className="mt-2 text-aux text-ink-fg-3">
               {t('chat.feedbackApprovalCard.buildingDiagnostics')}
             </div>
           ) : null}
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>
   )
 }
 
-function FieldLabel({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="mb-0.5 text-meta font-medium text-ink-fg-2">{children}</div>
+function ChoiceRow({
+  label,
+  options,
+  value,
+  onChange
+}: {
+  label: string
+  options: readonly string[]
+  value: string
+  onChange: (value: string) => void
+}): React.JSX.Element {
+  return (
+    <>
+      <span className="text-aux text-ink-fg-2">{label}</span>
+      <div className="flex flex-wrap gap-1">
+        {options.map((option) => (
+          <Button
+            key={option}
+            variant="ghost"
+            size="sm"
+            aria-pressed={value === option}
+            onClick={() => onChange(option)}
+            className={value === option ? CARD_BUTTON : 'text-ink-fg-2'}
+          >
+            {option}
+          </Button>
+        ))}
+      </div>
+    </>
+  )
 }

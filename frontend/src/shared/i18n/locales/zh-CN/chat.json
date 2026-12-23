@@ -92,7 +92,8 @@
       "statusOk": "已完成",
       "statusError": "已失败",
       "statusDenied": "已拒绝",
-      "statusExpired": "批准已过期"
+      "statusExpired": "批准已过期",
+      "statusStopped": "已停止"
     },
     "toolTitle": {
       "email_list_filter": "筛选邮件",
@@ -270,7 +271,7 @@
       }
     },
     "approvalDeck": {
-      "counter": "待批准 ({current} / {total})",
+      "counter": "待批准 {current} / {total}",
       "prev": "上一项",
       "next": "下一项"
     },
@@ -317,7 +318,8 @@
         "web": "联网权限：{level}",
         "connectors": "外部服务：{count}",
         "tools": "可用工具：{count}"
-      }
+      },
+      "error": "没能调用这个 Agent"
     },
     "customAgentCard": {
       "titleCreate": "创建自定义 Agent",
@@ -417,7 +419,8 @@
       "yes": "是",
       "no": "否",
       "empty": "（空）",
-      "inherited": "（没有指定，沿用原邮件或草稿里的）"
+      "inherited": "（没有指定，沿用原邮件或草稿里的）",
+      "scripts": "脚本"
     },
     "approvalShell": {
       "countdown": "{time} 后过期",
@@ -448,7 +451,8 @@
       "rejectReasonLabel": "拒绝理由（可选）",
       "rejectReasonPlaceholder": "说明为什么不批准，以及希望改成什么做法",
       "rejectConfirm": "确认拒绝",
-      "rejectBack": "返回"
+      "rejectBack": "返回",
+      "rejectedReason": "理由：{reason}"
     },
     "toolError": {
       "connectorUnreachable": "没连上外部服务。检查网络，或到「设置 → 工具与 MCP」重新连接。",
@@ -617,7 +621,18 @@
       "enabledYes": "发布后立即启用",
       "enabledNo": "发布后先不启用",
       "replaceWarning": "将替换已安装版本；既有版本信任会变为失效。",
-      "approve": "发布"
+      "approve": "发布",
+      "name": "技能",
+      "filesLabel": "文件",
+      "tests": "测试用例",
+      "testKind": {
+        "positive": "应当触发",
+        "negative": "不应触发",
+        "expected_output": "预期输出"
+      },
+      "testMissing": "{name}（缺少）",
+      "published": "已发布。",
+      "error": "技能没有发布"
     },
     "skillUninstallCard": {
       "title": "卸载技能",
@@ -916,15 +931,15 @@
       "completed": "已压缩上下文",
       "failed": "上下文压缩失败",
       "notNeeded": "当前上下文已低于压缩目标",
-      "tokensBefore": "压缩前",
-      "tokensAfter": "压缩后估计",
-      "model": "模型",
-      "reason": "原因",
       "reasonValue": {
         "manual": "手动",
         "threshold": "阈值",
         "overflow": "溢出恢复"
-      }
+      },
+      "before": "压缩前 {tokens}",
+      "after": "压缩后约 {tokens}",
+      "why": "原因：{reason}",
+      "scope": "用 {model} 压缩到第 #{from} 条，从第 #{to} 条起保留原文"
     },
     "queuedInput": {
       "queued": "将在当前任务完成后发送",
@@ -1033,7 +1048,8 @@
       "actionCount": "{action} ×{count}",
       "moreActions": "等 {n} 项",
       "showAllSteps": "展开全部 {count} 步",
-      "resultCount": "返回 {count} 条结果"
+      "resultCount": "返回 {count} 条结果",
+      "elapsed": "用时 {duration}"
     },
     "spinnerVerbs": {
       "pool": [
@@ -1237,7 +1253,8 @@
       },
       "delete": {
         "title": "删除资料"
-      }
+      },
+      "noteLabel": "说明"
     },
     "artifactWriteCard": {
       "title": "交互产物",
@@ -1250,7 +1267,8 @@
       "preview": "在右侧预览",
       "openPreview": "打开交互预览",
       "htmlSourceLabel": "HTML 源码预览",
-      "codeSourceLabel": "TSX 组件源码预览"
+      "codeSourceLabel": "TSX 组件源码预览",
+      "fileCount": "{count} 个文件"
     },
     "standingRules": {
       "releasedBy": {
@@ -1356,6 +1374,9 @@
         "E_INVALID_ARG": "这条规则的内容没有通过校验，请调整后重试。",
         "generic": "没有建立成功，可以重试。"
       }
+    },
+    "sources": {
+      "label": "引用来源："
     }
   },
   "groupChat": {

@@ -5,10 +5,7 @@
 // short explanation; once it runs it shows the old → new Notion page id and the action taken
 // (created / updated). Renders from the SHARED a2ui mapper so card + audit can't diverge.
 
-import { RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
-import { cn } from '@shared/lib/cn'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type NotionSyncCardProps } from '../a2ui'
@@ -30,7 +27,7 @@ export function NotionSyncCard(props: ToolCallMessagePartProps): React.JSX.Eleme
   const internalId = data.internalId >= 0 ? data.internalId : null
 
   return (
-    <CardFrame icon={<RefreshCw size={13} strokeWidth={2} />} title={title} phase={phase}>
+    <CardFrame title={title} phase={phase}>
       {phase === 'pending' ? (
         <>
           <div className="text-aux text-ink-fg">{t('mailToolCard.notionWrite.pendingHint')}</div>
@@ -65,7 +62,7 @@ export function NotionSyncCard(props: ToolCallMessagePartProps): React.JSX.Eleme
       ) : (
         <>
           <EmailActionTarget internalId={internalId} />
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>
@@ -80,10 +77,9 @@ function PageMapping({
   newId?: string | null
 }): React.JSX.Element | null {
   const { t } = useTranslation()
-  const monoCls = useCjkMonoSwap('text-meta font-mono')
   if (!oldId && !newId) return null
   return (
-    <div className={cn(monoCls, 'text-ink-fg-2')}>
+    <div className="text-aux text-ink-fg-2">
       {oldId
         ? t('mailToolCard.notionWrite.oldPage', { id: oldId.slice(0, 8) })
         : t('mailToolCard.notionWrite.noOldPage')}

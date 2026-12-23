@@ -1,10 +1,21 @@
 import { useEffect, useState } from 'react'
-import { PackageCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
-import { ApprovalActions, CardFrame, TerminalBanner } from '../_cardShell'
-import { deriveCardPhase } from '../_cardShell.lib'
+import { ChatNotice } from '../../components/ChatNotice'
+import { approvalValueText } from '../../approvalFields'
+import {
+  ApprovalActions,
+  CardFrame,
+  CardParams,
+  TerminalBanner,
+  ToolRunFailure,
+  type CardParam
+} from '../_cardShell'
+import { CARD_BUTTON, deriveCardPhase } from '../_cardShell.lib'
+import { Button } from '@shared/components/ui/button'
+import { formatList } from '@shared/lib/formatList'
 import { resolveApiBaseUrl } from '@shared/hooks/useLlmModels'
 
 interface DraftFacts {
@@ -24,8 +35,70 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {}
 }
 
+function factRows(facts: DraftFacts, enabled: boolean, t: TFunction, locale: string): CardParam[] {
+  const hash = facts.validation?.package_hash
+  const scripts = Object.entries(facts.validation?.scripts ?? {})
+  const tests = Object.entries(facts.validation?.tests ?? {})
+  return [
+    {
+      id: 'name',
+      label: t('chat.skillPublishCard.name'),
+      value: hash
+        ? `${facts.name} · ${t('chat.skillPublishCard.checksum', { hash: hash.slice(0, 8) })}`
+        : facts.name
+    },
+    {
+      id: 'files',
+      label: t('chat.skillPublishCard.filesLabel'),
+      value: (
+        <>
+          {t('chat.skillPublishCard.files', { count: facts.files.length })}
+          <div className="break-all font-mono text-ink-fg-2">
+            {facts.files.map((file) => file.path).join('  ')}
+          </div>
+        </>
+      )
+    },
+    ...(scripts.length > 0
+      ? [
+          {
+            id: 'scripts',
+            label: t('chat.approvalField.scripts'),
+            value: scripts.map(([path, note]) => (
+              <div key={path}>
+                <span className="break-all font-mono">{path}</span>
+                <div className="text-ink-fg-2">{approvalValueText('script', note, t, locale)}</div>
+              </div>
+            ))
+          }
+        ]
+      : []),
+    ...(tests.length > 0
+      ? [
+          {
+            id: 'tests',
+            label: t('chat.skillPublishCard.tests'),
+            value: formatList(
+              tests.map(([kind, present]) => {
+                const name = t(`chat.skillPublishCard.testKind.${kind}`, { defaultValue: kind })
+                return present ? name : t('chat.skillPublishCard.testMissing', { name })
+              }),
+              locale,
+              'unit'
+            )
+          }
+        ]
+      : []),
+    {
+      id: 'enabled',
+      label: t('chat.approvalField.enabled'),
+      value: t(enabled ? 'chat.skillPublishCard.enabledYes' : 'chat.skillPublishCard.enabledNo')
+    }
+  ]
+}
+
 export function SkillPublishCard(props: ToolCallMessagePartProps): React.JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const phase = deriveCardPhase(props)
   const input = asRecord(props.args)
   const draftId = typeof input.draftId === 'string' ? input.draftId : ''
@@ -54,63 +127,48 @@ export function SkillPublishCard(props: ToolCallMessagePartProps): React.JSX.Ele
   }, [draftId, phase])
 
   return (
-    <CardFrame
-      icon={<PackageCheck size={13} />}
-      title={t('chat.skillPublishCard.title')}
-      phase={phase}
-    >
+    <CardFrame title={t('chat.skillPublishCard.title')} phase={phase}>
       {phase === 'pending' ? (
         factsError || !draftId ? (
           <div className="space-y-2">
             <div className="text-aux text-fail">{t('chat.skillPublishCard.factsError')}</div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => props.respondToApproval({ approved: false })}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-aux text-ink-fg-2 hover:bg-ink-3"
+              className={CARD_BUTTON}
             >
-              <X size={12} />
               {t('chat.approvalShell.reject')}
-            </button>
+            </Button>
           </div>
         ) : facts ? (
-          <div className="space-y-2 text-aux text-ink-fg-2">
-            <div className="font-medium text-ink-fg">
-              {facts.name}
-              {facts.validation?.package_hash
-                ? ` · ${t('chat.skillPublishCard.checksum', { hash: facts.validation.package_hash.slice(0, 8) })}`
-                : ''}
-            </div>
-            <div>{t('chat.skillPublishCard.files', { count: facts.files.length })}</div>
-            <div className="break-all font-mono text-meta">
-              {facts.files.map((file) => file.path).join('  ')}
-            </div>
-            <div>
-              {enabled
-                ? t('chat.skillPublishCard.enabledYes')
-                : t('chat.skillPublishCard.enabledNo')}
-            </div>
+          <>
+            <CardParams items={factRows(facts, enabled, t, i18n.language)} />
             {facts.replacesInstalled ? (
-              <div className="text-fail">{t('chat.skillPublishCard.replaceWarning')}</div>
+              <ChatNotice tone="warn" className="mt-2">
+                {t('chat.skillPublishCard.replaceWarning')}
+              </ChatNotice>
             ) : null}
-            <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-md bg-ink-2 p-2 text-meta">
-              {JSON.stringify(
-                { scripts: facts.validation?.scripts, tests: facts.validation?.tests },
-                null,
-                2
-              )}
-            </pre>
             <ApprovalActions
               onApprove={() => props.respondToApproval({ approved: true })}
               onReject={(reason) => props.respondToApproval({ approved: false, reason })}
               approveLabel={t('chat.skillPublishCard.approve')}
               rejectReason
             />
-          </div>
+          </>
         ) : (
-          <div className="text-aux">{t('chat.skillPublishCard.loading')}</div>
+          <div className="text-aux text-ink-fg-2">{t('chat.skillPublishCard.loading')}</div>
         )
+      ) : phase === 'done' ? (
+        <div className="text-aux text-ink-fg-2">{t('chat.skillPublishCard.published')}</div>
+      ) : phase === 'error' ? (
+        <ToolRunFailure
+          title={t('chat.skillPublishCard.error')}
+          action={t('chat.skillPublishCard.title')}
+          result={props.result}
+        />
       ) : (
-        <TerminalBanner phase={phase} />
+        <TerminalBanner phase={phase} reason={props.approval?.reason} />
       )}
     </CardFrame>
   )

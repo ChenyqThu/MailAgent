@@ -11,12 +11,18 @@
 //    A failed run gets no rule (only a successful approve path fires it); reject never creates a rule.
 
 import { useState } from 'react'
-import { Terminal, FileText, FilePenLine } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type ExecApprovalCardProps } from '../a2ui'
-import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
+import { ChatNotice } from '../../components/ChatNotice'
+import {
+  ApprovalActions,
+  CardCheck,
+  CardFrame,
+  TerminalBanner,
+  ToolRunFailure
+} from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 import { resolveAiGatewayBaseUrl } from '../../runtime/flags'
 
@@ -52,12 +58,6 @@ const KIND_KEYS: Record<string, string> = {
   run_command: 'runCommand',
   file_read: 'fileRead',
   file_write: 'fileWrite'
-}
-
-function iconFor(kind: string): React.ReactNode {
-  if (kind === 'file_read') return <FileText size={13} strokeWidth={2} />
-  if (kind === 'file_write') return <FilePenLine size={13} strokeWidth={2} />
-  return <Terminal size={13} strokeWidth={2} />
 }
 
 function propsOf(toolName: string, args: unknown, result: unknown): ExecApprovalCardProps {
@@ -101,7 +101,7 @@ export function ExecApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
     respondToApproval({ approved: false, reason })
 
   return (
-    <CardFrame icon={iconFor(data.kind)} title={title} phase={phase}>
+    <CardFrame title={title} phase={phase}>
       {phase === 'pending' ? (
         <>
           <div className="text-aux text-ink-fg-2">
@@ -109,33 +109,25 @@ export function ExecApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
               ? t(`chat.execApprovalCard.prompt.${kindKey}`)
               : t('chat.execApprovalCard.prompt.fallback')}
           </div>
-          <div className="mt-1 break-all font-mono text-meta text-ink-fg">{monoLine()}</div>
+          <div className="mt-1 break-all font-mono text-aux text-ink-fg">{monoLine()}</div>
           {data.kind === 'run_command' && data.cwd ? (
-            <div className="mt-0.5 break-all font-mono text-meta text-ink-fg-3">{data.cwd}</div>
+            <div className="mt-0.5 break-all font-mono text-aux text-ink-fg-3">{data.cwd}</div>
           ) : null}
           {data.kind === 'file_write' && data.mode ? (
             <div className="mt-0.5 text-aux text-ink-fg-3">
               {t('chat.execApprovalCard.writeMode', { mode: data.mode })}
             </div>
           ) : null}
-          <div className="mt-2 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-2">
-            <label className="flex cursor-pointer items-start gap-2">
-              <input
-                type="checkbox"
-                checked={alwaysAllow}
-                onChange={(e) => setAlwaysAllow(e.target.checked)}
-                className="mt-0.5 size-3.5 shrink-0 accent-[rgb(var(--c-accent))]"
-              />
-              <span className="text-aux text-ink-fg-2">
-                {kindKey
-                  ? t(`chat.execApprovalCard.allowHint.${kindKey}`)
-                  : t('chat.execApprovalCard.allowHint.fallback')}
-                <span className="mt-0.5 block text-ink-fg-3">
-                  {t('chat.execApprovalCard.allowWarn')}
-                </span>
-              </span>
-            </label>
-          </div>
+          <CardCheck
+            checked={alwaysAllow}
+            onChange={setAlwaysAllow}
+            label={
+              kindKey
+                ? t(`chat.execApprovalCard.allowHint.${kindKey}`)
+                : t('chat.execApprovalCard.allowHint.fallback')
+            }
+            hint={t('chat.execApprovalCard.allowWarn')}
+          />
           <ApprovalActions
             onApprove={onApprove}
             onReject={onReject}
@@ -145,7 +137,7 @@ export function ExecApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
         </>
       ) : phase === 'done' ? (
         <>
-          <div className="break-all font-mono text-meta text-ink-fg">{monoLine()}</div>
+          <div className="break-all font-mono text-aux text-ink-fg">{monoLine()}</div>
           {typeof data.exitCode === 'number' || typeof data.bytesWritten === 'number' ? (
             <div className="mt-0.5 text-aux text-ink-fg-2">
               {typeof data.exitCode === 'number'
@@ -162,16 +154,12 @@ export function ExecApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
               They only exist post-run (the overlay is resolved inside /exec/run), so this is a
               disclosure, not a pre-approval warning — styled to be noticed regardless. */}
           {(data.injectedSecretNames?.length ?? 0) > 0 ? (
-            <div className="mt-2 rounded-md border border-warn/30 bg-warn/10 px-2.5 py-2">
-              <div className="text-aux text-warn">
-                {t('chat.execApprovalCard.secretsInjected', {
-                  count: data.injectedSecretNames?.length ?? 0
-                })}
-              </div>
-              <div className="mt-0.5 break-all font-mono text-meta text-ink-fg-2">
-                {data.injectedSecretNames?.join(', ')}
-              </div>
-            </div>
+            <ChatNotice tone="warn" className="mt-2">
+              {t('chat.execApprovalCard.secretsInjected', {
+                count: data.injectedSecretNames?.length ?? 0
+              })}
+              <div className="break-all font-mono">{data.injectedSecretNames?.join(', ')}</div>
+            </ChatNotice>
           ) : null}
           {(data.firstRunRecorded?.length ?? 0) > 0 ? (
             <div className="mt-1 text-aux text-ink-fg-3">
@@ -185,8 +173,8 @@ export function ExecApprovalCard(props: ToolCallMessagePartProps): React.JSX.Ele
         <ToolRunFailure title={t('chat.execApprovalCard.error')} action={title} result={result} />
       ) : (
         <>
-          <div className="break-all font-mono text-meta text-ink-fg">{monoLine()}</div>
-          <TerminalBanner phase={phase} />
+          <div className="break-all font-mono text-aux text-ink-fg">{monoLine()}</div>
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>

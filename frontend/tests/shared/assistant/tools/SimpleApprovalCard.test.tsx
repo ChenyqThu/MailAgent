@@ -94,9 +94,11 @@ describe('SimpleApprovalCard — pending (approval-requested)', () => {
     expect(screen.getByText('weekly-report')).toBeTruthy()
   })
 
-  test('missing expected field → graceful JSON degrade (review surface never blank)', () => {
+  test('缺少约定字段 → 逐项列出参数，不留空、也不直接铺 JSON', () => {
     render(<SimpleApprovalCard {...mockProps({ toolName: 'web_fetch', args: { note: 'oops' } })} />)
-    expect(screen.getByText('{"note":"oops"}')).toBeTruthy()
+    expect(screen.getByText('note').tagName).toBe('DT')
+    expect(screen.getByText('oops')).toBeTruthy()
+    expect(screen.queryByText('{"note":"oops"}')).toBeNull()
     expect(screen.getByText('批准')).toBeTruthy()
   })
 

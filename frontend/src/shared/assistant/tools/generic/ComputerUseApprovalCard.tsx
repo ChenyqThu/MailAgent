@@ -6,15 +6,18 @@
 // 道 A），绝不落入无按钮 ToolTraceCard 死锁。
 
 import { useId, useState } from 'react'
-import { Check, ChevronRight, Loader2, Monitor, ShieldAlert } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { StepIcon } from '@shared/agent-activity'
 import { cn } from '@shared/lib/cn'
 import { buildToolA2UIPayload, type ComputerUseApprovalCardProps } from '../a2ui'
+import { ChatNotice } from '../../components/ChatNotice'
 import {
   ApprovalActions,
+  CardCheck,
   CardDetails,
   CardFrame,
   CardParams,
@@ -152,7 +155,7 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
     id: 'stopBeforeSubmit',
     label: t('chat.computerUseCard.stopBeforeSubmit'),
     value: data.stopBeforeSubmit ? (
-      <span className="text-aux text-ok">{t('chat.computerUseCard.stopBeforeSubmitOn')}</span>
+      t('chat.computerUseCard.stopBeforeSubmitOn')
     ) : (
       <span className="text-aux font-medium text-warn">
         {t('chat.computerUseCard.stopBeforeSubmitOff')}
@@ -184,7 +187,7 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
               : data.resultStatus === 'awaiting_confirmation' ||
                   data.resultStatus === 'stopped_by_user'
                 ? 'text-aux font-medium text-warn'
-                : 'text-aux font-medium text-ok'
+                : 'text-aux font-medium'
           }
         >
           {statusText}
@@ -245,14 +248,14 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
     return (
       <div
         data-testid="computer-use-compact-row"
-        className="my-1 min-w-0 overflow-hidden rounded-lg border border-[var(--hairline)] bg-ink-2/70"
+        className="my-1 min-w-0"
       >
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-controls={compactDetailsId}
-          className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left transition-colors duration-fast hover:bg-ink-3"
+          className="flex w-full items-center gap-1.5 rounded-[var(--r-tag)] py-1 text-left text-ink-fg-2 transition-colors duration-fast hover:text-ink-fg"
         >
           <ChevronRight
             size={13}
@@ -261,40 +264,33 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
               open && 'rotate-90'
             )}
           />
-          <Monitor size={13} strokeWidth={2} className="shrink-0 text-coral" aria-hidden="true" />
-          <span className="shrink-0 text-aux font-medium text-ink-fg-1">
+          <span className="shrink-0 text-aux">
             {t('chat.computerUseCard.title')}
           </span>
-          <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-2" title={goalText}>
+          <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-3" title={goalText}>
             {goalText}
           </span>
           {phase === 'done' && data.currentUrlOrApp ? (
             <span
-              className="hidden max-w-[180px] shrink-0 truncate font-mono text-aux text-ink-fg-3 sm:inline"
+              className="hidden max-w-[180px] shrink-0 truncate text-aux text-ink-fg-3 sm:inline"
               title={data.currentUrlOrApp}
             >
               {data.currentUrlOrApp}
             </span>
           ) : null}
           <span className="shrink-0" aria-label={statusLabel} title={statusLabel}>
-            {phase === 'authorized' ? (
-              <Loader2
-                size={13}
-                strokeWidth={2}
-                className="animate-spin text-info"
-                aria-hidden="true"
-              />
-            ) : (
-              <Check size={13} strokeWidth={2.25} className="text-ok" aria-hidden="true" />
-            )}
+            <StepIcon
+              state={phase === 'authorized' ? 'running' : 'done'}
+              className="h-3.5 w-3.5"
+            />
           </span>
         </button>
         <CollapsibleRegion
           expanded={open}
           id={compactDetailsId}
-          bodyClassName="border-t border-[var(--hairline)] px-3 py-2"
+          bodyClassName="pb-1.5 pl-[19px] pt-0.5"
         >
-          <div className="border-l border-[var(--hairline)] pl-3">
+          <div className="rounded-[var(--r-ctl)] bg-[var(--surface-card)] px-3 py-2">
             {outcomeItems.length > 0 ? <CardParams items={outcomeItems} className="mb-1.5" /> : null}
             <CardParams items={reviewItems} />
           </div>
@@ -305,7 +301,6 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
 
   return (
     <CardFrame
-      icon={<Monitor size={13} strokeWidth={2} />}
       title={t('chat.computerUseCard.title')}
       phase={phase}
     >
@@ -324,35 +319,20 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
         </>
       )}
       {phase === 'pending' || phase === 'authorized' ? (
-        <div className="mt-2 flex items-start gap-2 rounded-md border border-warn/30 bg-warn/[0.06] px-2.5 py-2">
-          <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" />
-          <div className="min-w-0 flex-1">
-            <div className="text-aux font-medium text-ink-fg">
-              {t('chat.computerUseCard.pixelPrivacyTitle')}
-            </div>
-            <p className="mt-0.5 text-aux leading-relaxed text-ink-fg-2">
-              {t('chat.computerUseCard.pixelPrivacyBody')}
-            </p>
-          </div>
-        </div>
+        <ChatNotice tone="warn" className="mt-2">
+          <span className="font-medium text-ink-fg">
+            {t('chat.computerUseCard.pixelPrivacyTitle')}
+          </span>
+          <p className="text-ink-fg-2">{t('chat.computerUseCard.pixelPrivacyBody')}</p>
+        </ChatNotice>
       ) : null}
       {phase === 'pending' && canRemember ? (
-        <div className="mt-2 rounded-md border border-ink-border-soft bg-ink-2/60 px-2.5 py-2">
-          <label className="flex cursor-pointer items-start gap-2">
-            <input
-              type="checkbox"
-              checked={alwaysAllow}
-              onChange={(e) => setAlwaysAllow(e.target.checked)}
-              className="mt-0.5 size-3.5 shrink-0 accent-[rgb(var(--c-accent))]"
-            />
-            <span className="text-aux text-ink-fg-2">
-              {t('chat.computerUseCard.alwaysAllowLabel')}
-              <span className="mt-0.5 block text-ink-fg-3">
-                {t('chat.computerUseCard.alwaysAllowHint')}
-              </span>
-            </span>
-          </label>
-        </div>
+        <CardCheck
+          checked={alwaysAllow}
+          onChange={setAlwaysAllow}
+          label={t('chat.computerUseCard.alwaysAllowLabel')}
+          hint={t('chat.computerUseCard.alwaysAllowHint')}
+        />
       ) : null}
       <ApprovalActions
         onApprove={onApprove}
@@ -360,7 +340,7 @@ export function ComputerUseApprovalCard(props: ToolCallMessagePartProps): React.
         approveLabel={t('chat.computerUseCard.approve')}
         rejectReason
       />
-      {phase === 'rejected' || phase === 'expired' ? <TerminalBanner phase={phase} /> : null}
+      {phase === 'rejected' || phase === 'expired' ? <TerminalBanner phase={phase} reason={props.approval?.reason} /> : null}
     </CardFrame>
   )
 }

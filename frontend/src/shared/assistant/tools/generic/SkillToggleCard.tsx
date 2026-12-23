@@ -5,18 +5,11 @@
 // the user approves the capability change. The mounted skill's own tools keep their independent
 // approval, so enabling never silently grants a write.
 
-import { CheckCircle2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
 import { buildToolA2UIPayload, type SkillToggleCardProps } from '../a2ui'
-import {
-  ApprovalActions,
-  ApprovalIcon,
-  CardFrame,
-  TerminalBanner,
-  ToolRunFailure
-} from '../_cardShell'
+import { ApprovalActions, CardFrame, TerminalBanner, ToolRunFailure } from '../_cardShell'
 import { deriveCardPhase } from '../_cardShell.lib'
 
 function propsOf(toolName: string, args: unknown, result: unknown): SkillToggleCardProps {
@@ -39,7 +32,6 @@ export function SkillToggleCard(props: ToolCallMessagePartProps): React.JSX.Elem
 
   return (
     <CardFrame
-      icon={<ApprovalIcon />}
       title={t(en ? 'chat.skillToggleCard.titleEnable' : 'chat.skillToggleCard.titleDisable')}
       phase={phase}
     >
@@ -57,13 +49,8 @@ export function SkillToggleCard(props: ToolCallMessagePartProps): React.JSX.Elem
           />
         </>
       ) : phase === 'done' ? (
-        <div className="flex items-center gap-1.5 text-aux text-ink-fg">
-          <CheckCircle2 size={13} strokeWidth={2} className="shrink-0 text-ok" />
-          <span>
-            {t(en ? 'chat.skillToggleCard.doneEnable' : 'chat.skillToggleCard.doneDisable', {
-              name
-            })}
-          </span>
+        <div className="text-aux text-ink-fg-2">
+          {t(en ? 'chat.skillToggleCard.doneEnable' : 'chat.skillToggleCard.doneDisable', { name })}
         </div>
       ) : phase === 'error' ? (
         <ToolRunFailure
@@ -78,7 +65,7 @@ export function SkillToggleCard(props: ToolCallMessagePartProps): React.JSX.Elem
               name
             })}
           </div>
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>

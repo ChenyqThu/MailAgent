@@ -2,6 +2,8 @@
 
 import type { TFunction } from 'i18next'
 
+import { formatDate } from '@shared/format'
+
 const FIELD_KEYS: Readonly<Record<string, string>> = {
   to: 'to',
   cc: 'cc',
@@ -54,6 +56,50 @@ export const INTERNAL_FIELDS = new Set(['idempotency_key', 'expected_version'])
 export function approvalFieldLabel(name: string, t: TFunction): string {
   const key = FIELD_KEYS[name]
   return key ? t(`chat.approvalField.${key}`) : name.replace(/_/g, ' ')
+}
+
+/** `*_at` 参数是毫秒时间戳，原样显示看不出是哪天。外部工具可能用秒：数字太小就不换算，免得写错日期。 */
+function numberText(name: string, value: number, locale: string): string | number {
+  const at = new Date(value)
+  return name.endsWith('_at') && value >= 1e11 && !Number.isNaN(at.getTime())
+    ? formatDate(at.toISOString(), locale)
+    : value
+}
+
+/** 一个参数的值写成人看的文字。 */
+export function approvalValueText(
+  name: string,
+  value: unknown,
+  t: TFunction,
+  locale: string
+): string {
+  // 空值往往就是「清掉这一项」（例如解除上级），照样要列出来。
+  if (value === null) return t('chat.approvalField.empty')
+  if (typeof value === 'number') return String(numberText(name, value, locale))
+  if (typeof value === 'string') return value.trim() === '' ? t('chat.approvalField.empty') : value
+  if (typeof value === 'boolean') return t(`chat.approvalField.${value ? 'yes' : 'no'}`)
+  if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
+    if (value.length === 0) return t('chat.approvalField.empty')
+    // 命令里带空格的参数加引号，才看得出是一个参数还是几个。
+    return name === 'argv'
+      ? value.map((arg) => (/^[^\s"']+$/.test(arg) ? arg : JSON.stringify(arg))).join(' ')
+      : value.join(', ')
+  }
+  // 一组对象每个一行，嵌套的对象也写成「字段名：值」。
+  if (Array.isArray(value)) {
+    return value.length === 0
+      ? t('chat.approvalField.empty')
+      : value.map((item) => approvalValueText(name, item, t, locale)).join('\n')
+  }
+  if (typeof value !== 'object') return String(value)
+  return Object.entries(value)
+    .map(([key, item]) =>
+      t('common.labelValue', {
+        label: approvalFieldLabel(key, t),
+        value: approvalValueText(key, item, t, locale)
+      })
+    )
+    .join(' · ')
 }
 
 /** 这几项留空不是「没有」：执行时会沿用原邮件或草稿里现有的值（见 ai-gateway/tools/write.ts）。 */

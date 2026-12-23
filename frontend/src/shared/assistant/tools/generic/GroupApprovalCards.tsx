@@ -10,7 +10,6 @@
 // 🔴「首轮最多唤醒 N 位」是**上界**不是预测：真正唤醒谁由服务端调度器按响应模式 + 链地板决定，
 //    卡片只把地板换算成一句人话（chainCap 不在工具入参里 → 从 groupFloors 叶子读出厂默认）。
 
-import { MessagesSquare, Send } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ToolCallMessagePartProps } from '@assistant-ui/react'
 
@@ -99,7 +98,6 @@ export function GroupCreateCard(props: ToolCallMessagePartProps): React.JSX.Elem
 
   return (
     <CardFrame
-      icon={<MessagesSquare size={13} strokeWidth={2} />}
       title={t('chat.groupCreateCard.cardTitle')}
       phase={phase}
     >
@@ -123,9 +121,9 @@ export function GroupCreateCard(props: ToolCallMessagePartProps): React.JSX.Elem
           {/* 🔴 建群三步无事务：群建成了但群设置没写进去时必须说出来，否则主持人 / 响应模式
               静默停留在出厂默认，owner 以为配好了。 */}
           {result.config_applied === false ? (
-            <p className="text-meta text-warn">{t('chat.groupCreateCard.configWarning')}</p>
+            <p className="text-aux text-warn">{t('chat.groupCreateCard.configWarning')}</p>
           ) : null}
-          <p className="text-meta text-ink-fg-2">
+          <p className="text-aux text-ink-fg-2">
             {t('chat.groupCreateCard.woke', {
               names: strList(result, 'woke').join('、') || t('chat.groupCreateCard.wokeNone')
             })}
@@ -134,7 +132,7 @@ export function GroupCreateCard(props: ToolCallMessagePartProps): React.JSX.Elem
       ) : (
         <>
           <CardParams items={params} />
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>
@@ -176,7 +174,6 @@ export function GroupPostCard(props: ToolCallMessagePartProps): React.JSX.Elemen
 
   return (
     <CardFrame
-      icon={<Send size={13} strokeWidth={2} />}
       title={t('chat.groupPostCard.cardTitle')}
       phase={phase}
     >
@@ -195,7 +192,7 @@ export function GroupPostCard(props: ToolCallMessagePartProps): React.JSX.Elemen
           <p className="text-aux text-ink-fg">
             {t('chat.groupPostCard.posted')}
           </p>
-          <p className="text-meta text-ink-fg-2">
+          <p className="text-aux text-ink-fg-2">
             {t('chat.groupPostCard.woke', {
               names: strList(result, 'woke').join('、') || t('chat.groupPostCard.wokeNone')
             })}
@@ -204,7 +201,7 @@ export function GroupPostCard(props: ToolCallMessagePartProps): React.JSX.Elemen
       ) : (
         <>
           <CardParams items={params} />
-          <TerminalBanner phase={phase} />
+          <TerminalBanner phase={phase} reason={props.approval?.reason} />
         </>
       )}
     </CardFrame>

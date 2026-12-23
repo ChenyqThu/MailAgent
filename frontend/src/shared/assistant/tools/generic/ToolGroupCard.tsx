@@ -78,7 +78,7 @@ export function ToolGroupCard({
         : t('chat.toolGroup.using', { n: summary.count })
 
   return (
-    <div className="my-1.5 min-w-0 overflow-hidden rounded-lg border border-[var(--hairline)] bg-ink-2">
+    <div className="my-1 min-w-0">
       <button
         type="button"
         onClick={() => {
@@ -86,8 +86,8 @@ export function ToolGroupCard({
         }}
         aria-expanded={shown}
         className={cn(
-          'flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left transition-colors duration-fast',
-          canToggle ? 'hover:bg-ink-3' : 'cursor-default'
+          'flex max-w-full items-center gap-1.5 rounded-[var(--r-tag)] py-1 text-left text-ink-fg-2 transition-colors duration-fast',
+          canToggle ? 'hover:text-ink-fg' : 'cursor-default'
         )}
       >
         {canToggle && (
@@ -102,7 +102,7 @@ export function ToolGroupCard({
         {shimmerOn ? (
           <ShimmerText text={headerText} className="text-aux" />
         ) : (
-          <span className="text-aux text-ink-fg-2">{headerText}</span>
+          <span className="shrink-0 text-aux">{headerText}</span>
         )}
         {names && (
           <span className="min-w-0 flex-1 truncate text-aux text-ink-fg-3" title={names}>
@@ -110,10 +110,7 @@ export function ToolGroupCard({
           </span>
         )}
       </button>
-      <CollapsibleRegion
-        expanded={shown}
-        bodyClassName="space-y-1.5 border-t border-[var(--hairline)] px-2.5 py-1.5"
-      >
+      <CollapsibleRegion expanded={shown} bodyClassName="space-y-1.5 pb-1">
         {children}
       </CollapsibleRegion>
     </div>

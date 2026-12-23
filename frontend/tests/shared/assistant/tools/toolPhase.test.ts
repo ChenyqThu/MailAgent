@@ -16,6 +16,7 @@ import {
   isToolCancelled,
   isToolDenied,
   isToolPhaseSettled,
+  isToolStopped,
   partAwaitsApproval,
   RESOLUTION_WITHOUT_DECISION,
   type ToolPhaseInput
@@ -317,5 +318,24 @@ describe('formatToolDuration', () => {
   test('nonsense input renders nothing rather than a fake number', () => {
     expect(formatToolDuration(-1)).toBe('')
     expect(formatToolDuration(Number.NaN)).toBe('')
+  })
+})
+
+describe('isToolStopped — 停止时还没有结果的调用', () => {
+  const stopped = { status: { type: 'requires-action', reason: 'tool-calls' } }
+
+  test('没有结果、也不在审批里', () => {
+    expect(isToolStopped(stopped)).toBe(true)
+  })
+
+  test('还在跑、已有结果、出过错的都不算', () => {
+    expect(isToolStopped({ status: { type: 'running' } })).toBe(false)
+    expect(isToolStopped({ ...stopped, result: { ok: true } })).toBe(false)
+    expect(isToolStopped({ ...stopped, isError: true })).toBe(false)
+  })
+
+  test('批准过的调用在服务端继续执行，不能说成已停止', () => {
+    expect(isToolStopped({ ...stopped, approval: { approved: true } })).toBe(false)
+    expect(isToolStopped({ ...stopped, approval: {} })).toBe(false)
   })
 })
