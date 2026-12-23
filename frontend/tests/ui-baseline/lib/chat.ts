@@ -372,7 +372,7 @@ export const AGENT_CARDS: Card[] = [
   card(
     'library-write',
     'library_write',
-    { path: 'notes/launch-plan.md', mode: 'create', content: DOC, change_note: '整理上线清单' },
+    { path: 'notes/launch-plan.md', mode: 'create_new', content: DOC, change_note: '整理上线清单' },
     { file_id: 1, path: 'notes/launch-plan.md' }
   ),
   card(

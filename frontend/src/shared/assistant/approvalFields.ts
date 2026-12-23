@@ -32,6 +32,9 @@ const FIELD_KEYS: Readonly<Record<string, string>> = {
   local_path: 'path',
   doc_name: 'document',
   target_hash: 'version',
+  expected_hash: 'version',
+  file_id: 'file',
+  change_note: 'changeNote',
   agent_id: 'agent',
   enabled: 'enabled',
   reason: 'reason',
@@ -84,6 +87,12 @@ const FIELD_KEYS: Readonly<Record<string, string>> = {
 /** 只用来防重复提交、核对版本，对执行结果没有影响；完整内容仍在「查看原始参数」里。 */
 export const INTERNAL_FIELDS = new Set(['idempotency_key', 'expected_version'])
 
+/** 取值是固定几个英文词的参数，去哪里找说法；没收录的取值原样显示。 */
+const VALUE_LABELS: Readonly<Record<string, string>> = {
+  operation: 'chat.approvalOperation',
+  mode: 'chat.execApprovalCard.mode'
+}
+
 /** 参数名的可读说法；事项自己的字段沿用事项页的叫法，都没有时用原名，把下划线换成空格。 */
 export function approvalFieldLabel(name: string, t: TFunction): string {
   const key = FIELD_KEYS[name]
@@ -112,9 +121,8 @@ export function approvalValueText(
   if (typeof value === 'number') return String(numberText(name, value, locale))
   if (typeof value === 'string') {
     if (value.trim() === '') return t('chat.approvalField.empty')
-    return name === 'operation'
-      ? enumLabel(t, 'chat.approvalOperation', value, { onUnknown: 'raw' }).text
-      : value
+    const labels = VALUE_LABELS[name]
+    return labels ? enumLabel(t, labels, value, { onUnknown: 'raw' }).text : value
   }
   if (typeof value === 'boolean') return t(`chat.approvalField.${value ? 'yes' : 'no'}`)
   if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {

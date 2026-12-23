@@ -398,6 +398,8 @@
       "sourceUrl": "来源网址",
       "document": "文档",
       "version": "版本",
+      "file": "文件编号",
+      "changeNote": "改动说明",
       "agent": "Agent 编号",
       "enabled": "启用",
       "reason": "原因",

@@ -398,6 +398,8 @@
       "sourceUrl": "Source URL",
       "document": "Document",
       "version": "Version",
+      "file": "File ID",
+      "changeNote": "Change note",
       "agent": "Agent ID",
       "enabled": "Enabled",
       "reason": "Reason",

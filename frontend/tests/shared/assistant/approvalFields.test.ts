@@ -13,6 +13,14 @@ describe('审批卡里参数的说法', () => {
     }
   })
 
+  it('写资料库文件的参数和方式都是中文', () => {
+    for (const name of ['mode', 'path', 'file_id', 'expected_hash', 'content', 'change_note']) {
+      expect(approvalFieldLabel(name, t)).toMatch(/[\u4e00-\u9fff]/)
+    }
+    expect(approvalValueText('mode', 'create_new', t, 'zh-CN')).toBe('新建文件')
+    expect(approvalValueText('mode', 'overwrite', t, 'zh-CN')).toBe('覆盖原文件')
+  })
+
   it('不认识的参数用原名，不隐藏', () => {
     expect(approvalFieldLabel('some_new_param', t)).toBe('some new param')
   })
