@@ -90,11 +90,14 @@ final class LoginController: UIViewController, WKNavigationDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    override func loadView() { view = web }
-
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "登录"
+        view.backgroundColor = Theme.canvas
+        web.frame = view.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(web)
+        setContentScrollView(web.scrollView)
         web.navigationDelegate = self
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         contentUnavailableConfiguration = UIContentUnavailableConfiguration.loading()

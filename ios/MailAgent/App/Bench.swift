@@ -22,8 +22,7 @@ enum Bench {
         if let name = defaults.string(forKey: "shot") {
             Task {
                 try? await Task.sleep(for: .seconds(max(defaults.double(forKey: "after"), 4)))
-                // Mac 上弹出的页面在另一个窗口里
-                let window = window.rootViewController?.presentedViewController?.view.window ?? window
+                let window = top(window)
                 let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
                 let file = URL.temporaryDirectory.appending(path: "\(name).png")
                 try? image.pngData()?.write(to: file)
@@ -63,9 +62,14 @@ enum Bench {
     private static func taps(_ window: UIWindow) async {
         for name in (UserDefaults.standard.string(forKey: "tap") ?? "").split(separator: ",") {
             try? await Task.sleep(for: .seconds(1.2))
-            button(String(name), in: window)?.sendActions(for: .touchUpInside)
+            let found = button(String(name), in: top(window))
+            if found == nil { say("没找到按钮：\(name)") }
+            found?.sendActions(for: .touchUpInside)
         }
     }
+
+    /// Mac 上弹出的页面在另一个窗口里。
+    private static func top(_ window: UIWindow) -> UIWindow { window.rootViewController?.presentedViewController?.view.window ?? window }
 
     private static func button(_ name: String, in view: UIView) -> UIButton? {
         for child in view.subviews.reversed() where !child.isHidden && child.alpha > 0 {
