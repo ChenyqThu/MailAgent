@@ -17,21 +17,18 @@
   ],
   "日历": [
     "button「今天」 快捷键 T",
-    "button「周」",
     "button「上一段」",
     "button「下一段」",
-    "button「3/16 – 3/22」",
-    "button「全部日历」",
+    "button「3 月 16 日 – 22 日」",
+    "button「周」",
     "button「同步」 快捷键 Meta+R",
-    "button「日程状态图例」",
-    "button「更多」",
+    "button「图例和同步详情」",
     "button「新建日程」 快捷键 N",
     "button「〈事项行〉」",
     "button「〈日程行〉」",
     "button「〈事项内容行〉」",
     "button「还有 5 项」",
     "button「〈任务行〉」",
-    "button「还有 3 项」",
-    "button「同步详情」"
+    "button「还有 3 项」"
   ]
 }

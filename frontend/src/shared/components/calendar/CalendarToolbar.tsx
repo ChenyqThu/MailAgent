@@ -301,7 +301,11 @@ export function CalendarToolbar({
         {syncError !== null && (
           <div className="flex shrink-0 items-center">
             <HoverTip asChild text={calendarSyncErrorText(syncError, t)}>
-              <StatusText tone="fail">{t('calendar.statusbar.syncFailed', '同步失败')}</StatusText>
+              <StatusText tone="fail">
+                <span className="[@container_(max-width:580px)]:sr-only">
+                  {t('calendar.statusbar.syncFailed', '同步失败')}
+                </span>
+              </StatusText>
             </HoverTip>
             {calendarSyncErrorKind(syncError) === 'auth' ? (
               <Button

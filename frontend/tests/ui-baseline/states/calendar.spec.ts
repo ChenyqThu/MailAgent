@@ -388,6 +388,21 @@ test('拖动中按 Esc 什么都不变', async ({ app }) => {
   await expect(detail(app)).toHaveCount(0)
 })
 
+test('详情开着时拖出新建，Esc 先关小卡片', async ({ app }) => {
+  await withBusyCalendar(app.page)
+  await week(app)
+  await event(app, 'Roadmap draft').click()
+  await expect(detail(app, 'Roadmap draft')).toBeVisible()
+  await drawRange(app, 1, 18, 19)
+  await app.page.mouse.up()
+  await expect(quickCreate(app)).toBeVisible()
+  await app.page.keyboard.press('Escape')
+  await expect(quickCreate(app)).toHaveCount(0)
+  await expect(detail(app, 'Roadmap draft')).toBeVisible()
+  await app.page.keyboard.press('Escape')
+  await expect(detail(app)).toHaveCount(0)
+})
+
 test('改期后可以撤销', async ({ app }) => {
   const { page } = app
   await withBusyCalendar(page)

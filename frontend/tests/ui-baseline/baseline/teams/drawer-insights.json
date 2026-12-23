@@ -60,10 +60,12 @@
     "button「同步」 快捷键 Meta+R",
     "button「图例和同步详情」",
     "button「新建日程」 快捷键 N",
-    "button「〈日程行〉」",
     "button「〈事项行〉」",
+    "button「〈日程行〉」",
+    "button「还有 6 项」",
+    "button「〈任务行〉」",
     "button「〈事项内容行〉」",
-    "button「〈任务行〉」"
+    "button「还有 4 项」"
   ],
   "日历 / 日程详情": [
     "button「关闭」 快捷键 Escape",

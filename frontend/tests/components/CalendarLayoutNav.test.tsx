@@ -295,12 +295,11 @@ describe('点日程', () => {
     fireEvent.click(block(container, '会 1'), { detail: 1 })
     fireEvent.click(cells[9]!, { detail: 2 })
     fireEvent.doubleClick(cells[9]!)
-    expect(useNewEventStore.getState().request).toBeNull()
+    expect(container.querySelector('.evt-draft')).toBeNull()
     fireEvent.click(cells[9]!, { detail: 1 })
     fireEvent.click(cells[9]!, { detail: 2 })
     fireEvent.doubleClick(cells[9]!)
-    expect(useNewEventStore.getState().request).not.toBeNull()
-    act(() => closeNewEvent())
+    expect(container.querySelector('.evt-draft')).not.toBeNull()
   })
 
   test('打开事项的详情时，原来选中的日程让位；切到周期会议表时一起收起', () => {
