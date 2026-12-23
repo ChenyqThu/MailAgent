@@ -9,6 +9,7 @@ import * as fx from '../lib/settings-fixtures'
 const PAGES = {
   general: ['appearance', 'body', 'tabs', 'about'],
   accounts: ['mail', 'folders', 'sync', 'teams', 'notion', 'signature'],
+  phone: ['phone'],
   ai: ['models', 'providers', 'privacy', 'rules', 'skills', 'memory', 'capabilities', 'feishu'],
   connectors: ['connectors', 'tools', 'mcp'],
   matters: ['autonomy', 'proactive', 'routines', 'shared'],
@@ -273,6 +274,55 @@ test('connector-preset', async ({ app }) => {
   await app.click(page.getByRole('option', { name: preset }))
   await app.capture('connector-preset', { tall: true })
 })
+
+test('phone-list', async ({ app }) => {
+  const { page } = app
+  await fx.phones(page)
+  await openPage(app, 'phone/phone')
+  await expand(app, /^高级/)
+  await app.capture('phone-list', { tall: true, narrow: true })
+  await app.menu('phone-disconnect', button(app, '断开「我的 iPhone」'))
+  await app.click(button(app, '给「我的 iPhone」改名'))
+  await app.capture('phone-rename')
+})
+
+test('phone-problems', async ({ app }) => {
+  const { page } = app
+  await fx.phones(page, {
+    relay_connected: false,
+    settings: { relay: 'https://relay.example.com', keep_awake: null }
+  })
+  await openPage(app, 'phone/phone')
+  await expand(app, /^高级/)
+  await expect(page.getByText('连不上中继服务器')).toBeVisible()
+  await app.capture('phone-relay-down', { tall: true })
+  await fx.phones(page, { supported: false, phones: [] })
+  await openPage(app, 'labs/labs')
+  await openPage(app, 'phone/phone')
+  await expect(page.getByText('这台 Mac 不能和手机直连')).toBeVisible()
+  await app.capture('phone-unsupported')
+})
+
+test('phone-failed', async ({ app }) => {
+  await fail(app.page, '/api/phones')
+  await openPage(app, 'phone/phone')
+  await loadFailed(app)
+  await app.capture('phone-failed')
+})
+
+for (const [state, name] of Object.entries({
+  waiting: 'scan',
+  asking: 'ask',
+  expired: 'expired',
+  cancelled: 'cancelled',
+  allowed: 'done'
+})) {
+  test(`phone-add-${name}`, async ({ app }) => {
+    await fx.phones(app.page, { invite: state })
+    await openPage(app, 'phone/phone')
+    await app.pop(`phone-add-${name}`, button(app, '添加手机'))
+  })
+}
 
 test('connectors-failed', async ({ app }) => {
   await fail(app.page, '/api/connector')

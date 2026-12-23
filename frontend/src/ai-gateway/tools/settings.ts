@@ -71,6 +71,7 @@ const EVERYTHING = new Set([...ALL_SETTINGS_PAGES, SETTINGS_ANCHORS.keepAlive])
  *  tests/components/settings/SettingsSearchTool.test.tsx 对账。 */
 function pageShownWhen(page: SettingsPageId): string | undefined {
   if (splitSettingsPageId(page).tab === 'matters') return '开启了事项功能时才有这一页'
+  if (page === 'phone/phone') return '只有桌面应用里有这一页，网页版没有'
   if (page === 'accounts/folders') return '用 DavMail 收信时才有这一页'
   if (page === 'ai/providers' || page === 'ai/privacy') return '开启了模型服务商功能时才有这一页'
   return undefined

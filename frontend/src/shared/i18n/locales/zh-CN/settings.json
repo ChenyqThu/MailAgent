@@ -1381,6 +1381,7 @@
     "tabs": {
       "general": "通用与外观",
       "accounts": "账户与同步",
+      "phone": "手机",
       "sync": "同步",
       "ai": "模型与 AI",
       "connectors": "工具与 MCP",
@@ -1435,6 +1436,12 @@
         "signature": {
           "title": "邮件签名",
           "intro": "写邮件时点「签名」，插入到光标处的那段落款，支持纯文本和 HTML。"
+        }
+      },
+      "phone": {
+        "phone": {
+          "title": "手机",
+          "intro": "在 iPhone 上看邮件、日程和 Teams，也能回信、让助手接着干活。手机直接连这台电脑，内容全程加密。"
         }
       },
       "ai": {
@@ -1538,7 +1545,7 @@
         },
         "remote": {
           "title": "远程访问",
-          "intro": "出门在外时，用手机或别的电脑的浏览器打开这台电脑上的 MailAgent。"
+          "intro": "在别的电脑或安卓手机上，用浏览器打开这台电脑上的 MailAgent。iPhone 请用「手机」一页连接。"
         }
       },
       "labs": {
@@ -1922,6 +1929,112 @@
         "loadFailed": "无法读取签名，为避免覆盖已暂停编辑",
         "readonly": "这里只能查看，请在桌面 App 中修改",
         "saveHint": "点到别处或按 {keys} 保存，按 Esc 还原"
+      }
+    },
+    "phone": {
+      "loadFailed": "没读到手机列表",
+      "saveFailed": "设置没有保存",
+      "renameFailed": "名字没有改成",
+      "empty": {
+        "title": "还没有连上手机",
+        "hint": "先在 iPhone 上装好 MailAgent，再回到这里扫码。"
+      },
+      "unsupported": {
+        "title": "这台 Mac 不能和手机直连",
+        "hint": "直连需要 Apple 芯片，这台 Mac 是 Intel 芯片。可以改用手机浏览器访问，要先自己配置 Cloudflare。",
+        "action": "打开「远程访问」"
+      },
+      "problem": {
+        "relay": {
+          "title": "连不上中继服务器",
+          "hint": "手机可能连不上这台电脑。先检查这台电脑的网络，再重新加载。"
+        },
+        "identity": {
+          "title": "读不出这台电脑的连接密钥",
+          "hint": "手机现在连不上。先重新打开 MailAgent；还是不行，就把下面的手机都断开，再重新添加。"
+        },
+        "notStarted": {
+          "title": "手机直连没有启动",
+          "hint": "手机现在连不上。重新打开 MailAgent 再试。"
+        }
+      },
+      "list": "已连上的手机",
+      "nameLabel": "手机的名字",
+      "rename": "改名",
+      "renameNamed": "给「{name}」改名",
+      "status": {
+        "direct": "在线，直接连接",
+        "relay": "在线，经中继连接",
+        "lastSeen": "上次在线：{time}",
+        "never": "还没有连过"
+      },
+      "disconnect": {
+        "action": "断开",
+        "named": "断开「{name}」",
+        "title": "断开「{name}」？",
+        "body": "这台手机马上就连不上了。它下次联网时，会删掉手机里存的邮件和聊天。要再用，得重新扫码。",
+        "confirm": "断开这台手机",
+        "done": "已断开「{name}」",
+        "failed": "没能断开这台手机"
+      },
+      "keepAwake": {
+        "label": "接着电源时，不让这台 Mac 休眠",
+        "helper": "Mac 休眠后手机连不上。屏幕照常会关；合上盖子通常还是会休眠。"
+      },
+      "advanced": "高级",
+      "relay": {
+        "label": "中继服务器",
+        "helper": "手机没法直接连到这台电脑时，加密后的内容经它转发，它看不到内容。换了以后，手机要重新扫码。",
+        "default": "默认",
+        "own": "自己架设",
+        "address": "服务器地址",
+        "invalid": "地址要以 https:// 开头",
+        "connection": "连接情况",
+        "test": "测试连接",
+        "reachable": "能连上",
+        "unreachable": "连不上，检查地址和服务器",
+        "testFailed": "没能测试连接"
+      },
+      "add": {
+        "title": "添加手机",
+        "step1": "在 iPhone 上打开 MailAgent",
+        "step2": "点「扫 Mac 上的二维码」，对准左边",
+        "step3": "两边数字一样，就在这里点「允许」",
+        "making": "正在生成二维码…",
+        "left": "{time} 后失效，只能用一次",
+        "qrLabel": "配对二维码",
+        "noScan": "扫不了码？复制链接，发到手机上粘贴。",
+        "copy": "复制配对链接",
+        "copyFailed": "没能复制配对链接",
+        "renew": "换一个新的",
+        "expired": {
+          "title": "二维码失效了",
+          "hint": "为了安全，每个二维码只能用 2 分钟。换一个新的再扫。"
+        },
+        "cancelled": {
+          "title": "手机那边取消了",
+          "hint": "还要连接的话，换一个新的二维码再扫。"
+        },
+        "failed": {
+          "title": "没能生成二维码",
+          "relay": "连不上中继服务器。先检查这台电脑的网络，再重试。",
+          "identity": "读不出这台电脑的连接密钥。重新打开 MailAgent 再试。"
+        }
+      },
+      "ask": {
+        "title": "允许这台手机连接？",
+        "lead": "「{name}」想连接这台电脑。先看手机上是不是同一组数字：",
+        "warning": "允许后，这台手机能看你的邮件、日程和 Teams，也能用你的账号回复。数字不一样，就不要允许。",
+        "refuse": "不允许",
+        "allow": "数字一样，允许",
+        "refused": "没有允许这台手机连接",
+        "failed": "没能回应这台手机"
+      },
+      "done": {
+        "title": "手机连上了",
+        "lead": "以后打开手机上的 MailAgent 就会自动连上，不用再扫码。",
+        "nameLabel": "给这台手机起个名字",
+        "finish": "完成"
       }
     },
     "sync": {
@@ -2343,10 +2456,22 @@
           "label": "告警级别",
           "helper": "勾选的级别会发到飞书群；至少保留一项。",
           "options": {
-            "critical": { "label": "严重", "helper": "服务不可用，或数据可能丢失。" },
-            "error": { "label": "错误", "helper": "某个功能失败了，需要处理。" },
-            "warning": { "label": "警告", "helper": "出现异常但还能用，例如重试后恢复。" },
-            "info": { "label": "提示", "helper": "一般状态变化，数量较多。" }
+            "critical": {
+              "label": "严重",
+              "helper": "服务不可用，或数据可能丢失。"
+            },
+            "error": {
+              "label": "错误",
+              "helper": "某个功能失败了，需要处理。"
+            },
+            "warning": {
+              "label": "警告",
+              "helper": "出现异常但还能用，例如重试后恢复。"
+            },
+            "info": {
+              "label": "提示",
+              "helper": "一般状态变化，数量较多。"
+            }
           }
         }
       },

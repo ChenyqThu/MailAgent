@@ -249,6 +249,9 @@
     "localServices": {
       "reason": "本机服务只能在桌面应用里管理"
     },
+    "phonePairing": {
+      "reason": "添加手机只能在桌面应用里做"
+    },
     "envWrite": {
       "reason": "这项设置只能在桌面应用里修改"
     },

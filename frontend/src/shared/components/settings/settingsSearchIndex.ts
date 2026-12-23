@@ -222,6 +222,26 @@ const PAGE_ENTRIES: Readonly<Record<SettingsPageId, { id?: string; keywords: rea
       id: 'accounts-signature',
       keywords: ['signature', 'sign-off', '签名', '落款']
     },
+    'phone/phone': {
+      keywords: [
+        'phone',
+        'iphone',
+        'ios',
+        'mobile app',
+        'qr code',
+        'scan',
+        'pair',
+        'relay',
+        'prevent sleep',
+        '扫码',
+        '二维码',
+        '配对',
+        '出门',
+        '休眠',
+        '断开',
+        '添加手机'
+      ]
+    },
     'ai/models': {
       keywords: [
         'ai',
@@ -819,6 +839,12 @@ const ITEM_ENTRIES: ReadonlyArray<
       '调暗屏幕',
       '防休眠保活'
     ]
+  },
+  {
+    id: 'phone-relay',
+    anchorId: SETTINGS_ANCHORS.phoneRelay,
+    titleKey: 'settings.phone.relay.label',
+    keywords: ['relay', 'relay server', 'iroh', '中继', '自己架设', '连不上手机']
   },
   {
     id: 'realtime-log-level',

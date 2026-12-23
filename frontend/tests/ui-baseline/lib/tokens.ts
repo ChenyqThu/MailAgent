@@ -194,6 +194,8 @@ const DATA: Record<string, string[]> = {
     'Send Leo the venue shortlist',
     'Plan the reader survey'
   ],
+  // lib/settings-fixtures.ts
+  手机: ['我的 iPhone', '放在公司抽屉里专门用来测试新版本的那台旧手机'],
   // 设置页会显示网页地址，端口随 UIB_PORT 变。
   本机地址: [`127.0.0.1:${API_PORT}`]
 }

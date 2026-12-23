@@ -6,6 +6,7 @@
 export const SETTINGS_TABS = [
   'general',
   'accounts',
+  'phone',
   'ai',
   'connectors',
   'matters',
@@ -39,6 +40,7 @@ export const SETTINGS_ANCHORS = {
   historySync: 'settings-accounts-history-sync',
   notion: 'settings-accounts-notion',
   teams: 'settings-accounts-teams',
+  phoneRelay: 'settings-phone-relay',
   notificationsDesktop: 'settings-notifications-desktop',
   mailNotify: 'settings-notifications-mail',
   meetingNotify: 'settings-notifications-meeting',

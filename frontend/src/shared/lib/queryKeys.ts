@@ -302,6 +302,9 @@ export const qk = {
     audit: (limit: number) => ['mcp-service', 'audit', limit] as const
   },
 
+  // 设置 →「手机」：连着的手机、正在添加的那一台和两项设置，一个接口一次给全。
+  phones: () => ['phones'] as const,
+
   palette: {
     search: (normalised: string) => ['palette', 'search', normalised] as const
   },

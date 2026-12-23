@@ -596,6 +596,53 @@ export async function mcpKeys(page: Page): Promise<void> {
   })
 }
 
+const PHONE_INVITE = {
+  state: 'waiting',
+  expires_in: 120,
+  name: 'iPhone 15 Pro',
+  model: 'iPhone 15 Pro',
+  digits: '482160',
+  phone_id: null
+}
+
+/** 「手机」页的状态。`invite` 是正在添加的那一台走到了哪一步。 */
+export async function phones(
+  page: Page,
+  { invite, ...over }: { invite?: string } & Record<string, unknown> = {}
+): Promise<void> {
+  const phone = { model: 'iPhone 15 Pro', added_at: NOW_S - 9 * DAY_S, delay_ms: null }
+  await reply(page, '/api/phones', {
+    supported: true,
+    error_code: null,
+    relay_connected: true,
+    phones: [
+      { ...phone, id: 'a', name: '我的 iPhone', last_seen_at: NOW_S, connection: 'direct' },
+      {
+        ...phone,
+        id: 'b',
+        name: '放在公司抽屉里专门用来测试新版本的那台旧手机',
+        model: 'iPhone 13 mini',
+        last_seen_at: NOW_S - 9 * DAY_S,
+        connection: null
+      }
+    ],
+    invite: invite ? { ...PHONE_INVITE, state: invite, phone_id: 'a' } : null,
+    settings: { relay: '', keep_awake: true },
+    ...over
+  })
+  // 二维码是编造的图案，不能用来配对。
+  const path = Array.from({ length: 33 * 33 }, (_, i) => i)
+    .filter((i) => (i * 7 + (i % 33) * (i % 5)) % 3 === 0)
+    .map((i) => `M${i % 33} ${Math.floor(i / 33)}h1v1h-1z`)
+    .join('')
+  await reply(
+    page,
+    '/api/phones/invite',
+    { url: 'mailagent://pair?sample', qr: { size: 33, path }, expires_in: 120 },
+    'POST'
+  )
+}
+
 /** 保存文件夹名单后，Projects 不再同步（保存会要求重启，并问要不要清理本地副本）。 */
 export async function unsyncProjects(page: Page): Promise<void> {
   const folders = (

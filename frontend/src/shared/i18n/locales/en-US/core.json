@@ -249,6 +249,9 @@
     "localServices": {
       "reason": "Local services can only be managed in the desktop app"
     },
+    "phonePairing": {
+      "reason": "Phones can only be added in the desktop app"
+    },
     "envWrite": {
       "reason": "This setting can only be changed in the desktop app"
     },
