@@ -376,18 +376,17 @@
       "emptyHint": "No new email arrived in the period this report covers, so there was nothing to write.",
       "emptySummary": "Nothing to summarize for this period",
       "emptySummaryHint": "Weekly and monthly reports are built from daily reports, and none were generated in this period.",
-      "generatedAt": "Generated",
+      "generatedAt": "Generated {time}",
       "backToList": "Back to list",
       "loadingMore": "Loading more…",
-      "weekday": {
-        "sun": "Sun",
-        "mon": "Mon",
-        "tue": "Tue",
-        "wed": "Wed",
-        "thu": "Thu",
-        "fri": "Fri",
-        "sat": "Sat"
+      "name": {
+        "daily": "Daily · {day}",
+        "weekly": "Weekly · {day}",
+        "monthly": "Monthly · {month}",
+        "monthlyWithYear": "Monthly · {month} {year}"
       },
+      "today": "Today {time}",
+      "yesterday": "Yesterday",
       "count": {
         "total": "{count, plural, one {# email} other {# emails}}",
         "urgent": "{count, plural, one {# urgent} other {# urgent}}",
@@ -495,7 +494,6 @@
       "close": "Close",
       "noSubject": "(no subject)",
       "aiFields": "AI Fields",
-      "summary": "Summary",
       "openNotion": "Open in Notion",
       "openInbox": "Open in inbox"
     },

@@ -3,13 +3,15 @@
     "separator「拖动调整导航栏宽度，双击恢复默认」"
   ],
   "报告": [
-    "button「〈报告行〉」",
-    "button「删除报告」",
+    "button「生成最新一期」",
+    "button「3 月 11 日周报 周一 · 周报 · 邮件周报 96 封 · 6 紧急 · 41 已回复」",
+    "button「删除报告」 快捷键 Backspace",
+    "link「〈人名〉」"
+  ],
+  "报告 / banner": [
+    "button「重新生成」 快捷键 R",
     "button「导出到资料库」",
-    "button「在新窗口打开」",
-    "button「重新生成」",
-    "button「Needs reply 1 封 · 1 重点」",
-    "button「技术详情」"
+    "button「更多」"
   ],
   "报告 / 历史报告": [
     "tab「全部」",

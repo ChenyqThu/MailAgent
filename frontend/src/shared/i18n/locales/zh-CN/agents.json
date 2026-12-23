@@ -376,18 +376,17 @@
       "emptyHint": "这份报告覆盖的时间里没有收到新邮件，所以没有内容可写。",
       "emptySummary": "这段时间没有可汇总的内容",
       "emptySummaryHint": "周报和月报由日报汇总而成，这段时间里没有已生成的日报。",
-      "generatedAt": "生成于",
+      "generatedAt": "生成于 {time}",
       "backToList": "返回列表",
       "loadingMore": "加载更多…",
-      "weekday": {
-        "sun": "周日",
-        "mon": "周一",
-        "tue": "周二",
-        "wed": "周三",
-        "thu": "周四",
-        "fri": "周五",
-        "sat": "周六"
+      "name": {
+        "daily": "{day}日报",
+        "weekly": "{day}周报",
+        "monthly": "{month}月报",
+        "monthlyWithYear": "{year} 年 {month}月报"
       },
+      "today": "今天 {time}",
+      "yesterday": "昨天",
       "count": {
         "total": "{count} 封",
         "urgent": "{count} 紧急",
@@ -495,7 +494,6 @@
       "close": "关闭",
       "noSubject": "(无主题)",
       "aiFields": "AI 字段",
-      "summary": "摘要",
       "openNotion": "在 Notion 打开",
       "openInbox": "在收件箱打开"
     },
