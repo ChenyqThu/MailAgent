@@ -25,7 +25,7 @@ xcrun devicectl device install app --device <手机编号> ios/build/dd/Build/Pr
 
 ## 传到 TestFlight
 
-手机不在 Mac 旁边时用这个，手机用流量也能更新。第一次要先在 App Store Connect 里建好 App，再加一个内部测试组，把自己加进去。之后每次只要运行：
+手机不在 Mac 旁边时用这个，手机用流量也能更新。App Store Connect 里已经建好 App 和内部测试组「自用」，组里开了自动分发，新版本处理完会自动推给组里的人。每次只要运行：
 
 ```bash
 ios/scripts/testflight.sh
