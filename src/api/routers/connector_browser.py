@@ -438,7 +438,7 @@ async def browser_live_websocket(
                 {
                     "type": "error",
                     "code": "E_RUNTIME_NOT_INSTALLED",
-                    "message": "请先在设置 → 连接器中一键安装并启用 Browser Use。",
+                    "message": "请先在「设置 → 工具与 MCP → 连接器」里一键安装并启用 Browser Use。",
                 }
             )
             await websocket.close(code=4409)

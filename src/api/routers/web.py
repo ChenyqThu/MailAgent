@@ -435,8 +435,8 @@ def _ddg_search(query: str, limit: int) -> dict[str, Any]:
         # NetworkError（ConnectError/ReadError=reset）+ TimeoutException + ProtocolError。
         raise APIError(
             "E_UPSTREAM",
-            f"当前网络无法访问 DuckDuckGo（连接失败：{e}）。请在 Settings → AI → 联网能力 "
-            "配置 Tavily API key（保存即生效，国内可达）。",
+            f"当前网络无法访问 DuckDuckGo（连接失败：{e}）。请在「设置 → 模型与 AI → 系统能力」"
+            "填写 Tavily API Key（保存即生效，国内可达）。",
             http_status=502,
             source="web",
         ) from e
@@ -533,16 +533,16 @@ def _tavily_search(query: str, limit: int, keys: list[str]) -> dict[str, Any]:
 
     # 所有 key 都试过、无一成功 → 按失败原因给清晰错误（区分额度用尽 vs 无效/无权限）。
     if rejected == 0:
-        detail = "所有 Tavily key 额度已用尽（HTTP 429），请补充额度或在 Settings 更换 key"
+        detail = "所有 Tavily key 额度已用尽（HTTP 429），请补充额度，或在「设置 → 模型与 AI → 系统能力」更换 key"
     elif exhausted == 0:
         detail = (
             "Tavily key 无效或无权限（HTTP 401/403），"
-            "请在 Settings → 集成 → Web 搜索 检查 Tavily key"
+            "请在「设置 → 模型与 AI → 系统能力」检查 Tavily API Key"
         )
     else:
         detail = (
             "所有 Tavily key 均不可用（含额度已用尽与无效/无权限 key），"
-            "请在 Settings → 集成 → Web 搜索 检查"
+            "请在「设置 → 模型与 AI → 系统能力」检查"
         )
     raise APIError("E_UPSTREAM", detail, http_status=502, source="web")
 
