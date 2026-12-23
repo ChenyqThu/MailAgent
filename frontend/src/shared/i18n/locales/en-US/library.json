@@ -57,7 +57,10 @@
       "unmountedOfflineHint": "Once the disk is connected again, use “Add folder” and pick the same folder. Its files and links will come back",
       "unmountFailed": "Couldn't remove “{label}” from the Library",
       "remounting": "Re-indexing…",
-      "remountedToast": "“{label}” is back in the Library"
+      "remountedToast": "“{label}” is back in the Library",
+      "mountRo": "Mounted folder · read-only",
+      "mountRw": "Mounted folder · writable",
+      "create": "New"
     },
     "folder": {
       "viewGrid": "Grid",
@@ -104,7 +107,8 @@
       "viewAria": "View",
       "kindFolder": "Folder",
       "folderItems": "{count} files",
-      "openFolderAria": "Open folder {name}"
+      "openFolderAria": "Open folder {name}",
+      "inFolder": "In “{folder}”"
     },
     "empty": {
       "folderTitle": "No files in this folder yet",
@@ -188,7 +192,7 @@
       "htmlWebOnly": "The web version can't preview web pages directly.",
       "noInline": "This file type can't be previewed in the app.",
       "mountOffline": "Reconnect the folder to preview this file.",
-      "ocrBadge": "OCR text",
+      "ocrBadge": "Text recognized from images; may contain errors",
       "pending": "Parsing…",
       "failed": "Parsing failed",
       "unsupported": "Parsing isn't supported for this type yet",
@@ -197,7 +201,6 @@
       "textStatusPending": "Parsing",
       "textStatusExtracted": "Parsed",
       "textStatusFailed": "Parsing failed",
-      "textStatusUnsupported": "Parsing not supported",
       "fileStatusPresent": "Present",
       "fileStatusMissing": "File is no longer on disk",
       "fileStatusMissingHint": "Links in matters and chats are kept. Put the file back and it'll work again.",
@@ -224,7 +227,6 @@
       "truncated": "Long file — only the beginning is shown",
       "stale": "The text below is older than the file; parsing it again",
       "staleStalled": "The text below is older than the file, and parsing it again hasn't finished",
-      "ocrBadge": "Text recognized from images; may contain errors",
       "pendingHint": "It'll show up here once parsing finishes",
       "pendingStalled": "Not parsed yet",
       "pendingStalledHint": "It's been a while, so this no longer refreshes by itself. Refresh later, or open the original in another app.",
@@ -318,7 +320,6 @@
       "empty": "No matching files",
       "emptyHint": "Try a shorter query, or part of the filename.",
       "emptyHintWithAttachments": "Searched library files and email attachments. Try a shorter query, or part of the filename.",
-      "fromMailAttachment": "Email attachment",
       "matchVec": "Matched by meaning",
       "enhancingSemantic": "Refining with semantic matches…",
       "noSemantic": "Semantic search is off, matching keywords only",
@@ -334,7 +335,8 @@
       "filesSection": "Library files",
       "moreAttachments": "Show {n, plural, =1 {# more attachment} other {# more attachments}}",
       "backToResults": "Back to results for “{q}”",
-      "warnGeneric": "Part of this search didn't finish, so some results may be missing."
+      "warnGeneric": "Part of this search didn't finish, so some results may be missing.",
+      "resultsTitle": "Results for “{q}”"
     },
     "agent": {
       "expectedHashLabel": "Based on version",
@@ -498,7 +500,9 @@
         "preview": "Preview",
         "browser": "Browser",
         "player": "Player"
-      }
+      },
+      "today": "Today",
+      "yesterday": "Yesterday"
     },
     "chat": {
       "prompt": "About {mention}, I'd like to ask:",

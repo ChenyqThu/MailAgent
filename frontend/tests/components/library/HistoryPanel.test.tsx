@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// 历史抽屉的三条判据（task 09-03 P2-L4；design §4，mockup C9）：
+// 历史版本侧栏的三条判据（task 09-03 P2-L4；design §4，mockup C9）：
 //   ① 快照正文**不在列表里** —— 只有点开某一行才去打单条快照端点，且打的是那一行的 id；
 //   ② 回滚直接执行、可撤销（文件之后又被改过就不撤销）；与磁盘同 hash 的那条
 //      根本不给回滚入口（回滚到当前版本是空操作）；
@@ -33,7 +33,7 @@ vi.mock('@shared/components/agents/hooks', () => ({
 }))
 
 import i18n from '@shared/i18n'
-import { HistoryDrawer } from '@shared/components/library/HistoryDrawer'
+import { HistoryPanel } from '@shared/components/library/HistoryPanel'
 import { __resetToastStore, useToastStore } from '@shared/state/toast'
 import type { LibraryFile, LibraryHistoryEntry } from '@shared/api/types/library'
 
@@ -82,15 +82,27 @@ function entry(over: Partial<LibraryHistoryEntry>): LibraryHistoryEntry {
 /** 新 → 旧（服务端就是这个序）：当前版本 / agent 写的 / 应用之外改的。 */
 const ENTRIES: LibraryHistoryEntry[] = [
   entry({ id: 30, new_hash: CURRENT, snapshot_bytes: 320, created_at: 1_756_000_300 }),
-  entry({ id: 20, new_hash: 'hash-b', changed_by: 'agent-7', change_note: 'agent 补充', snapshot_bytes: 300 }),
-  entry({ id: 10, new_hash: 'hash-a', changed_by: 'external', change_note: null, snapshot_bytes: 280 })
+  entry({
+    id: 20,
+    new_hash: 'hash-b',
+    changed_by: 'agent-7',
+    change_note: 'agent 补充',
+    snapshot_bytes: 300
+  }),
+  entry({
+    id: 10,
+    new_hash: 'hash-a',
+    changed_by: 'external',
+    change_note: null,
+    snapshot_bytes: 280
+  })
 ]
 
 function renderDrawer(): void {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   render(
     <QueryClientProvider client={qc}>
-      <HistoryDrawer open onOpenChange={vi.fn()} file={FILE} />
+      <HistoryPanel open onOpenChange={vi.fn()} file={FILE} />
     </QueryClientProvider>
   )
 }
@@ -175,9 +187,7 @@ describe('P2-L4 历史抽屉', () => {
     await waitFor(() => expect(lastToast()?.action?.kind).toBe('undo'))
 
     lastToast()!.action!.onClick()
-    await waitFor(() =>
-      expect(lastToast()?.title).toBe(i18n.t('library.history.undoConflict'))
-    )
+    await waitFor(() => expect(lastToast()?.title).toBe(i18n.t('library.history.undoConflict')))
     expect(api.rollback).toHaveBeenCalledTimes(1)
   })
 

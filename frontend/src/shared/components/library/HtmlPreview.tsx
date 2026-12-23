@@ -18,14 +18,14 @@ export const HTML_PREVIEW_SANDBOX = 'allow-scripts allow-popups allow-forms allo
 export function HtmlPreview({ file }: { file: LibraryFile }): ReactElement {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 px-4 py-3">
+    <div className="flex flex-1 flex-col gap-3">
       <Notice tone="info">{t('library.preview.htmlNotice')}</Notice>
-      <div className="min-h-[320px] flex-1 overflow-hidden rounded-[var(--r-card)] border border-ink-border bg-white">
+      <div className="flex min-h-[420px] flex-1 overflow-hidden rounded-[var(--r-ctl)] bg-white">
         <iframe
           title={file.filename}
           src={buildLibraryPreviewUrl(previewPathOf(file))}
           sandbox={HTML_PREVIEW_SANDBOX}
-          className="h-full min-h-[320px] w-full"
+          className="w-full flex-1"
         />
       </div>
     </div>

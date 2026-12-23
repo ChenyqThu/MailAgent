@@ -492,7 +492,10 @@ export function LibraryWorkspace(): ReactElement {
     [api, invalidate, openFile, openFolder, t]
   )
 
-  // 「导入文件…」：树的右键菜单和文件夹工具条共用一个文件选择框。
+  // 选中文件夹的操作菜单在左树里，内容区操作条上的「更多」也打开它。
+  const folderMenuRef = useRef<((trigger: HTMLElement) => void) | null>(null)
+
+  // 「导入文件…」：树的右键菜单和文件夹页共用一个文件选择框。
   const fileInputRef = useRef<HTMLInputElement>(null)
   const importTarget = useRef<string | null>(null)
   const importInto = useCallback((folderPath: string): void => {
@@ -617,7 +620,7 @@ export function LibraryWorkspace(): ReactElement {
     >
       <div ref={rootRef} className={WORKSPACE_GRID_CLASS}>
         <div
-          className="nav-second-col flex-col border-r border-ink-border"
+          className="nav-second-col flex-col border-r border-[var(--hairline)]"
           data-nav-second
           // 🔴 折叠态靠这个属性拿到 `.nav-second-col[data-collapsed='true']{visibility:hidden}`：
           // 只把宽收成 0 的话内容仍可被键盘聚焦（Tab 能跳进一棵看不见的树）。
@@ -654,6 +657,7 @@ export function LibraryWorkspace(): ReactElement {
                   )
               }
               folderActions={folderActions}
+              folderMenuRef={folderMenuRef}
             />
           </div>
         </div>
@@ -730,7 +734,7 @@ export function LibraryWorkspace(): ReactElement {
                 onOpenFolder={openFolder}
                 onDropFiles={(files) => void upload(path, files)}
                 onNewMarkdown={(folder = path) => newMarkdown(folder)}
-                onNewFolder={() => newFolderIn(path)}
+                onFolderMenu={(trigger) => folderMenuRef.current?.(trigger)}
                 folderActions={folderActions}
                 onImport={() => importInto(path)}
                 onSearchLibrary={(q) => {

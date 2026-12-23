@@ -1,10 +1,9 @@
-// 二级栏的文件夹树（design §2.2 / §8.2；mockup A1–A3）：多根 + 挂载分组 + 废纸篓，选中 pill /
-// 文件数角标 / 只读锁 / 不可用警示 / 节点右键菜单。呈现层是收编的 `ui/FileTree`，数据层是
-// `components/library/tree.ts`；这里只做「树节点 → FileTreeNode」的映射与菜单。
+// 二级栏的文件夹树：多根 + 挂载分组 + 废纸篓，选中 pill / 文件数 / 只读锁 / 不可用警示 / 节点右键
+// 菜单。呈现层是收编的 `ui/FileTree`，数据层是 `components/library/tree.ts`；这里只做「树节点 →
+// FileTreeNode」的映射与菜单。
 //
-// 头部（dogfood 0903 第 3 件）：全库搜索框从内容区顶上那条通栏搬到这里，形状抄通讯录清单列
-// 头部（`ContactListPane`）—— 两行、搜索 flex-1、右侧 26px 工具钮。排序也一并搬上来：它改的是
-// `library-tree` store 里那份全局 sortKey/sortDir，FolderView 只是读它，**同一份状态不放两个控件**。
+// 头部：名称、有未保存修改的文件、排序、新建，下面一行是全库搜索。排序改的是 `library-tree` store
+// 里那份全局 sortKey/sortDir，FolderView 只是读它，同一份状态不放两个控件。
 //
 // i18n：内置根按 slug 直查 `library.tree.roots.<slug>`；两处 path→key 偏移在这里处理 ——
 // 废纸篓 path 是 `.trash`（key `trash`），挂载分组头是合成的 `__mounts__`（key `mounts`）。
@@ -13,26 +12,34 @@
 // 从资料库移除）。🔴 树里**没有绝对路径可显示** —— 数据来自 `GET /library/tree` 内嵌的
 // `LibraryMountSummary`，那个类型没有 `abs_path` 字段。
 
-import { useCallback, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react'
+import {
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type RefObject
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowUpDown,
+  ArrowUpDownIcon,
   Bot,
-  Ellipsis,
-  ExternalLink,
-  FolderMinus,
+  Folder,
+  FolderMinusIcon,
+  FolderPlusIcon,
+  FolderSymlink,
   Lock,
-  LockOpen,
-  Mail,
-  MessagesSquare,
-  Plus,
-  RotateCcw,
-  Tag,
+  LockIcon,
+  LockOpenIcon,
+  MessageSquare,
+  Paperclip,
+  PlusIcon,
+  TagIcon,
   Trash2,
-  TriangleAlert,
-  User
-} from 'lucide-react'
+  TriangleAlert
+} from '@shared/components/icons'
 
 import type { LibraryTreeResponse } from '@shared/api/types/library'
 import { useRegisterPaletteCommands } from '@shared/components/command/paletteCommands'
@@ -50,7 +57,6 @@ import { FileTree, type FileTreeNode } from '@shared/components/ui/FileTree'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { Input } from '@shared/components/ui/input'
 import { Popmenu, type PopmenuItem } from '@shared/components/ui/Popmenu'
-import { cn } from '@shared/lib/cn'
 import { useDeferredHidden } from '@shared/lib/deferredCommit'
 import { PROJECTION_SLUG, TRASH_SLUG } from '@shared/libraryConstants'
 import { useLibraryTree, type LibrarySortKey } from '@shared/state/library-tree'
@@ -73,9 +79,8 @@ import {
 
 const ICON_SIZE = 14
 
-/** 头部工具钮：逐属性抄通讯录清单列的 `TOOL_BUTTON_CLASS`（26px 方钮 + 8% 前景 hover 底）。 */
-const TOOL_BUTTON_CLASS =
-  'grid size-[26px] shrink-0 place-items-center rounded-[var(--r-ctl)] text-ink-fg-2 transition-colors duration-fast ease-standard hover:bg-ink-fg/[0.08] hover:text-ink-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
+const TOOL_BUTTON =
+  'w-7 shrink-0 px-0 text-ink-fg-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50'
 
 /** 排序值域与文案 —— 从 FolderView 的工具条搬上来（同一份 store 状态只留一个控件）。 */
 const SORT_KEYS: readonly LibrarySortKey[] = ['name', 'size', 'type', 'date']
@@ -87,10 +92,10 @@ const SORT_LABEL_KEY: Record<LibrarySortKey, string> = {
 }
 
 const ROOT_ICONS: Record<string, ReactElement> = {
-  'mail-attachments': <Mail size={ICON_SIZE} strokeWidth={1.9} aria-hidden />,
-  'chat-attachments': <MessagesSquare size={ICON_SIZE} strokeWidth={1.9} aria-hidden />,
+  'mail-attachments': <Paperclip size={ICON_SIZE} strokeWidth={1.9} aria-hidden />,
+  'chat-attachments': <MessageSquare size={ICON_SIZE} strokeWidth={1.9} aria-hidden />,
   'agent-docs': <Bot size={ICON_SIZE} strokeWidth={1.9} aria-hidden />,
-  'my-docs': <User size={ICON_SIZE} strokeWidth={1.9} aria-hidden />
+  'my-docs': <Folder size={ICON_SIZE} strokeWidth={1.9} aria-hidden />
 }
 
 interface Props {
@@ -109,6 +114,8 @@ interface Props {
   /** 「未保存的修改」入口里选了一个文件。 */
   onOpenDraft(fileId: number): void
   folderActions: LibraryFolderActions
+  /** 填进去一个函数：在传入的按钮下面打开选中文件夹的操作菜单。 */
+  folderMenuRef?: RefObject<((trigger: HTMLElement) => void) | null>
 }
 
 export function LibraryTreePanel({
@@ -124,7 +131,8 @@ export function LibraryTreePanel({
   onImport,
   onReveal,
   onOpenDraft,
-  folderActions
+  folderActions,
+  folderMenuRef
 }: Props): ReactElement {
   const { t } = useTranslation()
   const tree = useLibraryTreeQuery()
@@ -153,6 +161,8 @@ export function LibraryTreePanel({
   const [renaming, setRenaming] = useState<{ id: number; label: string } | null>(null)
   const [sortOpen, setSortOpen] = useState(false)
   const sortTrigger = useRef<HTMLButtonElement | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const createTrigger = useRef<HTMLButtonElement | null>(null)
   const sortKey = useLibraryTree((s) => s.sortKey)
   const sortDir = useLibraryTree((s) => s.sortDir)
   const setSort = useLibraryTree((s) => s.setSort)
@@ -209,6 +219,47 @@ export function LibraryTreePanel({
     return node === undefined || node.kind === 'group' ? null : node
   }, [byPath, selectedPath])
 
+  useImperativeHandle(
+    folderMenuRef,
+    () => (trigger: HTMLElement) => {
+      if (selectedNode === null) return
+      const rect = trigger.getBoundingClientRect()
+      openMenuAt(
+        { clientX: rect.left, clientY: rect.bottom, preventDefault: () => undefined },
+        selectedNode
+      )
+    },
+    [openMenuAt, selectedNode]
+  )
+  // 新建和导入落在选中的文件夹里；它不能写时置灰并说明。
+  const createIn =
+    selectedNode !== null &&
+    !selectedNode.readonly &&
+    !selectedNode.unavailable &&
+    selectedNode.kind !== 'trash'
+      ? selectedNode.path
+      : null
+  const createItems: readonly PopmenuItem[] = (
+    [
+      ['newmd', 'library.tree.menu.newMarkdown', onNewMarkdown],
+      ['import', 'library.tree.menu.importFile', onImport],
+      [
+        'newfolder',
+        'library.tree.menu.newFolder',
+        (folder: string) => folderActions.create(folder, (created) => showFolder(created.path))
+      ]
+    ] as const
+  ).map(([id, label, run]) => ({
+    kind: 'action',
+    id,
+    label: t(label),
+    shortcutId: id === 'newmd' ? 'libraryNew' : undefined,
+    disabled: createIn === null,
+    onSelect: () => {
+      if (createIn !== null) run(createIn)
+    }
+  }))
+
   // 🔴 切只读**不问**有没有文件正在编辑：F5 拍板是「编辑器降级只读并保留未保存文本」，
   // 不是拒绝切换。降级由 `FilePreview` 按 `mount.mode` 自己完成（本次 PATCH 失效树查询
   // → 它读到 ro → 编辑面收起，草稿留在 `state/library-drafts` 里）。
@@ -239,17 +290,19 @@ export function LibraryTreePanel({
             id: 'rename-label',
             label: t('library.tree.menu.renameLabel'),
             keywords: ['rename', 'label', '改标签', '重命名'],
-            icon: Tag,
+            icon: TagIcon,
             enabled: !selectedMount.unavailable,
             run: () => setRenaming({ id: mountOf.id, label: mountOf.label })
           },
           {
             id: 'toggle-mode',
             label: t(
-              mountOf.mode === 'ro' ? 'library.tree.menu.toWritable' : 'library.tree.menu.toReadonly'
+              mountOf.mode === 'ro'
+                ? 'library.tree.menu.toWritable'
+                : 'library.tree.menu.toReadonly'
             ),
             keywords: ['readonly', 'writable', '只读', '可写'],
-            icon: mountOf.mode === 'ro' ? LockOpen : Lock,
+            icon: mountOf.mode === 'ro' ? LockOpenIcon : LockIcon,
             enabled: !selectedMount.unavailable,
             run: () => toggleMountMode(mountOf)
           },
@@ -257,7 +310,7 @@ export function LibraryTreePanel({
             id: 'unmount',
             label: t('library.tree.menu.unmount'),
             keywords: ['remove', 'unmount', '移除', '挂载'],
-            icon: FolderMinus,
+            icon: FolderMinusIcon,
             run: () =>
               removeMount({
                 id: mountOf.id,
@@ -284,7 +337,7 @@ export function LibraryTreePanel({
         name = t('library.tree.roots.trash')
         icon = <Trash2 size={ICON_SIZE} strokeWidth={1.9} aria-hidden />
       } else if (node.kind === 'root' && node.mount !== null) {
-        icon = <ExternalLink size={ICON_SIZE} strokeWidth={1.9} aria-hidden />
+        icon = <FolderSymlink size={ICON_SIZE} strokeWidth={1.9} aria-hidden />
       } else if (node.kind === 'root') {
         name = t(rootLabelKey(node.path))
         icon = ROOT_ICONS[node.path]
@@ -297,7 +350,7 @@ export function LibraryTreePanel({
           <span className="flex items-center gap-1">
             {node.unavailable ? (
               <TriangleAlert
-                size={11}
+                size={13}
                 strokeWidth={2}
                 className="text-warn"
                 aria-hidden
@@ -313,12 +366,10 @@ export function LibraryTreePanel({
                     : 'library.mount.roHint'
                 )}
               >
-                <Lock size={10} strokeWidth={2} className="text-ink-fg-3" aria-hidden />
+                <Lock size={12} strokeWidth={2} className="text-ink-fg-3" aria-hidden />
               </HoverTip>
             ) : null}
-            {node.fileCount > 0 ? (
-              <span className="font-mono tabular-nums">{node.fileCount}</span>
-            ) : null}
+            {node.fileCount > 0 ? <span className="tabular-nums">{node.fileCount}</span> : null}
           </span>
         ) : undefined
       return {
@@ -329,10 +380,7 @@ export function LibraryTreePanel({
         trailing,
         disabled: node.unavailable,
         description: node.unavailable ? t('library.tree.mountUnavailable') : undefined,
-        className:
-          node.kind === 'group'
-            ? 'mt-3 text-micro font-mono uppercase tracking-widest text-ink-fg-3'
-            : undefined,
+        className: node.kind === 'group' ? 'mt-3 text-aux text-ink-fg-2' : undefined,
         children: node.children
           .filter((child) => !isUnderHiddenFolder(child.path, hiddenFolders))
           .map(toNode)
@@ -396,9 +444,7 @@ export function LibraryTreePanel({
       const unmountHint: PopmenuItem = {
         kind: 'custom',
         id: 'unmount-hint',
-        content: (
-          <p className="text-aux text-ink-fg-3">{t('library.tree.menu.unmountHint')}</p>
-        )
+        content: <p className="text-aux text-ink-fg-3">{t('library.tree.menu.unmountHint')}</p>
       }
       // 卷拔了 / 目录移走：读盘的动作全无意义，但移除必须留着，否则这一根永远摘不掉。
       if (node.unavailable) return [unmount, unmountHint]
@@ -486,45 +532,30 @@ export function LibraryTreePanel({
   ])
 
   const addFolderButton = (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       aria-disabled={desktopOnly !== null}
       aria-description={desktopOnly ?? undefined}
       onClick={() => {
         if (desktopOnly === null) void addMount.begin()
       }}
-      className="mt-2 flex h-[30px] w-full items-center gap-2 rounded-[var(--r-ctl)] px-2 text-left text-body text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent"
+      className="mt-2 h-[30px] w-full justify-start gap-2 rounded-[var(--r-ctl)] px-2 text-body font-normal text-ink-fg-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
     >
-      <span className="grid w-3.5 shrink-0 place-items-center" />
-      <Plus size={ICON_SIZE} strokeWidth={2} aria-hidden />
-      <span className="flex-1 truncate">{t('library.tree.addFolder')}</span>
-    </button>
+      <span className="w-3.5 shrink-0" />
+      <FolderPlusIcon size={ICON_SIZE} />
+      <span className="min-w-0 truncate">{t('library.tree.addFolder')}</span>
+    </Button>
   )
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* 头部两行，形状抄通讯录清单列（`ContactListPane`）：① 域名 + 计数；② 搜索 + 排序。
-          🔴 因此这里**不再用 `nav-panel-header`** —— 那是固定 41px 的单行域头，塞不下第二行；
-          容器的 padding / 分隔线换成通讯录那一份（px-3 / pb-2 / pt-2.5 / border-b）。 */}
-      <div className="shrink-0 border-b border-ink-border px-3 pb-2 pt-2.5">
-        <div className="flex items-center gap-2">
-          <span className="flex-1 truncate text-body font-medium text-ink-fg">
+      <div className="shrink-0 px-3 pb-1 pt-2.5">
+        <div className="flex h-7 items-center gap-0.5">
+          <h1 className="min-w-0 flex-1 truncate text-body font-semibold text-ink-fg">
             {t('library.tree.domainTitle')}
-          </span>
-          {tree.data ? (
-            <span className="shrink-0 font-mono text-micro tabular-nums text-ink-fg-3">
-              {tree.data.file_count}
-            </span>
-          ) : null}
-        </div>
-        <div className="mt-2 flex items-center gap-1.5">
-          <LibrarySearchBar
-            value={searchQuery}
-            onChange={onSearchChange}
-            inputRef={searchInputRef}
-            showShortcut
-            onEnterResults={onEnterSearchResults}
-          />
+          </h1>
+          <UnsavedDraftsMenu onOpenFile={onOpenDraft} />
           <div className="relative">
             <HoverTip
               portal
@@ -539,9 +570,11 @@ export function LibraryTreePanel({
               }
             >
               {/* 用 aria-disabled 而不是 disabled：锁住时也要能聚焦、能悬停，才看得到原因。 */}
-              <button
+              <Button
                 ref={sortTrigger}
                 type="button"
+                variant="ghost"
+                size="sm"
                 aria-haspopup="menu"
                 aria-expanded={sortOpen}
                 aria-label={
@@ -557,10 +590,10 @@ export function LibraryTreePanel({
                 onClick={() => {
                   if (!sortLocked) setSortOpen((open) => !open)
                 }}
-                className={cn(TOOL_BUTTON_CLASS, sortOpen && 'bg-ink-fg/[0.08] text-ink-fg')}
+                className={TOOL_BUTTON}
               >
-                <ArrowUpDown size={14} />
-              </button>
+                <ArrowUpDownIcon size={15} />
+              </Button>
             </HoverTip>
             <Popmenu
               open={sortOpen}
@@ -570,45 +603,57 @@ export function LibraryTreePanel({
               triggerRef={sortTrigger}
               align="end"
               width={200}
+              portal
             />
           </div>
-          {/* 节点菜单的可见入口：右键和 ⇧F10 之外，鼠标和键盘用户都能从这里打开选中文件夹的操作。 */}
-          <HoverTip portal side="bottom" text={t('library.tree.folderActions')}>
-            <button
+          <HoverTip portal side="bottom" text={t('library.tree.create')}>
+            <Button
+              ref={createTrigger}
               type="button"
+              variant="ghost"
+              size="sm"
               aria-haspopup="menu"
-              aria-label={t('library.tree.folderActions')}
-              data-testid="library-tree-folder-menu"
-              aria-disabled={selectedNode === null}
-              onClick={(event) => {
-                if (selectedNode === null) return
-                const rect = event.currentTarget.getBoundingClientRect()
-                openMenuAt(
-                  { clientX: rect.left, clientY: rect.bottom, preventDefault: () => undefined },
-                  selectedNode
-                )
-              }}
-              className={TOOL_BUTTON_CLASS}
+              aria-expanded={createOpen}
+              aria-label={t('library.tree.create')}
+              data-testid="library-tree-create"
+              onClick={() => setCreateOpen((open) => !open)}
+              className={TOOL_BUTTON}
             >
-              <Ellipsis size={14} />
-            </button>
+              <PlusIcon size={15} />
+            </Button>
           </HoverTip>
+          <Popmenu
+            open={createOpen}
+            onClose={() => setCreateOpen(false)}
+            ariaLabel={t('library.tree.create')}
+            items={createItems}
+            triggerRef={createTrigger}
+            align="end"
+            width={220}
+            portal
+          />
         </div>
-        <UnsavedDraftsMenu onOpenFile={onOpenDraft} />
+        <LibrarySearchBar
+          value={searchQuery}
+          onChange={onSearchChange}
+          inputRef={searchInputRef}
+          showShortcut
+          onEnterResults={onEnterSearchResults}
+          className="mt-2"
+        />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5 scrollbar-thin">
         {tree.isError && (
-          <Notice tone="fail" className="mx-0.5 mb-1.5">
-            <span className="block">{t('library.tree.loadFailed')}</span>
-            <Button
-              size="sm"
-              variant="secondary"
-              className="mt-1.5"
-              onClick={() => void tree.refetch()}
-            >
-              <RotateCcw size={13} aria-hidden />
-              {t('common.reload')}
-            </Button>
+          <Notice
+            tone="fail"
+            className="mx-0.5 mb-1.5"
+            actions={
+              <Button size="sm" variant="ghost" onClick={() => void tree.refetch()}>
+                {t('common.reload')}
+              </Button>
+            }
+          >
+            {t('library.tree.loadFailed')}
           </Notice>
         )}
         <FileTree
@@ -671,8 +716,7 @@ export function LibraryTreePanel({
               const after = qc
                 .getQueryData<LibraryTreeResponse>(libQk.tree())
                 ?.mounts.find((m) => m.id === id)?.path
-              const { selectedPath: current, selectFolder, setExpanded } =
-                useLibraryTree.getState()
+              const { selectedPath: current, selectFolder, setExpanded } = useLibraryTree.getState()
               if (before === undefined || after === undefined || before === after) return
               if (current === before || current?.startsWith(`${before}/`)) {
                 // 不走 onSelectFolder：那会退出正看着的文件。
@@ -681,8 +725,7 @@ export function LibraryTreePanel({
                 setExpanded(next, true)
               }
             },
-            (err: unknown) =>
-              toastLibraryFailure(t('library.tree.renameLabelFailed'), err, t)
+            (err: unknown) => toastLibraryFailure(t('library.tree.renameLabelFailed'), err, t)
           )
         }}
         busy={mounts.busy}
