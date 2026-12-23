@@ -134,7 +134,13 @@ const DATA: Record<string, string[]> = {
     'Vendor contract questions',
     'About the launch checklist',
     'Launch group',
-    'Release helper run'
+    'Release helper run',
+    // lib/chat.ts
+    'Release notes draft',
+    '整理客户访谈记录',
+    'A very long conversation title about pricing, onboarding, partner briefing and every open dependency',
+    'Budget follow-up',
+    '周报素材'
   ],
   报告: [
     'Three messages need a reply',

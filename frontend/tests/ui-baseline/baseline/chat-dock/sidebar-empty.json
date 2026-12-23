@@ -1,0 +1,45 @@
+{
+  "AI 对话": [
+    "separator「拖动调整面板宽度」",
+    "button「历史对话」",
+    "button「新建对话」",
+    "button「切换显示模式」",
+    "button「收起侧边栏」",
+    "textbox「给 MailAgent 发消息（@ 引用邮件、事项或 Agent，/ 快捷指令）」",
+    "button「添加」",
+    "button「快捷配置」",
+    "button「授权模式」",
+    "button「思考强度」",
+    "button「切换模型」",
+    "button「发送」 [不可用]",
+    "button「总结邮件」",
+    "button「起草回复」",
+    "button「搜索邮件」",
+    "button「本周待办」",
+    "button「写一封」"
+  ],
+  "〈人名行〉内": [
+    "button「标旗」",
+    "button「置顶 / 取消置顶」",
+    "button「展开线程（4 封）」",
+    "button「标记完成」"
+  ],
+  "主导航": [
+    "separator「拖动调整导航栏宽度，双击恢复默认」"
+  ],
+  "收件箱视图": [
+    "tab「重点」",
+    "tab「其他」"
+  ],
+  "页面": [
+    "button「收件箱 切换文件夹」",
+    "button「写邮件」 快捷键 Meta+N",
+    "button「进入批量模式」 快捷键 X",
+    "button「筛选邮件」",
+    "button「已置顶 1」",
+    "button「〈人名行〉」",
+    "button「今天 1」",
+    "button「昨天 7」",
+    "button「本周早些时候 9」"
+  ]
+}
