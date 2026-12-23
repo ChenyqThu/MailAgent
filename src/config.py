@@ -162,12 +162,6 @@ class Config(BaseSettings):
     # 日历库的显式 data_source_id（同 email_data_source_id，见其注释）。
     calendar_data_source_id: str = Field(default="")
     calendar_name: str = Field(default="日历")
-    calendar_past_days: int = Field(default=7)
-    calendar_future_days: int = Field(default=90)
-    calendar_sync_mode: str = Field(
-        default="applescript",
-        description="日历同步模式: applescript (更稳定，推荐) / eventkit (更快但可能丢失权限)"
-    )
 
     radar_poll_interval: int = Field(default=5, description="雷达轮询间隔(秒)")
     reverse_sync_interval: int = Field(default=30, description="反向同步间隔(秒)")
@@ -191,7 +185,6 @@ class Config(BaseSettings):
         default="收件箱,发件箱",
         description="要同步的邮箱列表，逗号分隔。含'发件箱'时 davmail 会同步 Sent folder 进 email_metadata (mailbox='发件箱')"
     )
-    mail_sent_name: str = Field(default="已发送", description="发件箱名称（AppleScript用）")
 
     # 多文件夹同步（davmail-only）：自定义 Exchange 文件夹白名单，邮件接入 email_metadata 主链路
     sync_folders: str = Field(

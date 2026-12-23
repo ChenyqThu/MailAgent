@@ -80,7 +80,6 @@ _MANAGED_ENV_KEYS: List[str] = [
     "USER_EMAIL",
     "MAIL_ACCOUNT_NAME",
     "MAIL_INBOX_NAME",
-    "MAIL_SENT_NAME",
     "MAIL_ACCOUNT_URL_PREFIX",
     # — DavMail backend
     "DAVMAIL_HOST",
@@ -110,14 +109,11 @@ _MANAGED_ENV_KEYS: List[str] = [
     "SYNC_MAILBOXES",
     "RADAR_POLL_INTERVAL",
     "REVERSE_SYNC_INTERVAL",
-    "CALENDAR_SYNC_MODE",
-    "CALENDAR_PAST_DAYS",
-    "CALENDAR_FUTURE_DAYS",
     "CALENDAR_CALDAV_SYNC_ENABLED",
     "CALENDAR_CALDAV_SYNC_POLL_INTERVAL_SEC",
     "CALENDAR_CALDAV_SYNC_WINDOW_PAST_DAYS",
     "CALENDAR_CALDAV_SYNC_WINDOW_FUTURE_DAYS",
-    # 会前提醒提前量 (Lane 2 #4, 分钟, 默认 10; AccountsTab 日历面 davmail 分支)。
+    # 会前提醒提前量 (分钟, 默认 10): 没保存过通知偏好时的兜底值, 设置页没有入口。
     "CALENDAR_REMINDER_LEAD_MINUTES",
     # MAILAGENT_CONTACT_CALENDAR_INTERVAL_SEC 有意不受管 (08-24 复核, 见 env-keys.ts 同位注释)。
     # — Folder sync (多文件夹同步窗口; SYNC_FOLDERS 白名单走 folder API 不在此列。
@@ -236,7 +232,7 @@ _MANAGED_ENV_KEYS: List[str] = [
     "MAILAGENT_API_ALLOWED_EMAIL",
     # — MCP 服务：外部 agent 访问 /mcp 的公网地址（含 /mcp），只用于展示与生成客户端配置。
     "MAILAGENT_MCP_PUBLIC_URL",
-    # — Advanced / readonly display
+    # — SSE 本机监听地址: 设置页没有入口, 留在这里是为了迁移旧 .env 时不丢 (见 env-keys.ts)。
     "SSE_LOCAL_HOST",
     "SSE_LOCAL_PORT",
 ]
