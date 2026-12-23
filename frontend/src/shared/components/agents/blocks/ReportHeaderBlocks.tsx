@@ -1,6 +1,7 @@
 // Extracted from BlockRenderer.tsx — header, overview, KPI stat row, and section heading blocks.
 
 import type React from 'react'
+import { cn } from '@shared/lib/cn'
 import type {
   ReportHeaderBlock,
   ReportOverviewBlock,
@@ -10,6 +11,7 @@ import type {
 } from '@shared/api/types'
 import { type RenderCtx, mdLite, renderSummary, toneAlpha, toneColor } from '../lib'
 import { ReportIcon } from '../primitives'
+import { BLOCK_TITLE } from './reportRow'
 
 const SECTION_ICON: Record<string, string> = { alert: 'alert', check: 'checkcircle', info: 'info' }
 const SECTION_TONE: Record<string, ReportTone> = {
@@ -22,95 +24,36 @@ const SECTION_TONE: Record<string, ReportTone> = {
 }
 
 // ─── header ────────────────────────────────────────────────────────────────
-export function HeaderBlock({
-  block,
-  ctx
-}: {
-  block: ReportHeaderBlock
-  ctx: RenderCtx
-}): React.ReactElement {
-  const big = ctx.layout === 'document'
+export function HeaderBlock({ block }: { block: ReportHeaderBlock }): React.ReactElement {
+  const line = [block.date_label, block.subtitle].filter(Boolean).join(' · ')
   return (
-    <div style={{ marginBottom: big ? 26 : 18 }}>
-      <div className="flex items-center" style={{ gap: 10, marginBottom: 8 }}>
-        <span
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 8,
-            display: 'grid',
-            placeItems: 'center',
-            background: 'rgb(var(--c-accent) / 0.14)',
-            border: '1px solid rgb(var(--c-accent) / 0.30)',
-            color: 'rgb(var(--c-accent))',
-            flexShrink: 0
-          }}
-        >
-          <ReportIcon name="sparkles" size={15} />
-        </span>
-        {block.date_label && (
-          <span
-            style={{
-              fontFamily: 'ui-monospace, monospace',
-              fontSize: 11,
-              letterSpacing: '0.08em',
-              textTransform: 'uppercase',
-              color: 'rgb(var(--ink-fg-2))',
-              padding: '3px 8px',
-              borderRadius: 5,
-              background: 'rgb(var(--ink-fg) / 0.04)',
-              border: '1px solid rgb(var(--ink-border))'
-            }}
-          >
-            {block.date_label}
-          </span>
-        )}
-      </div>
-      <h1
-        style={{
-          fontSize: big ? 30 : 24,
-          fontWeight: 600,
-          letterSpacing: '-0.02em',
-          color: 'rgb(var(--ink-fg))',
-          lineHeight: 1.1
-        }}
-      >
-        {block.title}
-      </h1>
-      {block.subtitle && (
-        <p style={{ fontSize: 14, color: 'rgb(var(--ink-fg-2))', marginTop: 6 }}>
-          {block.subtitle}
-        </p>
-      )}
+    <div>
+      <h1 className="break-words text-subj font-semibold text-ink-fg">{block.title}</h1>
+      {line && <p className="text-aux text-ink-fg-2">{line}</p>}
     </div>
   )
 }
 
 // ─── overview ────────────────────────────────────────────────────────────────
-export function OverviewBlock({
-  block,
-  ctx
-}: {
-  block: ReportOverviewBlock
-  ctx: RenderCtx
-}): React.ReactElement {
+export function OverviewBlock({ block }: { block: ReportOverviewBlock }): React.ReactElement {
   const muted = (block.text || '').trim().startsWith('_')
   return (
     <p
-      style={{
-        fontSize: ctx.layout === 'document' ? 15.5 : 14.5,
-        lineHeight: 1.75,
-        color: muted ? 'rgb(var(--ink-fg-3))' : 'rgb(var(--ink-fg-1))',
-        // 行宽跟容器: document 布局外层已有 720 居中容器管可读行长;
-        // console 卡片里 stat_row/callout 等块全部撑满卡片宽, overview 单独
-        // 限 680 会让第一段右缘明显窄于下方块 — 用户观感"摘要提前换行"
-        // (dogfood round 3)。textWrap pretty 保留防孤字。
-        textWrap: 'pretty'
-      }}
+      className={cn(
+        'text-pretty break-words text-lead leading-[26px]',
+        muted ? 'text-ink-fg-2' : 'text-ink-fg'
+      )}
     >
       {mdLite(block.text)}
     </p>
   )
+}
+
+/** 只有紧急和需要处理的数字上色，是 0 时不上。 */
+function statColor(tone: ReportTone, value: number): string {
+  if (value === 0) return 'text-ink-fg'
+  if (tone === 'critical') return 'text-crit'
+  return tone === 'warn' ? 'text-warn' : 'text-ink-fg'
 }
 
 // ─── stat_row ──────────────────────────────────────────────────────────────
@@ -123,40 +66,13 @@ export function StatRowBlock({
 }): React.ReactElement {
   if (ctx.layout === 'console') {
     return (
-      <div className="flex items-stretch flex-wrap" style={{ gap: 8 }}>
+      <div className="flex flex-wrap gap-x-9 gap-y-3">
         {block.stats.map((s) => (
-          <div
-            key={s.key}
-            className="flex items-center"
-            style={{
-              gap: 9,
-              padding: '7px 12px',
-              borderRadius: 8,
-              background: 'rgb(var(--ink-2))',
-              border: '1px solid rgb(var(--ink-border))'
-            }}
-          >
-            <span
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 2,
-                background: toneColor(s.tone),
-                flexShrink: 0
-              }}
-            />
-            <span
-              style={{
-                fontSize: 19,
-                fontWeight: 600,
-                fontVariantNumeric: 'tabular-nums',
-                color: 'rgb(var(--ink-fg))',
-                lineHeight: 1
-              }}
-            >
+          <div key={s.key}>
+            <div className={cn('text-subj font-semibold tabular-nums', statColor(s.tone, s.value))}>
               {s.value}
-            </span>
-            <span style={{ fontSize: 12.5, color: 'rgb(var(--ink-fg-2))' }}>{s.label}</span>
+            </div>
+            <div className="text-aux text-ink-fg-2">{s.label}</div>
           </div>
         ))}
       </div>
@@ -224,16 +140,9 @@ export function SectionHeader({
   const icon = SECTION_ICON[block.icon ?? ''] || block.icon || 'folder'
   if (ctx.layout === 'console') {
     return (
-      <div className="flex items-center" style={{ gap: 9, marginBottom: 2 }}>
-        <span style={{ color: toneColor(tone), display: 'flex' }}>
-          <ReportIcon name={icon} size={15} />
-        </span>
-        <h2 style={{ fontSize: 14, fontWeight: 600, color: 'rgb(var(--ink-fg))' }}>
-          {block.title}
-        </h2>
-        {block.intro && (
-          <span style={{ fontSize: 12.5, color: 'rgb(var(--ink-fg-2))' }}>· {block.intro}</span>
-        )}
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h2 className={BLOCK_TITLE}>{block.title}</h2>
+        {block.intro && <span className="text-aux text-ink-fg-2">· {block.intro}</span>}
       </div>
     )
   }
@@ -283,36 +192,13 @@ export function SectionSummary({
   ctx: RenderCtx
 }): React.ReactElement {
   return (
-    <div
-      style={{
-        display: 'flex',
-        gap: 9,
-        alignItems: 'flex-start',
-        marginLeft: ctx.layout === 'document' ? 36 : 0,
-        marginBottom: ctx.layout === 'document' ? 2 : 4
-      }}
+    <p
+      className={cn(
+        'text-pretty break-words text-body leading-6 text-ink-fg-1',
+        ctx.layout === 'document' && 'ml-9'
+      )}
     >
-      <span
-        style={{
-          width: 3,
-          alignSelf: 'stretch',
-          borderRadius: 2,
-          background: 'rgb(var(--c-accent) / 0.45)',
-          flexShrink: 0,
-          marginTop: 2,
-          marginBottom: 2
-        }}
-      />
-      <p
-        style={{
-          fontSize: ctx.dense ? 12.5 : 13.5,
-          lineHeight: 1.65,
-          color: 'rgb(var(--ink-fg-1))',
-          textWrap: 'pretty'
-        }}
-      >
-        {renderSummary(text, ctx.onJump)}
-      </p>
-    </div>
+      {renderSummary(text, ctx.onJump)}
+    </p>
   )
 }

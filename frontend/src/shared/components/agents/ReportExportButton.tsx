@@ -1,4 +1,4 @@
-// 报告「导出到资料库」——概要栏的第三个按钮 + 目标文件夹选择 + 写入。
+// 报告「导出到资料库」——工具条按钮 + 目标文件夹选择 + 写入。
 //
 // 独立成组件（而不是塞进 ReportDetailView）有一条硬理由：写完要让资料库整域的 query 失效，
 // 那需要 `useQueryClient`。把这个 hook 提到 ReportDetailView 那一层，就等于给它的每一处
@@ -13,12 +13,14 @@ import type { LibraryApi } from '@shared/api/library'
 import type { LibraryFile } from '@shared/api/types/library'
 import type { ReportDoc } from '@shared/api/types'
 import { toastSuccess } from '@shared/state/toast'
+import { DownloadIcon } from '@shared/components/icons'
+import { Button } from '@shared/components/ui/button'
+import { HoverTip } from '@shared/components/ui/HoverTip'
 import { FolderPickerDialog } from '@shared/components/library/FolderPickerDialog'
 import { useLibraryOpenToast } from '@shared/components/library/deeplink'
 import { toastLibraryFailure } from '@shared/components/library/failure'
 import { useInvalidateLibrary, useLibraryApi } from '@shared/components/library/hooks'
 
-import { ReportIcon } from './primitives'
 import { nextFilenameCandidate, reportDocToMarkdown, reportExportFilename } from './reportMarkdown'
 
 /** 重名退让的次数上限。够不上就把最后一次的错误照实抛给用户 —— 无限往后数只会把一个
@@ -68,6 +70,7 @@ export function ReportExportButton({
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const filename = reportExportFilename(doc, fallbackTitle)
+  const label = t('library.report.exportToLibrary')
 
   const runExport = useCallback(
     async (targetPath: string): Promise<void> => {
@@ -96,40 +99,17 @@ export function ReportExportButton({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setPicking(true)}
-        className="flex items-center"
-        // 形态抄同一条概要栏上的「在新窗口打开」/「重新生成」：透明底、12px、hover 变
-        // accent、按下 0.97。
-        style={{
-          gap: 5,
-          fontFamily: 'inherit',
-          fontSize: 12,
-          color: 'rgb(var(--ink-fg-2))',
-          background: 'transparent',
-          border: 0,
-          cursor: 'pointer',
-          transition:
-            'color 120ms cubic-bezier(0.4,0,0.2,1), transform 120ms cubic-bezier(0.4,0,0.2,1)'
-        }}
-        onMouseEnter={(e) => {
-          e.currentTarget.style.color = 'rgb(var(--c-accent))'
-        }}
-        onMouseDown={(e) => {
-          e.currentTarget.style.transform = 'scale(0.97)'
-        }}
-        onMouseUp={(e) => {
-          e.currentTarget.style.transform = 'none'
-        }}
-        onMouseLeave={(e) => {
-          e.currentTarget.style.color = 'rgb(var(--ink-fg-2))'
-          e.currentTarget.style.transform = 'none'
-        }}
-      >
-        <ReportIcon name="folder" size={12} />
-        {t('library.report.exportToLibrary')}
-      </button>
+      <HoverTip asChild text={label} side="bottom">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          onClick={() => setPicking(true)}
+        >
+          <DownloadIcon />
+        </Button>
+      </HoverTip>
       {picking && (
         <FolderPickerDialog
           open

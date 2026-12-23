@@ -97,6 +97,11 @@ function open(id?: string): ReturnType<typeof render> {
   )
 }
 const button = (name: string): HTMLButtonElement => screen.getByRole('button', { name })
+/** 「生成最新一期」「再运行一次」收在详情工具条的「更多」里。 */
+async function pickMore(name: string): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: '更多' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(`^${name}`) }))
+}
 const toasts = (): ReturnType<typeof useToastStore.getState>['items'] =>
   useToastStore.getState().items
 
@@ -150,8 +155,9 @@ describe('重新生成', () => {
       return { report_id: rows[1].id, status: 'ready' }
     })
     open(rows[0].id)
-    fireEvent.click(await screen.findByRole('button', { name: '生成最新一期' }))
+    await screen.findByText('旧正文')
     expect(screen.queryByRole('button', { name: '重新生成' })).toBeNull()
+    await pickMore('生成最新一期')
 
     expect(await screen.findByText('新正文')).toBeTruthy()
     expect(route.id).toBe(`daily:daily:${TODAY}`)
@@ -172,7 +178,8 @@ describe('重新生成', () => {
     })
     // 地址里没点名是哪一份，显示的是列表第一份；切回窗口时的刷新会让新的一期排到第一。
     open()
-    fireEvent.click(await screen.findByRole('button', { name: '生成最新一期' }))
+    await screen.findByText('旧正文')
+    await pickMore('生成最新一期')
     await waitFor(() => expect(api.report.runNow).toHaveBeenCalled())
     await act(() => client.invalidateQueries({ queryKey: ['report', 'list'] }))
     expect(await screen.findByText('正在生成报告…')).toBeTruthy()
@@ -212,7 +219,8 @@ describe('重新生成', () => {
     ]
     api.report.runNow.mockReturnValue(new Promise(() => {}))
     const page = open(rows[0].id)
-    fireEvent.click(await screen.findByRole('button', { name: '生成最新一期' }))
+    await screen.findByText('正文')
+    await pickMore('生成最新一期')
     await waitFor(() => expect(api.report.runNow).toHaveBeenCalledTimes(1))
     page.unmount()
 
@@ -220,7 +228,11 @@ describe('重新生成', () => {
     await waitFor(() => expect(button('正在生成报告…').disabled).toBe(true))
 
     act(() => route.set('w'))
-    await waitFor(() => expect(button('生成最新一期').disabled).toBe(false))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /正在/ })).toBeNull())
+    fireEvent.click(await screen.findByRole('button', { name: '更多' }))
+    expect(
+      (await screen.findByRole('menuitem', { name: /^生成最新一期/ })).getAttribute('aria-disabled')
+    ).not.toBe('true')
   })
 
   test('没生成成功：提示说原因和下一步，原始报错只在「技术详情」里', async () => {
@@ -248,13 +260,16 @@ describe('重新生成', () => {
     ]
     api.report.runNow.mockResolvedValue({ jobId: 3, skipped: false })
     open('own')
-    fireEvent.click(await screen.findByRole('button', { name: '再运行一次' }))
+    await screen.findByText('Agent 写的', { selector: 'p' })
+    await pickMore('再运行一次')
     await waitFor(() => expect(toasts()).toMatchObject([{ title: '已开始运行「写报告的」' }]))
     expect(api.report.runNow).toHaveBeenCalledWith('writer', { cadence: undefined, type: 'custom' })
 
     act(() => route.set('chat'))
     expect(await screen.findByText('对话写的')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /再运行一次|重新生成|生成最新一期/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /再运行一次|重新生成/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    expect(screen.queryByRole('menuitem', { name: /再运行一次|生成最新一期/ })).toBeNull()
   })
 })
 
@@ -363,25 +378,35 @@ describe('状态', () => {
 describe('删除', () => {
   beforeEach(() => {
     rows = [
-      report({ headline: '今天的' }),
+      report({ headline: '今天的', text: '今天的正文' }),
       report({ report_date: OLD, headline: '旧的' }),
       report({ report_date: '2026-01-04', headline: '更旧的' })
     ]
   })
-  const removeButton = (headline: string): HTMLElement =>
-    screen.getByText(headline).closest('.group')!.querySelector('[aria-label="删除报告"]')!
+  // 清单行的名字按日期写；同一个名字在详情标题里也会出现，只认清单里的那一处。
+  const TODAY_ROW = new RegExp(`${Number(TODAY.slice(5, 7))} 月 ${Number(TODAY.slice(8))} 日日报$`)
+  const OLD_ROW = /1 月 5 日日报$/
+  const listRow = (name: RegExp): HTMLElement | null =>
+    screen
+      .queryAllByText(name)
+      .map((node) => node.closest<HTMLElement>('.group\\/row'))
+      .find((node) => node !== null) ?? null
+  const findRow = (name: RegExp): Promise<void> =>
+    waitFor(() => expect(listRow(name)).not.toBeNull())
+  const removeButton = (name: RegExp): HTMLElement =>
+    listRow(name)!.querySelector('[aria-label="删除报告"]')!
 
   test('点一下就移走并切到相邻的一份；撤销后回到原来那份，后端没收到删除', async () => {
     const id = rows[1].id
     open(id)
-    await screen.findByText('旧的')
-    fireEvent.click(removeButton('旧的'))
-    expect(screen.queryByText('旧的')).toBeNull()
+    await findRow(OLD_ROW)
+    fireEvent.click(removeButton(OLD_ROW))
+    expect(listRow(OLD_ROW)).toBeNull()
     expect(route.id).toBe('daily:daily:2026-01-04')
-    expect(toasts()[0].title).toBe('已删除报告「日报 01/05」')
+    expect(toasts()[0].title).toBe('已删除报告「1 月 5 日日报」')
 
     act(() => void undoLatestToast())
-    expect(await screen.findByText('旧的')).toBeTruthy()
+    await findRow(OLD_ROW)
     expect(route.id).toBe(id)
     expect(api.report.delete).not.toHaveBeenCalled()
   })
@@ -389,12 +414,12 @@ describe('删除', () => {
   test('删除失败：放回列表并说明', async () => {
     api.report.delete.mockRejectedValue(new Error('down'))
     open()
-    await screen.findByText('旧的')
-    fireEvent.click(removeButton('旧的'))
+    await findRow(OLD_ROW)
+    fireEvent.click(removeButton(OLD_ROW))
     act(() => useToastStore.getState().dismiss(toasts()[0].id))
-    expect(await screen.findByText('旧的')).toBeTruthy()
+    await findRow(OLD_ROW)
     expect(toasts()).toMatchObject([
-      { variant: 'error', title: '报告「日报 01/05」没删掉，已放回列表' }
+      { variant: 'error', title: '报告「1 月 5 日日报」没删掉，已放回列表' }
     ])
   })
 
@@ -406,14 +431,14 @@ describe('删除', () => {
     })
     api.report.runNow.mockImplementation(async () => {
       order.push('run')
-      rows = [report({ headline: '重做的' }), ...rows]
+      rows = [report({ headline: '重做的', text: '重做的正文' }), ...rows]
       return { report_id: rows[0].id, status: 'ready' }
     })
     open(rows[1].id)
-    await screen.findByText('今天的')
-    fireEvent.click(removeButton('今天的'))
-    fireEvent.click(await screen.findByRole('button', { name: '生成最新一期' }))
-    expect(await screen.findByText('重做的')).toBeTruthy()
+    await findRow(TODAY_ROW)
+    fireEvent.click(removeButton(TODAY_ROW))
+    await pickMore('生成最新一期')
+    expect(await screen.findByText('重做的正文')).toBeTruthy()
     expect(order).toEqual(['delete', 'run'])
   })
 })

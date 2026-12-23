@@ -132,7 +132,7 @@ describe('ReportsPage — 清单头计数', () => {
 describe('ReportsPage — 选中项由 URL 决定', () => {
   test('点清单行 → 落 /reports/$reportId（不是组件内 state）', () => {
     render(<ReportsPage />)
-    fireEvent.click(screen.getByText('昨天 8 封需要回'))
+    fireEvent.click(screen.getByText(/8 月 26 日日报$/))
     expect(hoisted.navigate).toHaveBeenCalledWith({
       to: '/reports/$reportId',
       params: { reportId: 'daily-2026-08-26' }
@@ -142,13 +142,13 @@ describe('ReportsPage — 选中项由 URL 决定', () => {
   test('深链带 $reportId：选中那一份', () => {
     hoisted.params = { reportId: 'daily-2026-08-26' }
     render(<ReportsPage />)
-    expect(openedName()).toBe('日报 08/26')
+    expect(openedName()).toMatch(/8 月 26 日日报$/)
   })
 
   test('无 $reportId / 点名的那份不在列表里：回落第一份，不弹空详情', () => {
     hoisted.params = { reportId: 'daily-1999-01-01' }
     render(<ReportsPage />)
-    expect(openedName()).toBe('日报 08/27')
+    expect(openedName()).toMatch(/8 月 27 日日报$/)
   })
 })
 
@@ -163,11 +163,11 @@ describe('ReportsPage — 从外面点名的报告', () => {
   test('当前筛选里没有：切回「全部」并打开它；之后自己换筛选不被改回去', () => {
     const { rerender } = baseRender(page())
     fireEvent.click(screen.getByRole('tab', { name: '周报' }))
-    expect(openedName()).toBe('周报 08/24')
+    expect(openedName()).toMatch(/8 月 24 日周报$/)
     hoisted.params = { reportId: 'daily-2026-08-26' }
     rerender(page())
     expect(screen.getByRole('tab', { name: '全部' }).getAttribute('aria-selected')).toBe('true')
-    expect(openedName()).toBe('日报 08/26')
+    expect(openedName()).toMatch(/8 月 26 日日报$/)
     fireEvent.click(screen.getByRole('tab', { name: '周报' }))
     expect(screen.getByRole('tab', { name: '周报' }).getAttribute('aria-selected')).toBe('true')
   })
@@ -185,7 +185,7 @@ describe('ReportsPage — 从外面点名的报告', () => {
     hoisted.byId = { old: { ...ITEMS[1], id: 'old', report_date: '2026-01-05', doc: null } }
     hoisted.params = { reportId: 'old' }
     baseRender(page())
-    expect(openedName()).toBe('日报 01/05')
+    expect(openedName()).toMatch(/1 月 5 日日报$/)
   })
 })
 
@@ -231,7 +231,7 @@ describe('ReportsPage — 窄屏单栏跟着 URL 走', () => {
     hoisted.params = { reportId: 'daily-2026-08-26' }
     render(<ReportsPage />)
     expect(screen.getByText('返回列表')).toBeTruthy()
-    expect(screen.queryByText('昨天 8 封需要回')).toBeNull()
+    expect(screen.queryByRole('tablist')).toBeNull()
   })
 
   test('窄屏只显示详情时，R 也能重新生成（键挂在详情上，不靠清单）', () => {
@@ -249,7 +249,7 @@ describe('ReportsPage — 窄屏单栏跟着 URL 走', () => {
     hoisted.narrow = true
     render(<ReportsPage />)
     expect(screen.queryByText('返回列表')).toBeNull()
-    expect(screen.getByText('昨天 8 封需要回')).toBeTruthy()
+    expect(screen.getByText(/8 月 26 日日报$/)).toBeTruthy()
 
     cleanup()
     hoisted.params = { reportId: 'daily-2026-08-26' }

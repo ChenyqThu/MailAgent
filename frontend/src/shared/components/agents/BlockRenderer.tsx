@@ -3,7 +3,7 @@
 //
 // 固定渲染：layout=console / rowStyle=list / aiSummary=hover / dense（用户定稿）。
 // section 与其后续 email_item / callout / kos_context / action_suggestion 收拢进
-// 一个 <section> 容器（console+list → 收件箱式行组）。
+// 一个 <section> 容器。
 import type React from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,6 +31,7 @@ import type {
 } from '@shared/api/types'
 import { validateReportBlocks } from '@shared/api/reportBlocks'
 import { MatterItemBlock } from '@shared/components/reports/MatterItemBlock'
+import { cn } from '@shared/lib/cn'
 import { type RenderCtx, priorityTone, scrollToEmail } from './lib'
 import { ReportIcon } from './primitives'
 import {
@@ -58,24 +59,37 @@ import {
 } from './blocks/ReportHeaderBlocks'
 import { DividerBlock, TrendBlock, UnknownBlock } from './blocks/TrendAndMiscBlocks'
 
-function renderLeaf(block: ReportBlock, key: number, ctx: RenderCtx): React.ReactElement {
+type OpenSource = (suggestion: ReportActionSuggestionBlock) => (() => void) | undefined
+
+function renderLeaf(
+  block: ReportBlock,
+  key: number,
+  ctx: RenderCtx,
+  sourceOf: OpenSource
+): React.ReactElement {
   switch (block.type) {
     case 'header':
-      return <HeaderBlock key={key} block={block as ReportHeaderBlock} ctx={ctx} />
+      return <HeaderBlock key={key} block={block as ReportHeaderBlock} />
     case 'overview':
-      return <OverviewBlock key={key} block={block as ReportOverviewBlock} ctx={ctx} />
+      return <OverviewBlock key={key} block={block as ReportOverviewBlock} />
     case 'stat_row':
       return <StatRowBlock key={key} block={block as ReportStatRowBlock} ctx={ctx} />
     case 'key_points':
-      return <KeyPointsBlock key={key} block={block as ReportKeyPointsBlock} ctx={ctx} />
+      return <KeyPointsBlock key={key} block={block as ReportKeyPointsBlock} />
     case 'callout':
-      return <CalloutBlock key={key} block={block as ReportCalloutBlock} ctx={ctx} />
+      return <CalloutBlock key={key} block={block as ReportCalloutBlock} />
     case 'kos_context':
-      return <KosContextBlock key={key} block={block as ReportKosContextBlock} ctx={ctx} />
+      return <KosContextBlock key={key} block={block as ReportKosContextBlock} />
     case 'action_suggestion':
-      return <ActionSuggestionBlock key={key} block={block as ReportActionSuggestionBlock} />
+      return (
+        <ActionSuggestionBlock
+          key={key}
+          block={block as ReportActionSuggestionBlock}
+          onSource={sourceOf(block as ReportActionSuggestionBlock)}
+        />
+      )
     case 'trend':
-      return <TrendBlock key={key} block={block as ReportTrendBlock} ctx={ctx} />
+      return <TrendBlock key={key} block={block as ReportTrendBlock} />
     case 'markdown':
       return <MarkdownBlock key={key} block={block as ReportMarkdownBlock} />
     case 'timeline':
@@ -93,7 +107,7 @@ function renderLeaf(block: ReportBlock, key: number, ctx: RenderCtx): React.Reac
     // S5 事项进展条目。渲染器住 components/reports/（事项条目不是 /agents 页的原子，
     // 它跟着报告块契约走）；这里只做分发。
     case 'matter_item':
-      return <MatterItemBlock key={key} block={block as ReportMatterItemBlock} ctx={ctx} />
+      return <MatterItemBlock key={key} block={block as ReportMatterItemBlock} />
     case 'divider':
       return <DividerBlock key={key} />
     default:
@@ -116,6 +130,42 @@ const _SECTION_CHILDREN = new Set([
   'image'
 ])
 
+const _ROW_BLOCKS = new Set(['email_item', 'matter_item', 'action_suggestion'])
+
+/** 相邻的行合成一组，组内不留间距；其他块各自成组。 */
+function renderRows(
+  items: ReportBlock[],
+  ctx: RenderCtx,
+  sourceOf: OpenSource
+): React.ReactElement[] {
+  const groups: React.ReactElement[] = []
+  let rows: React.ReactElement[] = []
+  const flush = (): void => {
+    if (!rows.length) return
+    groups.push(
+      <div key={`rows-${groups.length}`} className="flex flex-col">
+        {rows}
+      </div>
+    )
+    rows = []
+  }
+  items.forEach((it, k) => {
+    const node =
+      it.type === 'email_item' ? (
+        <EmailItemBlock key={k} block={it as ReportEmailItemBlock} ctx={ctx} />
+      ) : (
+        renderLeaf(it, k, ctx, sourceOf)
+      )
+    if (_ROW_BLOCKS.has(it.type)) rows.push(node)
+    else {
+      flush()
+      groups.push(node)
+    }
+  })
+  flush()
+  return groups
+}
+
 // ─── section group — 折叠容器 ────────────────────────────────────────────────
 // 默认折叠：报告默认呈"摘要视图"（header + 汇总一句话 + 邮件数/重点数），长邮件
 // 列表按需展开，不被海量 FYI/已处理刷屏。summary 折叠态保留（它是浓缩结论，不是
@@ -125,17 +175,21 @@ function SectionGroup({
   items,
   ctx,
   expanded,
-  onToggle
+  onToggle,
+  sourceOf,
+  headsRows
 }: {
   sec: ReportSectionBlock
   items: ReportBlock[]
   ctx: RenderCtx
   expanded: boolean
   onToggle: () => void
+  sourceOf: OpenSource
+  /** 事项条目不收进分段（收起时会看不到），紧跟在后面时要和标题挨着。 */
+  headsRows: boolean
 }): React.ReactElement {
   const { t } = useTranslation()
   const collapsed = !expanded
-  const groupedList = ctx.rowStyle === 'list' && ctx.layout === 'console'
   const emails = items.filter((it) => it.type === 'email_item') as ReportEmailItemBlock[]
   const total = emails.length
   // 简单统计：priority 非 neutral（紧急 / 重要）的封数 —— 该组里值得优先看的"重点"数。
@@ -146,27 +200,19 @@ function SectionGroup({
 
   const headerBody = (
     <>
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="min-w-0 flex-1">
         <SectionHeader block={sec} ctx={ctx} />
       </div>
       {collapsible && (
         <>
-          <span
-            style={{
-              fontSize: 12,
-              color: 'rgb(var(--ink-fg-2))',
-              fontVariantNumeric: 'tabular-nums',
-              whiteSpace: 'nowrap',
-              flexShrink: 0
-            }}
-          >
+          <span className="shrink-0 whitespace-nowrap text-aux tabular-nums text-ink-fg-2">
             {t('agents.block.emailCount', { total })}
             {flagged > 0 ? ` · ${t('agents.block.flaggedCount', { flagged })}` : ''}
           </span>
           <ReportIcon
             name={collapsed ? 'chevrondown' : 'chevronup'}
             size={16}
-            style={{ color: 'rgb(var(--ink-fg-3))', flexShrink: 0 }}
+            style={{ color: 'rgb(var(--ink-fg-2))', flexShrink: 0 }}
           />
         </>
       )}
@@ -174,57 +220,22 @@ function SectionGroup({
   )
 
   return (
-    <section
-      style={{ display: 'flex', flexDirection: 'column', gap: ctx.layout === 'document' ? 12 : 8 }}
-    >
+    <section className={cn('flex flex-col gap-2 pt-2', headsRows && '-mb-3')}>
       {collapsible ? (
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={!collapsed}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 9,
-            width: '100%',
-            textAlign: 'left',
-            background: 'transparent',
-            border: 0,
-            padding: 0,
-            cursor: 'pointer',
-            fontFamily: 'inherit'
-          }}
+          className="flex w-full items-center gap-2 rounded-[var(--r-tag)] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         >
           {headerBody}
         </button>
       ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>{headerBody}</div>
+        <div className="flex items-center gap-2">{headerBody}</div>
       )}
       {sec.summary && <SectionSummary text={sec.summary} ctx={ctx} />}
-      {collapsible && !collapsed && (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: groupedList ? 0 : ctx.dense ? 8 : 10,
-            ...(groupedList
-              ? {
-                  border: '1px solid rgb(var(--ink-border-soft))',
-                  borderRadius: 10,
-                  overflow: 'hidden',
-                  background: 'rgb(var(--ink-1))'
-                }
-              : {})
-          }}
-        >
-          {items.map((it, k) =>
-            it.type === 'email_item' ? (
-              <EmailItemBlock key={k} block={it as ReportEmailItemBlock} ctx={ctx} />
-            ) : (
-              renderLeaf(it, k, ctx)
-            )
-          )}
-        </div>
+      {items.length > 0 && !(collapsible && collapsed) && (
+        <div className="flex flex-col gap-3">{renderRows(items, ctx, sourceOf)}</div>
       )}
     </section>
   )
@@ -235,6 +246,7 @@ function SectionGroup({
 type RenderSegment =
   | { kind: 'section'; key: number; sec: ReportSectionBlock; items: ReportBlock[] }
   | { kind: 'callout-group'; key: number; group: ReportBlock[] }
+  | { kind: 'rows'; key: number; items: ReportBlock[] }
   | { kind: 'leaf'; key: number; block: ReportBlock }
 
 interface BlockLayout {
@@ -273,6 +285,11 @@ function planBlocks(blocks: ReportBlock[]): BlockLayout {
       }
       segments.push({ kind: 'callout-group', key: i, group })
       i = j
+    } else if (_ROW_BLOCKS.has(b.type)) {
+      let j = i + 1
+      while (j < blocks.length && _ROW_BLOCKS.has(blocks[j].type)) j++
+      segments.push({ kind: 'rows', key: i, items: blocks.slice(i, j) })
+      i = j
     } else {
       segments.push({ kind: 'leaf', key: i, block: b })
       i++
@@ -288,8 +305,6 @@ export function BlockRenderer({
   blocks: ReportBlock[]
   ctx: RenderCtx
 }): React.ReactElement {
-  const gap = ctx.dense ? 12 : 16
-
   // 受控折叠态：key = section 段起始索引（planBlocks 里的 i）。空集 = 全折叠（保持现状默认）。
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set())
   const [pendingScrollId, setPendingScrollId] = useState<number | null>(null)
@@ -335,12 +350,27 @@ export function BlockRenderer({
     setPendingScrollId(null)
   }, [pendingScrollId, expanded])
 
+  // 建议块的「溯源」指向它引的第一封邮件；这份报告里没有那封邮件时不出按钮。
+  const emails = useMemo(
+    () =>
+      new Map(
+        safeBlocks
+          .filter((b): b is ReportEmailItemBlock => b.type === 'email_item')
+          .map((b) => [b.internal_id, b])
+      ),
+    [safeBlocks]
+  )
+  const sourceOf: OpenSource = (suggestion) => {
+    const email = emails.get(suggestion.internal_ids?.[0] ?? -1)
+    return email ? () => ctx.onOpenEmail(email) : undefined
+  }
+
   // 给 section 及其子块的 ctx 覆盖 onJump（SectionSummary 直接读 ctx.onJump）。
   const childCtx = useMemo(() => ({ ...ctx, onJump: handleJump }), [ctx, handleJump])
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap }}>
-      {segments.map((seg) => {
+    <div className="flex flex-col gap-5">
+      {segments.map((seg, index) => {
         if (seg.kind === 'section') {
           return (
             <SectionGroup
@@ -350,26 +380,26 @@ export function BlockRenderer({
               ctx={childCtx}
               expanded={expanded.has(seg.key)}
               onToggle={() => handleToggle(seg.key)}
+              sourceOf={sourceOf}
+              headsRows={seg.items.length === 0 && segments[index + 1]?.kind === 'rows'}
             />
           )
         }
         if (seg.kind === 'callout-group') {
           return (
-            <div key={seg.key} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {seg.group.map((c, k) => renderLeaf(c, k, childCtx))}
+            <div key={seg.key} className="flex flex-col gap-2">
+              {seg.group.map((c, k) => renderLeaf(c, k, childCtx, sourceOf))}
             </div>
           )
         }
-        if (seg.block.type === 'email_item') {
+        if (seg.kind === 'rows') {
           return (
-            <EmailItemBlock
-              key={seg.key}
-              block={seg.block as ReportEmailItemBlock}
-              ctx={childCtx}
-            />
+            <div key={seg.key} className="flex flex-col gap-3">
+              {renderRows(seg.items, childCtx, sourceOf)}
+            </div>
           )
         }
-        return renderLeaf(seg.block, seg.key, childCtx)
+        return renderLeaf(seg.block, seg.key, childCtx, sourceOf)
       })}
     </div>
   )

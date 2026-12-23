@@ -158,7 +158,17 @@ const DATA: Record<string, string[]> = {
     'Launch group',
     'Release helper run'
   ],
-  报告: ['Three messages need a reply'],
+  报告: [
+    'Three messages need a reply',
+    // lib/reports.ts
+    'Spring release readiness review covering pricing, onboarding, partner briefing and every open dependency across the regional teams',
+    'Q1 发布公告初稿',
+    '两封邮件要在今天回复',
+    '两件事项需要你推进',
+    '这段时间没有新邮件',
+    '二月回顾',
+    '基础统计'
+  ],
   通知: [
     'Mail sign-in needs attention',
     'A matter proposal is waiting for review',
