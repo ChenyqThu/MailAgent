@@ -1,0 +1,27 @@
+{
+  "Release helper": [
+    "button「自定义」",
+    "button「它在不同时候的样子」",
+    "button「上传图片」",
+    "button「恢复自动配的头像」",
+    "button「完成」",
+    "button「关闭」"
+  ],
+  "Release helper / 现成的形象": [
+    "button「蓝圆」",
+    "button「绿方」",
+    "button「紫幽灵」",
+    "button「青云」",
+    "button「黄六边」",
+    "button「红三角」",
+    "button「粉章鱼」",
+    "button「橙石」"
+  ],
+  "Release helper / 画法": [
+    "tab「扁平」",
+    "tab「毛绒」"
+  ],
+  "团队 / banner": [
+    "button「保存」 快捷键 Meta+S"
+  ]
+}

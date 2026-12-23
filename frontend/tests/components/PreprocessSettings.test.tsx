@@ -207,10 +207,10 @@ describe('行 PATCH — dirty 追踪与恒发字段', () => {
 
   // 承接 PreprocessConfigDrawer.test 的 avatar 正路径（上面那条只钉住 dirty-gate 的否定面，
   // 光有否定面时把 `...(avatarDirty ? { avatar } : {})` 整段删掉两条都还是绿的）。
-  test('展开「更换」→ 选形状 → 行 PATCH 携带 avatar（名称仍不可编辑）', async () => {
+  test('换头像 → 选形状 → 行 PATCH 携带 avatar（名称仍不可编辑）', async () => {
     await renderSettings()
     expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
+    fireEvent.click(screen.getByRole('button', { name: '换头像' }))
     fireEvent.click(screen.getByTestId('avatar-customize'))
     fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()
@@ -234,7 +234,7 @@ describe('行 PATCH — dirty 追踪与恒发字段', () => {
   test('切参考上下文源 → 发 context_source，并露出 Notion 上下文页 ID 输入', async () => {
     await renderSettings()
     expect(screen.queryByPlaceholderText('Notion 页面 ID')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Notion 上下文页' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Notion 上下文页' }))
     expect(screen.getByPlaceholderText('Notion 页面 ID')).toBeTruthy()
     // 配置项名只在收起的技术细节里，不进正文。
     expect(screen.getByText(i18n.t('agents.preprocess.contextPageIdHint')).textContent).not.toMatch(
@@ -257,9 +257,9 @@ describe('行 PATCH — dirty 追踪与恒发字段', () => {
   test('行值缺失时按 LLM_CONTEXT_PAGE_ID 有无推导生效源（同后端 _resolve_context_source）', async () => {
     setEnv({ LLM_AGENT_ENABLED: 'false', LLM_CONTEXT_PAGE_ID: 'abc123' })
     await renderSettings({ context_source: null })
-    expect(
-      screen.getByRole('button', { name: 'Notion 上下文页' }).getAttribute('aria-pressed')
-    ).toBe('true')
+    expect(screen.getByRole('tab', { name: 'Notion 上下文页' }).getAttribute('aria-selected')).toBe(
+      'true'
+    )
   })
 })
 
@@ -340,11 +340,11 @@ describe('i18n — agents.preprocess 中英文案', () => {
 })
 
 describe('形态 — 跟着收信跑，没有「什么时候动」', () => {
-  test('分区只有五个，无排程区', async () => {
+  test('分区只有四个，无排程区', async () => {
     const { container } = await renderSettings()
     const labels = Array.from(container.querySelectorAll('section')).map((el) =>
       el.getAttribute('aria-label')
     )
-    expect(labels).toEqual(['身份', '指令', '模型', '能碰什么', '它自己的设置'])
+    expect(labels).toEqual(['指令', '模型', '能碰什么', '它自己的设置'])
   })
 })

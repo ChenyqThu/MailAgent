@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // 身份解析：恒返回 bot 外观；空值、坏值、上传态按 id 派生；旧形状和 oreo 配置读取时换算。
-// 编辑器：Bot / 上传两个标签、画法、现成形象、自定义里的形状颜色表情、重置。
+// 编辑器（换头像弹窗的正文）：画法、现成形象、自定义里的形状颜色表情、各状态的样子、恢复自动配的头像。
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
@@ -124,7 +124,7 @@ const names = zh.agents.avatar
 
 function editor(value: AgentAvatarConfig | null): ReturnType<typeof vi.fn> {
   const onChange = vi.fn()
-  render(<AgentAvatarEditor agentId="daily" value={value} onChange={onChange} />)
+  render(<AgentAvatarEditor agentId="daily" value={value} onChange={onChange} onDone={vi.fn()} />)
   return onChange
 }
 const customize = (): HTMLElement => screen.getByTestId('avatar-customize')
@@ -136,7 +136,7 @@ const pressed = (id: string): (string | null)[] =>
     .map((b) => b.getAttribute('aria-label'))
 
 describe('AgentAvatarEditor', () => {
-  test('Bot 标签：先只有 8 个现成形象，展开自定义才有形状、颜色、表情', () => {
+  test('先只有 8 个现成形象，展开自定义才有形状、颜色、表情', () => {
     editor(null)
     expect(group('avatar-preset-row').getAllByRole('button')).toHaveLength(8)
     expect(screen.queryByTestId('avatar-shape-grid')).toBeNull()
@@ -149,19 +149,21 @@ describe('AgentAvatarEditor', () => {
     expect(group('avatar-expression-grid').getAllByRole('button')).toHaveLength(8)
   })
 
-  test('切到上传标签，Bot 的选项和画法都收起', () => {
-    editor(null)
-    expect(screen.queryByTestId('avatar-upload-input')).toBeNull()
-    fireEvent.click(screen.getByTestId('avatar-tab-upload'))
-    expect(screen.getByTestId('avatar-upload-input')).toBeTruthy()
-    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
-    expect(screen.queryByText(names.styleNames.plush)).toBeNull()
-  })
-
-  test('上传图身份初始落上传标签', () => {
+  test('上传图片和现成形象在同一处；上传图身份时现成形象里没有选中的', () => {
     editor({ type: 'image', data: DATA_URI })
     expect(screen.getByTestId('avatar-upload-input')).toBeTruthy()
-    expect(screen.queryByTestId('avatar-preset-row')).toBeNull()
+    expect(pressed('avatar-preset-row')).toEqual([])
+  })
+
+  test('列出它在八种状态下的样子；上传图片没有表情和动作，不出这一节', () => {
+    editor(null)
+    const section = screen.getByTestId('avatar-states').parentElement!
+    for (const name of Object.values(zh.agentActivity.markState)) {
+      expect(within(section).getByText(name)).toBeTruthy()
+    }
+    cleanup()
+    editor({ type: 'image', data: DATA_URI })
+    expect(screen.queryByTestId('avatar-states')).toBeNull()
   })
 
   test('选现成形象：换形状、颜色、表情，画法保留', () => {
@@ -214,16 +216,15 @@ describe('AgentAvatarEditor', () => {
     expect(pressed('avatar-preset-row')).toEqual([])
   })
 
-  test('上传图身份切到 Bot 标签，标记的是 id 派生的外观', () => {
+  test('上传图身份展开自定义，标记的是 id 派生的外观', () => {
     editor({ type: 'image', data: DATA_URI })
-    fireEvent.click(screen.getByTestId('avatar-tab-bot'))
     fireEvent.click(customize())
     expect(pressed('avatar-shape-grid')).toEqual([
       names.shapeNames[resolveAgentAvatar('daily').shape]
     ])
   })
 
-  test('重置 → onChange(null)（写回派生态）', () => {
+  test('恢复自动配的头像 → onChange(null)（写回派生态）', () => {
     const onChange = editor({ type: 'bot', shape: 'triangle', color: 'teal' })
     fireEvent.click(screen.getByTestId('avatar-reset'))
     expect(onChange).toHaveBeenCalledWith(null)

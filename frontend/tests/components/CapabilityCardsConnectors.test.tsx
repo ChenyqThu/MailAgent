@@ -3,8 +3,8 @@
 // MCP connector PR4 T3 —— CapabilityCards 第七「外部服务」卡（connector 级 grant，
 // 档位 关/只读/可写）。钉住的语义：
 //   • 存量 'write' 显示为「可写」档 active（display 向上取整，绝不低报权限）
-//   • 点击当前显示档 = no-op（防存量 'write' 被 canonical 写入无声升成 'update'）
-//   • 点「可写」→ canonical 写入 'update'（天花板）
+//   • 再选当前显示档 = no-op（防存量 'write' 被 canonical 写入无声升成 'update'）
+//   • 选「可写」→ canonical 写入 'update'（天花板）
 //   • 已断开 / registry 已消失但有存量 grant 的 connector 行仍可见可改（标「未连接」）
 //   • flags.connectorToolsEnabled=false → 档位禁用 + 提示
 //   • 无行 → 空态文案
@@ -19,6 +19,7 @@ vi.mock('@shared/hooks/useMailApi', () => ({
   useMailApi: () => ({ connector: { tools: mockConnectorTools } })
 }))
 
+import { pickOption } from '../helpers/radixSelect'
 import i18n from '@shared/i18n'
 import { CapabilityCards } from '../../src/shared/components/agents/custom-agent/CapabilityCards'
 import zhCommon from '../../src/shared/i18n/locales/zh-CN'
@@ -66,6 +67,10 @@ function renderCards(over: Partial<Props> = {}): Props & { rerender: (next: Part
   }
 }
 
+/** 某一项当前显示的档位。 */
+const tier = (name: string): string | null =>
+  screen.getByRole('combobox', { name }).textContent
+
 describe('CapabilityCards — 第七「外部服务」卡（connector grant 三档）', () => {
   test("存量 'write' 显示「可写」active；点当前档 no-op（不升成 update），换档仍可用", () => {
     const onChange = vi.fn()
@@ -73,22 +78,21 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
       grantConnectors: { notion: 'write' },
       onGrantConnectorsChange: onChange
     })
-    const writable = screen.getByRole('button', { name: 'Notion: 可写' })
-    expect(writable.getAttribute('aria-pressed')).toBe('true')
-    // 🔴 no-op 闸：点当前显示档不发 onChange —— 否则 'write' 会被 canonical 写入升成 'update'
-    fireEvent.click(writable)
+    expect(tier('Notion')).toBe('可写')
+    // 🔴 no-op 闸：再选当前显示档不发 onChange —— 否则 'write' 会被 canonical 写入升成 'update'
+    pickOption('Notion', '可写')
     expect(onChange).not.toHaveBeenCalled()
     // 可写档在场 → danger warn 文案（引用 connectorCeiling 语汇的权限上限说明）
     expect(screen.getByText(/权限上限/)).toBeTruthy()
     // 换档仍可用：点「只读」→ 'read'
-    fireEvent.click(screen.getByRole('button', { name: 'Notion: 只读' }))
+    pickOption('Notion', '只读')
     expect(onChange).toHaveBeenCalledWith({ notion: 'read' })
   })
 
-  test("点「可写」→ canonical 写入 'update'（天花板档）", () => {
+  test("选「可写」→ canonical 写入 'update'（天花板档）", () => {
     const onChange = vi.fn()
     renderCards({ onGrantConnectorsChange: onChange })
-    fireEvent.click(screen.getByRole('button', { name: 'Notion: 可写' }))
+    pickOption('Notion', '可写')
     expect(onChange).toHaveBeenCalledWith({ notion: 'update' })
   })
 
@@ -100,15 +104,11 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
       onGrantConnectorsChange: onChange
     })
     // notion（registry 在、已断开）与 ghost_svc（registry 都没有 → label 退化为 id）都在场
-    expect(screen.getByRole('button', { name: 'Notion: 只读' }).getAttribute('aria-pressed')).toBe(
-      'true'
-    )
-    expect(
-      screen.getByRole('button', { name: 'ghost_svc: 可写' }).getAttribute('aria-pressed')
-    ).toBe('true')
+    expect(tier('Notion')).toBe('只读')
+    expect(tier('ghost_svc')).toBe('可写')
     expect(screen.getAllByText('未连接')).toHaveLength(2)
     // 仍可改：关掉 ghost_svc → map 只剩 notion（绝不静默丢 grant，删除是显式操作）
-    fireEvent.click(screen.getByRole('button', { name: 'ghost_svc: 关闭' }))
+    pickOption('ghost_svc', '关闭')
     expect(onChange).toHaveBeenCalledWith({ notion: 'read' })
   })
 
@@ -119,9 +119,7 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
       grantConnectors: { notion: 'read' },
       onGrantConnectorsChange: onChange
     })
-    const btn = screen.getByRole('button', { name: 'Notion: 关闭' }) as HTMLButtonElement
-    expect(btn.disabled).toBe(true)
-    fireEvent.click(btn)
+    expect(screen.getByRole<HTMLButtonElement>('combobox', { name: 'Notion' }).disabled).toBe(true)
     expect(onChange).not.toHaveBeenCalled()
     expect(screen.getByText(/外部服务连接目前在全局关着/)).toBeTruthy()
   })
@@ -131,7 +129,7 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
       connectorOptions: [{ id: 'notion', label: 'Notion', status: 'disconnected' }]
     })
     expect(screen.getByText(/还没有连接任何外部服务/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Notion:/ })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Notion' })).toBeNull()
   })
 
   test('zh / en connectors 子树 key 对齐（tier 钉死 off/read/write 三档）', () => {
@@ -152,7 +150,7 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
       { name: 'notion_search', crud_type: 'read', description: '', orphan: false }
     ])
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
-    expect(await screen.findByRole('button', { name: 'notion_search' })).toBeTruthy()
+    expect(await screen.findByRole('checkbox', { name: 'notion_search' })).toBeTruthy()
   })
 
   test('工具清单真的为空：才指引去同步', async () => {
@@ -163,29 +161,51 @@ describe('CapabilityCards — 第七「外部服务」卡（connector grant 三�
   })
 })
 
-describe('CapabilityCards — 不常用的能力收进「更多能力」', () => {
-  const folded = (title: string): boolean =>
-    screen.getByRole('heading', { name: title }).closest('[inert]') !== null
-
-  test('默认只摆邮件、日历、联网、资料库，其余收起，标题带数量', () => {
-    renderCards({ connectorOptions: [] })
-    for (const title of ['邮件', '日历', '联网', '资料库']) expect(folded(title)).toBe(false)
-    for (const title of ['知识', '对话', '报告', '命令与本机文件', '外部服务']) {
-      expect(folded(title)).toBe(true)
+describe('CapabilityCards — 一项一行', () => {
+  test('十项能力全列出来，都不用展开', () => {
+    renderCards({ onGrantComputerUseChange: vi.fn() })
+    for (const title of [
+      '邮件',
+      '日历',
+      '知识',
+      '对话',
+      '报告',
+      '资料库',
+      '联网',
+      '命令与本机文件',
+      '电脑与浏览器操控'
+    ]) {
+      expect(screen.getByRole('combobox', { name: title }).closest('[inert]')).toBeNull()
     }
-    const more = screen.getByRole('button', { name: /更多能力（5）/ })
-    expect(more.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(more)
-    expect(folded('命令与本机文件')).toBe(false)
+    expect(screen.getByText('外部服务').closest('[inert]')).toBeNull()
   })
 
-  test('打开时已开启的能力摆在外面；之后在折叠里打开的不跳出去，折叠头列出名字', () => {
-    const view = renderCards({ grantExec: true, grantConnectors: {} })
-    expect(folded('命令与本机文件')).toBe(false)
-    expect(screen.getByRole('button', { name: /更多能力（4）/ })).toBeTruthy()
-    view.rerender({ grantConnectors: { notion: 'read' } })
-    expect(folded('外部服务')).toBe(true)
-    expect(screen.getByRole('button', { name: /已开启：外部服务/ })).toBeTruthy()
+  test('只开了一部分工具：标「部分」，选同名的完整档补齐缺的工具，别的工具不动', () => {
+    const tools = ['email_search', 'email_get', 'email_flag', 'email_archive', 'report_list']
+    const onChange = vi.fn()
+    renderCards({
+      toolOptions: {
+        tools: tools.map((name) => ({ name, class: 'read' })) as never,
+        defaults: []
+      },
+      selectedTools: ['email_get', 'email_flag', 'report_list'],
+      onSelectedToolsChange: onChange
+    })
+    expect(tier('邮件')).toBe('整理（部分）')
+    pickOption('邮件', '整理')
+    const next = onChange.mock.calls[0][0](['email_get', 'email_flag', 'report_list']) as string[]
+    expect(next).toEqual(expect.arrayContaining(['email_get', 'email_flag', 'email_archive']))
+    expect(next).toContain('report_list')
+  })
+
+  test('运行命令：选「开启」先在这一行下面确认，确认了才授权', () => {
+    const onChange = vi.fn()
+    renderCards({ onGrantExecChange: onChange })
+    pickOption('命令与本机文件', '开启')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(tier('命令与本机文件')).toBe('关闭')
+    fireEvent.click(screen.getByRole('button', { name: '确认开启' }))
+    expect(onChange).toHaveBeenCalledWith(true)
   })
 
   test('新建时最上面一句话说它现在能用什么', () => {

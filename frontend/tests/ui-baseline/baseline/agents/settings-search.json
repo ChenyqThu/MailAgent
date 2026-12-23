@@ -19,16 +19,18 @@
     "button「〈成员〉 工作中」",
     "button「Release helper 待你批准 1」",
     "button「〈成员行〉」",
-    "textbox「如 邮件搜索助手」",
-    "button「更换」",
     "textbox「搜索 Agent 的系统提示词」",
     "combobox「模型」",
-    "button「邮件全文搜索」",
     "button「删除」"
   ],
   "团队 / banner": [
     "switch「启用此 Agent」 [已选]",
     "button「更多」",
+    "button「换头像」",
+    "textbox「名称」",
     "button「保存」 快捷键 Meta+S"
+  ],
+  "团队 / 工具": [
+    "checkbox「邮件全文搜索」 [已选]"
   ]
 }

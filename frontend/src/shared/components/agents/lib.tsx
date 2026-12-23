@@ -6,7 +6,7 @@
 // 与现网 index.css token 一致，自动随 theme/accent 切换。
 import type { ReactNode } from 'react'
 
-import type { ReportStatus, ReportTone } from '@shared/api/types'
+import type { ReportTone } from '@shared/api/types'
 
 // ReportIcon 见 ./primitives（组件集中在那，本文件只放纯函数 helpers）。
 
@@ -153,15 +153,6 @@ export function scrollToEmail(id: number): void {
   void el.offsetWidth
   el.classList.add('email-flash')
   setTimeout(() => el.classList.remove('email-flash'), 1600)
-}
-
-// ─── 标签 ────────────────────────────────────────────────────────────
-export const STATUS_META: Record<ReportStatus, { tone: ReportTone }> = {
-  ready: { tone: 'success' },
-  generating: { tone: 'info' },
-  failed: { tone: 'critical' },
-  empty: { tone: 'neutral' },
-  skipped: { tone: 'neutral' }
 }
 
 // ─── 固定渲染选择（用户定稿 tweak：console / list / hover / compact）────────

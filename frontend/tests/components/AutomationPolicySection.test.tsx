@@ -10,6 +10,7 @@ const { chat } = vi.hoisted(() => ({
     listPolicyRules: vi.fn(),
     setPolicyRuleEnabled: vi.fn(),
     deletePolicyRule: vi.fn(),
+    createPolicyRule: vi.fn(),
     listSkills: vi.fn(async () => []),
     listSkillEntrypoints: vi.fn(async () => [])
   }
@@ -206,7 +207,7 @@ describe('开关和读取', () => {
     chat.listSkills.mockResolvedValueOnce([{ name: 'email' }] as never)
     await open()
     fireEvent.click(screen.getByRole('button', { name: '新建规则' }))
-    fireEvent.click(screen.getByRole('button', { name: '自动运行技能脚本' }))
+    fireEvent.click(screen.getByRole('tab', { name: '自动运行技能脚本' }))
     expect(await screen.findByText('技能列表没加载出来，可能是后台服务还在启动。')).toBeTruthy()
     expect(screen.queryByText(/还没有安装技能/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
@@ -278,9 +279,9 @@ describe('技能挂载', () => {
     chat.listSkills.mockResolvedValueOnce([{ name: 'email' }, { name: 'search' }] as never)
     renderSection([], 'explicit')
     expect(await screen.findByText('还没有给它挂技能。')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'email' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: 'email' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '挂载技能' }))
-    expect(screen.getByRole('button', { name: 'email' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'email' }).checked).toBe(false)
   })
 
   test('没有可用技能时给安装指引', async () => {
@@ -291,18 +292,42 @@ describe('技能挂载', () => {
   test('标题叫「技能」', async () => {
     renderSection(['email'], 'explicit')
     expect(await screen.findByText('技能')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'email' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'email' }).checked).toBe(true)
   })
 })
 
-describe('免审批规则为空', () => {
-  test('收成一行入口「添加免审批规则」，点了才出现说明和表单', async () => {
+describe('新建规则', () => {
+  test('一条都没有时说明这一区管什么；点「新建规则」在弹窗里填，「取消」关上', async () => {
     server = []
     renderSection(['email'], 'explicit')
-    const add = await screen.findByRole('button', { name: '添加免审批规则' })
-    expect(screen.queryByText(/它自动运行时，哪些操作可以不经你批准/)).toBeNull()
-    fireEvent.click(add)
+    expect(await screen.findByText('还没有免审批规则。')).toBeTruthy()
     expect(screen.getByText(/它自动运行时，哪些操作可以不经你批准/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: '取消' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '新建规则' }))
+    expect(screen.getByRole('dialog', { name: '添加免审批规则' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  test('没填先说缺什么；填好点「创建」还要再确认一次才发请求，成功后关上弹窗', async () => {
+    server = []
+    chat.createPolicyRule.mockReset().mockResolvedValue({})
+    renderSection(['email'], 'explicit')
+    fireEvent.click(await screen.findByRole('button', { name: '新建规则' }))
+    fireEvent.click(screen.getByRole('tab', { name: '访问联网域名免审批' }))
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    expect(screen.getByRole('alert')).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: '网站' }), {
+      target: { value: 'docs.example.com' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: '创建' }))
+    expect(chat.createPolicyRule).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '我已了解，创建规则' }))
+    expect(chat.createPolicyRule).toHaveBeenCalledWith({
+      capability: 'web',
+      matcher: { v: 1, origin: 'docs.example.com' },
+      agentId: 'helper'
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })

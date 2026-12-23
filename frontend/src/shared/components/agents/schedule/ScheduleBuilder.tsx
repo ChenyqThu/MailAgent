@@ -14,7 +14,9 @@
 import { useMemo, useState } from 'react'
 import { MotionConfig, motion, useReducedMotion } from 'motion/react'
 import { useTranslation } from 'react-i18next'
+import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { cn } from '@shared/lib/cn'
 
 import { offsetLabel, preview, wallPartsOf } from './occurrences'
 import { hourOptionLabel, ordinalName, sentenceTokens, timeLabel, weekdayName } from './sentence'
@@ -35,38 +37,11 @@ const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
 const MAX_INTERVAL = 12
 const PREVIEW_COUNT = 5
 
-const controlStyle: React.CSSProperties = {
-  fontFamily: 'inherit',
-  fontSize: 13,
-  color: 'rgb(var(--ink-fg))',
-  background: 'rgb(var(--ink-1) / 0.55)',
-  border: '1px solid rgb(var(--ink-border))',
-  borderRadius: 'var(--r-ctl)',
-  padding: '6px 9px'
-}
-
-const rowLabelStyle: React.CSSProperties = {
-  width: 52,
-  flexShrink: 0,
-  fontSize: 12,
-  fontWeight: 500,
-  color: 'rgb(var(--ink-fg-2))'
-}
-
-const stepBtnStyle: React.CSSProperties = {
-  width: 26,
-  height: 26,
-  display: 'grid',
-  placeItems: 'center',
-  fontFamily: 'inherit',
-  fontSize: 14,
-  lineHeight: 1,
-  border: 0,
-  background: 'transparent',
-  color: 'rgb(var(--ink-fg-2))',
-  cursor: 'pointer',
-  borderRadius: 'var(--r-ctl)'
-}
+// 原生 select 用和 ui/select 一样的外观。
+const SELECT_CLASS =
+  'h-8 rounded-[var(--r-ctl)] border border-ink-border bg-transparent px-2 text-aux tabular-nums text-ink-fg transition-colors duration-fast ease-standard hover:border-ink-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70'
+const ROW_CLASS = 'flex min-h-8 flex-wrap items-center gap-2'
+const ROW_LABEL_CLASS = 'w-16 shrink-0 text-aux text-ink-fg-2'
 
 export interface ScheduleBuilderProps {
   value: ScheduleValue
@@ -79,7 +54,7 @@ export interface ScheduleBuilderProps {
    * 锁死频率段（报告 Agent 用）。
    *
    * 🔴 报告侧 `cadence` 不只是节奏，还是**报告内容种类** —— worker 用它决定聚合窗、
-   * 去重主键与周/月的层级聚合路径，且今天的 UI 本就把它渲染成只读 `CadencePill`。
+   * 去重主键与周/月的层级聚合路径，且今天的 UI 本就把它渲染成只读文字。
    * 让用户在这里改 freq = 把「邮件日报」变成月报，是排程之外的语义变更（PRD 未要求）。
    * custom agent 侧不锁，组件全能力可用。
    */
@@ -167,65 +142,41 @@ export function ScheduleBuilder({
 
   return (
     <MotionConfig reducedMotion="user">
-      {/* 外层 gap 兼作「句子块 → 第一个配置行」的间距（dogfood：原 12 + minHeight 富余
-          ≈29px 太散），与配置行之间的 gap 取齐到 8。 */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="flex flex-col gap-2">
         {/* ── 活的句子 ───────────────────────────────────────────────────────
             span 之间保留真实空格：选中/复制/读屏拿到的是「Every week…」而不是
-            「Everyweek…」。存活的 key 靠 layout 滑动，新 key 淡入。
-            外面套浅底块（dogfood：句子原本「裸在那里」）—— 复用本抽屉既有的说明块配方
-            （同 agents.config.aggregation：--ink-1 半透 + --ink-border-soft + --r-ctl），
-            不新造装饰语言、不硬编码颜色。aria-live 留在 <p> 上，容器不夺走它。 */}
-        <div
-          style={{
-            padding: '8px 10px',
-            borderRadius: 'var(--r-ctl)',
-            background: 'rgb(var(--ink-1) / 0.55)',
-            border: '1px solid rgb(var(--ink-border-soft))'
-          }}
+            「Everyweek…」。存活的 key 靠 layout 滑动，新 key 淡入。 */}
+        <p
+          aria-live="polite"
+          data-testid="schedule-sentence"
+          className="min-h-[1.5em] text-body font-medium text-ink-fg"
         >
-          <p
-            aria-live="polite"
-            data-testid="schedule-sentence"
-            style={{
-              margin: 0,
-              // 留一行高度（14×1.5=21px）而不是删掉：句子换行时仍有跳动，但把单行时的
-              // 富余空白清零 —— dogfood 明确要更紧凑，接受这个取舍。
-              minHeight: '1.5em',
-              fontSize: 14,
-              lineHeight: 1.5,
-              fontWeight: 500,
-              letterSpacing: '-0.01em',
-              color: 'rgb(var(--ink-fg))'
-            }}
-          >
-            {tokens.map(({ word, key }, index) => (
-              <span key={key}>
-                {index > 0 && ' '}
-                <motion.span
-                  layout={reduce ? false : 'position'}
-                  initial={reduce ? false : { opacity: 0, filter: 'blur(2px)', y: '0.3em' }}
-                  animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
-                  transition={{
-                    layout: { duration: 0.22, ease: [0.23, 1, 0.32, 1] },
-                    duration: 0.12,
-                    ease: [0.23, 1, 0.32, 1]
-                  }}
-                  style={{ display: 'inline-block' }}
-                >
-                  {word}
-                </motion.span>
-              </span>
-            ))}
-          </p>
-        </div>
+          {tokens.map(({ word, key }, index) => (
+            <span key={key}>
+              {index > 0 && ' '}
+              <motion.span
+                layout={reduce ? false : 'position'}
+                initial={reduce ? false : { opacity: 0, filter: 'blur(2px)', y: '0.3em' }}
+                animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
+                transition={{
+                  layout: { duration: 0.22, ease: [0.23, 1, 0.32, 1] },
+                  duration: 0.12,
+                  ease: [0.23, 1, 0.32, 1]
+                }}
+                style={{ display: 'inline-block' }}
+              >
+                {word}
+              </motion.span>
+            </span>
+          ))}
+        </p>
 
         {/* ── 控件 ──────────────────────────────────────────────────────── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="flex flex-col gap-2">
           {/* 频率（报告 Agent 锁死：cadence 同时是报告内容种类，见 lockFreq 注释） */}
           {!lockFreq && (
-            <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap', minHeight: 30 }}>
-              <span style={rowLabelStyle}>{t('agents.schedule.repeats')}</span>
+            <div className={ROW_CLASS}>
+              <span className={ROW_LABEL_CLASS}>{t('agents.schedule.repeats')}</span>
               <div className="seg" role="group" aria-label={t('agents.schedule.repeats')}>
                 {FREQS.map((f) => (
                   <button
@@ -243,57 +194,50 @@ export function ScheduleBuilder({
           )}
 
           {/* 间隔（每 N 天/周/月）—— 🔴 monthly 也有（上游漏了，契约 §5 case 9 要求修） */}
-          <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap', minHeight: 30 }}>
-            <span style={rowLabelStyle}>{t('agents.schedule.every')}</span>
+          <div className={ROW_CLASS}>
+            <span className={ROW_LABEL_CLASS}>{t('agents.schedule.every')}</span>
             <div
-              className="flex items-center"
+              className="flex items-center rounded-[var(--r-ctl)] border border-ink-border"
               role="group"
               aria-label={t('agents.schedule.every')}
-              style={{
-                background: 'rgb(var(--ink-1) / 0.55)',
-                border: '1px solid rgb(var(--ink-border))',
-                borderRadius: 'var(--r-ctl)'
-              }}
             >
-              <button
+              <Button
                 type="button"
-                style={stepBtnStyle}
+                variant="ghost"
+                size="sm"
+                className="size-7 px-0 text-body"
                 aria-label={t('agents.schedule.lessOften')}
                 disabled={rule.interval <= 1}
                 onClick={() => setRule({ interval: rule.interval - 1 })}
               >
                 −
-              </button>
+              </Button>
               <span
                 data-testid="schedule-interval"
-                style={{
-                  minWidth: 22,
-                  textAlign: 'center',
-                  fontSize: 13,
-                  fontVariantNumeric: 'tabular-nums',
-                  color: 'rgb(var(--ink-fg))'
-                }}
+                className="min-w-6 text-center text-aux tabular-nums text-ink-fg"
               >
                 {rule.interval}
               </span>
-              <button
+              <Button
                 type="button"
-                style={stepBtnStyle}
+                variant="ghost"
+                size="sm"
+                className="size-7 px-0 text-body"
                 aria-label={t('agents.schedule.moreOften')}
                 disabled={rule.interval >= MAX_INTERVAL}
                 onClick={() => setRule({ interval: rule.interval + 1 })}
               >
                 +
-              </button>
+              </Button>
             </div>
-            <span style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))' }}>{intervalUnit}</span>
+            <span className="text-aux text-ink-fg-2">{intervalUnit}</span>
           </div>
 
           {/* 周几（weekly） */}
           {rule.freq === 'weekly' && (
-            <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap', minHeight: 30 }}>
-              <span style={rowLabelStyle}>{t('agents.schedule.on')}</span>
-              <div className="flex items-center" role="group" style={{ gap: 4 }}>
+            <div className={ROW_CLASS}>
+              <span className={ROW_LABEL_CLASS}>{t('agents.schedule.on')}</span>
+              <div className="flex items-center gap-1" role="group">
                 {WEEKDAY_IDS.map((day) => {
                   const on = rule.weekdays.includes(day)
                   // 只剩这一天：取消不了，样子和提示都要说出来，不能点了没反应。
@@ -310,23 +254,14 @@ export function ScheduleBuilder({
                         aria-label={weekdayName(t, day)}
                         aria-disabled={locked || undefined}
                         onClick={() => toggleWeekday(day)}
-                        style={{
-                          opacity: locked ? 0.55 : 1,
-                          cursor: locked ? 'not-allowed' : 'pointer',
-                          width: 28,
-                          height: 28,
-                          borderRadius: 999,
-                          fontFamily: 'inherit',
-                          fontSize: 12,
-                          fontWeight: 500,
-                          color: on ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-fg-2))',
-                          background: on
-                            ? 'rgb(var(--c-accent) / 0.14)'
-                            : 'rgb(var(--ink-1) / 0.5)',
-                          border: `1px solid ${on ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-border))'}`,
-                          transition:
-                            'color 120ms var(--ease-out-strong), background-color 120ms var(--ease-out-strong), border-color 120ms var(--ease-out-strong)'
-                        }}
+                        className={cn(
+                          'size-8 rounded-full text-aux transition-colors duration-fast ease-standard',
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70',
+                          on
+                            ? 'bg-ink-fg/10 font-medium text-ink-fg'
+                            : 'text-ink-fg-2 hover:bg-ink-fg/5 hover:text-ink-fg',
+                          locked && 'cursor-not-allowed opacity-55'
+                        )}
                       >
                         {t(`agents.schedule.weekdayInitial.${day}`)}
                       </button>
@@ -340,11 +275,8 @@ export function ScheduleBuilder({
           {/* 按日期 / 按第 N 个星期几（monthly） */}
           {rule.freq === 'monthly' && (
             <>
-              <div
-                className="flex items-center"
-                style={{ gap: 8, flexWrap: 'wrap', minHeight: 30 }}
-              >
-                <span style={rowLabelStyle}>{t('agents.schedule.on')}</span>
+              <div className={ROW_CLASS}>
+                <span className={ROW_LABEL_CLASS}>{t('agents.schedule.on')}</span>
                 <div className="seg" role="group" aria-label={t('agents.schedule.monthModeLabel')}>
                   {(['date', 'nth'] as const).map((m) => (
                     <button
@@ -363,7 +295,7 @@ export function ScheduleBuilder({
                     value={rule.monthDay}
                     aria-label={t('agents.schedule.monthDayLabel')}
                     onChange={(e) => setRule({ monthDay: Number(e.target.value) })}
-                    style={controlStyle}
+                    className={SELECT_CLASS}
                   >
                     {MONTH_DAYS.map((d) => (
                       <option key={d} value={d}>
@@ -384,7 +316,7 @@ export function ScheduleBuilder({
                               : (Number(e.target.value) as 1 | 2 | 3 | 4)
                         })
                       }
-                      style={controlStyle}
+                      className={SELECT_CLASS}
                     >
                       {ORDINALS.map((o) => (
                         <option key={String(o)} value={String(o)}>
@@ -396,7 +328,7 @@ export function ScheduleBuilder({
                       value={rule.weekday}
                       aria-label={t('agents.schedule.weekdayLabel')}
                       onChange={(e) => setRule({ weekday: Number(e.target.value) })}
-                      style={controlStyle}
+                      className={SELECT_CLASS}
                     >
                       {WEEKDAY_IDS.map((d) => (
                         <option key={d} value={d}>
@@ -410,11 +342,8 @@ export function ScheduleBuilder({
 
               {/* 月末策略 —— 只有「按日期」且可能撞上短月时才有意义 */}
               {rule.monthMode === 'date' && rule.monthDay > 28 && (
-                <div
-                  className="flex items-center"
-                  style={{ gap: 8, flexWrap: 'wrap', minHeight: 30 }}
-                >
-                  <span style={rowLabelStyle}>{t('agents.schedule.monthEnd')}</span>
+                <div className={ROW_CLASS}>
+                  <span className={ROW_LABEL_CLASS}>{t('agents.schedule.monthEnd')}</span>
                   <div className="seg" role="group" aria-label={t('agents.schedule.monthEnd')}>
                     {([false, true] as const).map((c) => (
                       <button
@@ -428,7 +357,7 @@ export function ScheduleBuilder({
                       </button>
                     ))}
                   </div>
-                  <span style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))' }}>
+                  <span className="text-aux text-ink-fg-2">
                     {t(`agents.schedule.clampHint.${rule.clamp ? 'on' : 'off'}`)}
                   </span>
                 </div>
@@ -437,13 +366,13 @@ export function ScheduleBuilder({
           )}
 
           {/* 时刻 */}
-          <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap', minHeight: 30 }}>
-            <span style={rowLabelStyle}>{t('agents.schedule.at')}</span>
+          <div className={ROW_CLASS}>
+            <span className={ROW_LABEL_CLASS}>{t('agents.schedule.at')}</span>
             <select
               value={rule.hour}
               aria-label={t('agents.schedule.hourLabel')}
               onChange={(e) => setRule({ hour: Number(e.target.value) })}
-              style={controlStyle}
+              className={SELECT_CLASS}
             >
               {HOURS.map((h) => (
                 <option key={h} value={h}>
@@ -455,7 +384,7 @@ export function ScheduleBuilder({
               value={rule.minute}
               aria-label={t('agents.schedule.minuteLabel')}
               onChange={(e) => setRule({ minute: Number(e.target.value) })}
-              style={controlStyle}
+              className={SELECT_CLASS}
             >
               {/* 纯两位数字，不带前导冒号（dogfood：分钟下拉里的「:30」多余，
                   小时/分钟已经是两个相邻控件，冒号反而像输入的一部分）。 */}
@@ -469,8 +398,8 @@ export function ScheduleBuilder({
 
           {/* 时区 —— 预览与实际触发都按它，不是浏览器本地时区 */}
           {showTimezone && (
-            <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap', minHeight: 30 }}>
-              <span style={rowLabelStyle}>{t('agents.schedule.timezone')}</span>
+            <div className={ROW_CLASS}>
+              <span className={ROW_LABEL_CLASS}>{t('agents.schedule.timezone')}</span>
               {/* 原生 <select>：IANA 列表有 418 项，Radix SelectItem × 418 的挂载成本明显
                   （抽屉里还另有一个 Radix 模型下拉），且原生 select 自带跨 418 项的键盘
                   type-ahead —— 长列表这里比 Radix 好用。与本构建器其余控件（小时/分钟/
@@ -479,7 +408,7 @@ export function ScheduleBuilder({
                 value={tz}
                 aria-label={t('agents.schedule.timezone')}
                 onChange={(e) => setTimezone(e.target.value)}
-                style={{ ...controlStyle, flex: 1, minWidth: 180 }}
+                className={cn(SELECT_CLASS, 'min-w-[180px] max-w-[360px] flex-1')}
               >
                 {/* 顶部快捷项：设备时区带标注（dogfood：默认值本来就是设备时区，但夹在
                     418 项字母序 IANA 里看不出来）。🔴 它与下方列表里的原项**同 value** ——
@@ -500,29 +429,15 @@ export function ScheduleBuilder({
         </div>
 
         {/* ── 证据：真实运行时刻 + 被跳过月份的 ghost 行 ──────────────────── */}
-        <div style={{ borderTop: '1px solid rgb(var(--ink-border-soft))', paddingTop: 10 }}>
-          <div
-            style={{
-              fontSize: 11.5,
-              fontWeight: 500,
-              color: 'rgb(var(--ink-fg-3))',
-              marginBottom: 6
-            }}
-          >
+        <div className="mt-1">
+          <div className="mb-1 text-aux text-ink-fg-2">
             {t(inactive ? 'agents.schedule.nextRunsInactive' : 'agents.schedule.nextRuns', {
               count: runs.length
             })}
           </div>
           <ol
             data-testid="schedule-preview"
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 2,
-              margin: 0,
-              padding: 0,
-              listStyle: 'none'
-            }}
+            className="divide-y divide-[var(--hairline)] border-t border-[var(--hairline)]"
           >
             {entries.map((entry, index) =>
               entry.kind === 'skip' ? (
@@ -531,16 +446,7 @@ export function ScheduleBuilder({
                   initial={reduce ? false : { opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.12, ease: [0.23, 1, 0.32, 1], delay: index * 0.02 }}
-                  className="flex items-center"
-                  style={{
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    padding: '4px 8px',
-                    borderRadius: 'var(--r-ctl)',
-                    fontSize: 12,
-                    color: 'rgb(var(--ink-fg-3))',
-                    border: '1px dashed rgb(var(--ink-border))'
-                  }}
+                  className="flex items-baseline justify-between gap-3 py-1.5 text-aux text-ink-fg-2"
                 >
                   <span>
                     {t('agents.schedule.skipReason', {
@@ -548,7 +454,7 @@ export function ScheduleBuilder({
                       days: entry.days
                     })}
                   </span>
-                  <span style={{ fontSize: 11 }}>{t('agents.schedule.skipped')}</span>
+                  <span className="shrink-0">{t('agents.schedule.skipped')}</span>
                 </motion.li>
               ) : (
                 <motion.li
@@ -556,50 +462,24 @@ export function ScheduleBuilder({
                   initial={reduce ? false : { opacity: 0, y: 4 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.12, ease: [0.23, 1, 0.32, 1], delay: index * 0.02 }}
-                  className="flex items-center"
-                  style={{
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    padding: '4px 8px',
-                    borderRadius: 'var(--r-ctl)',
-                    fontSize: 13,
-                    color: 'rgb(var(--ink-fg))'
-                  }}
+                  className="flex items-baseline justify-between gap-3 py-1.5 text-aux text-ink-fg"
                 >
-                  <span
-                    style={{
-                      minWidth: 0,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
+                  <span className="min-w-0 truncate">
                     {runDateLabel(locale, entry.wall)}
                     {entry.clamped && (
-                      <span style={{ marginLeft: 6, fontSize: 11, color: 'rgb(var(--c-warn))' }}>
-                        {t('agents.schedule.clamped')}
-                      </span>
+                      <span className="ml-2 text-ink-fg-2">{t('agents.schedule.clamped')}</span>
                     )}
                   </span>
-                  <span
-                    className="flex items-baseline"
-                    style={{
-                      gap: 6,
-                      flexShrink: 0,
-                      color: 'rgb(var(--ink-fg-2))',
-                      fontVariantNumeric: 'tabular-nums'
-                    }}
-                  >
+                  <span className="flex shrink-0 items-baseline gap-2 tabular-nums">
                     {timeLabel(entry.wall.hour, entry.wall.minute)}
                     <span
-                      style={{
-                        fontSize: 11,
-                        // DST 跃变：与首行偏移不同的行标暖色，让用户看见「时刻没变、偏移变了」。
-                        color:
-                          offsetLabel(entry.utcMs, tz) !== baseOffset
-                            ? 'rgb(var(--c-warn))'
-                            : 'rgb(var(--ink-fg-3))'
-                      }}
+                      className={cn(
+                        'text-micro',
+                        // DST 跃变：与首行偏移不同的行加重，让用户看见「时刻没变、偏移变了」。
+                        offsetLabel(entry.utcMs, tz) !== baseOffset
+                          ? 'font-semibold text-ink-fg'
+                          : 'text-ink-fg-2'
+                      )}
                     >
                       {offsetLabel(entry.utcMs, tz)}
                     </span>

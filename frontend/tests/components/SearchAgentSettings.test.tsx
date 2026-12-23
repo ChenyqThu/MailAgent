@@ -60,6 +60,7 @@ vi.mock('@shared/hooks/useLlmModels', () => ({
   useUpstreamModels: () => ({ models: [], isLoading: false, error: undefined, refresh: vi.fn() })
 }))
 
+import { openSelect } from '../helpers/radixSelect'
 import i18n from '@shared/i18n'
 import { __resetDeferredCommits, isDeferredHidden } from '@shared/lib/deferredCommit'
 import { useToastStore } from '@shared/state/toast'
@@ -114,15 +115,6 @@ function lastPatch(): Record<string, unknown> {
   expect(mockSave).toHaveBeenCalledTimes(1)
   return mockSave.mock.calls[0][1] as Record<string, unknown>
 }
-function openModelSelect(): HTMLElement {
-  const trigger = screen.getByRole('combobox', { name: '模型' })
-  act(() => {
-    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' })
-    fireEvent.pointerUp(trigger)
-  })
-  return document.querySelector('[role="listbox"]') as HTMLElement
-}
-
 afterEach(() => {
   cleanup()
   __resetDeferredCommits()
@@ -204,9 +196,9 @@ describe('身份 — 头像 dirty-gate', () => {
     expect(lastPatch()).not.toHaveProperty('avatar')
   })
 
-  test('展开「更换」→ 选形状 → patch 携带 avatar', () => {
+  test('换头像 → 选形状 → patch 携带 avatar', () => {
     renderSettings()
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
+    fireEvent.click(screen.getByRole('button', { name: '换头像' }))
     fireEvent.click(screen.getByTestId('avatar-customize'))
     fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()
@@ -215,21 +207,20 @@ describe('身份 — 头像 dirty-gate', () => {
 })
 
 describe('能碰什么 — 真实的多选工具', () => {
-  test('SEARCH_TOOLS 渲染成可切的 chip；取消后 patch.tools 是空数组', () => {
+  test('SEARCH_TOOLS 渲染成可以勾选的一组；取消后 patch.tools 是空数组', () => {
     renderSettings()
-    const chip = screen.getByRole('button', { name: '邮件全文搜索', pressed: true })
-    fireEvent.click(chip)
-    expect(screen.getByRole('button', { name: '邮件全文搜索' }).getAttribute('aria-pressed')).toBe(
-      'false'
-    )
+    const tool = screen.getByRole<HTMLInputElement>('checkbox', { name: '邮件全文搜索' })
+    expect(tool.checked).toBe(true)
+    fireEvent.click(tool)
+    expect(tool.checked).toBe(false)
     save()
     expect(lastPatch().tools).toEqual([])
   })
 
   test('老行 tools_json 为空 → 落 SEARCH_TOOLS 缺省（选中态 + 保存回传）', () => {
     renderSettings({ tools_json: null })
-    expect(screen.getByRole('button', { name: '邮件全文搜索' }).getAttribute('aria-pressed')).toBe(
-      'true'
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '邮件全文搜索' }).checked).toBe(
+      true
     )
     save()
     expect(lastPatch().tools).toEqual(['email_search_fulltext'])
@@ -267,7 +258,7 @@ describe('模型下拉 — orphan 兜底', () => {
     })
     renderSettings({ model: 'orphan-model-z' })
     expect(screen.getByRole('combobox', { name: '模型' }).textContent).toContain('orphan-model-z')
-    const listbox = openModelSelect()
+    const listbox = openSelect('模型')
     expect(within(listbox).getByRole('option', { name: /orphan-model-z/ }).textContent).toMatch(
       /未启用/
     )
@@ -275,7 +266,7 @@ describe('模型下拉 — orphan 兜底', () => {
 
   test('在启用列表里的模型不带「未启用」标注（证明上一条不是恒真）', () => {
     renderSettings()
-    const listbox = openModelSelect()
+    const listbox = openSelect('模型')
     expect(
       within(listbox).getByRole('option', { name: /claude-opus-4-8/ }).textContent
     ).not.toMatch(/未启用/)
@@ -283,11 +274,11 @@ describe('模型下拉 — orphan 兜底', () => {
 })
 
 describe('骨架 — 声明了才渲染', () => {
-  test('五区固定序；没有「什么时候动」（⌘K 唤起，不定时跑）', () => {
+  test('四区固定序；没有「什么时候动」（⌘K 唤起，不定时跑）', () => {
     const { container } = renderSettings()
     const labels = Array.from(container.querySelectorAll('section')).map((el) =>
       el.getAttribute('aria-label')
     )
-    expect(labels).toEqual(['身份', '指令', '模型', '能碰什么', '删除'])
+    expect(labels).toEqual(['指令', '模型', '能碰什么', '删除'])
   })
 })

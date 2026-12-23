@@ -22,8 +22,22 @@ import { CopyDetailsButton, QueryErrorState } from '@shared/components/feedback/
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { cn } from '@shared/lib/cn'
 import { toolTitle } from '@shared/components/chat/tool_steps'
-import { Checkbox } from '@shared/components/ui/checkbox'
-import { Switch } from '../primitives'
+import { Trash2 } from '@shared/components/icons'
+import { Row } from '@shared/components/settings/parts/Row'
+import { Section } from '@shared/components/settings/parts/Section'
+import { SettingSelect } from '@shared/components/settings/parts/SettingSelect'
+import { Button } from '@shared/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@shared/components/ui/dialog'
+import { Input } from '@shared/components/ui/input'
+import { SegmentedControl } from '@shared/components/ui/segmented'
+import { Switch } from '@shared/components/ui/switch'
 import {
   Select,
   SelectContent,
@@ -31,7 +45,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@shared/components/ui/select'
-import { TextButton } from '../settings/controls'
+import { CheckGroup, CheckItem, TextButton } from '../settings/controls'
 import { deriveHeadlessMode } from './shared'
 import { DangerBlock } from './DangerBlock'
 
@@ -50,7 +64,10 @@ interface PolicyArgSlot {
   value: string
 }
 
-type ExecArgPart = { kind: 'pin'; value: string } | { kind: 'any' } | { kind: 'arg'; argKind: string }
+type ExecArgPart =
+  | { kind: 'pin'; value: string }
+  | { kind: 'any' }
+  | { kind: 'arg'; argKind: string }
 
 /** 规则匹配的是什么（只读展示；放宽 = 删旧建新，无原地编辑）。 */
 type RuleMatcherView =
@@ -94,7 +111,8 @@ function execArgText(part: ExecArgPart, t: TFunction): string {
 function ruleMatcherText(view: RuleMatcherView, t: TFunction): string {
   if (view.kind === 'tool') return toolTitle(view.name, t).text
   if (view.kind === 'origin') return view.origin
-  if (view.kind === 'exec') return [view.argv0, ...view.parts.map((p) => execArgText(p, t))].join(' ')
+  if (view.kind === 'exec')
+    return [view.argv0, ...view.parts.map((p) => execArgText(p, t))].join(' ')
   return t('agents.custom.policy.otherRule')
 }
 
@@ -104,7 +122,7 @@ function RuleMatcher({ view }: { view: RuleMatcherView }): React.ReactElement {
   if (view.kind === 'tool') {
     return (
       <HoverTip text={view.name}>
-        <span className="text-aux text-ink-fg">{toolTitle(view.name, t).text}</span>
+        <span>{toolTitle(view.name, t).text}</span>
       </HoverTip>
     )
   }
@@ -119,7 +137,7 @@ function RuleMatcher({ view }: { view: RuleMatcherView }): React.ReactElement {
           <span
             key={i}
             className={cn(
-              'rounded border border-ink-border-soft bg-ink-2 px-1.5 py-px text-ink-fg-2',
+              'rounded-[var(--r-small)] bg-ink-fg/5 px-1.5 py-px text-ink-fg-2',
               part.kind === 'pin' ? 'break-all font-mono text-meta' : 'text-aux'
             )}
           >
@@ -161,7 +179,7 @@ export function AutomationPolicySection({
   /** 覆写挂载集（父层置 skillsDirty + skillsMode='explicit'）。 */
   onSkillsChange: (next: string[]) => void
 }): React.ReactElement {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const api = useMailApi()
   const qc = useQueryClient()
   const derivedMode = deriveHeadlessMode(triggerKind)
@@ -194,8 +212,6 @@ export function AutomationPolicySection({
   // 一个都没挂时只留一行入口；点开或动过挂载后保持展开，免得取消最后一个时整块收回去。
   const [mountsOpen, setMountsOpen] = useState(false)
   const showMounts = mountsOpen || mountedSkills.length > 0
-  // 没有规则时只留一行入口，说明和空态等点开新建再出现。
-  const noRules = !rulesQ.isLoading && !rulesQ.isError && rules.length === 0
   // entrypoint 候选仅建 exec 规则需要；flag off（404）→ []，显示「还没有安装技能」。
   const entryQ = useQuery({
     queryKey: qk.policy.skillEntrypoints(),
@@ -305,8 +321,7 @@ export function AutomationPolicySection({
     api.chat
       .createPolicyRule({ capability, matcher: buildMatcher(), agentId })
       .then(() => {
-        setFormOpen(false)
-        resetForm()
+        closeForm()
         void refetchRules()
       })
       .catch((e: unknown) => {
@@ -374,550 +389,431 @@ export function AutomationPolicySection({
     })
   }
 
-  const smallBtn: React.CSSProperties = {
-    fontFamily: 'inherit',
-    fontSize: 12,
-    padding: '4px 10px',
-    borderRadius: 7,
-    cursor: 'pointer',
-    color: 'rgb(var(--ink-fg-2))',
-    background: 'transparent',
-    border: '1px solid rgb(var(--ink-border))'
-  }
-  const inputStyle: React.CSSProperties = {
-    width: '100%',
-    fontFamily: 'inherit',
-    fontSize: 12.5,
-    color: 'rgb(var(--ink-fg))',
-    background: 'rgb(var(--ink-1) / 0.55)',
-    border: '1px solid rgb(var(--ink-border))',
-    borderRadius: 8,
-    padding: '7px 10px'
+  const presetTool = writeToolChoices.length === 1 ? writeToolChoices[0] : ''
+  const formDirty =
+    tool !== presetTool ||
+    origin !== '' ||
+    skillName !== '' ||
+    interpreter !== '' ||
+    args.length > 0
+  const closeForm = (): void => {
+    setFormOpen(false)
+    resetForm()
   }
 
   return (
-    <div>
-      <div className="flex items-center" style={{ gap: 8, marginBottom: 4 }}>
-        <label style={{ fontSize: 13, fontWeight: 500, color: 'rgb(var(--ink-fg))', flex: 1 }}>
-          {t('agents.custom.policy.section')}
-        </label>
-        {!formOpen && (
-          <button
-            type="button"
-            style={smallBtn}
-            onClick={() => {
-              // 唯一可选写工具 → 预选（省一次下拉；多选项时留空强制显式选择）。
-              setTool(writeToolChoices.length === 1 ? writeToolChoices[0] : '')
-              setFormOpen(true)
-            }}
-          >
-            {t(noRules ? 'agents.custom.policy.addFirst' : 'agents.custom.policy.add')}
-          </button>
-        )}
-      </div>
-      {(formOpen || !noRules) && (
-        <div
-          style={{
-            fontSize: 11.5,
-            color: 'rgb(var(--ink-fg-3))',
-            marginBottom: 9,
-            lineHeight: 1.5
-          }}
+    <>
+      <section aria-label={t('agents.custom.policy.section')}>
+        <Section
+          title={t('agents.custom.policy.section')}
+          helper={t('agents.custom.policy.hint')}
+          meta={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-mr-2.5"
+              onClick={() => {
+                // 唯一可选写工具 → 预选（省一次下拉；多选项时留空强制显式选择）。
+                setTool(presetTool)
+                setFormOpen(true)
+              }}
+            >
+              {t('agents.custom.policy.add')}
+            </Button>
+          }
         >
-          {t('agents.custom.policy.hint')}
-        </div>
-      )}
-
-      {/* 规则列表 */}
-      {noRules ? null : rules.length === 0 ? (
-        <div
-          style={{
-            fontSize: 12.5,
-            color: 'rgb(var(--ink-fg-3))',
-            padding: '11px 13px',
-            borderRadius: 9,
-            background: 'rgb(var(--ink-1) / 0.5)',
-            border: '1px solid rgb(var(--ink-border-soft))'
-          }}
-        >
-          {rulesQ.isError ? (
+          {rulesQ.isError && rules.length === 0 ? (
             <QueryErrorState
               title={t('agents.custom.policy.loadError')}
               error={rulesQ.error}
               retryLabel={t('common.reload')}
               onRetry={() => void rulesQ.refetch()}
             />
-          ) : rulesQ.isLoading ? (
-            t('agents.custom.policy.loading')
+          ) : rules.length === 0 ? (
+            <p className="py-2.5 text-aux text-ink-fg-2">
+              {t(rulesQ.isLoading ? 'agents.custom.policy.loading' : 'agents.custom.policy.empty')}
+            </p>
           ) : (
-            t('agents.custom.policy.empty')
-          )}
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {rules.map((rule) => {
-            const dormant = rule.contextMode !== derivedMode
-            return (
-              <div
+            rules.map((rule) => (
+              <RuleRow
                 key={rule.id}
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 9,
-                  background: 'rgb(var(--ink-1) / 0.5)',
-                  border: '1px solid rgb(var(--ink-border-soft))'
-                }}
-              >
-                <div className="flex items-center" style={{ gap: 8 }}>
-                  <span
-                    style={{
-                      fontSize: 11,
-                      padding: '2px 8px',
-                      borderRadius: 5,
-                      whiteSpace: 'nowrap',
-                      color: 'rgb(var(--c-warn))',
-                      background: 'rgb(var(--c-warn) / 0.12)',
-                      border: '1px solid rgb(var(--c-warn) / 0.28)'
-                    }}
-                  >
-                    {
-                      enumLabel(t, 'agents.custom.policy.capability', rule.capability, {
-                        onUnknown: 'generic'
-                      }).text
-                    }
-                  </span>
-                  <span style={{ flex: 1 }} />
-                  <Switch
-                    on={rule.enabled}
-                    ariaLabel={t('agents.custom.policy.toggleAria', {
-                      name: ruleMatcherText(readRuleMatcher(rule), t)
-                    })}
-                    onChange={(next) => toggle.mutate({ rule, next })}
-                  />
-                  <button
-                    type="button"
-                    aria-label={t('agents.custom.policy.delete')}
-                    onClick={() => void onDeleteRule(rule)}
-                    style={{
-                      ...smallBtn,
-                      color: 'rgb(var(--c-fail))',
-                      borderColor: 'rgb(var(--c-fail) / 0.3)'
-                    }}
-                  >
-                    {t('agents.custom.policy.delete')}
-                  </button>
-                </div>
-                <div className="mt-1.5">
-                  <RuleMatcher view={readRuleMatcher(rule)} />
-                </div>
-                <div style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))', marginTop: 3 }}>
-                  {t('agents.custom.policy.hits', { n: rule.useCount })}
-                  {rule.lastUsedAt && (
-                    <span title={formatDate(rule.lastUsedAt, i18n.language)}>
-                      {' · '}
-                      {t('agents.custom.policy.lastUsed', {
-                        time: formatRelativeTime(rule.lastUsedAt, i18n.language)
-                      })}
-                    </span>
-                  )}
-                </div>
-                {dormant && (
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      color: 'rgb(var(--c-warn))',
-                      marginTop: 5,
-                      lineHeight: 1.5
-                    }}
-                  >
-                    {t('agents.custom.policy.dormant')}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
-
-      {/* 创建表单 */}
-      {formOpen && (
-        <div
-          style={{
-            marginTop: 10,
-            padding: '12px 13px',
-            borderRadius: 10,
-            // 与上方规则行同一档控件层（分区卡是 ink-2，这里再用 ink-2 会与卡面同色）。
-            background: 'rgb(var(--ink-1) / 0.5)',
-            border: '1px solid rgb(var(--ink-border))',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10
-          }}
-        >
-          <div className="seg" style={{ width: '100%' }}>
-            {(['domain_write', 'exec', 'web'] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={capability === c ? 'on' : ''}
-                style={{ flex: 1, justifyContent: 'center' }}
-                onClick={() => {
-                  setCapability(c)
-                  setConfirming(false)
-                }}
-              >
-                {t(`agents.custom.policy.capability.${c}`)}
-              </button>
-            ))}
-          </div>
-
-          {/* context_mode 只读展示（自动派生，表单不可选） */}
-          <div style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))', lineHeight: 1.5 }}>
-            {t('agents.custom.policy.modeDerived', { mode: modeLabel })}
-          </div>
-
-          {capability === 'domain_write' &&
-            (writeToolChoices.length === 0 ? (
-              <div style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', lineHeight: 1.5 }}>
-                {t('agents.custom.policy.toolNone')}
-              </div>
-            ) : (
-              <Select value={tool || undefined} onValueChange={setTool}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t('agents.custom.policy.toolLabel')} />
-                </SelectTrigger>
-                <SelectContent className="z-[70]">
-                  {writeToolChoices.map((name) => (
-                    <SelectItem key={name} value={name}>
-                      {toolTitle(name, t).text}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ))}
-
-          {capability === 'exec' &&
-            (entryQ.isError ? (
-              <QueryErrorState
-                title={t('settings.skills.loadError')}
-                error={entryQ.error}
-                retryLabel={t('common.reload')}
-                retrying={entryQ.isFetching}
-                onRetry={() => void entryQ.refetch()}
-                className="py-4"
+                rule={rule}
+                dormant={rule.contextMode !== derivedMode}
+                onToggle={(next) => toggle.mutate({ rule, next })}
+                onDelete={() => void onDeleteRule(rule)}
               />
-            ) : entryQ.isPending ? (
-              <div style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', lineHeight: 1.5 }}>
-                {t('common.loading')}
-              </div>
-            ) : skills.length === 0 ? (
-              <div style={{ fontSize: 12, color: 'rgb(var(--ink-fg-3))', lineHeight: 1.5 }}>
-                {t('agents.custom.policy.skillNone')}
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <Select
-                  value={skillName || undefined}
-                  onValueChange={(v) => {
-                    setSkillName(v)
-                    setEntryFile('')
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={t('agents.custom.policy.skillLabel')} />
-                  </SelectTrigger>
-                  <SelectContent className="z-[70]">
-                    {skills.map((s) => (
-                      <SelectItem key={s.name} value={s.name}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {skill && (
-                  <Select value={entryFile || undefined} onValueChange={setEntryFile}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={t('agents.custom.policy.entryLabel')} />
-                    </SelectTrigger>
-                    <SelectContent className="z-[70]">
-                      {skill.files.map((f) => (
-                        <SelectItem key={f} value={f}>
-                          {f}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                <input
-                  type="text"
-                  value={interpreter}
-                  placeholder={t('agents.custom.policy.interpreterPlaceholder')}
-                  onChange={(e) => setInterpreter(e.target.value)}
-                  style={{ ...inputStyle, fontFamily: 'var(--font-mono, monospace)' }}
-                />
-                <div>
-                  <div className="flex items-center" style={{ gap: 8, marginBottom: 6 }}>
-                    <span style={{ fontSize: 12, color: 'rgb(var(--ink-fg-2))', flex: 1 }}>
-                      {t('agents.custom.policy.argsLabel')}
-                    </span>
-                    <button
-                      type="button"
-                      style={smallBtn}
-                      onClick={() => setArgs((prev) => [...prev, { kind: 'pattern', value: '' }])}
-                    >
-                      {t('agents.custom.policy.argAdd')}
-                    </button>
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      color: 'rgb(var(--ink-fg-3))',
-                      marginBottom: 6,
-                      lineHeight: 1.5
-                    }}
-                  >
-                    {t('agents.custom.policy.argsHint')}
-                  </div>
-                  {args.map((a, i) => (
-                    <div key={i} className="flex items-center" style={{ gap: 6, marginBottom: 6 }}>
-                      <select
-                        value={a.kind}
-                        aria-label={t('agents.custom.policy.argsLabel')}
-                        onChange={(e) =>
-                          setArgs((prev) =>
-                            prev.map((x, j) =>
-                              j === i ? { ...x, kind: e.target.value as PolicyArgKind } : x
-                            )
-                          )
-                        }
-                        style={{ ...inputStyle, width: 110, flexShrink: 0 }}
-                      >
-                        {POLICY_ARG_KINDS.map((k) => (
-                          <option key={k} value={k}>
-                            {t(`agents.custom.policy.argKind.${k}`)}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="text"
-                        value={a.value}
-                        placeholder={t(`agents.custom.policy.argPlaceholder.${a.kind}`)}
-                        onChange={(e) =>
-                          setArgs((prev) =>
-                            prev.map((x, j) => (j === i ? { ...x, value: e.target.value } : x))
-                          )
-                        }
-                        style={{ ...inputStyle, fontFamily: 'var(--font-mono, monospace)' }}
-                      />
-                      <button
-                        type="button"
-                        style={smallBtn}
-                        onClick={() => setArgs((prev) => prev.filter((_, j) => j !== i))}
-                      >
-                        {t('agents.custom.policy.argRemove')}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <label
-                  className="flex items-center"
-                  style={{ gap: 8, fontSize: 12, color: 'rgb(var(--ink-fg-2))', cursor: 'pointer' }}
-                >
-                  <Checkbox checked={pinCwd} onCheckedChange={setPinCwd} />
-                  {t('agents.custom.policy.cwdPin')}
-                </label>
-              </div>
-            ))}
-
-          {capability === 'web' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <input
-                type="text"
-                value={origin}
-                placeholder={t('agents.custom.policy.originPlaceholder')}
-                onChange={(e) => setOrigin(e.target.value)}
-                style={{ ...inputStyle, fontFamily: 'var(--font-mono, monospace)' }}
-              />
-              <div style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))', lineHeight: 1.5 }}>
-                {t('agents.custom.policy.originHint')}
-              </div>
-            </div>
+            ))
           )}
-
-          {formErr && (
-            <div
-              style={{
-                fontSize: 12,
-                color: 'rgb(var(--c-fail))',
-                padding: '8px 10px',
-                borderRadius: 8,
-                background: 'rgb(var(--c-fail) / 0.10)',
-                border: '1px solid rgb(var(--c-fail) / 0.25)',
-                wordBreak: 'break-word'
-              }}
-            >
-              {formErr}
-            </div>
-          )}
-
-          {/* 影响面确认（红样式，两步）：先例 = 身份文档编辑器高危形态，无 PIN。 */}
-          {confirming && (
-            <DangerBlock>
-              <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                {t('agents.custom.policy.warnTitle')}
-              </div>
-              {t('agents.custom.policy.warnBody', {
-                agent: agentTitle,
-                action: actionSummary,
-                mode: modeLabel
-              })}
-            </DangerBlock>
-          )}
-
-          <div className="flex items-center" style={{ gap: 8 }}>
-            <span style={{ flex: 1 }} />
-            <button
-              type="button"
-              style={smallBtn}
-              onClick={() => {
-                setFormOpen(false)
-                resetForm()
-              }}
-            >
-              {t('agents.custom.policy.cancel')}
-            </button>
-            {confirming ? (
-              <button
-                type="button"
-                disabled={creating}
-                onClick={onConfirmCreate}
-                style={{
-                  fontFamily: 'inherit',
-                  fontSize: 12.5,
-                  fontWeight: 500,
-                  padding: '6px 13px',
-                  borderRadius: 8,
-                  cursor: creating ? 'wait' : 'pointer',
-                  color: 'rgb(var(--c-fail))',
-                  background: 'rgb(var(--c-fail) / 0.12)',
-                  border: '1px solid rgb(var(--c-fail) / 0.4)'
-                }}
-              >
-                {t('agents.custom.policy.confirmCreate')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onCreateClick}
-                style={{
-                  fontFamily: 'inherit',
-                  fontSize: 12.5,
-                  fontWeight: 500,
-                  padding: '6px 13px',
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  color: 'rgb(var(--c-cta-fg))',
-                  background: 'rgb(var(--c-cta-bg))',
-                  border: 0
-                }}
-              >
-                {t('agents.custom.policy.create')}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+        </Section>
+      </section>
 
       {/* per-agent skill 挂载（S6 W3-3 §5.1）：多选 registry skill（builtin + installed）。未配置（NULL）
           = 默认挂载集（email/search/report），显式列表（含零挂载）verbatim；挂载不能复活全局关掉的 skill。 */}
-      <div style={{ marginTop: 10 }}>
-        <div className="flex items-baseline" style={{ gap: 8, marginBottom: 4 }}>
-          <label style={{ fontSize: 13, fontWeight: 500, color: 'rgb(var(--ink-fg))' }}>
-            {t('agents.custom.policy.mounts.label')}
-          </label>
-          {skillsMode === 'defaults' && (
-            <span style={{ fontSize: 11.5, color: 'rgb(var(--ink-fg-3))' }}>
-              {t('agents.custom.policy.mounts.defaultTag')}
+      <section aria-label={t('agents.custom.policy.mounts.label')}>
+        <Section
+          title={t('agents.custom.policy.mounts.label')}
+          meta={skillsMode === 'defaults' ? t('agents.custom.policy.mounts.defaultTag') : undefined}
+          helper={showMounts ? t('agents.custom.policy.mounts.hint') : undefined}
+        >
+          {skillsListQ.isError && (
+            <QueryErrorState
+              title={t('agents.custom.policy.mounts.loadError')}
+              error={skillsListQ.error}
+              retrying={skillsListQ.isFetching}
+              onRetry={() => void skillsListQ.refetch()}
+              className="py-3"
+            />
+          )}
+          {mountSkillNames.length === 0 ? (
+            skillsListQ.isError ? null : skillsListQ.isLoading ? (
+              <div className="py-2.5">
+                <Skeleton rows={1} width="1/2" />
+              </div>
+            ) : (
+              <p className="py-2.5 text-aux text-ink-fg-2">{t('agents.custom.policy.skillNone')}</p>
+            )
+          ) : !showMounts ? (
+            <div className="flex flex-wrap items-center gap-x-3 py-2.5 text-aux text-ink-fg-2">
+              {t('agents.custom.policy.mounts.empty')}
+              <TextButton onClick={() => setMountsOpen(true)}>
+                {t('agents.custom.policy.mounts.add')}
+              </TextButton>
+            </div>
+          ) : (
+            <div className="py-2.5">
+              <CheckGroup
+                label={t('agents.custom.policy.mounts.label')}
+                options={mountSkillNames.map((name) => ({ value: name, label: name }))}
+                selected={mountedSkills}
+                onChange={(next) => {
+                  setMountsOpen(true)
+                  onSkillsChange(next)
+                }}
+              />
+            </div>
+          )}
+        </Section>
+      </section>
+
+      <Dialog open={formOpen} onOpenChange={(open) => !open && closeForm()}>
+        <DialogContent
+          dismiss={{ dirty: formDirty }}
+          className="max-h-[85vh] max-w-[580px] grid-rows-[auto_minmax(0,1fr)_auto]"
+        >
+          <DialogHeader>
+            <DialogTitle>{t('agents.custom.policy.addFirst')}</DialogTitle>
+            {/* context_mode 只读展示（自动派生，表单不可选） */}
+            <DialogDescription>
+              {t('agents.custom.policy.modeDerived', { mode: modeLabel })}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="scrollbar-thin -mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1">
+            <SegmentedControl
+              value={capability}
+              onChange={(next) => {
+                setCapability(next)
+                setConfirming(false)
+              }}
+              ariaLabel={t('agents.custom.policy.kindLabel')}
+              options={(['domain_write', 'exec', 'web'] as const).map((value) => ({
+                value,
+                label: t(`agents.custom.policy.capability.${value}`)
+              }))}
+              className="self-start"
+            />
+
+            {capability === 'domain_write' &&
+              (writeToolChoices.length === 0 ? (
+                <p className="text-aux text-ink-fg-2">{t('agents.custom.policy.toolNone')}</p>
+              ) : (
+                <FormField label={t('agents.custom.policy.toolLabel')}>
+                  <PickOne
+                    label={t('agents.custom.policy.toolLabel')}
+                    value={tool}
+                    onChange={setTool}
+                    options={writeToolChoices.map((name) => ({
+                      value: name,
+                      label: toolTitle(name, t).text
+                    }))}
+                  />
+                </FormField>
+              ))}
+
+            {capability === 'exec' &&
+              (entryQ.isError ? (
+                <QueryErrorState
+                  title={t('settings.skills.loadError')}
+                  error={entryQ.error}
+                  retryLabel={t('common.reload')}
+                  retrying={entryQ.isFetching}
+                  onRetry={() => void entryQ.refetch()}
+                  className="py-4"
+                />
+              ) : entryQ.isPending ? (
+                <p className="text-aux text-ink-fg-2">{t('common.loading')}</p>
+              ) : skills.length === 0 ? (
+                <p className="text-aux text-ink-fg-2">{t('agents.custom.policy.skillNone')}</p>
+              ) : (
+                <>
+                  <FormField label={t('agents.custom.policy.skillLabel')}>
+                    <PickOne
+                      label={t('agents.custom.policy.skillLabel')}
+                      value={skillName}
+                      onChange={(v) => {
+                        setSkillName(v)
+                        setEntryFile('')
+                      }}
+                      options={skills.map((s) => ({ value: s.name, label: s.name }))}
+                    />
+                  </FormField>
+                  {skill && (
+                    <FormField label={t('agents.custom.policy.entryLabel')}>
+                      <PickOne
+                        label={t('agents.custom.policy.entryLabel')}
+                        value={entryFile}
+                        onChange={setEntryFile}
+                        options={skill.files.map((f) => ({ value: f, label: f }))}
+                      />
+                    </FormField>
+                  )}
+                  <FormField label={t('agents.custom.policy.interpreterLabel')}>
+                    <Input
+                      type="text"
+                      value={interpreter}
+                      aria-label={t('agents.custom.policy.interpreterLabel')}
+                      placeholder={t('agents.custom.policy.interpreterPlaceholder')}
+                      onChange={(e) => setInterpreter(e.target.value)}
+                      className="font-mono"
+                    />
+                  </FormField>
+                  <FormField
+                    label={t('agents.custom.policy.argsLabel')}
+                    hint={t('agents.custom.policy.argsHint')}
+                  >
+                    <div className="flex flex-col items-start gap-2">
+                      {args.map((a, i) => (
+                        <div key={i} className="flex w-full items-center gap-2">
+                          <SettingSelect<PolicyArgKind>
+                            value={a.kind}
+                            ariaLabel={t('agents.custom.policy.argKindLabel', { n: i + 1 })}
+                            onChange={(kind) =>
+                              setArgs((prev) => prev.map((x, j) => (j === i ? { ...x, kind } : x)))
+                            }
+                            options={POLICY_ARG_KINDS.map((k) => ({
+                              value: k,
+                              label: t(`agents.custom.policy.argKind.${k}`)
+                            }))}
+                            className="shrink-0"
+                          />
+                          <Input
+                            type="text"
+                            value={a.value}
+                            aria-label={t('agents.custom.policy.argValueLabel', { n: i + 1 })}
+                            placeholder={t(`agents.custom.policy.argPlaceholder.${a.kind}`)}
+                            onChange={(e) =>
+                              setArgs((prev) =>
+                                prev.map((x, j) => (j === i ? { ...x, value: e.target.value } : x))
+                              )
+                            }
+                            className="min-w-0 flex-1 font-mono"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setArgs((prev) => prev.filter((_, j) => j !== i))}
+                          >
+                            {t('agents.custom.policy.argRemove')}
+                          </Button>
+                        </div>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setArgs((prev) => [...prev, { kind: 'pattern', value: '' }])}
+                      >
+                        {t('agents.custom.policy.argAdd')}
+                      </Button>
+                    </div>
+                  </FormField>
+                  <CheckItem checked={pinCwd} onChange={setPinCwd}>
+                    {t('agents.custom.policy.cwdPin')}
+                  </CheckItem>
+                </>
+              ))}
+
+            {capability === 'web' && (
+              <FormField
+                label={t('agents.custom.policy.originLabel')}
+                hint={t('agents.custom.policy.originHint')}
+              >
+                <Input
+                  type="text"
+                  value={origin}
+                  aria-label={t('agents.custom.policy.originLabel')}
+                  placeholder={t('agents.custom.policy.originPlaceholder')}
+                  onChange={(e) => setOrigin(e.target.value)}
+                  className="font-mono"
+                />
+              </FormField>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {formErr && (
+              <p role="alert" className="break-words text-aux text-fail">
+                {formErr}
+              </p>
+            )}
+            {/* 影响面确认（红样式，两步）：先例 = 身份文档编辑器高危形态，无 PIN。 */}
+            {confirming && (
+              <DangerBlock>
+                <div className="mb-1 font-semibold">{t('agents.custom.policy.warnTitle')}</div>
+                {t('agents.custom.policy.warnBody', {
+                  agent: agentTitle,
+                  action: actionSummary,
+                  mode: modeLabel
+                })}
+              </DangerBlock>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={closeForm}>
+                {t('agents.custom.policy.cancel')}
+              </Button>
+              {confirming ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  pending={creating}
+                  onClick={onConfirmCreate}
+                >
+                  {t('agents.custom.policy.confirmCreate')}
+                </Button>
+              ) : (
+                <Button type="button" onClick={onCreateClick}>
+                  {t('agents.custom.policy.create')}
+                </Button>
+              )}
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+/** 一条规则：第一行管什么，第二行命中次数、上次、是否休眠；右侧开关和删除。 */
+function RuleRow({
+  rule,
+  dormant,
+  onToggle,
+  onDelete
+}: {
+  rule: ExecPolicyRule
+  dormant: boolean
+  onToggle: (next: boolean) => void
+  onDelete: () => void
+}): React.ReactElement {
+  const { t, i18n } = useTranslation()
+  const view = readRuleMatcher(rule)
+  const kind = enumLabel(t, 'agents.custom.policy.capability', rule.capability, {
+    onUnknown: 'generic'
+  })
+  return (
+    <Row
+      label={
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-aux text-ink-fg-2">{kind.text}</span>
+          <RuleMatcher view={view} />
+        </span>
+      }
+      helper={
+        <>
+          <span className="tabular-nums">
+            {t('agents.custom.policy.hits', { n: rule.useCount })}
+          </span>
+          {rule.lastUsedAt && (
+            <span title={formatDate(rule.lastUsedAt, i18n.language)}>
+              {' · '}
+              {t('agents.custom.policy.lastUsed', {
+                time: formatRelativeTime(rule.lastUsedAt, i18n.language)
+              })}
             </span>
           )}
-        </div>
-        {showMounts && (
-          <div
-            style={{
-              fontSize: 11.5,
-              color: 'rgb(var(--ink-fg-3))',
-              marginBottom: 9,
-              lineHeight: 1.5
-            }}
+          {dormant && ` · ${t('agents.custom.policy.dormant')}`}
+        </>
+      }
+    >
+      <div className="flex items-center gap-1">
+        <Switch
+          checked={rule.enabled}
+          aria-label={t('agents.custom.policy.toggleAria', { name: ruleMatcherText(view, t) })}
+          onCheckedChange={onToggle}
+          className="mr-1"
+        />
+        <HoverTip asChild text={t('agents.custom.policy.delete')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="size-7 px-0"
+            aria-label={t('agents.custom.policy.delete')}
+            onClick={onDelete}
           >
-            {t('agents.custom.policy.mounts.hint')}
-          </div>
-        )}
-        {skillsListQ.isError && (
-          <QueryErrorState
-            title={t('agents.custom.policy.mounts.loadError')}
-            error={skillsListQ.error}
-            retrying={skillsListQ.isFetching}
-            onRetry={() => void skillsListQ.refetch()}
-            className="mb-2 py-3"
-          />
-        )}
-        {mountSkillNames.length === 0 ? (
-          skillsListQ.isError ? null : skillsListQ.isLoading ? (
-            <Skeleton rows={1} width="1/2" />
-          ) : (
-            <div
-              style={{
-                fontSize: 12.5,
-                color: 'rgb(var(--ink-fg-3))',
-                padding: '11px 13px',
-                borderRadius: 9,
-                background: 'rgb(var(--ink-1) / 0.5)',
-                border: '1px solid rgb(var(--ink-border-soft))'
-              }}
-            >
-              {t('agents.custom.policy.skillNone')}
-            </div>
-          )
-        ) : !showMounts ? (
-          <div className="flex flex-wrap items-center gap-x-3 text-[12.5px] text-ink-fg-3">
-            {t('agents.custom.policy.mounts.empty')}
-            <TextButton onClick={() => setMountsOpen(true)}>
-              {t('agents.custom.policy.mounts.add')}
-            </TextButton>
-          </div>
-        ) : (
-          <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap' }}>
-            {mountSkillNames.map((name) => {
-              const on = mountedSkills.includes(name)
-              return (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => {
-                    setMountsOpen(true)
-                    onSkillsChange(
-                      on ? mountedSkills.filter((x) => x !== name) : [...mountedSkills, name]
-                    )
-                  }}
-                  style={{
-                    padding: '6px 11px',
-                    borderRadius: 8,
-                    fontFamily: 'var(--font-mono, monospace)',
-                    fontSize: 12.5,
-                    cursor: 'pointer',
-                    color: on ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-fg-2))',
-                    background: on ? 'rgb(var(--c-accent) / 0.14)' : 'rgb(var(--ink-1) / 0.5)',
-                    border: `1px solid ${on ? 'rgb(var(--c-accent))' : 'rgb(var(--ink-border))'}`
-                  }}
-                >
-                  {name}
-                </button>
-              )
-            })}
-          </div>
-        )}
+            <Trash2 aria-hidden className="size-3.5" />
+          </Button>
+        </HoverTip>
       </div>
+    </Row>
+  )
+}
+
+function FormField({
+  label,
+  hint,
+  children
+}: {
+  label: string
+  hint?: string
+  children: React.ReactNode
+}): React.ReactElement {
+  return (
+    <div>
+      <div className="mb-1.5 text-aux text-ink-fg">{label}</div>
+      {children}
+      {hint && <p className="mt-1.5 text-aux text-ink-fg-2">{hint}</p>}
     </div>
+  )
+}
+
+/** 整行宽的下拉，没选时显示「请选择」。 */
+function PickOne({
+  label,
+  value,
+  options,
+  onChange
+}: {
+  label: string
+  value: string
+  options: { value: string; label: string }[]
+  onChange: (next: string) => void
+}): React.ReactElement {
+  const { t } = useTranslation()
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label}>
+        <SelectValue placeholder={t('agents.custom.policy.choose')} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }

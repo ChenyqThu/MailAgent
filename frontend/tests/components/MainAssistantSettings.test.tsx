@@ -129,10 +129,10 @@ describe('保存 — 名字 dirty-tracking', () => {
 })
 
 describe('保存 — 头像', () => {
-  test('展开「更换」→ 选形状 → 保存把头像与既有名字一起发', async () => {
+  test('换头像 → 选形状 → 保存把头像与既有名字一起发', async () => {
     identity.value = { name: 'Jarvis', avatar: null }
     renderSettings()
-    fireEvent.click(screen.getByRole('button', { name: '更换' }))
+    fireEvent.click(screen.getByRole('button', { name: '换头像' }))
     fireEvent.click(screen.getByTestId('avatar-customize'))
     fireEvent.click(within(screen.getByTestId('avatar-shape-grid')).getByLabelText('云朵'))
     save()
@@ -162,11 +162,11 @@ describe('指令 — 身份文档单一可写面', () => {
     expect(screen.getByTestId('standing-docs-section')).toBeTruthy()
   })
 
-  test('只有身份 / 指令两区（主 Agent 没有模型 · 排程 · 删除）', () => {
+  test('只有指令一区（主 Agent 没有模型 · 排程 · 删除）', () => {
     const { container } = renderSettings()
     const labels = Array.from(container.querySelectorAll('section')).map((el) =>
       el.getAttribute('aria-label')
     )
-    expect(labels).toEqual(['身份', '指令'])
+    expect(labels).toEqual(['指令'])
   })
 })

@@ -149,10 +149,10 @@ export function useRunAgent(): { start: (agent: RunTarget, opts?: StartOptions) 
 }
 
 export function useRunNowWithFeedback(agent: RunTarget | null): {
-  start: () => void
+  start: (opts?: StartOptions) => void
   isRunning: boolean
 } {
   const { start } = useRunAgent()
   const isRunning = useAgentRunning(agent)
-  return { start: () => agent && start(agent), isRunning }
+  return { start: (opts) => agent && start(agent, opts), isRunning }
 }

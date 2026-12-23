@@ -86,8 +86,8 @@ function renderSettings(over: Partial<ReportAgentConfig> = {}) {
     wrapper: makeQcWrapper()
   })
 }
-function hourSelect(): HTMLSelectElement {
-  return screen.getByLabelText('每日运行时刻') as HTMLSelectElement
+function hour(): string | null {
+  return screen.getByRole('combobox', { name: '每日运行时刻' }).textContent
 }
 function capInput(): HTMLInputElement {
   return screen.getByLabelText('每轮人数上限') as HTMLInputElement
@@ -112,19 +112,19 @@ afterEach(() => {
 describe('排程回填 — 读真实值，坏值回落缺省', () => {
   test('回填读 trigger_json 的真实值，不是缺省 4 / 50', () => {
     renderSettings({ trigger: { fire_hour: 9, daily_limit: 7, use_kos: true } as never })
-    expect(hourSelect().value).toBe('9')
+    expect(hour()).toBe('09:00')
     expect(capInput().value).toBe('7')
   })
 
   test('trigger 整个缺失（老行 / 未投影）→ 回落到与 profile_config.py 同值的 4 / 50', () => {
     renderSettings()
-    expect(hourSelect().value).toBe('4')
+    expect(hour()).toBe('04:00')
     expect(capInput().value).toBe('50')
   })
 
   test('字段越界或类型不对 → 同样回落缺省（不把 25 点写进界面）', () => {
     renderSettings({ trigger: { fire_hour: 25, daily_limit: 0 } as never })
-    expect(hourSelect().value).toBe('4')
+    expect(hour()).toBe('04:00')
     expect(capInput().value).toBe('50')
   })
 })
@@ -215,8 +215,9 @@ describe('保存内容与提示词追加段', () => {
 
   test('提供 default_prompt 时可折叠查看内置默认提示词模板', () => {
     renderSettings({ default_prompt: 'NEVER mention boilerplate email greetings' })
-    expect(screen.queryByText('NEVER mention boilerplate email greetings')).toBeNull()
+    const prompt = screen.getByText('NEVER mention boilerplate email greetings')
+    expect(prompt.closest('[inert]')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '查看默认提示词' }))
-    expect(screen.getByText('NEVER mention boilerplate email greetings')).toBeTruthy()
+    expect(prompt.closest('[inert]')).toBeNull()
   })
 })

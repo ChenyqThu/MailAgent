@@ -214,3 +214,12 @@ test('review-stale', async ({ app }) => {
   await openReview(app)
   await app.capture('review-stale')
 })
+
+test('follow-up-rules', async ({ app }) => {
+  const { page } = app
+  await openDetail(app)
+  await app.click(page.getByRole('article').getByRole('button', { name: '更多' }))
+  await app.overlay(() => page.getByRole('menuitem', { name: /^跟进规则/ }).click())
+  await app.capture('follow-up-rules')
+  await app.sub('follow-up-schedule', page.getByRole('button', { name: /^定时/ }))
+})

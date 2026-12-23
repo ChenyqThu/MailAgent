@@ -574,7 +574,6 @@
       "rowSaveError": "Failed to save preprocessing config"
     },
     "contactGovernance": {
-      "schedule": "Schedule",
       "scheduleHint": "One governance scan per day at a fixed hour, alongside the incremental mail sync",
       "useKos": "Consult Knowledge Brain",
       "useKosHint": "Look up this person's page in Knowledge Brain before proposing identity changes; no effect when Knowledge Brain isn't connected.",
@@ -582,7 +581,6 @@
       "autoAdoptHint": "When enabled, new governance suggestions (including contact merges) are applied automatically without daily manual confirmation. Merges stay undoable for 30 days, and conflicts remain under Blocked suggestions.",
       "prompt": "System prompt",
       "promptHint": "The default prompt is read-only; your addendum is appended after it",
-      "promptDefaultToggle": "View the default prompt",
       "promptAppend": "Prompt addendum",
       "promptAppendPlaceholder": "e.g. company background, department structure, recurring external partners — long-lived context belongs here.",
       "promptAppendNote": "The default prompt already pins the rules that every suggestion cites mail evidence and that identity fields may only be proposed, never written directly; an addendum cannot override that. Empty = default only.",
@@ -595,7 +593,6 @@
       "errFireHour": "The daily run hour must be a whole number between 0 and 23"
     },
     "contactProfile": {
-      "schedule": "Schedule",
       "scheduleHint": "One pass per day at a fixed hour, capped at this many people",
       "dailyCap": "People per pass",
       "useKos": "Consult Knowledge Brain",
@@ -646,13 +643,11 @@
     },
     "avatar": {
       "label": "Avatar",
-      "identityLabel": "Name & avatar",
+      "nameLabel": "Name",
       "hint": "Until you pick one, it gets a fixed avatar automatically; once you pick, yours is kept",
-      "change": "Change",
-      "collapse": "Collapse",
-      "tabBot": "Bot",
-      "tabUpload": "Upload",
-      "reset": "Reset",
+      "change": "Change avatar",
+      "reset": "Use the automatic avatar",
+      "done": "Done",
       "style": "Style",
       "styleNames": {
         "flat": "Flat",
@@ -671,6 +666,7 @@
       },
       "customize": "Customize",
       "customized": "Customized",
+      "states": "How it looks at different moments",
       "shape": "Shape",
       "shapeNames": {
         "circle": "Circle",
@@ -715,8 +711,8 @@
       },
       "upload": "Upload image",
       "uploading": "Processing…",
-      "uploaded": "Uploaded image (switch to the Bot tab and pick a look to go back to generated)",
-      "uploadHint": "Uploading replaces the generated avatar (≤10MB, auto-cropped and compressed)",
+      "uploaded": "Using an uploaded image. Pick any look to switch back.",
+      "uploadHint": "An uploaded image replaces the current look (≤10MB, auto-cropped and compressed)",
       "uploadErr": {
         "not_image": "Pick an image file (PNG / JPG / WebP…).",
         "source_too_large": "The original is over 10MB — compress it or pick another.",
@@ -875,7 +871,6 @@
         "execDisabledDetails": "MAILAGENT_OPENNESS_EXEC_TOOLS=true  (.env)"
       },
       "capabilityCards": {
-        "label": "Capabilities & permissions",
         "hint": "Choose the work scope first; expand Advanced only for precise tool control",
         "advanced": "Advanced: individual tools",
         "advancedHint": "Pick each tool it can use",
@@ -951,9 +946,9 @@
             "read": "Read-only",
             "write": "Writable"
           },
-          "disabledHint": "External services are off app-wide, so you can't change this here and existing grants have no effect. Turn on connectors under Settings → Tools & MCP, then quit and reopen MailAgent.",
+          "disabledHint": "External services are off app-wide, so you can't change this here and existing grants have no effect. Turn on connectors under Settings → Tools & MCP → Connectors, then quit and reopen MailAgent.",
           "warn": "Writable grants the \"read + create + update\" ceiling: this agent's background runs may create and modify data in the service (delete is never available).",
-          "empty": "No external service is connected yet. Connect one in Settings → Tools & MCP first, then grant it to this agent here.",
+          "empty": "No external service is connected yet. Connect one in Settings → Tools & MCP → Connectors first, then grant it to this agent here.",
           "notConnected": "Not connected",
           "allowlistAll": "Tool allowlist: all granted tools",
           "allowlistCustom": "Tool allowlist: {count} selected",
@@ -961,7 +956,7 @@
           "selectedToolsCount": "{count}/{total} tools allowed",
           "resetTools": "Reset to all",
           "toolsLoading": "Loading tool list…",
-          "toolsEmpty": "This service has no synced tools yet. Sync its tool list in Settings → Tools & MCP first.",
+          "toolsEmpty": "This service has no synced tools yet. Sync its tool list in Settings → Tools & MCP → Connectors first.",
           "toolsLoadError": "Couldn't load this service's tools."
         },
         "library": {
@@ -978,9 +973,7 @@
         },
         "summary": "Right now it can use: {list}.",
         "summaryItem": "{name} ({tier})",
-        "more": "More capabilities ({count})",
-        "moreOn": "On: {list}",
-        "subsetBadge": "SUBSET",
+        "partialTier": "{tier} (partial)",
         "subsetHint": "The enabled tools are a subset of the “{tier}” tier. A tier states the upper bound of granted power, not that every tool in it is on. Expand “Advanced” for the exact list.",
         "computerUse": {
           "title": "Computer Use automation",
@@ -998,8 +991,6 @@
         }
       },
       "budget": {
-        "label": "Run budget",
-        "hint": "Caps run frequency and wall-clock duration",
         "maxRunsPerDay": "Max runs per day",
         "maxRunMinutes": "Longest single run (minutes, up to {max})"
       },
@@ -1063,6 +1054,8 @@
         "hint": "Which actions it may take without asking you while running on its own. Without a matching rule, writes ask for your approval first, in the run record or the Dynamic Island. Writes you granted under “External services” and “Library” above are the exception. Rules can't be edited: to loosen one, delete it and create a new one.",
         "add": "New rule",
         "addFirst": "Add an auto-approve rule",
+        "choose": "Choose…",
+        "kindLabel": "What to allow",
         "loading": "Loading…",
         "loadError": "Couldn't load approval-free rules, so it's unclear whether any are active.",
         "empty": "No approval-free rules yet.",
@@ -1088,13 +1081,16 @@
           "none": "no trigger configured (rule will be dormant)"
         },
         "toolLabel": "Tool",
-        "toolNone": "None of the tools it can use are write tools. Check some under “Allowed tools” above and save first.",
+        "toolNone": "None of the tools it can use are write tools. Give it write access under “What it can touch” and save first.",
         "skillLabel": "Skill",
         "skillNone": "No skills installed yet. Install one in Settings → Models & AI → Skills first.",
         "entryLabel": "Entry script",
+        "interpreterLabel": "Interpreter",
         "interpreterPlaceholder": "Absolute interpreter path, e.g. /usr/bin/python3",
         "argsLabel": "Extra arguments",
         "argsHint": "Each argument must be limited to a fixed value, a list of allowed values, a pattern, or a folder. Any-value isn't allowed.",
+        "argKindLabel": "How parameter {n} is limited",
+        "argValueLabel": "Value for parameter {n}",
         "argAdd": "Add argument",
         "argRemove": "Remove",
         "argAny": "Any argument",
@@ -1117,6 +1113,7 @@
         "errInterpreterAbs": "The interpreter must be an absolute path (starting with /).",
         "errArgEmpty": "Argument values cannot be empty.",
         "errOriginRequired": "Enter the domain or full web address that can be visited without approval.",
+        "originLabel": "Website",
         "originPlaceholder": "Domain or full URL, e.g. api.vendor.com or https://api.vendor.com",
         "originHint": "With “Allowlisted domains only”, it can open this site without asking you. Saved as protocol://domain:port; a different port or subdomain counts as a different site, and subdomains aren't included automatically.",
         "warnTitle": "High risk: approval-free execution",
@@ -1150,7 +1147,6 @@
   },
   "agentSettings": {
     "section": {
-      "identity": "Identity",
       "instructions": "Instructions",
       "model": "Model",
       "when": "When it runs",
@@ -1158,7 +1154,6 @@
       "specific": "Its own settings",
       "danger": "Delete"
     },
-    "readonly": "Read-only",
     "builtinToolsNote": "Its tools are hard-wired — nothing can be removed or added.",
     "notFound": "No configuration found for this member.",
     "loading": "Loading configuration…",
@@ -1205,7 +1200,6 @@
       "separator": "; ",
       "triggerOff": "“Run automatically” is off for this trigger, so it won't run on its own after saving.",
       "agentOff": "“Enable this Agent” at the top is off, so it won't run on its own after saving.",
-      "dailySentence": "Runs every day at {time}",
       "dailyHourLabel": "Daily run hour",
       "dailyHourOnly": "This member runs one batch per day and only supports whole-hour times."
     },

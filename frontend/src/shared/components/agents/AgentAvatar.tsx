@@ -1,11 +1,23 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useCjkMonoSwap } from '@shared/i18n/cjk-mono'
 
 import type { AgentAvatarBot, AgentAvatarConfig } from '@shared/api/types'
+import { AssistantMark } from '@shared/agent-activity'
+import type { AssistantState } from '@shared/agent-activity/types'
 import { cn } from '@shared/lib/cn'
-import { CollapseChevron, CollapsibleRegion } from '@shared/components/ui/collapsible'
+import { FieldError } from '@shared/components/settings/parts/FieldError'
+import { Fold } from './settings/controls'
+import { Button } from '@shared/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@shared/components/ui/dialog'
 import { HoverTip } from '@shared/components/ui/HoverTip'
+import { Input } from '@shared/components/ui/input'
 import { SegmentedControl } from '@shared/components/ui/segmented'
 import { BotAvatar } from '@shared/bot-avatar/BotAvatar'
 import { useBotAvatarTheme } from '@shared/bot-avatar/useBotAvatarTheme'
@@ -67,8 +79,20 @@ export function AgentAvatar({
 }
 
 // ─── 编辑器 ─────────────────────────────────────────────────────────────────
-// 结构：顶栏 Bot/上传 两 tab + 右侧画法切换和「重置」（写 null 回派生态）；Bot tab = 一行现成
-// 形象，「自定义」展开后是形状、颜色、表情三个网格；上传 tab = fileToAvatarImage 管线 + 4 错误码。
+// 现成形象一行，「自定义」展开后是形状、颜色、表情三个网格，下面是各状态的样子；
+// 底部上传图片（fileToAvatarImage 管线 + 4 错误码）和「恢复自动配的头像」（写 null 回派生态）。
+
+/** 和 agent-activity 的八个状态一一对应，按做事的先后排。 */
+const MARK_STATES: readonly AssistantState[] = [
+  'resting',
+  'checking',
+  'running',
+  'drafting',
+  'waiting',
+  'done',
+  'stuck',
+  'error'
+]
 
 const PRESETS: readonly { id: string; look: Required<Omit<BotLook, 'style'>> }[] = [
   { id: 'blueCircle', look: { shape: 'circle', color: 'blue', expression: 'neutral' } },
@@ -127,135 +151,90 @@ function BotOption({
   )
 }
 
-function BotLookEditor({
+/** 形状、颜色、表情三个网格。 */
+function BotLookGrids({
   look,
-  custom,
   onEdit
 }: {
   look: AgentAvatarBot
-  /** 当前头像是自己搭的，不是八个现成形象之一 */
-  custom: boolean
   onEdit: (patch: Partial<BotLook>) => void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const theme = useBotAvatarTheme()
-  const regionId = useId()
-  const [open, setOpen] = useState(false)
   const expression = look.expression ?? 'neutral'
-  const rowLabel = cn('self-start text-ink-fg-3', metaCls, 'leading-10')
+  const rowLabel = 'self-start text-aux leading-10 text-ink-fg-2'
 
   return (
-    <div>
-      <div className="flex items-start gap-2">
-        <div
-          role="group"
-          aria-label={t('agents.avatar.presets')}
-          className="flex min-w-0 flex-1 flex-wrap gap-0.5"
-          data-testid="avatar-preset-row"
-        >
-          {PRESETS.map((preset) => (
-            <BotOption
-              key={preset.id}
-              name={t(`agents.avatar.presetNames.${preset.id}`)}
-              selected={isPreset(look, preset.look)}
-              look={{ ...preset.look, style: look.style }}
-              onPick={() => onEdit(preset.look)}
-            />
-          ))}
-        </div>
-        <button
-          type="button"
-          data-testid="avatar-customize"
-          aria-expanded={open}
-          aria-controls={regionId}
-          onClick={() => setOpen((prev) => !prev)}
-          className={cn(
-            'mt-1 inline-flex h-8 shrink-0 items-center gap-1 rounded-[var(--r-ctl)] px-2.5 font-medium text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg-1 motion-reduce:transition-none',
-            metaCls
-          )}
-        >
-          {custom ? t('agents.avatar.customized') : t('agents.avatar.customize')}
-          <CollapseChevron expanded={open} />
-        </button>
+    <>
+      <span className={rowLabel}>{t('agents.avatar.shape')}</span>
+      <div
+        role="group"
+        aria-label={t('agents.avatar.shape')}
+        className="grid grid-cols-[repeat(auto-fill,40px)] gap-0.5"
+        data-testid="avatar-shape-grid"
+      >
+        {BOT_AVATAR_SHAPES.map((shape) => (
+          <BotOption
+            key={shape}
+            name={t(`agents.avatar.shapeNames.${shape}`)}
+            selected={look.shape === shape}
+            look={{ ...look, shape }}
+            size={26}
+            onPick={() => onEdit({ shape })}
+          />
+        ))}
       </div>
 
-      <CollapsibleRegion
-        id={regionId}
-        expanded={open}
-        unmountOnExit
-        bodyClassName="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 px-1 pb-1 pt-3"
+      <span className={rowLabel}>{t('agents.avatar.color')}</span>
+      <div
+        role="group"
+        aria-label={t('agents.avatar.color')}
+        className="flex min-h-10 flex-wrap items-center gap-1 pl-1.5"
+        data-testid="avatar-color-grid"
       >
-        <span className={rowLabel}>{t('agents.avatar.shape')}</span>
-        <div
-          role="group"
-          aria-label={t('agents.avatar.shape')}
-          className="grid grid-cols-[repeat(auto-fill,40px)] gap-0.5 sm:max-w-[292px]"
-          data-testid="avatar-shape-grid"
-        >
-          {BOT_AVATAR_SHAPES.map((shape) => (
-            <BotOption
-              key={shape}
-              name={t(`agents.avatar.shapeNames.${shape}`)}
-              selected={look.shape === shape}
-              look={{ ...look, shape }}
-              size={26}
-              onPick={() => onEdit({ shape })}
-            />
-          ))}
-        </div>
+        {SWATCHES.map((color) => {
+          const name = t(`agents.avatar.colorNames.${color}`)
+          return (
+            <HoverTip key={color} asChild text={name}>
+              <button
+                type="button"
+                aria-label={name}
+                aria-pressed={look.color === color}
+                onClick={() => onEdit({ color })}
+                className="grid h-7 w-7 place-items-center rounded-full"
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    'h-5 w-5 rounded-full border border-ink-border-soft',
+                    look.color === color && 'ring-2 ring-ink-fg-2 ring-offset-2 ring-offset-ink-1'
+                  )}
+                  style={{ background: COLORS[color][theme] }}
+                />
+              </button>
+            </HoverTip>
+          )
+        })}
+      </div>
 
-        <span className={rowLabel}>{t('agents.avatar.color')}</span>
-        <div
-          role="group"
-          aria-label={t('agents.avatar.color')}
-          className="flex min-h-10 flex-wrap items-center gap-1 pl-1.5"
-          data-testid="avatar-color-grid"
-        >
-          {SWATCHES.map((color) => {
-            const name = t(`agents.avatar.colorNames.${color}`)
-            return (
-              <HoverTip key={color} asChild text={name}>
-                <button
-                  type="button"
-                  aria-label={name}
-                  aria-pressed={look.color === color}
-                  onClick={() => onEdit({ color })}
-                  className="grid h-7 w-7 place-items-center rounded-full"
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'h-5 w-5 rounded-full border border-ink-border-soft',
-                      look.color === color && 'ring-2 ring-ink-fg-2 ring-offset-2 ring-offset-ink-1'
-                    )}
-                    style={{ background: COLORS[color][theme] }}
-                  />
-                </button>
-              </HoverTip>
-            )
-          })}
-        </div>
-
-        <span className={rowLabel}>{t('agents.avatar.expression')}</span>
-        <div
-          role="group"
-          aria-label={t('agents.avatar.expression')}
-          className="flex flex-wrap gap-0.5"
-          data-testid="avatar-expression-grid"
-        >
-          {BOT_AVATAR_EXPRESSIONS.map((id) => (
-            <BotOption
-              key={id}
-              name={t(`agents.avatar.expressionNames.${id}`)}
-              selected={expression === id}
-              look={{ ...look, expression: id }}
-              onPick={() => onEdit({ expression: id })}
-            />
-          ))}
-        </div>
-      </CollapsibleRegion>
-    </div>
+      <span className={rowLabel}>{t('agents.avatar.expression')}</span>
+      <div
+        role="group"
+        aria-label={t('agents.avatar.expression')}
+        className="flex flex-wrap gap-0.5"
+        data-testid="avatar-expression-grid"
+      >
+        {BOT_AVATAR_EXPRESSIONS.map((id) => (
+          <BotOption
+            key={id}
+            name={t(`agents.avatar.expressionNames.${id}`)}
+            selected={expression === id}
+            look={{ ...look, expression: id }}
+            onPick={() => onEdit({ expression: id })}
+          />
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -267,27 +246,28 @@ function isPreset(look: BotLook, preset: BotLook): boolean {
   )
 }
 
+/** 换头像弹窗的正文和底部按钮。选了就写进表单草稿，随表单保存。 */
 export function AgentAvatarEditor({
   agentId,
   value,
-  onChange
+  onChange,
+  onDone
 }: {
   agentId: string
   value?: AgentAvatarConfig | null
   onChange: (value: AgentAvatarConfig | null) => void
+  onDone: () => void
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploadErr, setUploadErr] = useState<AvatarImageFailure | null>(null)
   const [uploading, setUploading] = useState(false)
   const uploaded = isAgentAvatarImage(value)
-  // 初始 tab 跟当前身份走：上传图落上传 tab，其余（bot/legacy/null）落 Bot tab。
-  const [tab, setTab] = useState<'bot' | 'upload'>(uploaded ? 'upload' : 'bot')
 
-  // 上传态下 resolve 落到 id 派生基底 —— 切到 Bot tab 显示派生基底，
-  // 点任一候选 = 隐式切回 bot 身份并丢弃图片，故不单设「移除图片」钮。
+  // 上传态下 resolve 落到 id 派生基底，点任一候选就是换回 bot 身份并丢弃图片，
+  // 故不单设「移除图片」钮。
   const resolved = resolveAgentAvatar(agentId, value)
+  const custom = value?.type === 'bot' && !PRESETS.some((p) => isPreset(resolved, p.look))
 
   // 任何一次落值都清掉上一次上传的报错：否则「原图超过 10MB」之后点任一候选，
   // 头像明明已经换了，红字还留在原地 —— 看起来像这次操作也失败了。
@@ -309,113 +289,122 @@ export function AgentAvatarEditor({
       .finally(() => setUploading(false))
   }
 
-  const tabClass = (active: boolean): string =>
-    cn(
-      'h-7 rounded-md px-2.5 text-meta font-medium transition-colors duration-fast motion-reduce:transition-none',
-      active ? 'bg-ink-3 text-ink-fg-1' : 'text-ink-fg-2 hover:text-ink-fg-1'
-    )
-
   return (
-    <div className="flex flex-col gap-3 rounded-[var(--r-ctl)] border border-ink-border-soft bg-ink-1/45 p-3 [--bot-avatar-eye:rgb(var(--ink-1))]">
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          data-testid="avatar-tab-bot"
-          aria-pressed={tab === 'bot'}
-          onClick={() => setTab('bot')}
-          className={tabClass(tab === 'bot')}
+    <>
+      <div className="scrollbar-thin -mx-1 min-h-0 overflow-y-auto px-1">
+        <div className="flex items-center gap-5 pb-4 pt-1">
+          <AgentAvatar agentId={agentId} config={value} size={72} animated />
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+            <SegmentedControl<BotStyle>
+              value={resolved.style ?? 'flat'}
+              onChange={(style) => edit({ style })}
+              ariaLabel={t('agents.avatar.style')}
+              options={[
+                { value: 'flat', label: t('agents.avatar.styleNames.flat') },
+                { value: 'plush', label: t('agents.avatar.styleNames.plush') }
+              ]}
+            />
+            <div
+              role="group"
+              aria-label={t('agents.avatar.presets')}
+              className="flex flex-wrap gap-0.5"
+              data-testid="avatar-preset-row"
+            >
+              {PRESETS.map((preset) => (
+                <BotOption
+                  key={preset.id}
+                  name={t(`agents.avatar.presetNames.${preset.id}`)}
+                  selected={!uploaded && isPreset(resolved, preset.look)}
+                  look={{ ...preset.look, style: resolved.style }}
+                  onPick={() => edit(preset.look)}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <Fold
+          testId="avatar-customize"
+          className="border-t border-[var(--hairline)]"
+          label={custom ? t('agents.avatar.customized') : t('agents.avatar.customize')}
+          defaultOpen={false}
+          bodyClassName="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 pb-3 pl-5"
         >
-          {t('agents.avatar.tabBot')}
-        </button>
-        <button
-          type="button"
-          data-testid="avatar-tab-upload"
-          aria-pressed={tab === 'upload'}
-          onClick={() => setTab('upload')}
-          className={tabClass(tab === 'upload')}
-        >
-          {t('agents.avatar.tabUpload')}
-        </button>
-        <div className="flex-1" />
-        {tab === 'bot' && (
-          <SegmentedControl<BotStyle>
-            value={resolved.style ?? 'flat'}
-            onChange={(style) => edit({ style })}
-            ariaLabel={t('agents.avatar.style')}
-            options={[
-              { value: 'flat', label: t('agents.avatar.styleNames.flat') },
-              { value: 'plush', label: t('agents.avatar.styleNames.plush') }
-            ]}
-          />
+          <BotLookGrids look={resolved} onEdit={edit} />
+        </Fold>
+
+        {/* 上传的图片没有表情和动作，这一节只对 bot 形象成立。 */}
+        {!uploaded && (
+          <Fold
+            testId="avatar-states"
+            className="border-t border-[var(--hairline)]"
+            label={t('agents.avatar.states')}
+            defaultOpen
+            bodyClassName="grid grid-cols-4 gap-y-3 pb-3 pt-1"
+          >
+            {MARK_STATES.map((state) => (
+              <div key={state} className="flex flex-col items-center gap-1.5">
+                <AssistantMark look={resolved} state={state} size={40} still />
+                <span aria-hidden className="text-aux text-ink-fg-2">
+                  {t(`agentActivity.markState.${state}`)}
+                </span>
+              </div>
+            ))}
+          </Fold>
         )}
-        {/* 重置 = 写 null 回派生态 */}
-        <button
-          type="button"
-          data-testid="avatar-reset"
-          onClick={() => emit(null)}
-          className="h-7 shrink-0 rounded-md px-2.5 text-meta font-medium text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg-1 motion-reduce:transition-none"
-        >
-          {t('agents.avatar.reset')}
-        </button>
       </div>
 
-      {tab === 'bot' ? (
-        <BotLookEditor
-          look={resolved}
-          custom={value?.type === 'bot' && !PRESETS.some((p) => isPreset(resolved, p.look))}
-          onEdit={edit}
+      <div>
+        <p className="mb-2 text-aux text-ink-fg-2">
+          {uploaded ? t('agents.avatar.uploaded') : t('agents.avatar.uploadHint')}
+        </p>
+        {uploadErr && (
+          <p className="mb-2 text-aux text-fail" role="alert">
+            {t(`agents.avatar.uploadErr.${uploadErr}`)}
+          </p>
+        )}
+        <DialogFooter className="flex-wrap">
+          <Button
+            type="button"
+            variant="ghost"
+            pending={uploading}
+            pendingLabel={t('agents.avatar.uploading')}
+            onClick={() => fileRef.current?.click()}
+          >
+            {t('agents.avatar.upload')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            data-testid="avatar-reset"
+            onClick={() => emit(null)}
+          >
+            {t('agents.avatar.reset')}
+          </Button>
+          <Button type="button" className="ml-auto" onClick={onDone}>
+            {t('agents.avatar.done')}
+          </Button>
+        </DialogFooter>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          data-testid="avatar-upload-input"
+          onChange={(e) => {
+            onPick(e.target.files?.[0])
+            // 同一张图连选两次也要触发 change（否则第二次静默无反应）。
+            e.target.value = ''
+          }}
         />
-      ) : (
-        <>
-          <div className="flex items-center gap-3">
-            <AgentAvatar agentId={agentId} config={value} size={48} />
-            {/* 有意不 truncate：上传态那句是「怎么换回去」的唯一提示，宁可折成两行也不要截断。 */}
-            <div className={cn('min-w-0 flex-1 text-ink-fg-2', metaCls)}>
-              {uploaded ? t('agents.avatar.uploaded') : t('agents.avatar.uploadHint')}
-            </div>
-            <button
-              type="button"
-              disabled={uploading}
-              onClick={() => fileRef.current?.click()}
-              className={cn(
-                'h-8 shrink-0 rounded-md border border-ink-border px-3 font-medium text-ink-fg-1 transition-colors duration-fast hover:bg-ink-3 disabled:opacity-50 motion-reduce:transition-none',
-                metaCls
-              )}
-            >
-              {uploading ? t('agents.avatar.uploading') : t('agents.avatar.upload')}
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              data-testid="avatar-upload-input"
-              onChange={(e) => {
-                onPick(e.target.files?.[0])
-                // 同一张图连选两次也要触发 change（否则第二次静默无反应）。
-                e.target.value = ''
-              }}
-            />
-          </div>
-
-          {uploadErr && (
-            <div className={cn('text-fail', metaCls)} role="alert">
-              {t(`agents.avatar.uploadErr.${uploadErr}`)}
-            </div>
-          )}
-        </>
-      )}
-    </div>
+      </div>
+    </>
   )
 }
 
-// ─── 抽屉统一身份头部（0804 dogfood 3b/3d/3e）────────────────────────────────
-// 五个 agent 抽屉（custom + report/search/preprocess/project_progress 四个预设）共用的
-// 「头像 + 名称」并排头部。默认**只**渲染这一行（头像编辑器折叠）—— 编辑器整块常驻会把
-// 抽屉首屏吃掉大半（3b）。点「更换」展开 AgentAvatarEditor（Bot/上传 tab + 重置）。
-//
-// 名称语义按抽屉现状分两态：给了 onNameChange = 可编辑输入框（custom / search，它们本来
-// 就有 title 字段）；省略 = 只读展示（三个预设单例行没有可编辑名称，保存 patch 只带 avatar）。
+// ─── 设置页的头像和名字 ──────────────────────────────────────────────────────
+// 名称分两态：给了 onNameChange = 可编辑输入框（通用、自定义、搜索）；省略 = 只读展示
+// （其余内置成员没有可编辑名称，保存 patch 只带 avatar）。
 export function AgentIdentityHeader({
   agentId,
   value,
@@ -423,59 +412,74 @@ export function AgentIdentityHeader({
   name,
   onNameChange,
   namePlaceholder,
+  nameField,
   meta
 }: {
   agentId: string
   value?: AgentAvatarConfig | null
-  /** null = 重置回派生态（编辑器「重置」按钮），抽屉侧照常入 patch（avatar: null）。 */
+  /** null = 恢复自动配的头像，照常入 patch（avatar: null）。 */
   onChange: (value: AgentAvatarConfig | null) => void
   name: string
-  /** 省略 = 该抽屉没有可编辑名称 → 右侧只读展示 name。 */
   onNameChange?: (value: string) => void
   namePlaceholder?: string
-  /** 名称下的一行元信息（模型 / 排程摘要等）。只放现成的事实，缺省就不占位。 */
+  /** 名称没通过校验时的错误，以及供滚动定位的 id。 */
+  nameField?: { id: string; error: string | undefined }
+  /** 名称下的一行元信息（模型 / 起跑方式等）。只放现成的事实，缺省就不占位。 */
   meta?: React.ReactNode
 }): React.ReactElement {
   const { t } = useTranslation()
-  const metaCls = useCjkMonoSwap('text-meta')
   const [editing, setEditing] = useState(false)
+  const errorId = `${nameField?.id}-error`
 
   return (
-    <div className="flex flex-col gap-2.5">
-      {/* 头像与名字紧邻成一组身份（「更换」是对头像的动作，靠右收在行尾，不再插在两者
-          中间把名字推离头像）。56px 基线：hero 头要能一眼看出这是「谁」。 */}
-      <div className="flex items-center gap-3">
-        {/* 编辑时它就是预览，动起来 */}
-        <AgentAvatar agentId={agentId} config={value} size={56} animated={editing} />
-        <div className="min-w-0 flex-1">
-          {onNameChange ? (
-            <input
-              type="text"
-              value={name}
-              placeholder={namePlaceholder}
-              onChange={(e) => onNameChange(e.target.value)}
-              className="w-full rounded-[var(--r-ctl)] border border-transparent bg-transparent px-2 py-1 text-[16px] font-semibold text-ink-fg transition-colors duration-fast hover:border-ink-border-soft hover:bg-ink-1/40 motion-reduce:transition-none"
-            />
-          ) : (
-            // px-2 与可编辑态输入框的内边距对齐：两态下名字的左边缘落在同一条竖线上。
-            <div className="truncate px-2 text-[16px] font-semibold text-ink-fg">{name}</div>
-          )}
-          {meta && <div className="mt-1 truncate px-2 text-[11.5px] text-ink-fg-3">{meta}</div>}
-        </div>
+    <div className="flex items-center gap-4">
+      <HoverTip asChild text={t('agents.avatar.change')}>
         <button
           type="button"
-          aria-expanded={editing}
-          onClick={() => setEditing((prev) => !prev)}
-          className={cn(
-            'h-8 shrink-0 rounded-[var(--r-ctl)] border border-ink-border px-3 font-medium text-ink-fg-2 transition-colors duration-fast hover:bg-ink-3 hover:text-ink-fg-1 motion-reduce:transition-none',
-            metaCls
-          )}
+          aria-label={t('agents.avatar.change')}
+          aria-haspopup="dialog"
+          onClick={() => setEditing(true)}
+          className="grid shrink-0 place-items-center rounded-[var(--r-ctl)] p-1.5 transition-colors duration-fast ease-standard hover:bg-ink-fg/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-coral/70"
         >
-          {editing ? t('agents.avatar.collapse') : t('agents.avatar.change')}
+          <AgentAvatar agentId={agentId} config={value} size={48} />
         </button>
+      </HoverTip>
+      <div id={nameField?.id} className="min-w-0 flex-1">
+        {onNameChange ? (
+          <Input
+            type="text"
+            value={name}
+            placeholder={namePlaceholder}
+            aria-label={t('agents.avatar.nameLabel')}
+            aria-invalid={nameField?.error ? true : undefined}
+            aria-describedby={nameField?.error ? errorId : undefined}
+            onChange={(e) => onNameChange(e.target.value)}
+            className="text-body"
+          />
+        ) : (
+          <div className="truncate text-lead font-semibold text-ink-fg">{name}</div>
+        )}
+        <FieldError id={errorId} message={nameField?.error ?? null} />
+        {meta && <div className="mt-1 truncate text-aux text-ink-fg-2">{meta}</div>}
       </div>
 
-      {editing && <AgentAvatarEditor agentId={agentId} value={value} onChange={onChange} />}
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent
+          dismiss="free"
+          className="max-h-[85vh] max-w-[560px] grid-rows-[auto_minmax(0,1fr)_auto] [--bot-avatar-eye:rgb(var(--ink-1))]"
+        >
+          <DialogHeader>
+            <DialogTitle>{name.trim() || t('agents.avatar.label')}</DialogTitle>
+            <DialogDescription>{t('agents.avatar.hint')}</DialogDescription>
+          </DialogHeader>
+          <AgentAvatarEditor
+            agentId={agentId}
+            value={value}
+            onChange={onChange}
+            onDone={() => setEditing(false)}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

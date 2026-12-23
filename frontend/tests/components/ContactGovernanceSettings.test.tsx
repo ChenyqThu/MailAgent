@@ -75,6 +75,7 @@ vi.mock('@shared/components/contacts/hooks', () => ({
   useSaveContactOrgFrame: () => ({ mutateAsync: saveOrgFrame, isPending: false })
 }))
 
+import { pickOption } from '../helpers/radixSelect'
 import i18n from '@shared/i18n'
 import { ContactGovernanceSettings } from '../../src/shared/components/agents/settings/ContactGovernanceSettings'
 import { clearSettingsDraft } from '../../src/shared/components/agents/settings/settingsDraft'
@@ -172,10 +173,11 @@ describe('能碰什么 — 工具清单', () => {
 describe('指令 — 提示词（默认只读 + 追加段）', () => {
   test('默认全文默认折叠，点开才展示；追加段编辑框恒在', () => {
     renderSettings()
-    expect(screen.queryByText('你是 MailAgent 的通讯录管理员。')).toBeNull()
+    const prompt = screen.getByText('你是 MailAgent 的通讯录管理员。')
+    expect(prompt.closest('[inert]')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: '查看默认提示词' }))
-    expect(screen.getByText('你是 MailAgent 的通讯录管理员。')).toBeTruthy()
+    expect(prompt.closest('[inert]')).toBeNull()
     expect(appendBox()).toBeTruthy()
   })
 
@@ -205,7 +207,7 @@ describe('指令 — 提示词（默认只读 + 追加段）', () => {
 describe('保存 — 两次串行 + trigger 整列覆写', () => {
   test('agent 行 + profile doc 各发一次；trigger 发全套 {fire_hour, use_kos}', async () => {
     renderSettings()
-    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
+    pickOption('每日运行时刻', '07:00')
     fireEvent.change(appendBox(), { target: { value: '我们公司分三个事业部。' } })
     save()
 
@@ -245,7 +247,7 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
     // 相同会直接 bail out，mock 换了值也不会重渲染（实测过，断言会找不到失败行）。
     const { rerender } = render(view(CFG, client))
     fireEvent.change(appendBox(), { target: { value: '半截草稿' } })
-    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
+    pickOption('每日运行时刻', '07:00')
 
     promptDoc.value = { data: undefined, isPending: false, isError: true }
     rerender(view(CFG, client))
@@ -263,7 +265,7 @@ describe('保存 — 两次串行 + trigger 整列覆写', () => {
   test('行保存失败 → 如实说没保存上（不显示原始报错），提示词那次不发（串行不吞）', async () => {
     mockSave.mockRejectedValue(new Error('E_INVALID_ARG: bad row'))
     renderSettings()
-    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
+    pickOption('每日运行时刻', '07:00')
     fireEvent.change(appendBox(), { target: { value: '追加一段' } })
     save()
 
@@ -303,7 +305,7 @@ describe('指令 — 组织架构框架', () => {
 
   test('改了才发；没碰过不发（避免把没动的文档重写一遍）', async () => {
     renderSettings()
-    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
+    pickOption('每日运行时刻', '07:00')
     save()
     await waitFor(() => expect(mockSave).toHaveBeenCalledTimes(1))
     expect(saveOrgFrame).not.toHaveBeenCalled()
@@ -331,7 +333,7 @@ describe('指令 — 组织架构框架', () => {
     // 🔴 每次现造新 element（同上：引用相同 React 会 bail out，mock 换值也不重渲染）。
     const { rerender } = render(view(CFG, client))
     fireEvent.change(frameBox(), { target: { value: '半截草稿' } })
-    fireEvent.change(screen.getByLabelText('每日运行时刻'), { target: { value: '7' } })
+    pickOption('每日运行时刻', '07:00')
 
     orgFrameDoc.value = { data: undefined, isPending: false, isError: true }
     rerender(view(CFG, client))

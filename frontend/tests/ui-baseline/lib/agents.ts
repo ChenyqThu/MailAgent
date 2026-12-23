@@ -10,6 +10,7 @@ import type {
 import { withConversation } from './chat'
 import { APP_URL, NOW_MS } from './constants'
 import { patch } from './patch'
+import { connectors, reply } from './settings-fixtures'
 import type { App } from './test'
 
 const MIN = 60_000
@@ -255,7 +256,12 @@ type Row = Record<string, unknown>
 /** 团队页的全部造数。在 open() 之前调。 */
 export async function withTeam(
   page: Page,
-  options: { runsTotal?: number; steps?: 'fail' } = {}
+  options: {
+    runsTotal?: number
+    steps?: 'fail'
+    /** 改 Release helper 这一行。每次读取都会调，传函数可以让前后两次读到的不一样。 */
+    helper?: () => Row
+  } = {}
 ): Promise<void> {
   await patch(page, '/api/report-agents', (agents: Row[]) => {
     for (const agent of agents) {
@@ -278,6 +284,7 @@ export async function withTeam(
         description: null
       }
     )
+    if (options.helper) Object.assign(helper, options.helper())
   })
   await patch(page, '/api/agent-runs/pending-count', (data: Row) => {
     data.total = 1
@@ -366,6 +373,129 @@ export async function withTeam(
     }
   )
   await withConversation(page, RUN_MESSAGES)
+}
+
+// ── 自定义成员的设置 ──────────────────────────────────────────────────────
+
+const entry = (id: string, enabled: boolean, fields: Row): Row => ({ id, enabled, ...fields })
+
+/** 四种触发条件都有，第一条在编辑。 */
+export const MANY_TRIGGERS = {
+  v: 2,
+  triggers: [
+    TRIGGER.triggers[0],
+    entry('t2', true, {
+      kind: 'email_filter',
+      sender_pattern: 'vendor@',
+      subject_pattern: '^Weekly',
+      folders: ['INBOX', 'Projects'],
+      thread_ids: ['sample-thread-1']
+    }),
+    entry('t3', false, {
+      kind: 'calendar_before_start',
+      lead_seconds: 7200,
+      title_pattern: 'Design review'
+    }),
+    entry('t4', false, { kind: 'cron', cron: '0 9 * * 1-5', timezone: 'America/Los_Angeles' })
+  ]
+}
+
+/** 每一项能力都开到会出说明的那一档；邮件和日历是「部分」。 */
+export const RICH_POLICY = {
+  v: 1,
+  allowed_tools: [
+    'email_list_filter',
+    'email_get',
+    'email_archive',
+    'calendar_events_list',
+    'calendar_event_reschedule',
+    'report_get',
+    'report_list',
+    'report_write'
+  ],
+  grant_exec: true,
+  grant_web: 'open',
+  grant_sessions: 'all',
+  skills: ['email', 'release-notes'],
+  grant_connectors: { notion: 'write', linear: 'read' },
+  grant_connector_tools: { notion: ['search_pages', 'update_page'] },
+  grant_computer_use: {
+    enabled: true,
+    submit_mode: 'allow_submit',
+    allowed_domains: ['docs.example.com', 'example.org'],
+    allowed_apps: ['Notes']
+  }
+}
+
+const RULES: Row[] = [
+  {
+    id: 1,
+    capability: 'domain_write',
+    matcher: { v: 1, tool: 'email_archive' },
+    contextMode: 'cron_headless',
+    enabled: true,
+    useCount: 12,
+    lastUsedAt: new Date(NOW_MS - 3 * HOUR).toISOString()
+  },
+  {
+    id: 2,
+    capability: 'exec',
+    matcher: {
+      v: 1,
+      argv0_realpath: '/usr/bin/python3',
+      argv_template: [
+        { pin: '/Users/example/skills/release-notes/scripts/run.py' },
+        { arg: { kind: 'path_within', prefix: '/Users/example/reports' } }
+      ],
+      cwd_scope: '/Users/example/skills/release-notes'
+    },
+    contextMode: 'untrusted_trigger',
+    enabled: true,
+    useCount: 3,
+    lastUsedAt: new Date(NOW_MS - 2 * DAY).toISOString()
+  },
+  {
+    id: 3,
+    capability: 'web',
+    matcher: { v: 1, origin: 'https://docs.example.com:443' },
+    contextMode: 'untrusted_trigger',
+    enabled: false,
+    useCount: 0,
+    lastUsedAt: null
+  }
+].map((rule) => ({
+  agentId: HELPER,
+  note: null,
+  createdAt: new Date(NOW_MS - 9 * DAY).toISOString(),
+  dangerous: true,
+  ...rule
+}))
+
+/** 能力和自动化策略用到的开关、外部服务、规则、技能。在 open() 之前调。 */
+export async function withCapabilities(page: Page): Promise<void> {
+  await patch(page, '/api/chat/config', (data: Row) => {
+    for (const flag of [
+      'triggerV2Enabled',
+      'calendarTriggerEnabled',
+      'agentPluginsEnabled',
+      'webToolsEnabled',
+      'execPolicyEnabled',
+      'connectorToolsEnabled'
+    ]) {
+      data[flag] = true
+    }
+  })
+  await connectors(page)
+  await reply(page, '/api/agent/policy/rules', { rules: RULES })
+  await reply(page, '/api/agent/skills/entrypoints', {
+    skills: [
+      {
+        name: 'release-notes',
+        dir: '/Users/example/skills/release-notes',
+        files: ['scripts/run.py', 'scripts/check.py']
+      }
+    ]
+  })
 }
 
 const session = (id: number, from: string, title: string, ago: number): Row => ({

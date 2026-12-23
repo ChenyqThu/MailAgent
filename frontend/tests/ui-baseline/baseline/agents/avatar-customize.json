@@ -1,0 +1,66 @@
+{
+  "Release helper": [
+    "button「自定义」",
+    "button「它在不同时候的样子」",
+    "button「上传图片」",
+    "button「恢复自动配的头像」",
+    "button「完成」",
+    "button「关闭」"
+  ],
+  "Release helper / 形状": [
+    "button「圆形」",
+    "button「鹅卵石」",
+    "button「圆角方」",
+    "button「胶囊」",
+    "button「三角」",
+    "button「六边形」",
+    "button「云朵」",
+    "button「水滴」",
+    "button「方形」",
+    "button「菱形」",
+    "button「五边形」",
+    "button「幽灵」",
+    "button「水母」",
+    "button「章鱼」"
+  ],
+  "Release helper / 现成的形象": [
+    "button「蓝圆」",
+    "button「绿方」",
+    "button「紫幽灵」",
+    "button「青云」",
+    "button「黄六边」",
+    "button「红三角」",
+    "button「粉章鱼」",
+    "button「橙石」"
+  ],
+  "Release helper / 画法": [
+    "tab「扁平」",
+    "tab「毛绒」"
+  ],
+  "Release helper / 表情": [
+    "button「平静」",
+    "button「惊讶」",
+    "button「开心」",
+    "button「认真」",
+    "button「难过」",
+    "button「打量」",
+    "button「无语」",
+    "button「困」"
+  ],
+  "Release helper / 颜色": [
+    "button「蓝」",
+    "button「紫」",
+    "button「粉」",
+    "button「红」",
+    "button「橙」",
+    "button「黄」",
+    "button「绿」",
+    "button「青」",
+    "button「棕」",
+    "button「灰」",
+    "button「米白」"
+  ],
+  "团队 / banner": [
+    "button「保存」 快捷键 Meta+S"
+  ]
+}

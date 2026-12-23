@@ -13,6 +13,9 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
 
 import type { ReportAgentConfig } from '@shared/api/types'
+import { Button } from '@shared/components/ui/button'
+import { Input } from '@shared/components/ui/input'
+import { SegmentedControl } from '@shared/components/ui/segmented'
 import {
   Select,
   SelectContent,
@@ -22,6 +25,7 @@ import {
 } from '@shared/components/ui/select'
 import { useEnabledModels } from '@shared/hooks/useLlmModels'
 import { useMailApi } from '@shared/hooks/useMailApi'
+import { cn } from '@shared/lib/cn'
 import { qk } from '@shared/lib/queryKeys'
 import { QueryErrorState } from '@shared/components/feedback/QueryErrorState'
 import { applyEnvPatch, useEnvStore } from '@shared/state/env'
@@ -36,9 +40,9 @@ import { useSetConfig } from '../hooks'
 import { EMAIL_PREPROCESS_AGENT_ID, IS_WEB, PREPROCESS_DOCS, envFlagOn } from '../shared'
 import { Field } from '../drawers/Field'
 import { ModelSelectItems } from '../drawers/ModelSelectItems'
-import { BuiltinToolsNote, ReadonlyCard, SettingsScaffold } from './sections'
-import { ChoiceChip, ModelGroup, SwitchCard } from './controls'
-import { INPUT_STYLE } from './inputStyle'
+import { BuiltinToolsNote, SettingsScaffold } from './sections'
+import { CheckGroup, ModelRows, SettingRow, SwitchRow } from './controls'
+import { MODEL_SELECT_CLASS, NOTE_CLASS, TEXTAREA_CLASS } from './fieldClass'
 import { useSettingsForm } from './settingsDraft'
 
 /** 模型下拉「跟随全局默认」哨兵（radix SelectItem 禁空串 value）。 */
@@ -221,22 +225,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
     <SettingsScaffold
       title={cfg.title}
       subtitle={t('agentSettings.role.builtin')}
-      banner={
-        IS_WEB ? (
-          <div
-            style={{
-              fontSize: 12.5,
-              color: 'rgb(var(--ink-fg-2))',
-              padding: '10px 12px',
-              borderRadius: 9,
-              background: 'rgb(var(--ink-1) / 0.5)',
-              border: '1px solid rgb(var(--ink-border-soft))'
-            }}
-          >
-            {t('agents.preprocess.webReadOnly')}
-          </div>
-        ) : undefined
-      }
+      banner={IS_WEB ? t('agents.preprocess.webReadOnly') : undefined}
       enable={{
         on: enabled,
         onChange: (v) => form.set({ enabled: v }),
@@ -246,32 +235,34 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
       draft={form}
       sections={{
         identity: (
-          <Field label={t('agents.avatar.label')} hint={t('agents.avatar.hint')}>
-            <AgentIdentityHeader
-              agentId={EMAIL_PREPROCESS_AGENT_ID}
-              value={values.avatar}
-              onChange={(avatar) => form.set({ avatar })}
-              name={cfg.title}
-            />
-          </Field>
+          <AgentIdentityHeader
+            agentId={EMAIL_PREPROCESS_AGENT_ID}
+            value={values.avatar}
+            onChange={(avatar) => form.set({ avatar })}
+            name={cfg.title}
+          />
         ),
         instructions: (
           <>
             <Field
               label={t('agents.preprocess.promptView')}
               hint={t('agents.preprocess.promptViewHint')}
+              trailing={
+                <SegmentedControl
+                  value={promptTab}
+                  onChange={(tab) => setPromptTab(tab)}
+                  ariaLabel={t('agents.preprocess.promptView')}
+                  options={(['inbox', 'sent'] as const).map((tab) => ({
+                    value: tab,
+                    label: t(`agents.preprocess.promptTab.${tab}`)
+                  }))}
+                />
+              }
             >
-              <div className="flex items-center" style={{ gap: 8, marginBottom: 8 }}>
-                {(['inbox', 'sent'] as const).map((tab) => (
-                  <ChoiceChip key={tab} on={promptTab === tab} onClick={() => setPromptTab(tab)}>
-                    {t(`agents.preprocess.promptTab.${tab}`)}
-                  </ChoiceChip>
-                ))}
-              </div>
               {promptsQ.isPending ? (
-                <div role="status" style={{ ...INPUT_STYLE, color: 'rgb(var(--ink-fg-3))' }}>
+                <p role="status" className="text-aux text-ink-fg-2">
                   {t('agents.preprocess.promptLoading')}
-                </div>
+                </p>
               ) : loadedPrompts === null ? (
                 <QueryErrorState
                   title={t('agents.preprocess.promptLoadError')}
@@ -286,148 +277,92 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                     onChange={(e) => form.set({ [promptTab]: e.target.value })}
                     spellCheck={false}
                     placeholder={t('agents.preprocess.promptEmpty')}
-                    className="scrollbar-thin"
-                    style={{
-                      ...INPUT_STYLE,
-                      fontFamily: 'var(--font-mono, monospace)',
-                      fontSize: 12,
-                      lineHeight: 1.6,
-                      minHeight: 220,
-                      resize: 'vertical'
-                    }}
+                    // 高度按一屏能看到分类规则的开头来定；字段名和标签要对齐着读。
+                    className={cn(TEXTAREA_CLASS, 'min-h-[220px] font-mono text-meta')}
                   />
                   {loadedPrompts[promptTab].path && (
-                    <div
-                      style={{
-                        fontSize: 11,
-                        color: 'rgb(var(--ink-fg-3))',
-                        marginTop: 6,
-                        wordBreak: 'break-all'
-                      }}
-                    >
+                    <p className="mt-1.5 break-all font-mono text-meta text-ink-fg-2">
                       {loadedPrompts[promptTab].path}
-                    </div>
+                    </p>
                   )}
                 </>
               )}
             </Field>
-            <Field
-              label={t('agents.preprocess.contextSource')}
-              hint={t('agents.preprocess.contextSourceHint')}
-            >
-              <div
-                className="flex items-center"
-                style={{
-                  gap: 8,
-                  flexWrap: 'wrap',
-                  ...(busy ? { opacity: 0.5, pointerEvents: 'none' as const } : null)
-                }}
+            <div>
+              <SettingRow
+                label={t('agents.preprocess.contextSource')}
+                hint={t('agents.preprocess.contextSourceHint')}
               >
-                {CONTEXT_SOURCES.map((src) => (
-                  <ChoiceChip
-                    key={src}
-                    on={contextSource === src}
-                    onClick={() => form.set({ contextSource: src })}
-                  >
-                    {t(`agents.preprocess.contextSourceOption.${src}`)}
-                  </ChoiceChip>
-                ))}
-              </div>
-              {contextSource === 'notion_context' && (
-                <div style={{ marginTop: 12 }}>
-                  <div
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 500,
-                      color: 'rgb(var(--ink-fg-2))',
-                      marginBottom: 6
-                    }}
-                  >
-                    {t('agents.preprocess.contextPageId')}
-                  </div>
-                  <input
-                    type="text"
-                    value={contextPageId}
-                    onChange={(e) => form.set({ contextPageId: e.target.value })}
-                    disabled={!envReady || IS_WEB}
-                    placeholder={t('agents.preprocess.contextPageIdPlaceholder')}
-                    spellCheck={false}
-                    style={{ ...INPUT_STYLE, ...(!envReady || IS_WEB ? { opacity: 0.5 } : null) }}
+                <fieldset disabled={busy} className="disabled:opacity-50">
+                  <SegmentedControl
+                    value={contextSource}
+                    onChange={(next) => form.set({ contextSource: next })}
+                    ariaLabel={t('agents.preprocess.contextSource')}
+                    options={CONTEXT_SOURCES.map((source) => ({
+                      value: source,
+                      label: t(`agents.preprocess.contextSourceOption.${source}`)
+                    }))}
                   />
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      color: 'rgb(var(--ink-fg-3))',
-                      marginTop: 6,
-                      lineHeight: 1.5
-                    }}
-                  >
-                    {t('agents.preprocess.contextPageIdHint')}
-                  </div>
+                </fieldset>
+              </SettingRow>
+              {contextSource === 'notion_context' && (
+                <div className="pb-2.5">
+                  <label className="block">
+                    <span className="mb-1.5 block text-aux text-ink-fg-2">
+                      {t('agents.preprocess.contextPageId')}
+                    </span>
+                    <Input
+                      type="text"
+                      value={contextPageId}
+                      onChange={(e) => form.set({ contextPageId: e.target.value })}
+                      disabled={!envReady || IS_WEB}
+                      placeholder={t('agents.preprocess.contextPageIdPlaceholder')}
+                      spellCheck={false}
+                    />
+                  </label>
+                  <p className={NOTE_CLASS}>{t('agents.preprocess.contextPageIdHint')}</p>
                   <TechnicalDetails
                     raw={t('agents.preprocess.contextPageIdTechnical')}
                     className="mt-1"
                   />
                 </div>
               )}
-            </Field>
+            </div>
             <Field
               label={t('agents.preprocess.contextDocs')}
               hint={t('agents.preprocess.contextDocsHint')}
             >
-              <div
-                className="flex items-center"
-                style={{
-                  gap: 8,
-                  flexWrap: 'wrap',
-                  ...(contextSource === 'notion_context'
-                    ? { opacity: 0.45, pointerEvents: 'none' as const }
-                    : null)
-                }}
-              >
-                {PREPROCESS_DOCS.map((doc) => (
-                  <ChoiceChip
-                    key={doc}
-                    on={contextDocs.includes(doc)}
-                    onClick={() =>
-                      form.set((current) => ({
-                        contextDocs: current.contextDocs.includes(doc)
-                          ? current.contextDocs.filter((x) => x !== doc)
-                          : [...current.contextDocs, doc]
-                      }))
-                    }
-                  >
-                    {t(`agents.preprocess.doc.${doc}`)}
-                  </ChoiceChip>
-                ))}
-              </div>
-              <div
-                style={{
-                  fontSize: 11.5,
-                  color: 'rgb(var(--ink-fg-3))',
-                  marginTop: 7,
-                  lineHeight: 1.5
-                }}
-              >
+              <CheckGroup
+                label={t('agents.preprocess.contextDocs')}
+                options={PREPROCESS_DOCS.map((doc) => ({
+                  value: doc as string,
+                  label: t(`agents.preprocess.doc.${doc}`)
+                }))}
+                selected={contextDocs}
+                disabled={contextSource === 'notion_context'}
+                onChange={(next) => form.set({ contextDocs: next })}
+              />
+              <p className={NOTE_CLASS}>
                 {contextSource === 'notion_context'
                   ? t('agents.preprocess.contextDocsInactiveNote')
                   : t('agents.preprocess.contextDocsNote')}
-              </div>
+                <span className="block">{t('agentSettings.docs.sameSource')}</span>
+              </p>
             </Field>
-            <ReadonlyCard title={t('agentSettings.docs.injected')}>
-              {t('agentSettings.docs.sameSource')}
-            </ReadonlyCard>
           </>
         ),
         model: (
-          <ModelGroup
+          <ModelRows
             primary={
               <Select
                 value={values.model || FOLLOW_GLOBAL_MODEL}
                 onValueChange={(v) => form.set({ model: v === FOLLOW_GLOBAL_MODEL ? '' : v })}
                 disabled={busy}
               >
-                <SelectTrigger aria-label={t('agentSettings.model.primary')}>
+                <SelectTrigger
+                  aria-label={t('agentSettings.model.primary')}
+                  className={MODEL_SELECT_CLASS}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -447,7 +382,10 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
                 onValueChange={(fallbackModel) => form.set({ fallbackModel })}
                 disabled={busy}
               >
-                <SelectTrigger aria-label={t('agentSettings.model.fallback')}>
+                <SelectTrigger
+                  aria-label={t('agentSettings.model.fallback')}
+                  className={MODEL_SELECT_CLASS}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="z-[70]">
@@ -476,7 +414,7 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
         capabilities: <BuiltinToolsNote />,
         specific: (
           <>
-            <SwitchCard
+            <SwitchRow
               label={t('agents.preprocess.markReadAfterProcessing')}
               hint={t('agents.preprocess.markReadAfterProcessingHint')}
               on={values.markReadAfterProcessing}
@@ -484,14 +422,17 @@ export function PreprocessSettings({ cfg }: { cfg: ReportAgentConfig }): React.R
             />
             {/* 预处理没有 per-run 记录（per-邮件的 llm_processing 聚合在 LLM 仪表盘），
                 这条入口不属于「运行记录」搬迁范围，保留。 */}
-            <button
-              type="button"
-              className="btn-ghost"
-              style={{ fontFamily: 'inherit', alignSelf: 'flex-start' }}
-              onClick={() => void navigate({ to: '/admin/llm' })}
-            >
-              {t('agents.preprocess.viewStats')}
-            </button>
+            <div className="py-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="-ml-2.5"
+                onClick={() => void navigate({ to: '/admin/llm' })}
+              >
+                {t('agents.preprocess.viewStats')}
+              </Button>
+            </div>
           </>
         )
       }}

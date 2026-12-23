@@ -117,6 +117,21 @@ describe('AgentSettingsView 主 Agent 分支（变异 ④）', () => {
     await waitFor(() => expect(mockSetIdentity).toHaveBeenCalledTimes(1))
   })
 
+  test('换头像的弹窗开着时 ⌘S 不保存；关上后照常', async () => {
+    render(createElement(AgentSettingsView, { member: { kind: 'main' } }), {
+      wrapper: makeQcWrapper()
+    })
+    fireEvent.click(screen.getByRole('button', { name: '换头像' }))
+    fireEvent.click(screen.getByTestId('avatar-preset-row').querySelector('button')!)
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 's', metaKey: true })
+    expect(mockSetIdentity).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '完成' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.keyDown(document.body, { key: 's', metaKey: true })
+    await waitFor(() => expect(mockSetIdentity).toHaveBeenCalledTimes(1))
+  })
+
   test('member={kind:agent} 查无此行 → 如实提示，不渲染任何表单', () => {
     render(
       createElement(AgentSettingsView, { member: { kind: 'agent', agentId: 'ghost_agent' } }),

@@ -45,6 +45,7 @@ vi.mock('../../src/shared/components/agents/custom-agent/AutomationPolicySection
   AutomationPolicySection: () => null
 }))
 
+import { pickOption } from '../helpers/radixSelect'
 import i18n from '@shared/i18n'
 import { qk } from '@shared/lib/queryKeys'
 import { undoLatestToast, useToastStore } from '@shared/state/toast'
@@ -343,11 +344,11 @@ describe('多条触发条件之间切换编辑', () => {
     }
   })
 
-  test('行内开关和编辑器里的开关是同一个', async () => {
+  test('停用正在编辑的那条：编辑器留着，保存时只有它停用', async () => {
     await open(two)
-    const [rowSwitch, , cardSwitch] = screen.getAllByRole('switch', { name: '启用自动触发' })
-    fireEvent.click(cardSwitch)
-    expect(rowSwitch.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(within(rows()[0]).getByRole('switch', { name: '启用自动触发' }))
+    expect(sender().value).toBe('a@corp')
+    expect(savedTriggers(await save()).map((entry) => entry.enabled)).toEqual([false, true])
   })
 
   test('保存后服务器给新条目补了 id，仍停在刚才编辑的那一条', async () => {
@@ -372,7 +373,7 @@ describe('多条触发条件之间切换编辑', () => {
 describe('保存后会怎样', () => {
   test('列表和说明都写成人能看懂的排程', async () => {
     await open({ trigger: { v: 2, triggers: [schedule('a')] } })
-    expect(within(rows()[0]).getByText(/周一/).textContent).toBe(
+    expect(within(rows()[0]).getByText(/^每周 周一.*标准时间/).textContent).toBe(
       '每周 周一 9:00 AM（中国标准时间）'
     )
     expect(screen.getByTestId('when-after-save').textContent).toBe(
@@ -408,14 +409,14 @@ describe('保存授权', () => {
 
   test('只改联网档位，其余授权原样带回', async () => {
     await open({ tool_policy: policy })
-    fireEvent.click(screen.getAllByRole('button', { name: /^联网: / })[1])
+    pickOption('联网', '仅允许白名单域名')
     expect((await save()).tool_policy).toEqual({ ...policy, grant_web: 'gated' })
   })
 
   test('刚收回的授权，配置还没重新读到时接着改别的授权，也不会被写回去', async () => {
     await open({ tool_policy: { ...policy, grant_web: 'open' } })
     vi.spyOn(client, 'invalidateQueries').mockResolvedValue()
-    fireEvent.click(screen.getAllByRole('button', { name: /^联网: / })[0])
+    pickOption('联网', '关闭')
     expect((await save()).tool_policy).toMatchObject({ grant_web: 'off' })
     await waitFor(() => expect(document.querySelector('[data-settings-unsaved]')).toBeNull())
     fireEvent.change(screen.getByDisplayValue('corp.com'), { target: { value: 'mail.com' } })
@@ -587,12 +588,9 @@ describe('启用开关拨动即生效', () => {
     await open({
       tool_policy: { v: 1, grant_sessions: 'own', grant_web: 'open', allowed_tools: ['email_get'] }
     })
-    const web = (index: number): void => {
-      fireEvent.click(screen.getAllByRole('button', { name: /^联网: / })[index])
-    }
     fireEvent.click(toggle())
     await waitFor(() => expect(toasts()).toContain('已停用「审批助手」'))
-    web(0)
+    pickOption('联网', '关闭')
     await save()
     await waitFor(() => expect(document.querySelector('[data-settings-unsaved]')).toBeNull())
     let finish = (): void => {}
@@ -622,7 +620,7 @@ describe('启用开关拨动即生效', () => {
     )
     fireEvent.click(toggle())
     await waitFor(() => expect(api.report.setConfig).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getAllByRole('button', { name: /^联网: / })[0])
+    pickOption('联网', '关闭')
     await save()
     await waitFor(() => expect(document.querySelector('[data-settings-unsaved]')).toBeNull())
     expect(toggle().getAttribute('aria-checked')).toBe('false')

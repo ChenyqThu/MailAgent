@@ -9,13 +9,13 @@ import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
 import { OverflowMenu } from '@shared/components/ui/OverflowMenu'
 import { SegmentedControl } from '@shared/components/ui/segmented'
+import { Switch } from '@shared/components/ui/switch'
 import { cn } from '@shared/lib/cn'
 import { navEntry, navigateToNavEntry } from '@shared/navigation/registry'
 import { toastInfo } from '@shared/state/toast'
 
 import { AgentAvatar } from '../AgentAvatar'
 import { OFFICIAL_ASSISTANT_AVATAR } from '../agentAvatarIdentity'
-import { Switch } from '../primitives'
 import { useAgentRunning } from '../reportRuns'
 import { MAIN_ASSISTANT_SEED } from '../shared'
 import type { StartOptions } from '../useRunNowWithFeedback'
@@ -123,10 +123,9 @@ export function TeamMemberBar({
         <label className="ml-1 flex shrink-0 items-center gap-1.5 text-aux text-ink-fg-2">
           {t('palette.commands.agentEnable')}
           <Switch
-            size="sm"
-            on={member.cfg?.enabled ?? false}
-            ariaLabel={t('agents.config.enable')}
-            onChange={toggle}
+            checked={member.cfg?.enabled ?? false}
+            aria-label={t('agents.config.enable')}
+            onCheckedChange={toggle}
           />
         </label>
       )}
