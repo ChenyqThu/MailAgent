@@ -43,8 +43,6 @@ const LABELS: Record<string, string> = {
   FEISHU_APP_SECRET: '飞书 App Secret',
   ALERT_FEISHU_WEBHOOK_URL: '告警 Webhook URL',
   ALERT_FEISHU_WEBHOOK_SECRET: '告警签名密钥',
-  STATS_REPORT_TOKEN: '看板上报 token',
-  DASHBOARD_PASSWORD: '看板登录密码',
   DAVMAIL_POC_CIPHER_KEY: 'DavMail Cipher Key',
   DAVMAIL_CIPHER_KEY: 'DavMail Cipher Key',
   TAVILY_API_KEY: 'Tavily API Key',

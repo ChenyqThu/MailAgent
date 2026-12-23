@@ -390,7 +390,6 @@ def test_service_start_reconciles_account_before_spawning_workers(
     svc.keep_alive = None
     svc.alerter = None
     svc.redis_consumer = None
-    svc.stats_reporter = None
     svc.davmail_watchdog = None
     svc.fanout_worker = SimpleNamespace(run=AsyncMock(), stop=MagicMock(), stats={})
     svc.job_worker = None

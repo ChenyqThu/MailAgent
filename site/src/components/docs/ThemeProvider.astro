@@ -1,0 +1,23 @@
+---
+/**
+ * 首次绘制前定好底色和日夜。首页没有夜间，所以这里默认也是日间，
+ * 只有访客自己按过月亮才换。
+ */
+import Palette from '../shared/Palette.astro'
+import { getLocale } from '../../lib/i18n'
+import { NIGHT_KEY } from './night'
+
+const share = new URL(`/og/${getLocale(Astro.url)}.jpg`, Astro.site).href
+---
+
+<meta property="og:image" content={share} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<Palette />
+<script is:inline define:vars={{ NIGHT_KEY }}>
+  let night = false
+  try {
+    night = localStorage.getItem(NIGHT_KEY) === '1'
+  } catch {}
+  document.documentElement.dataset.theme = night ? 'dark' : 'light'
+</script>

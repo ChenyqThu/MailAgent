@@ -1,83 +1,73 @@
 ---
-/**
- * Download — centered .dl block: eyebrow · h2 · lede · CTAs (macOS and Windows
- * installers on the latest GitHub Release, plus the source) · 3-step install
- * grid · note. Installer names carry the version, so both platform buttons
- * land on the latest release page rather than a fixed asset URL.
- */
-import Icon from './Icon.astro'
+/** 下载按钮和下面那行说明，首屏和最后一屏共用。手机上装不了桌面应用，换成复制链接。 */
+import type { CollectionEntry } from 'astro:content'
+import { RELEASES } from './links'
 
-interface Step {
-  kicker?: string
-  title?: string
-  body?: string
-}
 interface Props {
-  eyebrow?: string
-  title?: string
-  body?: string
-  ctaPrimary?: string
-  ctaWin?: string
-  ctaGhost?: string
-  steps?: Step[]
-  note?: string
+  hero: CollectionEntry<'landing'>['data']['hero']
 }
-
-const { eyebrow, title, body, ctaPrimary, ctaWin, ctaGhost, steps = [], note } = Astro.props
-
-const RELEASES = 'https://github.com/ChenyqThu/MailAgent/releases/latest'
-const REPO = 'https://github.com/ChenyqThu/MailAgent/'
+const { hero } = Astro.props
 ---
 
-<section class="section" id="download">
-  <div class="wrap">
-    <div class="dl reveal">
-      {eyebrow && <span class="eyebrow" style="justify-content:center">{eyebrow}</span>}
-      {title && <h2 style="margin-top:18px">{title}</h2>}
-      {body && <p>{body}</p>}
+<div class="cta">
+  <a class="pill desktop" href={RELEASES}>
+    <span class="on-mac">{hero.mac}</span><span class="on-windows">{hero.win}</span>
+  </a>
+  <button type="button" class="pill phone" data-link={RELEASES} data-copied={hero.copied}>
+    {hero.copyLink}
+  </button>
+  <p>
+    <span class="desktop"
+      ><span class="on-mac">{hero.macExtra}</span><span class="on-windows">{hero.winExtra}</span></span
+    >
+    <span class="phone">{hero.phoneExtra}</span>
+  </p>
+</div>
 
-      <div class="dl-cta">
-        {
-          ctaPrimary && (
-            <a class="btn btn--primary btn--lg" href={RELEASES} target="_blank" rel="noopener">
-              <Icon name="apple" />
-              <span>{ctaPrimary}</span>
-            </a>
-          )
-        }
-        {
-          ctaWin && (
-            <a class="btn btn--primary btn--lg" href={RELEASES} target="_blank" rel="noopener">
-              <Icon name="windows" />
-              <span>{ctaWin}</span>
-            </a>
-          )
-        }
-        {
-          ctaGhost && (
-            <a class="btn btn--ghost btn--lg" href={REPO} target="_blank" rel="noopener">
-              <Icon name="github" />
-              <span>{ctaGhost}</span>
-            </a>
-          )
-        }
-      </div>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-link]')) {
+    button.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(button.dataset.link!)
+      button.textContent = button.dataset.copied!
+    })
+  }
+</script>
 
-      {
-        steps.length > 0 && (
-          <div class="dl-steps">
-            {steps.map((s) => (
-              <div class="dl-step">
-                {s.kicker && <div class="sn">{s.kicker}</div>}
-                {s.title && <b>{s.title}</b>}
-                {s.body && <p>{s.body}</p>}
-              </div>
-            ))}
-          </div>
-        )
-      }
-
-      {note && <div class="dl-note">{note}</div>}
-    </div>
-  </div>
-</section>
+<style>
+  .cta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+  }
+  .cta p {
+    max-width: min(17em, 22vw);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .on-windows,
+  .phone,
+  :global(.windows) .on-mac {
+    display: none;
+  }
+  :global(.windows) .on-windows {
+    display: inline;
+  }
+  @media (max-width: 640px) {
+    .cta p {
+      max-width: none;
+    }
+  }
+  @media (hover: none) and (pointer: coarse) and (max-width: 640px) {
+    .cta .desktop {
+      display: none;
+    }
+    .cta .phone {
+      display: inline-flex;
+    }
+    /* 说明单独一行：按钮点完文字变长，下面的内容不用挪 */
+    .cta p {
+      width: 100%;
+    }
+  }
+</style>

@@ -1,0 +1,76 @@
+---
+/** 跟着滚动走的那一个助手，点一下换装。减少动效或没有脚本时不出现，由各屏的 Perch 代替。 */
+import type { CollectionEntry } from 'astro:content'
+
+interface Props {
+  agent: CollectionEntry<'landing'>['data']['agent']
+}
+const { agent } = Astro.props
+---
+
+<button type="button" class="agent" data-agent aria-label={agent.label}>
+  <span class="body" data-body></span>
+</button>
+<p class="tip" data-tip data-names={JSON.stringify(agent.names)} aria-hidden="true">{agent.tip}</p>
+
+<script>
+  import './wardrobe'
+</script>
+
+<style>
+  .agent {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    border-radius: 50%;
+    visibility: hidden;
+    will-change: transform;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :global(.follow) .agent {
+    visibility: visible;
+  }
+  .agent:focus-visible {
+    outline-width: 4px;
+  }
+  .body {
+    position: absolute;
+    inset: 0;
+  }
+  .tip {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 5;
+    padding: 5px 14px 6px;
+    border-radius: 99px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    box-shadow: 0 8px 20px -8px rgb(40 12 0 / 0.4);
+    pointer-events: none;
+    opacity: 0;
+    scale: 0.86;
+    transition:
+      opacity 0.2s,
+      scale 0.35s var(--ease-out);
+  }
+  .tip[data-on],
+  .agent:focus-visible + .tip {
+    opacity: 1;
+    scale: 1;
+  }
+  @media (hover: hover) {
+    .agent:hover + .tip {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+  .agent + .tip[data-away] {
+    opacity: 0;
+  }
+</style>

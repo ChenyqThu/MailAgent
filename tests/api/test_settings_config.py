@@ -466,7 +466,7 @@ def test_env_snapshot_shape_and_redaction(
     env_file.write_text(
         "USER_EMAIL=owner@example.com\n"  # managed, non-secret → plaintext
         "NOTION_TOKEN=secret-token-DO-NOT-LEAK\n"  # managed secret → '***'
-        "DASHBOARD_PASSWORD=\n"  # managed secret, empty → ''
+        "MAILAGENT_CLI_API_KEY=\n"  # managed secret, empty → ''
         # codex r4 [HIGH] — credential-bearing URLs: managed (returned) but
         # redacted, so the embedded token / password never crosses the wire.
         "ALERT_FEISHU_WEBHOOK_URL=https://open.feishu.cn/hook/feishu-token-DO-NOT-LEAK\n"
@@ -489,7 +489,7 @@ def test_env_snapshot_shape_and_redaction(
     # values: non-secret plaintext, secret redacted, empty secret '', unmanaged absent.
     assert data["values"]["USER_EMAIL"] == "owner@example.com"
     assert data["values"]["NOTION_TOKEN"] == "***"
-    assert data["values"]["DASHBOARD_PASSWORD"] == ""
+    assert data["values"]["MAILAGENT_CLI_API_KEY"] == ""
     assert "SOME_UNMANAGED_KEY" not in data["values"]
     # codex r4 [HIGH] — credential URLs returned but redacted to '***'.
     assert data["values"]["ALERT_FEISHU_WEBHOOK_URL"] == "***"
@@ -520,14 +520,14 @@ def test_env_snapshot_missing_file_graceful(
 def test_env_snapshot_managed_secret_keys_match_ts() -> None:
     """受管 / secret key 数量与 TS SSoT 对齐（防漂移：env-keys.ts 改了这里也要改）。"""
     snap = settings_router._build_env_snapshot()
-    # SECRET_ENV_KEYS in env-keys.ts has exactly 15 entries (codex r4 [HIGH]
+    # SECRET_ENV_KEYS in env-keys.ts has exactly 13 entries (codex r4 [HIGH]
     # added ALERT_FEISHU_WEBHOOK_URL + REDIS_URL; KOS Settings added
     # KOS_OAUTH_CLIENT_SECRET — gbrain OAuth secret written by IntegrationsTab;
     # Web search added TAVILY_API_KEY — Tavily search key written by IntegrationsTab;
     # issue #64's MAILAGENT_BULK_CLIENT_SECRET was TS-only until the parity gate
     # caught it). 这个手写数字只是粗筛 —— 真正的两侧对账在
     # tests/config/test_managed_env_keys_parity.py（集合相等，不是计数）。
-    assert len(snap["secretKeys"]) == 15
+    assert len(snap["secretKeys"]) == 13
     # KOS OAuth secret: MANAGED (writable from Settings) but SECRET (redacted on read).
     assert "KOS_OAUTH_CLIENT_SECRET" in snap["secretKeys"]
     assert "KOS_OAUTH_CLIENT_SECRET" in snap["managedKeys"]

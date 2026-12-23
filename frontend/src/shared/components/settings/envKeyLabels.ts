@@ -12,7 +12,6 @@ const CALENDAR = 'settings.sync.calendar.title'
 const FEISHU = 'settings.notifications.feishu.title'
 const ALERT = 'settings.notifications.alert.title'
 const KOS = 'settings.integrations.kos.title'
-const STATS = 'settings.integrations.stats.title'
 const PROJECT_PROGRESS = 'settings.restart.names.projectProgress'
 
 export const ENV_KEY_LABELS: Readonly<Record<string, string>> = {
@@ -33,7 +32,6 @@ export const ENV_KEY_LABELS: Readonly<Record<string, string>> = {
   CALENDAR_SYNC_MODE: CALENDAR,
   CF_AUDIENCE: 'settings.remote.audience.label',
   CF_TEAM_DOMAIN: 'settings.remote.url.teamLabel',
-  DASHBOARD_PASSWORD: 'settings.integrations.dashboard.password.label',
   DAVMAIL_ARCHIVE_SENT: 'settings.accounts.davmail.archiveSent.label',
   DAVMAIL_CALDAV_PORT: 'settings.accounts.davmail.caldavPort.label',
   DAVMAIL_DRAFTS_FOLDER: 'settings.accounts.davmail.draftsFolder.label',
@@ -109,9 +107,6 @@ export const ENV_KEY_LABELS: Readonly<Record<string, string>> = {
   REDIS_EVENTS_ENABLED: 'settings.realtime.redis.title',
   REDIS_URL: 'settings.realtime.redis.title',
   REVERSE_SYNC_INTERVAL: 'settings.sync.reverseInterval.label',
-  STATS_REPORT_INTERVAL: 'settings.advanced.stats.interval.label',
-  STATS_REPORT_TOKEN: STATS,
-  STATS_REPORT_URL: STATS,
   SYNC_DATE_MODE: 'settings.sync.window.title',
   SYNC_FOLDERS: 'settings.folder.section.title',
   SYNC_LOOKBACK_DAYS: 'settings.sync.lookbackDays.label',

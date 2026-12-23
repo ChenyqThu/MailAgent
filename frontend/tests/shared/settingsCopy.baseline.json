@@ -14,7 +14,6 @@
   "helpNeedsPeriod settings.advanced.outbox.poll.helper",
   "helpNeedsPeriod settings.advanced.sse.host.helper",
   "helpNeedsPeriod settings.advanced.sse.port.helper",
-  "helpNeedsPeriod settings.advanced.stats.interval.helper",
   "helpNeedsPeriod settings.ai.apiBase.helper",
   "helpNeedsPeriod settings.ai.apiKey.helper",
   "helpNeedsPeriod settings.ai.cache.enabled.helper",
@@ -30,11 +29,7 @@
   "helpNeedsPeriod settings.ai.translateModel.helper",
   "helpNeedsPeriod settings.integrations.cli.apiKey.helper",
   "helpNeedsPeriod settings.integrations.cli.helper",
-  "helpNeedsPeriod settings.integrations.dashboard.password.helper",
   "helpNeedsPeriod settings.integrations.kos.helper",
-  "helpNeedsPeriod settings.integrations.stats.helper",
-  "helpNeedsPeriod settings.integrations.stats.token.helper",
-  "helpNeedsPeriod settings.integrations.stats.url.helper",
   "helpNeedsPeriod settings.notifications.alert.enabled.helper",
   "helpNeedsPeriod settings.notifications.alert.helper",
   "helpNeedsPeriod settings.notifications.alert.levels.options.critical.helper",
@@ -99,7 +94,6 @@
   "titleHasUnit settings.accounts.calendar.reminderLead.label",
   "titleHasUnit settings.accounts.davmail.folderSizeLimit.label",
   "titleHasUnit settings.advanced.outbox.poll.label",
-  "titleHasUnit settings.advanced.stats.interval.label",
   "titleHasUnit settings.folder.window.maxMessages.label",
   "titleHasUnit settings.standingRules.window.label"
 ]

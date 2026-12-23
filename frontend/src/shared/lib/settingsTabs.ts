@@ -43,7 +43,6 @@ export const SETTINGS_ANCHORS = {
   mailNotify: 'settings-notifications-mail',
   meetingNotify: 'settings-notifications-meeting',
   attachmentOcr: 'settings-integrations-attachment-ocr',
-  statsReport: 'settings-integrations-stats',
   cliKey: 'settings-integrations-cli-key',
   keepAlive: 'settings-realtime-keep-alive',
   logLevel: 'settings-realtime-log-level',

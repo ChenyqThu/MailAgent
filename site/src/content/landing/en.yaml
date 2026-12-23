@@ -1,283 +1,232 @@
-# ═══════════════════════════════════════════════════════════════════════
-# Landing copy — English. Read by components/landing/LandingPage.astro via
-# getEntry('landing','en'). Shape: content.config.ts. Mirrors zh-CN.yaml
-# section by section; every claim must be checkable against the code,
-# release notes or docs/reference.
-# ═══════════════════════════════════════════════════════════════════════
-
+# Landing copy. Headlines are the assistant talking; body text is someone else describing it.
+# Words that appear inside the product UI follow the product's language files.
 seo:
-  title: MailAgent — A personal AI workspace that starts with your email
-  description: >-
-    MailAgent is a local-first desktop workspace. Email, calendar, matters, people and files
-    in one place, with a team of named, bounded AI agents handling the routine — every step
-    traceable to its source. For macOS and Windows.
+  title: MailAgent, a desktop assistant that reads your mail first
+  description: It goes through your mail, Teams and calendar, drafts the easy replies and saves the tricky ones for you. For macOS and Windows, open source.
 
 nav:
-  links:
-    - { label: Today, href: '#today' }
-    - { label: Matters, href: '#matters' }
-    - { label: Team, href: '#team' }
-    - { label: Trust, href: '#trust' }
-    - { label: Connect, href: '#connect' }
-    - { label: FAQ, href: '#faq' }
-  download: Download
+  bound: Will it go rogue?
+  guide: Guide
+
+# The assistant that follows the scroll. names are the product's ready-made looks
+agent:
+  label: The assistant. Click to change its look
+  tip: Click me, I'll change
+  names:
+    orangeCircle: Orange circle
+    purpleGhost: Purple ghost
+    tealCloud: Teal cloud
+    yellowHexagon: Yellow hexagon
+    pinkOctopus: Pink octopus
+    greenSquare: Green square
+    redTriangle: Red triangle
+    blueCircle: Blue circle
+    orangePebble: Orange pebble
 
 hero:
-  pill: A personal AI workspace
-  pillTag: v3
-  title: Hand off the routine. Keep the judgment.
-  titleEm: Keep the judgment.
-  sub: >-
-    Email, calendar, matters, people and files, gathered into one workspace on your own machine.
-    A team of named agents, each with clear limits, reads, follows up, drafts and files — and
-    only what needs your decision reaches you. Every step traces back to its source.
-  ctaPrimary: Download MailAgent
-  ctaGhost: See how it works
-  meta:
-    - { text: Local-first · your data stays on device }
-    - { text: macOS · Windows }
-    - { text: 18 model providers }
-    - { text: Open source · GPL-3.0 }
+  title: [Morning., I started, without you.]
+  sub: While you were getting coffee, MailAgent went through your mail, your Teams chats and today's calendar. That pricing email has a reply written and just needs you to hit send. Two other things it wasn't sure about, so it kept them for you.
+  mac: Download for Mac
+  win: Download for Windows
+  macExtra: On Windows too. Open source, and it runs on your own AI model key.
+  winExtra: On macOS too. Open source, and it runs on your own AI model key.
+  copyLink: Copy download link
+  copied: Copied. Open it on your computer
+  phoneExtra: It won't run on a phone, sorry.
+  notes:
+    - { from: Mail · Nora Pike, text: "What's the final unit price?" }
+    - { from: Teams · Design, text: "Can we move the review to Thursday?" }
+    - { from: Calendar · 2 PM, text: Contract call with Nora }
 
-strip:
-  label: Once an email lands
-  items:
-    - Triaged
-    - Summarized
-    - Reply drafted
-    - Linked to a matter
-    - Sender on file
-    - Searchable
-
-today:
-  eyebrow: Today
-  title: Every day begins on one page.
-  titleEm: one page
-  lede: >-
-    Today gathers what needs you: approvals waiting on a decision, the day's meetings, replies
-    you owe, matters coming due, and whatever your agents just finished. One read, and the
-    shape of the day is clear.
-  points:
-    - title: More than yes or no
-      body: Approve it as proposed, edit the parameters before approving, or answer in a sentence — a refusal goes back to the agent with your reason attached.
-    - title: Replies, grouped by thread
-      body: One row per thread, collapsed by default. Mark a thread as needing no reply and it stays quiet — until someone writes again.
-    - title: One bell for everything
-      body: The notification center collects agent results, pending approvals, matter alerts and system warnings. Snooze, mark handled, or jump straight to the source.
-
-triage:
-  eyebrow: Triage
-  title: Read the moment it arrives.
-  titleEm: the moment it arrives
-  lede: >-
-    Not batch clean-up after the fact — every email is processed as it lands. Category, priority,
-    a one-line summary and the next step are written into each message as structured fields,
-    so the list tells you what to open first.
-  points:
-    - title: Judgments as fields, not prose
-      body: The model returns structured fields, rendered natively — checkable, and markable as reviewed. Define your own categories and it follows them.
-    - title: A reply, already drafted
-      body: For mail that needs an answer, a draft is waiting in context. Change a line or send it as is — sending always waits for you.
-    - title: Search that finds it
-      body: A local full-text index covers bodies and attachments, with CJK substring matching and field syntax. When you can't name what you're after, hand it to AI search — both run on the same engine.
-
-matters:
-  eyebrow: Matters
-  title: One piece of work, start to finish, in one place.
-  titleEm: in one place
-  lede: >-
-    Emails are clues; the work is what you're actually moving forward. A matter keeps the
-    background and goal, action items, stakeholders, threads, meetings and files on one page.
-    A follow-up agent keeps watch — but it only proposes. You decide what's written.
-  points:
-    - title: Action items an agent can take
-      body: Each item has its own run state and report. When the agent needs an answer from you, it stops and asks instead of spinning.
-    - title: Follow-up that only proposes
-      body: The follow-up agent wakes on a schedule, a new email or a meeting's end, gathers evidence and suggests updates. You accept or decline each one.
-    - title: Progress, kept apart from the log
-      body: Progress tells the story of the work; the activity log records who changed what. You read a narrative, not a ledger.
-
-people:
-  eyebrow: People & Time
-  title: People and time are context, too.
-  titleEm: context, too
-  lede: >-
-    Contacts builds a profile for everyone you correspond or meet with, merging addresses into
-    people. The calendar layers mailbox events, matter deadlines and agent schedules into one
-    view. Your agents know who you work with, and when you're free.
-  points:
-    - title: Profiles with sources
-      body: An AI profile notes what you discuss and what you've built together, each sentence footnoted back to the email. Identity changes arrive as suggestions and apply only once accepted.
-    - title: Reporting lines at a glance
-      body: Set a manager and the profile shows reports and peers; compose with their manager on cc in one step.
-    - title: Three sources, one calendar
-      body: Mailbox events, matter deadlines and agent schedules, each toggleable. Drag to reschedule with five seconds to undo; conflicts are flagged.
-
-library:
-  eyebrow: Library
-  title: Your files, legible to your agents.
-  titleEm: legible to your agents
-  lede: >-
-    Email attachments, chat attachments, documents your agents write, and folders you mount
-    from disk form one file tree. Files stay where they are; the index holds only metadata.
-    Download the semantic model once, and search runs entirely on your machine.
-  points:
-    - title: Mount without moving
-      body: Mount any folder as read-only or writable. Unmount it, and not a single file on disk is touched.
-    - title: A snapshot with every write
-      body: Text files keep their history — compare or roll back at any time.
-    - title: Write limits, enforced by the server
-      body: Custom agents write only to Agent docs; unattended runs may only append. Overwrite, move and delete all go through approval. Library is available on macOS.
-
-team:
-  eyebrow: Team
-  title: A team, each member with a name.
-  titleEm: with a name
-  lede: >-
-    Your main agent has its own name and face, alongside members with distinct jobs — the daily
-    report, meeting prep, matter follow-up. They wake on the rules you set and act within the
-    capabilities you grant; every run leaves a complete record.
-  points:
-    - title: You decide when they wake
-      body: On a schedule, a new email, a specific thread, a calendar change, or hours before a meeting — triggers stack, and each can be switched on or off.
-    - title: Capabilities, granted by card
-      body: Mail, calendar, library, web, external services — grant them card by card, and narrow down to single tools when you need to.
-    - title: Every run reads as a conversation
-      body: Trigger, reasoning, tool calls and output, laid out in order. Runs that produce a report open straight to the full text.
-    - title: Group chat (Labs)
-      body: Put several members in one group and let them pick up where the others leave off. Each group keeps its own budget and usage ledger.
-
-reports:
-  eyebrow: Reports
-  title: A morning report you can actually finish.
-  titleEm: actually finish
-  lede: >-
-    The report agent looks back over your mail and matters and writes a structured report: what
-    was handled, what still needs you, what moved forward. Daily, weekly and monthly, from one engine.
-  points:
-    - title: Numbers computed by code
-      body: Totals, unread, urgent, handled — every statistic and trend is computed deterministically and matches the database. None of it is estimated by a model.
-    - title: Every email links back
-      body: Each email a report mentions links to the message itself; daily, weekly and monthly reports also summarize your matters.
-    - title: Scheduling by picking
-      body: Pick the hour, pick the weekday. If a slot is missed, it runs once when the app starts that day.
-
-chat:
-  eyebrow: AI chat
-  title: Ask about the email, or the whole matter.
-  titleEm: the whole matter
-  lede: >-
-    Summon the main agent from anywhere. It brings the email, matter or file in front of you
-    into the conversation, searches, reads and compares on its own, and cites what it found.
-  points:
-    - title: Your choice of model
-      body: Metadata for 480 models across 18 providers, refreshed daily from the cloud. Each conversation remembers its own model and reasoning effort.
-    - title: Call on it with @
-      body: Mention an email, a matter, a file or a custom agent. A mentioned agent takes the task and finishes it in its own sub-conversation.
-    - title: Long conversations, remembered
-      body: Context usage is always visible; near the limit it compacts into a summary, and the full history stays. Keep typing mid-answer — your messages queue.
-
-trust:
-  eyebrow: Limits & trust
-  title: You draw the lines.
-  titleEm: draw the lines
-  lede: >-
-    Letting an agent act for you starts with knowing it won't overstep. MailAgent builds its
-    limits into the structure, not into a prompt.
-  points:
-    - title: A setting for every tool
-      body: No approval needed, needs approval, or disabled — set per tool. Frequent, reversible actions like drafting, flagging and archiving need no approval by default; the rest need approval.
-    - title: Sending mail always asks
-      body: Sending email, running commands, installing skills and changing agents always ask, and that can't be lowered. The only exception for sending is a recipient allowlist you set yourself.
-    - title: The card shows what will happen
-      body: Recipients, subject and changes on an approval card are generated by the server from the real payload, not paraphrased from the model.
-    - title: Write scope, enforced by the server
-      body: Which folders and files an agent may write is decided by the backend, not by the agent. Unattended runs may only append.
-    - title: Numbers filled in by code
-      body: Statistics, links and email IDs in a report are filled in deterministically. IDs the model supplies are checked, and invented ones are dropped.
-    - title: Your data stays on your machine
-      body: Mail, indexes and files live on your computer. Only the model provider you configure sees the portion it's asked to process.
-
-connect:
-  eyebrow: Beyond the desktop
-  title: Away from the desk, the same limits hold.
-  titleEm: the same limits hold
-  lede: >-
-    Chat with it in Feishu, check Today from a phone browser, let it look things up in Notion,
-    Jira or GitHub, or hand your inbox to an agent of your own. Wherever it runs, approvals and
-    permissions still apply.
+deck:
+  rail: [Today, Tasks, Mail, Teams, Matters, Calendar]
+  headBoth: '{ready} ready, {asks} waiting on your call'
+  headAsks: '{asks} waiting on your call'
+  headReady: '{ready} ready for you'
+  headNone: Nothing needs you
+  section: Needs me
+  recommended: Suggested
+  aside: Set aside
+  edit: Edit
+  edited: Edited
+  sources: Sources
+  draft: Draft
+  queued: Queued
+  seconds: sends in {n}s
+  undo: Undo
+  sent: 'Sent: email to Nora Pike'
+  unsent: 'Undone: nothing was sent'
+  chose: Chose "{label}"
+  setAside: Set aside
+  hint: 'Drag the card: right for "{label}", left to set it aside'
+  emptyTitle: Nothing is waiting
+  emptyHint: 3 handled today. New decision cards show up here
+  again: Play it again
   cards:
-    - title: External services (Labs)
-      body: Connect 16 services over MCP, including Notion, Jira, Confluence, Slack, GitHub, Linear and Figma. Authorize in the browser; credentials are encrypted on your machine.
-    - title: Feishu chat
-      body: The same assistant and memory in a Feishu direct message. Actions that need approval arrive as button cards — one tap to allow. Uses a persistent connection; no public address needed.
-    - title: Remote web
-      body: Host your own web entry point to read mail, Today and reports on the go. Features that depend on local services, such as Library and group chat, stay on the desktop.
-    - title: Your own agent
-      body: Issue scoped access keys and call mail reading, search, reports and calendar over REST or MCP. Write and send actions require explicit confirmation.
+    - kind: send
+      chip: Send draft
+      meta: Spring supplier contract · Reply written · 3 min ago
+      title: 'Reply to Nora: price and lead time'
+      body: "Nora: What's the final unit price? Can you get back to me today?"
+      to: To Nora Pike
+      subject: 'Re: Spring quote'
+      text: |-
+        Hi Nora,
+        It's still $18 a unit, four weeks lead time. I'll send the signed copy this afternoon.
+      options: [Send, Drop this draft]
+    - kind: start
+      chip: Suggestion
+      meta: From a meeting · Today 2 PM
+      title: Your call with Nora has two loose ends from last time
+      body: Payment terms and the penalty clause both ended at "let's pick this up later". Want me to put them on one page for the call?
+      sources:
+        - { icon: calendar, text: Last call · December 10 }
+        - { icon: mail, text: "Nora: let's pick up payment terms next time" }
+      options: [Hand to assistant, I'll do it, No need]
+    - kind: answer
+      chip: Question
+      meta: Design review · Waiting for an answer
+      title: They want the review on Thursday afternoon. You have a checkup then
+      body: I looked around and everyone's free Friday morning. What should I tell the design team?
+      sources:
+        - { icon: teams, text: Teams · Design }
+        - { icon: calendar, text: Thursday 3 PM · Checkup }
+      options: [Move to Friday, Keep Thursday]
 
-download:
-  eyebrow: Get MailAgent
-  title: Hand it the routine.
-  body: A local-first desktop app with public source. Download, connect your mailbox, choose a model — and it starts with the next email.
-  ctaPrimary: Download for macOS
-  ctaWin: Download for Windows
-  ctaGhost: View source on GitHub
-  steps:
-    - { kicker: STEP 01, title: Install, body: 'Get the latest installer from GitHub Releases: .dmg for macOS, .exe for Windows.' }
-    - { kicker: STEP 02, title: Connect your mailbox, body: 'Pick a mail backend in the first-run wizard: DavMail, or local Outlook on Windows. Notion is optional, with one-click authorization.' }
-    - { kicker: STEP 03, title: Choose a model, body: 'Add your own model provider key, switch on the agents you want, and it starts with the next email.' }
-  note: macOS 12+ (Apple silicon) · Windows x64 · Bring your own model key · Your mail and files stay on your machine
+mail:
+  time: '09:20'
+  title: [Nora's chasing that quote., I moved her to the top.]
+  body: It reads every message as it comes in and works out what they want, how soon, and whether you even need to reply. The industry newsletter? It read that too. You didn't miss anything.
+  inbox: Inbox
+  sort: { date: Date, importance: Importance }
+  levels: { critical: Critical, important: Important, normal: Normal, low: Low }
+  letter: |-
+    The contract looks fine on my side. The price is the only thing left.
+    What's the final unit price? Can you get back to me today? My boss wants it first thing tomorrow.
+  summaryLabel: Summary
+  summary: Nora needs the final unit price before the end of today. You last quoted $18.
+  replyLabel: Suggested reply
+  reply: |-
+    Hi Nora,
+    It's still $18 a unit, four weeks lead time. I'll send the signed copy this afternoon.
+  rows:
+    - { from: Nora Pike, initials: NP, subject: Spring quote, text: What's the final unit price?, at: '08:47', level: critical, action: Reply needed }
+    - { from: Theo Marsh, initials: TM, subject: Homepage v2, text: 'Moved the button down, like you said', at: '08:31', level: important, action: Review needed }
+    - { from: HR, initials: HR, subject: Checkup on Thursday, text: 'No breakfast, and be there by 8:30', at: '09:05', level: normal, action: FYI }
+    - { from: Packaging Weekly, initials: PW, subject: 'Issue 51: paper is up again', text: Plus freight rates and two trade shows, at: '09:12', level: low, action: FYI }
+    - { from: Cloud Drive, initials: CD, subject: 3 files expire soon, text: Sign in to keep them longer, at: '08:20', level: low, action: FYI }
 
-faq:
-  eyebrow: FAQ
-  title: A few more questions
-  items:
-    - q: Where does my email go?
-      a: >-
-        Mail, the search index and your files live in a local database on your computer, read and
-        written directly by the app. Content is sent only to the model provider you configure, and
-        only when AI processing needs it. The Notion mirror, Feishu and external services are all
-        optional — switched off, nothing flows to them.
-    - q: Will it send mail or delete things on its own?
-      a: >-
-        No. Every tool has an approval setting. Sending mail, running commands, installing skills and
-        changing agents always ask, and sending is only exempt for a recipient allowlist you set
-        yourself. Reversible actions like drafting, flagging and archiving need no approval by default;
-        you can switch any of them to “Needs approval”.
-    - q: Which models does it support?
-      a: >-
-        It ships model metadata for 18 providers, including Anthropic, OpenAI, Google, DeepSeek,
-        Mistral, xAI, Qwen, Kimi and Zhipu, and connects to OpenRouter or any OpenAI-compatible
-        service. You use your own keys and pay the provider directly.
-    - q: Do I need Notion?
-      a: >-
-        No. The local database is the source of truth for email bodies and attachments; Notion is an
-        optional mirror. If you want it, authorize it in one click from Settings.
-    - q: How does the Windows version differ from macOS?
-      a: >-
-        On Windows, MailAgent can send, receive and sync through your locally installed Outlook, with
-        no DavMail required; the calendar isn't available in that mode yet. Library is currently
-        macOS-only.
-    - q: What kind of project is this?
-      a: >-
-        MailAgent is a personal open-source project, built for people who spend their days in email.
-        The source is public on GitHub under GPL-3.0 — read it, file an issue, or run your own copy.
+matter:
+  time: '11:00'
+  title: [That contract was everywhere., I put it on one page.]
+  body: Half of it was in email, the other half in Teams, and the call isn't until two. It pulls everything onto one page and notes who's holding things up.
+  name: Spring supplier contract
+  state: Price is settled. Payment terms are the last piece.
+  dueLabel: Due
+  due: December 26
+  waitingLabel: Waiting on
+  waiting: Nora, 3 days
+  groups: { mine: Needs me, others: Waiting on others }
+  mine: 'Reply to Nora: price and lead time'
+  others: Nora to confirm payment terms
+  recent: Recent progress
+  scraps:
+    - { icon: mail, source: Mail · Nora Pike, text: I have to ask finance about payment terms. Let's pick this up next time., entry: Nora is asking finance about payment terms, when: Friday }
+    - { icon: teams, source: Teams · Legal, text: 'Use last year''s penalty clause, I checked it.', entry: 'Legal: use last year''s penalty clause', when: Yesterday }
+    - { icon: calendar, source: Calendar · 2 PM, text: 'Contract call with Nora, online, 45 min', entry: Contract call with Nora, when: 2 PM }
+
+task:
+  time: '14:00'
+  title: ["Three quotes to compare?", Leave it with me.]
+  body: That one line is all it needs. It digs through the emails and attachments, and you can look in or stop it any time. You get a document back that says which email each number came from.
+  placeholder: Write a task, press Enter to hand it over
+  hand: Hand over
+  name: Compare the three box quotes
+  byAgent: With the assistant
+  running: In progress
+  done: Done
+  groups:
+    - name: Needs me
+      items:
+        - { text: Tell Theo if homepage v2 works, note: Website refresh }
+    - name: Waiting on others
+      items:
+        - { text: Nora to confirm payment terms, note: Spring supplier contract · Waiting on Nora }
+        - { text: Box measurements from design, note: Spring launch · Waiting on Theo }
+  steps: Steps
+  stop: Stop
+  stopped: Stopped.
+  resume: Continue
+  plan: [Find the three quote emails, Open the attachments and note price and lead time, Put them in one table, Mark where each number came from]
+  doc:
+    title: Box quotes, side by side
+    head: [Supplier, Price, Lead time, Source]
+    rows:
+      - [Northgate, $0.46, 12 days, 'Email, December 16']
+      - [Greenleaf, $0.41, 20 days, 'quote.pdf, page 2']
+      - [Bayside, $0.43, 15 days, 'Email, December 17']
+    note: Greenleaf is cheapest, but takes 8 days longer than Northgate.
+
+bound:
+  time: '17:30'
+  title: [I'm not sending, anything, without you.]
+  body: Reading, drafting and filing can all be undone, so it just gets on with them. Before it sends mail, moves a meeting or runs a command on your computer, it stops and waits for you. The setting below doesn't change that. Only an exception you've made yourself does.
+  ask: How much do you trust it?
+  careful: { name: Careful, says: "Fair enough. I'll check in more." }
+  proactive: { name: Proactive, says: "Great. I'll stop bugging you about small stuff." }
+  try: Don't believe it? Drag "Send mail" to the left.
+  tryTouch: Don't believe it? Tap "Send mail".
+  lanes: { do: I just do it, ask: I ask first, skip: I leave it }
+  moves:
+    - { text: 'Read mail and Teams, look things up', careful: do }
+    - { text: Put to-dos on your list, careful: ask }
+    - { text: Write up finished tasks, careful: ask }
+    - { text: Flag and archive mail, careful: ask }
+    - { text: Draft the easy replies, careful: skip }
+    - { text: Tick off what you've answered, careful: skip }
+  always:
+    - { text: Send mail or Teams messages, says: "Nope. Once it's out, it's out. You click it." }
+    - { text: 'Move meetings, answer invites', says: "That's other people's time too. You decide." }
+    - { text: Run commands on your computer, says: "A command? I might slip. Take a look first." }
+    - { text: Press submit on a web page, says: "Submit means submit. You go first." }
+    - { text: Hand things to an outside AI, says: "If a stranger's reading it, you should too." }
+
+night:
+  time: '22:00'
+  title: [It's ten., I'll leave you alone.]
+  body: During quiet hours it stops sending you notifications. Your mail and attachments stay on this computer. We don't have a copy.
+  honest: 'One thing you should know: it needs an AI model to read a message, and at that moment the text goes to the provider you picked. Which provider, and whose key, is up to you.'
+  quiet: { label: Quiet hours, helper: No proactive notifications in this window., from: '22:00', to: '08:00' }
+
+morning:
+  time: '08:00'
+  title: [So…, "see you tomorrow?"]
+  body: Install it, connect your mailbox, and it starts with whatever you haven't answered in the last seven days.
+  icons: Oh, and I can change my look. Pick me an outfit?
+
+# Same options as the agent avatar picker in the product
+looks:
+  style: Style
+  styles: { plush: Plush, flat: Flat }
+  shape: Shape
+  shapes:
+    circle: Circle
+    pebble: Pebble
+    squircle: Rounded square
+    capsule: Capsule
+    triangle: Triangle
+    hexagon: Hexagon
+    cloud: Cloud
+    droplet: Droplet
+    square: Square
+    diamond: Diamond
+    pentagon: Pentagon
+    ghost: Ghost
+    jellyfish: Jellyfish
+    octopus: Octopus
+  color: Color
+  colors: { orange: Orange, red: Red, pink: Pink, purple: Purple, blue: Blue, teal: Teal, green: Green, yellow: Yellow, brown: Brown, gray: Gray, white: Cream }
 
 footer:
-  tagline: A personal AI workspace that starts with your email. Local-first, bounded, traceable.
-  cols:
-    - heading: Product
-      links:
-        - { label: Today, href: '#today' }
-        - { label: Matters, href: '#matters' }
-        - { label: Team, href: '#team' }
-        - { label: Limits & trust, href: '#trust' }
-    - heading: Resources
-      links:
-        - { label: Guide, href: '/en/101/overview/' }
-        - { label: Download, href: '#download' }
-        - { label: GitHub, href: 'https://github.com/ChenyqThu/MailAgent/' }
-        - { label: Releases, href: 'https://github.com/ChenyqThu/MailAgent/releases' }
-  copyright: © 2026 MailAgent · GPL-3.0
-  built: Local-first
+  license: Open source, GPL-3.0
+  sample: The people, emails and prices on this page are made up.

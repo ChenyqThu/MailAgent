@@ -1,0 +1,13 @@
+---
+/** 每屏的时间。滚进来时从上一屏的时间走到这一屏，读屏软件只读最终的那个。 */
+interface Props {
+  time: string
+  after: string
+}
+const { time, after } = Astro.props
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))
+const from = minutes(after)
+const to = minutes(time) + (minutes(time) < from ? 24 * 60 : 0)
+---
+
+<time datetime={time}><span class="sr">{time}</span><span aria-hidden="true" data-clock={`${from} ${to}`}>{time}</span></time>
