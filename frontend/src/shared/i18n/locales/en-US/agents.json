@@ -583,7 +583,7 @@
       "promptAppendNote": "The default prompt already pins the rules that every suggestion cites mail evidence and that identity fields may only be proposed, never written directly; an addendum cannot override that. Empty = default only.",
       "orgFrame": "Org frame",
       "orgFrameHint": "Company and department hierarchy; separate levels with ` / `, put anything outside the frame after a pipe",
-      "orgFramePlaceholder": "# Companies\nTP-Link System | tp-link.com.hk | HQ\nTP-Link | tp-link.com, omadanetworks.com\n\n# Department frame\nEBG / ENBU / Product\nCommercial R&D / Systems",
+      "orgFramePlaceholder": "# Companies\nExample Group | group.example.com | HQ\nExample Tech | example.com, example.org\n\n# Department frame\nProduct / Hardware / Planning\nR&D / Systems",
       "orgFrameNote": "Empty = no constraint: the governance agent still proposes, it just stops judging what is off-frame. Once set, suggestions landing outside it carry an “Off-frame” mark so you can extend the frame before adopting.",
       "tools": "Injected tools · {count}",
       "queueNote": "Suggestions from this agent queue up under Contacts → the “Agent” pill in the list header, and its run history lives there too.",

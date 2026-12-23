@@ -583,7 +583,7 @@
       "promptAppendNote": "默认提示词已经钉死「每条建议必须带邮件证据、身份字段只能提议不能直写」的纪律，追加段不会覆盖它。留空 = 只用默认。",
       "orgFrame": "组织架构框架",
       "orgFrameHint": "公司与部门的层级；用 ` / ` 分隔层级，框架外的信息写在竖线后",
-      "orgFramePlaceholder": "# 公司\nTP-Link System | tp-link.com.hk | 总部\nTP-Link | tp-link.com, omadanetworks.com\n\n# 部门框架\nEBG / ENBU / 产品部\n商用产品研发处 / 系统部",
+      "orgFramePlaceholder": "# 公司\n示例集团 | group.example.com | 总部\n示例科技 | example.com, example.org\n\n# 部门框架\n产品中心 / 硬件产品线 / 产品部\n研发中心 / 系统部",
       "orgFrameNote": "留空 = 不约束：治理 Agent 照常提建议，只是不再判断「框架外」。填了之后，落在框架外的建议值会带一个「框架外」标记，你可以先补框架再采纳。",
       "tools": "注入的工具 · {count} 件",
       "queueNote": "这个 Agent 产出的建议在 通讯录 → 列表头「Agent」胶囊里排队等确认；它的运行历史也在那儿。",
