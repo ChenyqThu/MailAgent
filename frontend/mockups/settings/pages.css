@@ -41,6 +41,7 @@
   flex: none;
   display: grid;
   place-items: center;
+  color: var(--fg3);
   width: 32px;
   height: 32px;
   border-radius: 10px;
@@ -48,7 +49,7 @@
   box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.06);
 }
 .node.on {
-  color: var(--accent);
+  color: var(--fg);
 }
 .wire {
   position: relative;
@@ -63,7 +64,7 @@
   inset: -5px auto auto 11px;
   width: 1.5px;
   height: 11px;
-  background: var(--crit);
+  background: var(--fg2);
 }
 .dotm {
   position: absolute;
@@ -71,7 +72,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--fg2);
   opacity: 0;
 }
 .run .dotm {
@@ -109,7 +110,7 @@
 @keyframes spread { from { gap: 3px; } }
 .tabsv { display: flex; gap: 4px; align-items: flex-end; }
 .tabsv i { width: 34px; height: 22px; border-radius: 7px 7px 3px 3px; background: var(--canvas); box-shadow: 0 0 0 1px var(--line); }
-.tabsv i:last-child { border-bottom: 2px solid var(--accent); }
+.tabsv i:last-child { border-bottom: 2px solid var(--fg); }
 .run .tabsv i:last-child { animation: tabin 0.6s var(--ease) 0.2s both; }
 @keyframes tabin { from { width: 0; opacity: 0; } }
 .lvl { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 112px; padding: 3px; border-radius: 10px; background: var(--sel); font-size: 12px; text-align: center; line-height: 24px; }

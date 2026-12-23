@@ -43,9 +43,10 @@ const INTRO = {
   'realtime/remote': ['globe', 'smartphone > *lock > app-window', '出门在外时，用手机或别的电脑的浏览器打开这台 Mac 上的 MailAgent。', '远程 手机 cloudflare 外网 浏览器'],
   'labs/labs': ['flask-conical', 'flask-conical > *bot', '还没定型的功能。以后可能会改，也可能会去掉。', '实验 beta']
 }
+// 运维先给结论，开头只放一句话，不放图
 const OPSI = {
-  sync: ['activity', 'mail > *activity > notebook-text', '邮件、Teams 和 Notion 之间有没有卡住。红点的那几项需要处理，点左边可以直接跳过去。'],
-  ai: ['chart-no-axes-column', 'message-square > *cpu > chart-no-axes-column', 'AI 处理了多少内容、用了多少 token、有没有失败，以及知识库收进了多少邮件。']
+  sync: '邮件、Teams 和 Notion 之间有没有卡住。红点的几项需要处理。',
+  ai: 'AI 处理了多少内容、用了多少 token、有没有失败，以及知识库收进了多少邮件。'
 }
 
 // 按现状调整原型里的分页
@@ -86,9 +87,9 @@ const intro = (key, title, [icon, art, text]) => {
     return (REPEAT.has(key) ? html.replace(/<p class="xs f3" style="margin:-2px 0 6px">.*?<\/p>/, '') : html).replace(/<h1>.*?<\/h1>/, () => intro(key, P.settings.label(S.id.settings), INTRO[key]))
   }
   const title = P.settings.title
-  P.settings.title = () => { const f = sfind(S.id.settings); return f.conn || f.prov ? title() : `<span class="f3">${f.s.name}</span>` }
+  P.settings.title = () => { const f = sfind(S.id.settings); return f.conn || f.prov ? title() : `<span class="f3">${f.s.name}</span><span class="crumb" hidden> › ${f.sub[1]}</span>` }
   const om = P.ops.main
-  P.ops.main = () => om().replace(/(<div class="pg wide">)/, () => '<div class="pg wide">' + intro('ops/' + S.id.ops, P.ops.label(S.id.ops), OPSI[S.id.ops]))
+  P.ops.main = () => om().replace(/(<div class="pg wide">)/, () => `<div class="pg wide"><div class="intro"><div class="grow"><h1>${P.ops.label(S.id.ops)}</h1><p>${OPSI[S.id.ops]}</p></div></div>`)
   P.ops.title = () => '<span class="s f3">更新于 15:52</span>'
 }
 

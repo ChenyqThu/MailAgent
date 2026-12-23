@@ -20,4 +20,9 @@ document.addEventListener('pointerover', (e) => {
   s.dataset.hot = 1; s.classList.remove('run'); void s.offsetWidth; s.classList.add('run')
   s.closest('.intro').addEventListener('pointerleave', () => delete s.dataset.hot, { once: true })
 })
+// 大标题滚出去以后，操作条补上子页名
+document.addEventListener('scroll', () => {
+  const h = document.querySelector('#main h1'), c = document.querySelector('.crumb')
+  if (h && c) c.hidden = h.getBoundingClientRect().bottom > c.parentElement.getBoundingClientRect().bottom
+}, true)
 go('settings', decodeURIComponent(location.hash.slice(1)) || 'ai/rules')
