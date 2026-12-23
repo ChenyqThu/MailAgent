@@ -24,7 +24,7 @@ import { useMailApi } from '@shared/hooks/useMailApi'
 import { cn } from '@shared/lib/cn'
 import { SETTINGS_ANCHORS } from '@shared/lib/settingsTabs'
 import { authExpiryLevel } from '@shared/lib/davmailThresholds'
-import { authExpiryLabel } from '@shared/components/davmail/reauthUi'
+import { authExpiryLabel, formatAuthTime } from '@shared/components/davmail/reauthUi'
 import { TriangleAlert } from '@shared/components/icons'
 import { Button } from '@shared/components/ui/button'
 import { HoverTip } from '@shared/components/ui/HoverTip'
@@ -200,13 +200,14 @@ function AuthExpiry({
   className,
   children
 }: {
-  expiresAt: string | undefined
+  expiresAt: string | null
   className: string | undefined
   children: React.ReactNode
 }): React.ReactElement {
+  const { t } = useTranslation()
   const text = <span className={className}>{children}</span>
   return expiresAt ? (
-    <HoverTip asChild text={expiresAt}>
+    <HoverTip asChild text={t('admin.davmail.expiresAt', { time: expiresAt })}>
       {text}
     </HoverTip>
   ) : (
@@ -218,7 +219,7 @@ function AuthExpiry({
  *  由租户策略决定（默认 30 天），快到期时也可以在这里提前续。数据与 FolderSizeLimitStatus
  *  同一条 davmailHealth 查询。 */
 function DavMailAuthRow(): React.ReactElement {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const api = useMailApi()
   const openReauth = useDavMailReauthStore((s) => s.openDialog)
   const { data } = useQuery({
@@ -237,7 +238,7 @@ function DavMailAuthRow(): React.ReactElement {
         // 数据没到之前不出到期行：先闪一句「未记录」再变成天数会让人误以为没记录。
         data ? (
           <AuthExpiry
-            expiresAt={data.auth_expires_at ?? undefined}
+            expiresAt={formatAuthTime(data.auth_expires_at, i18n.language)}
             className={
               level === 'critical' ? 'text-fail' : level === 'warning' ? 'text-warn' : undefined
             }
