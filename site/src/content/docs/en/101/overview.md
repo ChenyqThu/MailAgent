@@ -34,6 +34,7 @@ MailAgent is a single desktop App with sync and AI built in—no separate Python
 | **Notification center** | A persistent panel for pending approvals, agent results, and system alerts, with a badge on the bell icon. | [Notification center](/en/101/notifications/) |
 | **Connectors** (MCP) | Bring external services such as Notion, Jira, or GitHub into the conversation, or hand inbox capabilities to your own agent. | [Connectors](/en/101/connectors/) |
 | **Feishu chat** | Talk to the main agent in a Feishu direct message and approve actions with a button. | [Feishu chat](/en/101/feishu/) |
+| **iPhone app** | Read mail, calendar and Teams on your phone, send the replies it has written, and ask the assistant. Scan one code to connect it to your computer. It's a beta for now. | [On your iPhone](/en/101/phone/) |
 
 > Most capabilities work out of the box or are one toggle away. Model access, Notion, and Feishu need your own key or authorization before they turn on.
 
@@ -51,6 +52,7 @@ MailAgent is a single desktop App with sync and AI built in—no separate Python
 |---|---|
 | macOS | 12 (Monterey) or later, **Apple Silicon** (M-series). |
 | Windows | Windows 10 / 11, x64. |
+| iPhone (optional) | iOS 26 or later, with 6.0.0 or later on your computer. |
 | Mailbox | A corporate Exchange / Microsoft 365 mailbox (bridged via DavMail), or a signed-in classic Outlook on Windows; macOS can also use a local Mail.app account. |
 | Model access | Bring your own API key for a model provider (pick from several built-in official templates), or point at a self-hosted OpenAI/Anthropic-compatible relay. |
 | Notion (optional) | Not required—sync, search, AI classification, matters, contacts, and the library all run locally. A Notion workspace is only needed if you want an additional mirror there, and one-click authorization sets it up. |

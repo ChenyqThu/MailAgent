@@ -15,7 +15,7 @@ interface Props {
 const { matter } = Astro.props
 ---
 
-<section class="scene matter" data-scene="matter" data-ground="noon" data-matter>
+<section class="scene matter" id="matter" data-scene="matter" data-ground="noon" data-matter>
   {/* 面板、文字、纸片各自钉住。外面不能再套一层 sticky：它会自成一层，助手就夹不进面板后面了 */}
   <div class="wrap columns">
     <div class="column" data-stick>

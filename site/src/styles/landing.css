@@ -116,6 +116,9 @@ img {
 [data-ground='deep'] {
   background: var(--deep);
 }
+[data-ground='dusk'] {
+  background: var(--dusk);
+}
 [data-ground='night'] {
   background: var(--night);
 }

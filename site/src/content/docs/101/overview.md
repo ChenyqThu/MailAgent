@@ -34,6 +34,7 @@ MailAgent 是一体化的桌面 App，内置完整的同步与 AI 服务——�
 | **通知中心** | 持久化的通知面板：审批待办、Agent 结果、系统告警集中在一处。 | [通知中心](/101/notifications/) |
 | **外部连接**（MCP） | 把 Notion、Jira、GitHub 等外部服务接进对话，或把收件箱能力交给你自己的 Agent。 | [外部连接](/101/connectors/) |
 | **飞书对话** | 在飞书私聊里和主 Agent 对话，按钮直接完成审批。 | [飞书](/101/feishu/) |
+| **iPhone 应用** | 离开座位时在手机上看邮件、日历和 Teams，发写好的回信，问助手；扫一次码连上电脑，目前是测试版。 | [在 iPhone 上用](/101/phone/) |
 
 > 大多数能力默认可用或一步开启；模型服务、Notion、飞书等需要你自己的密钥或授权才会启用。
 
@@ -51,6 +52,7 @@ MailAgent 是一体化的桌面 App，内置完整的同步与 AI 服务——�
 |---|---|
 | macOS | 12（Monterey）及以上，**Apple 芯片**（M 系列）。 |
 | Windows | Windows 10 / 11，x64。 |
+| iPhone（可选） | iOS 26 及以上，电脑上装 6.0.0 或更新的版本。 |
 | 邮箱 | 企业 Exchange / Microsoft 365（DavMail 桥接），或 Windows 上已登录的经典版 Outlook；macOS 也可以用本机 Mail.app 账户。 |
 | 模型服务 | 自带一个模型服务商的 API Key（内置多家官方模板任选其一），或自建 OpenAI / Anthropic 兼容中转。 |
 | Notion（可选） | 不填也能用：同步、搜索、AI 分类、事项、通讯录、资料库全部在本地运行。想额外镜像一份到 Notion，一键授权即可。 |

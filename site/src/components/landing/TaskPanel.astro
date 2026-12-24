@@ -10,17 +10,24 @@ interface Props {
   task: CollectionEntry<'landing'>['data']['task']
 }
 const { task } = Astro.props
+const counter = (n: number) =>
+  task.counter.replace('{n}', String(n)).replace('{total}', String(task.plan.length))
 const strings = { running: task.running, done: task.done, stop: task.stop, resume: task.resume, stopped: task.stopped }
 ---
 
 <div class="card panel" data-panel data-task data-state="done" data-doc="full" data-strings={JSON.stringify(strings)}>
   <div class="list" data-list>
     <p class="write"><span data-write data-text={task.name}>{task.placeholder}</span><b data-hand>{task.hand}</b></p>
+    <div class="views" aria-hidden="true">
+      <p>{task.filters.map((name, i) => <span class:list={{ on: i === 0 }}>{name}</span>)}</p>
+      <span>{task.grouping}<Icon name="chevron" /></span>
+    </div>
     <div class="group" data-new>
       <h4 data-group>{task.done}</h4>
       <p class="row mine" data-mine>
         <i class="mark"></i>
-        <span>{task.name}<small>{task.byAgent}</small></span>
+        <span>{task.name}<small>{task.source}</small></span>
+        <i class="who bot"></i>
       </p>
     </div>
     {
@@ -34,6 +41,7 @@ const strings = { running: task.running, done: task.done, stop: task.stop, resum
                 {item.text}
                 <small>{item.note}</small>
               </span>
+              <i class="who">{task.me}</i>
             </p>
           ))}
         </div>
@@ -43,20 +51,22 @@ const strings = { running: task.running, done: task.done, stop: task.stop, resum
   <div class="detail" data-detail>
     <h3>{task.name}</h3>
     <div class="bar">
-      <p role="status" data-status>{task.byAgent}</p>
+      <p role="status" data-status>{task.source} · {task.byAgent}</p>
       <button type="button" data-stop hidden>{task.stop}</button>
     </div>
     <h4>{task.steps}</h4>
     <ol>
       {
-        task.plan.map((step) => (
+        task.plan.map((step, i) => (
           <li data-step data-state="done">
             <i class="mark" />
             {step}
+            <small>{counter(i + 1)}</small>
           </li>
         ))
       }
     </ol>
+    <p class="say" aria-hidden="true">{task.say}<Icon name="up" /></p>
   </div>
   <figure class="doc" data-sheet>
     <figcaption><Icon name="doc" />{task.doc.title}</figcaption>
@@ -138,6 +148,61 @@ const strings = { running: task.running, done: task.done, stop: task.stop, resum
     font-weight: 500;
     color: var(--ui-fg-3);
   }
+  .views {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--ui-fg-2);
+    white-space: nowrap;
+  }
+  .views p {
+    display: flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--ui-fill);
+  }
+  .views p span {
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+  .views .on {
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--ui-line);
+    font-weight: 500;
+    color: var(--ui-fg);
+  }
+  .views > span {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    overflow: hidden;
+  }
+  .who {
+    flex: none;
+    display: grid;
+    place-items: center;
+    align-self: center;
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--ui-fill);
+    box-shadow: 0 0 0 1px var(--ui-line);
+    font-size: 10px;
+    font-style: normal;
+    color: var(--ui-fg-2);
+  }
+  /* 助手的小头像：身体色加两只眼睛 */
+  .who.bot {
+    background:
+      linear-gradient(#fff 0 0) 9px 6px / 2.5px 5px no-repeat,
+      linear-gradient(#fff 0 0) 14px 6px / 2.5px 5px no-repeat,
+      var(--worn);
+    box-shadow: none;
+  }
   .row {
     display: flex;
     gap: 11px;
@@ -213,6 +278,8 @@ const strings = { running: task.running, done: task.done, stop: task.stop, resum
 
   /* 下限略小于展开后的宽度：展开途中文字不会挤成一长条，把整页撑高 */
   .detail {
+    display: flex;
+    flex-direction: column;
     min-width: min(340px, 27vw);
     padding: 26px clamp(18px, 2.4vw, 34px);
   }
@@ -257,6 +324,29 @@ const strings = { running: task.running, done: task.done, stop: task.stop, resum
     display: flex;
     gap: 11px;
     transition: color 0.3s;
+  }
+  li small {
+    margin-left: auto;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--ui-fg-2);
+    white-space: nowrap;
+    visibility: hidden;
+  }
+  li[data-state='doing'] small {
+    visibility: visible;
+  }
+  .say {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 420px;
+    margin-top: auto;
+    padding: 9px 12px 9px 14px;
+    border-radius: 10px;
+    background: var(--ui-fill);
+    color: var(--ui-fg-3);
+    white-space: nowrap;
   }
   li[data-state='todo'] {
     color: var(--ui-fg-3);
@@ -350,7 +440,7 @@ const strings = { running: task.running, done: task.done, stop: task.stop, resum
       padding: 12px;
       border-right: 0;
     }
-    .panel:not([data-state='empty']) .group {
+    .panel:not([data-state='empty']) :is(.group, .views) {
       visibility: hidden;
     }
     .detail {

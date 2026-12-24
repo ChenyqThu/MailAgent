@@ -13,14 +13,24 @@ const { matter } = Astro.props
   <h3>{matter.name}</h3>
   <p class="state">{matter.state}</p>
   <p class="facts">
+    <span>{matter.goalLabel} <b>{matter.goal}</b></span>
     <span>{matter.dueLabel} <b>{matter.due}</b></span>
     <span class="holder" data-holder>{matter.waitingLabel} <b>{matter.waiting}</b></span>
+  </p>
+  <p class="panels">
+    {
+      matter.panels.map((panel) => (
+        <span>
+          {panel.name} {panel.count && <b>{panel.count}</b>}
+        </span>
+      ))
+    }
   </p>
   <h4>{matter.groups.mine} <i>1</i></h4>
   <p class="item"><i class="ring"></i>{matter.mine}</p>
   <h4>{matter.groups.others} <i>1</i></h4>
   <p class="item"><i class="ring"></i>{matter.others}</p>
-  <h4>{matter.recent}</h4>
+  <h4 class="log">{matter.recent}<span>{matter.addProgress}</span></h4>
   <ul>
     {
       matter.scraps.map((scrap) => (
@@ -67,8 +77,28 @@ const { matter } = Astro.props
     background: #fdf1ea;
     color: var(--ui-accent-hover);
   }
+  .panels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 18px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--ui-fg-1);
+  }
+  .panels b {
+    margin-left: 2px;
+    font-weight: 400;
+    color: var(--ui-fg-3);
+  }
+  .log {
+    display: flex;
+    justify-content: space-between;
+  }
+  .log span {
+    color: var(--ui-fg);
+  }
   h4 {
-    margin: 20px 0 4px;
+    margin: 16px 0 2px;
     font-size: 13px;
     font-weight: 500;
     color: var(--ui-fg-3);

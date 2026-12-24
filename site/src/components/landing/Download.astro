@@ -1,5 +1,5 @@
 ---
-/** 下载按钮和下面那行说明，首屏和最后一屏共用。手机上装不了桌面应用，换成复制链接。 */
+/** 下载按钮和下面那行说明，首屏和最后一屏共用。手机上装不了桌面应用，换成复制链接。iPhone 版在电脑上滚到手机那一屏扫码，在手机上直接去安装页。 */
 import type { CollectionEntry } from 'astro:content'
 import { RELEASES } from './links'
 
@@ -21,6 +21,8 @@ const { hero } = Astro.props
       ><span class="on-mac">{hero.macExtra}</span><span class="on-windows">{hero.winExtra}</span></span
     >
     <span class="phone">{hero.phoneExtra}</span>
+    <a class="desktop" href="#iphone">{hero.iphone}</a>
+    <a class="phone" href="/ios">{hero.iphone}</a>
   </p>
 </div>
 

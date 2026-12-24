@@ -2,7 +2,7 @@
  * 滚动：带着助手从这一屏走到下一屏，顺便推动视差和每屏的时间。
  *
  * 助手是 position: fixed 的，层级在各屏底色和内容之间，所以能从面板后面探出头。
- * 每一屏用 [data-perch] 标出它停在哪里、多大。滚到附近时它贴着面板走，
+ * 每一屏用 [data-perch] 标出它停在哪里、多大；标了 data-inside 的屏，它进到面板里面去。滚到附近时它贴着面板走，
  * 离开时先从面板下沿掉出来，再走到下一屏的停靠位。
  */
 import { agent } from './agent'
@@ -22,6 +22,8 @@ interface Stop {
   ceiling: number
   from: number
   to: number
+  /** 助手住在面板里面，不在后面 */
+  inside: boolean
 }
 interface Drift {
   el: HTMLElement
@@ -75,6 +77,7 @@ function measure() {
     const y = perch.y + perch.h / 2 - shift
     const pin = pinned ? box.h - doc(stick).h : 0
     /** 停靠位滚到屏幕的这个高度时，这一屏算看全了 */
+    const inside = 'inside' in el.dataset
     const rest = Number(el.dataset.rest ?? (narrow ? 0.42 : 0.34))
     return {
       name: el.dataset.scene!,
@@ -85,8 +88,10 @@ function measure() {
       size: perch.w,
       floor: Math.min(panel.y + panel.h - shift, box.y + box.h),
       ceiling: copy.y - shift,
-      from: (pinned ? box.y : y - vh * rest) - vh * 0.12,
-      to: pinned ? box.y + pin + vh * 0.12 : y - vh * 0.16,
+      from: inside ? panel.y - vh * 0.42 : (pinned ? box.y : y - vh * rest) - vh * 0.12,
+      // 住在里面的，等整个面板快滚走了才离开
+      to: inside ? panel.y + panel.h - vh * 0.5 : pinned ? box.y + pin + vh * 0.12 : y - vh * 0.16,
+      inside,
     }
   })
   // 两屏挨得太近时，留出至少四分之一屏给它走路
@@ -125,15 +130,16 @@ function place(s: number) {
   const perchY = (stop: Stop) => stop.y + clamp(s - stop.top, 0, stop.pin)
   const i = Math.max(0, stops.findIndex((stop) => s < stop.to))
   const b = stops[i]
-  if (s >= b.from) return { x: b.x, y: perchY(b) - s, size: b.size, name: b.name, walking: false }
+  if (s >= b.from) return { x: b.x, y: perchY(b) - s, size: b.size, name: b.name, walking: false, front: b.inside }
 
   const a = stops[i - 1]
   const t = (s - a.to) / (b.from - a.to)
   const aY = a.y + a.pin
-  const outY = Math.max(aY, a.floor + a.pin + Math.min(a.size, 200) * 0.42)
+  // 在面板里面时可能缩得很小，走在路上按平时的大小
+  const small = Math.min(a.inside ? Infinity : a.size, b.inside ? Infinity : b.size, narrow ? 96 : 210)
+  const outY = Math.max(aY, a.floor + a.pin + Math.min(Math.max(a.size, small), 200) * 0.42)
   // 前三分之一从面板下沿掉出来，后三分之二走到下一屏
   const y = t < 0.34 ? mix(aY, outY, smooth(t / 0.34)) : mix(outY, b.y, smooth((t - 0.34) / 0.66))
-  const small = Math.min(a.size, b.size, narrow ? 96 : 210)
   const mid = 0.5
   const scale =
     t < mid ? mix(a.size, small, smooth(clamp(t / 0.34, 0, 1))) : mix(small, b.size, smooth(clamp((t - 0.62) / 0.38, 0, 1)))
@@ -148,7 +154,20 @@ function place(s: number) {
     x = mix(a.x, b.x, smooth(clamp((y - start) / (end - start), 0, 1)))
   }
   const top = small * 0.3
-  return { x, y: clamp(y - s, top, vh - top), size: scale, name: b.name, walking: t < 0.86 }
+  return { x, y: clamp(y - s, top, vh - top), size: scale, name: b.name, walking: t < 0.86, front: t < 0.5 ? a.inside : b.inside && t > 0.58 }
+}
+
+/** 停靠位在同一屏里换了地方：不瞬移，跳过去 */
+let leap = { name: '', x: 0, y: 0, size: 0, begin: 0 }
+const LEAP_MS = 520
+export function hop(move: () => void) {
+  const before = stops.find((stop) => stop.name === current)
+  move()
+  if (calm || !stops.length) return
+  measure()
+  const after = stops.find((stop) => stop.name === current)
+  if (!before || !after) return
+  leap = { name: current, x: before.x - after.x, y: before.y - after.y, size: before.size - after.size, begin: performance.now() }
 }
 
 let size = 0
@@ -156,6 +175,7 @@ let at = { x: 0, y: 0, size: 0 }
 let lean = 0
 let last = 0
 let current = ''
+let front = false
 const tip = document.querySelector<HTMLElement>('[data-tip]')!
 const LAG = 54
 
@@ -165,11 +185,19 @@ function frame(now: number) {
   last = now
   const s = scrollY
   const want = place(s)
+  const t = clamp((now - leap.begin) / LEAP_MS, 0, 1)
+  if (t < 1 && !want.walking && want.name === leap.name) {
+    const left = (1 - t) ** 3
+    want.x += leap.x * left
+    want.y += leap.y * left - Math.sin(Math.PI * t) * Math.min(56, Math.hypot(leap.x, leap.y) * 0.2)
+    want.size += leap.size * left
+  }
   const ease = 1 - Math.exp(-dt / 62)
   const before = at.x
   at.x = mix(at.x, want.x, ease)
   // 滚得快时它会慢半拍，像被面板带着走；慢太多就和面板脱开了
-  at.y = clamp(mix(at.y, want.y, ease), want.y - LAG, want.y + LAG)
+  const lag = want.front && !want.walking ? want.size * 0.12 : LAG
+  at.y = clamp(mix(at.y, want.y, ease), want.y - lag, want.y + lag)
   at.size = mix(at.size, want.size, ease)
   lean = mix(lean, clamp((at.x - before) * 1.6, -16, 16), 0.18)
 
@@ -182,6 +210,12 @@ function frame(now: number) {
   tip.style.transform = `translate(${(fits ? at.x + reach : at.x - tip.offsetWidth / 2).toFixed(1)}px,${(at.y - at.size * (fits ? 0.44 : 0.36)).toFixed(1)}px)`
   tip.toggleAttribute('data-away', want.walking)
 
+  if (want.front !== front) {
+    front = want.front
+    agent.button.toggleAttribute('data-front', front)
+  }
+  const home = want.walking ? '' : want.name
+  if (home !== document.documentElement.dataset.at) document.documentElement.dataset.at = home
   if (!want.walking && want.name !== current) {
     current = want.name
     agent.enter(current)
