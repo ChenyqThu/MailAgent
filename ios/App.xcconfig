@@ -1,11 +1,10 @@
-// 个人设置（签名团队、服务器地址）放在 Local.xcconfig，不提交。
-MA_SERVER_HOST =
+// 签名团队放在 Local.xcconfig，不提交。
 #include? "Local.xcconfig"
 
 PRODUCT_BUNDLE_IDENTIFIER = ink.chenge.mailagent.ios
 PRODUCT_NAME = MailAgent
-MARKETING_VERSION = 0.2.0
-CURRENT_PROJECT_VERSION = 2
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 3
 IPHONEOS_DEPLOYMENT_TARGET = 26.0
 TARGETED_DEVICE_FAMILY = 1
 SUPPORTED_PLATFORMS = iphoneos iphonesimulator

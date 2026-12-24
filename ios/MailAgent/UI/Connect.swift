@@ -47,7 +47,6 @@ final class ConnectController: UIViewController {
     private func login() {
         let box = UIAlertController(title: "Mac 的访问地址", message: "就是在浏览器里打开 MailAgent 网页版用的域名。", preferredStyle: .alert)
         box.addTextField {
-            $0.text = (Bundle.main.object(forInfoDictionaryKey: "MAServerHost") as? String)?.trimmingCharacters(in: .whitespaces)
             $0.placeholder = "mail.example.com"
             $0.keyboardType = .URL
             $0.autocapitalizationType = .none

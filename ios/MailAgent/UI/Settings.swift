@@ -1,3 +1,4 @@
+import SafariServices
 import UIKit
 
 /// 设置。上面几项只管这台手机，「助手」那几项和 Mac 上是同一份。
@@ -69,7 +70,10 @@ final class SettingsController: UITableViewController {
             blocks.append(("助手", "和 Mac 上是同一份设置，在哪边改都一样。", rows))
         }
         let info = Bundle.main.infoDictionary ?? [:]
-        blocks.append((nil, nil, [Row(title: "版本", value: "\(info["CFBundleShortVersionString"] ?? "")（\(info["CFBundleVersion"] ?? "")）")]))
+        blocks.append((nil, nil, [
+            Row(title: "隐私政策") { SFSafariViewController(url: URL(string: "https://mailagent.chenge.ink/privacy/")!) },
+            Row(title: "版本", value: "\(info["CFBundleShortVersionString"] ?? "")（\(info["CFBundleVersion"] ?? "")）")
+        ]))
         tableView.reloadData()
     }
 
@@ -141,7 +145,8 @@ final class SettingsController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt path: IndexPath) {
         tableView.deselectRow(at: path, animated: true)
-        if let page = blocks[path.section].rows[path.row].open?() { navigationController?.pushViewController(page, animated: true) }
+        guard let page = blocks[path.section].rows[path.row].open?() else { return }
+        if page is SFSafariViewController { present(page, animated: true) } else { navigationController?.pushViewController(page, animated: true) }
     }
 }
 

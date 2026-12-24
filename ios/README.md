@@ -9,7 +9,7 @@ UIKit 写的真机小样，方案见 [docs/plans/ios-app](../docs/plans/ios-app/
 
 ## 装到手机
 
-1. 复制 `Local.example.xcconfig` 为 `Local.xcconfig`，填签名团队和远程访问的域名。这个文件不提交。
+1. 复制 `Local.example.xcconfig` 为 `Local.xcconfig`，填签名团队。这个文件不提交。
 2. 手机打开开发者模式，和 Mac 在同一个网络里。
 3. 编译并安装，手机编号用 `xcrun devicectl list devices` 查：
 

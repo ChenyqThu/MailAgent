@@ -22,9 +22,8 @@ xcrun swiftc -D DEBUG -swift-version 6 -default-isolation MainActor \
   -o $out/MacOS/MailAgent App/*.swift Core/*.swift Demo/*.swift UI/*.swift
 cp Demo/demo.json $out/Resources/
 xcrun actool Assets.xcassets --compile $out/Resources --platform macosx --ui-framework-family uikit --target-device ipad --minimum-deployment-target $os > /dev/null
-host=$(sed -n 's/^MA_SERVER_HOST *= *//p' $root/Local.xcconfig 2>/dev/null || true)
 sed -e 's/$(PRODUCT_MODULE_NAME)/MailAgent/;s/$(EXECUTABLE_NAME)/MailAgent/;s/$(PRODUCT_NAME)/MailAgent/;s/$(PRODUCT_BUNDLE_PACKAGE_TYPE)/APPL/' \
-  -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/ink.chenge.mailagent.ios.mac/;s/\$(MA_SERVER_HOST)/$host/;s/\$([A-Z_]*)/1/" Info.plist > $out/Info.plist
+  -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/ink.chenge.mailagent.ios.mac/;s/\$([A-Z_]*)/1/" Info.plist > $out/Info.plist
 # 桌面 App 已经占用 mailagent:// 链接，这里不能再登记
 plutil -remove CFBundleURLTypes $out/Info.plist
 plutil -replace UIDeviceFamily -json '[2]' $out/Info.plist
