@@ -5,6 +5,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from src.teams.db import TEAMS_SCHEMA_VERSION, TeamsDb, teams_db_for
 from src.teams.normalizer import normalize_message
 from src.teams.repository import TeamsRepository
@@ -626,3 +628,52 @@ def test_migration_backfill_ingested_watermark_and_large_nameless_roster(tmp_pat
     assert c_large["roster_known"] == 0
     assert c_large["roster_verified_at_ms"] is None
 
+
+
+def test_conversation_lookup_cost_does_not_scale_with_messages_times_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sync loop reads every conversation twice per cycle on the backend's event loop."""
+    repo = TeamsRepository(TeamsDb(str(tmp_path / "teams_store.db")))
+    _seed_account_and_conv(repo)
+    peer = "8:orgid:22222222-2222-2222-2222-222222222222"
+    repo.upsert_person_cache(
+        [{"mri": peer.upper(), "display_name": "Alice Chen"}]
+        + [{"mri": f"8:orgid:{i:036d}", "display_name": f"Person {i}"} for i in range(1000)]
+    )
+    repo.ingest_raw_messages(
+        CONV_ID,
+        ACCOUNT_ID,
+        SELF_MRI,
+        [
+            {
+                "id": str(1768920000000 + i),
+                "version": str(1768920000000 + i),
+                "conversationid": CONV_ID,
+                "from": peer,
+                "messagetype": "Text",
+                "content": f"message {i}",
+            }
+            for i in range(300)
+        ],
+    )
+
+    ticks = 0
+    connect = repo.db.connect
+
+    def counting_connect() -> sqlite3.Connection:
+        def tick() -> int:
+            nonlocal ticks
+            ticks += 1
+            return 0
+
+        conn = connect()
+        conn.set_progress_handler(tick, 1000)
+        return conn
+
+    monkeypatch.setattr(repo.db, "connect", counting_connect)
+    conv = repo.get_conversation(CONV_ID, ACCOUNT_ID)
+
+    assert conv is not None
+    assert conv["avatar_members"] == [{"mri": peer, "display_name": "Alice Chen"}]
+    assert ticks * 1000 < 200_000

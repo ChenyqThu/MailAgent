@@ -790,6 +790,8 @@ class TeamsRepository:
         )
         cids = [str(r["conversation_id"]) for r in rows]
 
+        # teams_person_cache.mri is stored lowercase; wrapping it in LOWER() would skip its
+        # primary key and scan the whole directory once per message.
         members_by_conv: dict[str, list[dict[str, Any]]] = {cid: [] for cid in cids}
         senders_by_conv: dict[str, list[dict[str, Any]]] = {cid: [] for cid in cids}
         for i in range(0, len(cids), _IN_CHUNK_SIZE):
@@ -800,7 +802,7 @@ class TeamsRepository:
                 SELECT tm.conversation_id, tm.mri,
                        COALESCE(NULLIF(tm.display_name, ''), NULLIF(pc.display_name, '')) AS name
                   FROM teams_conversation_member tm
-                  LEFT JOIN teams_person_cache pc ON LOWER(pc.mri) = LOWER(tm.mri)
+                  LEFT JOIN teams_person_cache pc ON pc.mri = LOWER(tm.mri)
                  WHERE tm.account_id = ? AND tm.conversation_id IN ({ph})
                  ORDER BY CASE WHEN COALESCE(NULLIF(tm.display_name, ''), NULLIF(pc.display_name, '')) IS NULL THEN 1 ELSE 0 END,
                           COALESCE(NULLIF(tm.display_name, ''), NULLIF(pc.display_name, ''), tm.mri) COLLATE NOCASE ASC
@@ -820,7 +822,7 @@ class TeamsRepository:
                        MAX(COALESCE(NULLIF(m.sender_name, ''), NULLIF(pc.display_name, ''))) AS name,
                        MAX(m.message_id) AS last_mid
                   FROM teams_message m
-                  LEFT JOIN teams_person_cache pc ON LOWER(pc.mri) = LOWER(m.sender_mri)
+                  LEFT JOIN teams_person_cache pc ON pc.mri = LOWER(m.sender_mri)
                  WHERE m.account_id = ? AND m.conversation_id IN ({ph})
                    AND m.is_from_me = 0
                    AND m.sender_mri IS NOT NULL
