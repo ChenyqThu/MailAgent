@@ -46,7 +46,7 @@ MailAgent 把邮件、日历、事项、联系人与资料收进同一台本机�
 
 桌面 App 内置后端服务，装好即可使用，之后在应用内自动更新。首次启动时，向导会引导你：
 
-1. **选择邮件后端**：DavMail（经 IMAP / SMTP / CalDAV 桥接 Exchange 与 Microsoft 365），或 Windows 上直接使用本机 Outlook（此模式暂不提供日历）；
+1. **选择邮件后端**：DavMail（经 IMAP / SMTP / CalDAV 桥接 Exchange 与 Microsoft 365），或 Windows 上直接使用本机 Outlook（Windows 版暂不提供日历）；
 2. **连接 Notion**（可选）：一键授权，自动复制数据库模板；
 3. **配置模型**：添加你自己的模型服务商与密钥。
 
