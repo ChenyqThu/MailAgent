@@ -144,19 +144,21 @@ final class BotView: UIView {
         art.sketch = sketch
     }
 
-    /// 导航栏和工具栏按钮用的图片，深浅色各一版。
+    /// 导航栏和工具栏按钮用的图片，深浅色各一版。`side` 是身体的直径，四周按最宽的章鱼和最高的水滴留了位置。
     static func image(_ side: CGFloat) -> UIImage {
-        let asset = UIImageAsset()
+        let asset = UIImageAsset(), format = UIGraphicsImageRendererFormat.default()
+        let body = CGRect(x: (side * 0.1).rounded(.up), y: (side * 0.18).rounded(.up), width: side, height: side)
         for style in [UIUserInterfaceStyle.light, .dark] {
-            let traits = UITraitCollection(userInterfaceStyle: style), box = CGRect(x: 0, y: 0, width: side, height: side)
-            let image = UIGraphicsImageRenderer(size: box.size).image { renderer in
+            // 不写明屏幕倍数，取回来的图片会按一倍算，尺寸变成两三倍
+            let traits = UITraitCollection { $0.userInterfaceStyle = style; $0.displayScale = format.scale }
+            let image = UIGraphicsImageRenderer(size: CGSize(width: body.maxX + body.minX, height: body.maxY + body.minY), format: format).image { renderer in
                 if let photo = Identity.shared.photo {
-                    UIBezierPath(roundedRect: box, cornerRadius: side * 0.28).addClip()
-                    return photo.draw(in: box)
+                    UIBezierPath(roundedRect: body, cornerRadius: side * 0.28).addClip()
+                    return photo.draw(in: body)
                 }
                 guard let sketch = BotEngine.shared.still(options(Identity.shared.look, .resting, side, Theme.canvas, traits, animated: false)) else { return }
                 let c = renderer.cgContext, pixels = Int(sketch.frame.width * c.ctm.a)
-                c.translateBy(x: sketch.frame.minX, y: sketch.frame.minY)
+                c.translateBy(x: body.minX + sketch.frame.minX, y: body.minY + sketch.frame.minY)
                 sketch.draw(in: c, side: sketch.frame.width, pixels: pixels) { BotTextures.now($0, pixels) }
             }
             asset.register(image, with: traits)
@@ -177,7 +179,8 @@ final class AskItem: UIBarButtonItem {
     required init?(coder: NSCoder) { fatalError() }
 
     @objc private func refresh() {
-        image = BotView.image(26)
+        // 图片宽过 32 点，系统就把圆按钮拉成胶囊
+        image = BotView.image(24)
         accessibilityLabel = "问\(Identity.shared.name)"
     }
 }
