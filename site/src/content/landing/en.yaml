@@ -2,10 +2,11 @@
 # Words that appear inside the product UI follow the product's language files.
 seo:
   title: MailAgent, a desktop assistant that reads your mail first
-  description: It goes through your mail, Teams and calendar, drafts the easy replies and saves the tricky ones for you. For macOS and Windows, open source.
+  description: It goes through your mail, Teams and calendar, drafts the easy replies and saves the tricky ones for you. For macOS and Windows, with an iPhone app for when you step out. Open source.
 
 nav:
   bound: Will it go rogue?
+  phone: iPhone
   guide: Guide
 
 # The assistant that follows the scroll. names are the product's ready-made looks
@@ -32,19 +33,35 @@ hero:
   winExtra: On macOS too. Open source, and it runs on your own AI model key.
   copyLink: Copy download link
   copied: Copied. Open it on your computer
-  phoneExtra: It won't run on a phone, sorry.
+  phoneExtra: Set it up on your computer first, then your phone has something to connect to.
+  iphone: Get the iPhone app
   notes:
     - { from: Mail · Nora Pike, text: "What's the final unit price?" }
     - { from: Teams · Design, text: "Can we move the review to Thursday?" }
     - { from: Calendar · 2 PM, text: Contract call with Nora }
 
 deck:
-  rail: [Today, Tasks, Mail, Teams, Matters, Calendar]
+  rail: [Today, Tasks, Mail, Teams, Matters, AI Chat, Calendar]
+  date: Tuesday, December 22
+  looked: Since yesterday 18:00, looked at 5 emails, 2 Teams chats and 1 of today's meetings
   headBoth: '{ready} ready, {asks} waiting on your call'
   headAsks: '{asks} waiting on your call'
   headReady: '{ready} ready for you'
   headNone: Nothing needs you
   section: Needs me
+  quickAdd: Quick add
+  open: Open matter
+  noAttachments: No attachments
+  note: Or write a note to the assistant, Enter to hand over
+  noted: 'Handed to the assistant: "{note}"'
+  more: '{n} more behind'
+  replies:
+    title: To reply
+    count: Last 7 days · 2 threads
+    actions: [Reply, Done, No reply needed]
+    rows:
+      - { text: Homepage v2, note: Review needed · received 29 min ago, from: Theo Marsh }
+      - { text: Quote validity, note: Decision needed · received 1 d ago, from: Greenleaf }
   recommended: Suggested
   aside: Set aside
   edit: Edit
@@ -58,14 +75,15 @@ deck:
   unsent: 'Undone: nothing was sent'
   chose: Chose "{label}"
   setAside: Set aside
-  hint: 'Drag the card: right for "{label}", left to set it aside'
+  hint: 'Drag the card: right to answer, left to set aside'
+  hintLeft: 'Drag the card: left to set aside'
   emptyTitle: Nothing is waiting
   emptyHint: 3 handled today. New decision cards show up here
   again: Play it again
   cards:
     - kind: send
-      chip: Send draft
-      meta: Spring supplier contract · Reply written · 3 min ago
+      chip: Send drafts
+      meta: Spring supplier contract · Reply written by the assistant · 3 min ago
       title: 'Reply to Nora: price and lead time'
       body: "Nora: What's the final unit price? Can you get back to me today?"
       to: To Nora Pike
@@ -73,19 +91,19 @@ deck:
       text: |-
         Hi Nora,
         It's still $18 a unit, four weeks lead time. I'll send the signed copy this afternoon.
-      options: [Send, Drop this draft]
+      options: [Send, Don't use this]
     - kind: start
-      chip: Suggestion
-      meta: From a meeting · Today 2 PM
+      chip: Start suggestion
+      meta: Assistant suggestion · from a meeting · Today 2 PM
       title: Your call with Nora has two loose ends from last time
       body: Payment terms and the penalty clause both ended at "let's pick this up later". Want me to put them on one page for the call?
       sources:
         - { icon: calendar, text: Last call · December 10 }
         - { icon: mail, text: "Nora: let's pick up payment terms next time" }
-      options: [Hand to assistant, I'll do it, No need]
+      options: [Hand to assistant, I'll do it, Not needed, Later]
     - kind: answer
-      chip: Question
-      meta: Design review · Waiting for an answer
+      chip: Answer a question
+      meta: Design review · Action item waiting on an answer
       title: They want the review on Thursday afternoon. You have a checkup then
       body: I looked around and everyone's free Friday morning. What should I tell the design team?
       sources:
@@ -98,8 +116,17 @@ mail:
   title: [Nora's chasing that quote., I moved her to the top.]
   body: It reads every message as it comes in and works out what they want, how soon, and whether you even need to reply. The industry newsletter? It read that too. You didn't miss anything.
   inbox: Inbox
+  compose: Compose
+  tabs: [Focused, Other]
+  count: 3 unread · 28 total
   sort: { date: Date, importance: Importance }
   levels: { critical: Critical, important: Important, normal: Normal, low: Low }
+  tools: { reply: Reply, linked: In matters }
+  belongs: This email belongs to
+  matter: Spring supplier contract
+  analysisLabel: AI analysis
+  replyActions: [Edit, Reply with this]
+  facts: { priority: Priority, action: Action }
   letter: |-
     The contract looks fine on my side. The price is the only thing left.
     What's the final unit price? Can you get back to me today? My boss wants it first thing tomorrow.
@@ -122,14 +149,18 @@ matter:
   body: Half of it was in email, the other half in Teams, and the call isn't until two. It pulls everything onto one page and notes who's holding things up.
   name: Spring supplier contract
   state: Price is settled. Payment terms are the last piece.
+  goalLabel: Goal
+  goal: Signed by month end
   dueLabel: Due
-  due: December 26
+  due: December 25
   waitingLabel: Waiting on
   waiting: Nora, 3 days
   groups: { mine: Needs me, others: Waiting on others }
   mine: 'Reply to Nora: price and lead time'
   others: Nora to confirm payment terms
+  panels: [{ name: Resources, count: 3 }, { name: Stakeholders, count: 2 }, { name: Progress, count: 6 }, { name: What the assistant should know }]
   recent: Recent progress
+  addProgress: Note progress
   scraps:
     - { icon: mail, source: Mail · Nora Pike, text: I have to ask finance about payment terms. Let's pick this up next time., entry: Nora is asking finance about payment terms, when: Friday }
     - { icon: teams, source: Teams · Legal, text: 'Use last year''s penalty clause, I checked it.', entry: 'Legal: use last year''s penalty clause', when: Yesterday }
@@ -141,6 +172,12 @@ task:
   body: That one line is all it needs. It digs through the emails and attachments, and you can look in or stop it any time. You get a document back that says which email each number came from.
   placeholder: Write a task, press Enter to hand it over
   hand: Hand over
+  filters: [All, Mine, "Assistant's"]
+  grouping: By status
+  me: Me
+  source: Added by you
+  counter: Step {n} of {total}
+  say: Tell the assistant something
   name: Compare the three box quotes
   byAgent: With the assistant
   running: In progress
@@ -191,12 +228,174 @@ bound:
     - { text: Press submit on a web page, says: "Submit means submit. You go first." }
     - { text: Hand things to an outside AI, says: "If a stranger's reading it, you should too." }
 
+# The demo inside the phone. The real app is Simplified Chinese only for now, and the page says so
+phone:
+  time: '18:40'
+  title: [Go home., I'll ride along.]
+  body: Take out your phone and there it is. The reply is written, so one tap sends it. When it isn't sure about something, you just pick an answer.
+  honest: The work still happens on your computer, so leave it on. Scan a code once and the two are connected, encrypted all the way.
+  try: This phone works. Tap around.
+  note: Shown here in English. The app itself is only in Simplified Chinese for now.
+  get:
+    scan: Scan it with your iPhone
+    needs: It's a TestFlight beta for iOS 26 or later. You'll need MailAgent 6.0.0 on your computer first.
+    button: Get the iPhone app
+    guide: How to connect it
+  app:
+    label: A working demo of the iPhone app. The content is made up
+    tabs: { today: Today, mail: Mail, teams: Teams, calendar: Calendar, search: Search }
+    date: Tue, December 22
+    brief: '{n} things need your call, and 1 email needs a reply.'
+    briefOne: 1 thing needs your call, and 1 email needs a reply.
+    briefClear: 1 email needs a reply.
+    cards:
+      - kind: send
+        label: Reply ready
+        wait: 9 min
+        title: 'Reply to Nora: 30/70 works'
+        why: Mail · To Nora Pike
+        body: |-
+          Hi Nora,
+
+          30 up front and 70 on delivery works for us. I'll have the contract signed and on its way tomorrow morning.
+        options: [{ text: Send, undo: Sends in 10 seconds }, { text: Don't send, undo: Won't be sent }]
+      - kind: answer
+        label: A question for you
+        wait: 28 min
+        title: The review moved to Friday morning. Should I remind everyone to bring samples?
+        why: Design review
+        options: [{ text: 'Yes, remind them', undo: 'Chose "Yes"' }, { text: "No, they'll remember", undo: 'Chose "No"' }]
+      - kind: start
+        label: Something I noticed
+        wait: 2 h
+        title: Greenleaf's quote ends on Friday
+        why: They're the cheapest of the three. Want me to write and ask if they'll hold it one more week?
+        options: [{ text: Hand over, undo: Handed to the assistant }, { text: Later, undo: I'll remind you later }, { text: Not needed, undo: Won't bring it up again }]
+    toReply: Emails to answer
+    toReplyNote: Review needed · 1 h
+    undo: Undo
+    ask: Ask the assistant…
+    back: Back
+    filters: { need: Needs me, all: All, unread: Unread, flagged: Flagged }
+    chatFilters: { need: To reply, all: All, unread: Unread }
+    mails:
+      - from: Nora Pike
+        at: '18:31'
+        subject: 'Re: Spring quote'
+        text: Does 30/70 work for payment? Finance is fine with it.
+        level: critical
+        action: Reply needed
+        flags: [need, unread]
+        summary: Payment terms are the last piece. Her finance team agreed to 30/70 and she's waiting for your OK.
+        lines: ["Price and lead time are both fine on my side.", "Does 30/70 work for payment? Finance is fine with it. If so, I'll look out for the signed copy tomorrow."]
+      - from: Theo Marsh
+        at: '17:38'
+        subject: Homepage v2
+        text: Button's moved. What do you think of the hero image?
+        level: important
+        action: Review needed
+        flags: [need, unread, flagged]
+        summary: The button is fixed. He wants to know if the hero should be a photo or an illustration.
+        lines: ["Moved the button down, like you said.", "I made two hero images, one photo and one illustration. Which do you like better?"]
+      - from: Greenleaf
+        at: '16:02'
+        subject: Quote validity
+        text: This price holds until Friday, then new paper rates apply.
+        level: important
+        action: Decision needed
+        flags: [need]
+        summary: The quote expires on Friday and goes up after that.
+        lines: ["Hello, we can hold this price until Friday. Paper is still going up, so after that the new rates apply. Please let us know soon."]
+      - from: HR
+        at: '09:05'
+        subject: Checkup on Thursday
+        text: No breakfast, and be there by 8:30.
+        level: normal
+        action: FYI
+        flags: []
+        summary: Be there by 8:30 on Thursday. Nothing to eat after ten the night before.
+        lines: ["Your checkup is on Thursday morning. Please arrive by 8:30.", "Nothing to eat after ten the night before. Water is fine."]
+    chats:
+      - name: Design
+        initial: D
+        at: '18:12'
+        text: 'Theo: Friday at ten then, same room?'
+        flags: [need, unread]
+        summary: They'd like the review on Friday at ten and are waiting for your OK.
+        lines: [{ who: Theo, text: Thursday's bad for everyone. Friday? }, { who: Mia, text: Friday morning works for me }, { who: Theo, text: 'Friday at ten then, same room?' }]
+      - name: Legal, Sam Holt
+        initial: S
+        at: '16:40'
+        text: Read the final draft, nothing else from me
+        flags: []
+        summary: Legal has cleared the final draft. It can be signed.
+        lines: [{ who: Sam, text: 'Read the final draft, nothing else from me' }, { who: Sam, text: Just fill in the date before you sign }]
+      - name: Weekend hike
+        initial: W
+        at: Mon
+        text: "Mia: There's snow up there, wear proper boots"
+        flags: []
+        summary: Meet at seven on Saturday. Wear proper boots.
+        lines: [{ who: Mia, text: 'Saturday, seven, south gate' }, { who: Mia, text: "There's snow up there, wear proper boots" }]
+    weekdays: [S, M, T, W, T, F, S]
+    agenda:
+      - day: Today, Tuesday, December 22
+        items: [{ from: '14:00', to: '14:45', title: Contract call with Nora, place: Online }]
+      - day: Wednesday, December 23
+        items: [{ from: '10:00', to: '10:45', title: Weekly meeting, place: Room 3 }]
+      - day: Thursday, December 24
+        items: [{ from: '08:30', to: '11:00', title: Checkup, place: No breakfast }]
+      - day: Friday, December 25
+        items: [{ from: '10:00', to: '11:00', title: Design review, place: Same room }]
+    search: { placeholder: Search mail and Teams, tip: 'Try "quote" or "Friday".', none: 'Nothing found for "{q}"', noneTip: Try another word. }
+    assistant:
+      title: Assistant
+      welcome: What do you want to know?
+      placeholder: Ask something
+      close: Close
+      fresh: New chat
+      send: Send
+      answers:
+        - q: What's still open today?
+          step: Looking at today's mail, calendar and matters
+          a: |-
+            Two things.
+
+            Nora is waiting for your word. I've written the reply, it's in Today. Theo's homepage needs a look too, but tomorrow morning is fine for that.
+
+            Everything else is done. Go home.
+          sent: |-
+            Just one.
+
+            Theo's homepage needs a look, and tomorrow morning is fine for that. The reply to Nora is already out.
+
+            Everything else is done. Go home.
+        - q: When do I need to be in tomorrow?
+          step: Looking at tomorrow's calendar
+          a: |-
+            By ten. The weekly meeting is first.
+
+            Your checkup is the morning after and you can't eat before it, so have dinner early.
+        - q: Where are we with Nora?
+          step: Looking at the matter "Spring supplier contract"
+          a: |-
+            $18 a unit and four weeks lead time, both settled. Her side agreed to 30/70 on payment and she's waiting for your word.
+
+            Legal has read the final draft. Just fill in the date before you sign.
+          sent: |-
+            $18 a unit, four weeks, 30/70 on payment. All settled, and your reply is on its way.
+
+            Legal has read the final draft. Sign it tomorrow morning, and fill in the date first.
+      other:
+        step: Looking at related mail and calendar
+        a: I'm on duty at the website right now, not connected to anyone's mailbox, so I only know a few answers. Install the app, connect it to your computer, then ask me again.
+
 night:
   time: '22:00'
   title: [It's ten., I'll leave you alone.]
   body: During quiet hours it stops sending you notifications. Your mail and attachments stay on this computer. We don't have a copy.
   honest: 'One thing you should know: it needs an AI model to read a message, and at that moment the text goes to the provider you picked. Which provider, and whose key, is up to you.'
-  quiet: { label: Quiet hours, helper: No proactive notifications in this window., from: '22:00', to: '08:00' }
+  quiet: { label: Quiet hours, helper: No proactive notifications in this window. It may cross midnight., from: '22:00', until: to, to: '08:00' }
 
 morning:
   time: '08:00'

@@ -23,10 +23,87 @@ const lines = z.array(z.string())
 const says = z.object({ name: z.string(), says: z.string() })
 const scene = z.object({ time: z.string(), title: lines, body: z.string() })
 
+/** 列表里能用哪几个筛选看到它 */
+const flags = z.array(z.enum(['need', 'unread', 'flagged']))
+const answer = z.object({ step: z.string(), a: z.string() })
+const phoneApp = z.object({
+  label: z.string(),
+  tabs: z.object({ today: z.string(), mail: z.string(), teams: z.string(), calendar: z.string(), search: z.string() }),
+  date: z.string(),
+  brief: z.string(),
+  briefOne: z.string(),
+  briefClear: z.string(),
+  cards: z
+    .array(
+      z.object({
+        kind: z.enum(['send', 'answer', 'start']),
+        label: z.string(),
+        wait: z.string(),
+        title: z.string(),
+        why: z.string(),
+        body: z.string().optional(),
+        options: z.array(z.object({ text: z.string(), undo: z.string() })),
+      })
+    )
+    .length(3),
+  toReply: z.string(),
+  toReplyNote: z.string(),
+  undo: z.string(),
+  ask: z.string(),
+  back: z.string(),
+  filters: z.object({ need: z.string(), all: z.string(), unread: z.string(), flagged: z.string() }),
+  chatFilters: z.object({ need: z.string(), all: z.string(), unread: z.string() }),
+  // 第二封也出现在「今日」的「要回的邮件」里
+  mails: z.array(
+    z.object({
+      from: z.string(),
+      at: z.string(),
+      subject: z.string(),
+      text: z.string(),
+      level: z.enum(['critical', 'important', 'normal', 'low']),
+      action: z.string(),
+      flags,
+      summary: z.string(),
+      lines,
+    })
+  ),
+  chats: z.array(
+    z.object({
+      name: z.string(),
+      initial: z.string(),
+      at: z.string(),
+      text: z.string(),
+      flags,
+      summary: z.string(),
+      lines: z.array(z.object({ who: z.string(), text: z.string() })),
+    })
+  ),
+  weekdays: lines.length(7),
+  agenda: z.array(
+    z.object({
+      day: z.string(),
+      items: z.array(z.object({ from: z.string(), to: z.string(), title: z.string(), place: z.string() })),
+    })
+  ),
+  search: z.object({ placeholder: z.string(), tip: z.string(), none: z.string(), noneTip: z.string() }),
+  assistant: z.object({
+    title: z.string(),
+    welcome: z.string(),
+    placeholder: z.string(),
+    close: z.string(),
+    fresh: z.string(),
+    send: z.string(),
+    // sent 是给周岚的回信发出之后的说法
+    answers: z.array(answer.extend({ q: z.string(), sent: z.string().optional() })),
+    other: answer,
+  }),
+})
+
 const landingSchema = z.object({
   seo: z.object({ title: z.string(), description: z.string() }),
   nav: z.object({
     bound: z.string(),
+    phone: z.string(),
     guide: z.string(),
   }),
   agent: z.object({ label: z.string(), tip: z.string(), names: z.record(z.enum(PRESETS.map((p) => p.id)), z.string()) }),
@@ -40,15 +117,30 @@ const landingSchema = z.object({
     copyLink: z.string(),
     copied: z.string(),
     phoneExtra: z.string(),
+    iphone: z.string(),
     notes: z.array(z.object({ from: z.string(), text: z.string() })).length(3),
   }),
   deck: z.object({
-    rail: lines.length(6),
+    rail: lines.length(7),
+    date: z.string(),
+    looked: z.string(),
     headBoth: z.string(),
     headAsks: z.string(),
     headReady: z.string(),
     headNone: z.string(),
     section: z.string(),
+    quickAdd: z.string(),
+    open: z.string(),
+    noAttachments: z.string(),
+    note: z.string(),
+    noted: z.string(),
+    more: z.string(),
+    replies: z.object({
+      title: z.string(),
+      count: z.string(),
+      actions: lines.length(3),
+      rows: z.array(z.object({ text: z.string(), note: z.string(), from: z.string() })),
+    }),
     recommended: z.string(),
     aside: z.string(),
     edit: z.string(),
@@ -63,6 +155,7 @@ const landingSchema = z.object({
     chose: z.string(),
     setAside: z.string(),
     hint: z.string(),
+    hintLeft: z.string(),
     emptyTitle: z.string(),
     emptyHint: z.string(),
     again: z.string(),
@@ -85,6 +178,9 @@ const landingSchema = z.object({
   }),
   mail: scene.extend({
     inbox: z.string(),
+    compose: z.string(),
+    tabs: lines.length(2),
+    count: z.string(),
     sort: z.object({ date: z.string(), importance: z.string() }),
     levels: z.object({
       critical: z.string(),
@@ -92,6 +188,12 @@ const landingSchema = z.object({
       normal: z.string(),
       low: z.string(),
     }),
+    tools: z.object({ reply: z.string(), linked: z.string() }),
+    belongs: z.string(),
+    matter: z.string(),
+    analysisLabel: z.string(),
+    replyActions: lines.length(2),
+    facts: z.object({ priority: z.string(), action: z.string() }),
     letter: z.string(),
     summaryLabel: z.string(),
     summary: z.string(),
@@ -115,6 +217,8 @@ const landingSchema = z.object({
   matter: scene.extend({
     name: z.string(),
     state: z.string(),
+    goalLabel: z.string(),
+    goal: z.string(),
     dueLabel: z.string(),
     due: z.string(),
     waitingLabel: z.string(),
@@ -122,7 +226,9 @@ const landingSchema = z.object({
     groups: z.object({ mine: z.string(), others: z.string() }),
     mine: z.string(),
     others: z.string(),
+    panels: z.array(z.object({ name: z.string(), count: z.number().optional() })),
     recent: z.string(),
+    addProgress: z.string(),
     // 纸片上的原话，和归到事项页以后的那一条
     scraps: z
       .array(
@@ -139,6 +245,12 @@ const landingSchema = z.object({
   task: scene.extend({
     placeholder: z.string(),
     hand: z.string(),
+    filters: lines.length(3),
+    grouping: z.string(),
+    me: z.string(),
+    source: z.string(),
+    counter: z.string(),
+    say: z.string(),
     name: z.string(),
     byAgent: z.string(),
     running: z.string(),
@@ -164,9 +276,16 @@ const landingSchema = z.object({
     moves: z.array(z.object({ text: z.string(), careful: z.enum(['do', 'ask', 'skip']) })),
     always: z.array(z.object({ text: z.string(), says: z.string() })),
   }),
+  phone: scene.extend({
+    honest: z.string(),
+    try: z.string(),
+    note: z.string().optional(),
+    get: z.object({ scan: z.string(), needs: z.string(), button: z.string(), guide: z.string() }),
+    app: phoneApp,
+  }),
   night: scene.extend({
     honest: z.string(),
-    quiet: z.object({ label: z.string(), helper: z.string(), from: z.string(), to: z.string() }),
+    quiet: z.object({ label: z.string(), helper: z.string(), from: z.string(), until: z.string(), to: z.string() }),
   }),
   morning: scene.extend({ icons: z.string() }),
   looks: z.object({

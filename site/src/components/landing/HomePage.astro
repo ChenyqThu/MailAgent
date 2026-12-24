@@ -12,6 +12,7 @@ import Matter from './Matter.astro'
 import Morning from './Morning.astro'
 import Nav from './Nav.astro'
 import Night from './Night.astro'
+import Phone from './Phone.astro'
 import Task from './Task.astro'
 
 interface Props {
@@ -30,6 +31,7 @@ const { data } = (await getEntry('landing', locale))!
     <Matter matter={data.matter} />
     <Task task={data.task} />
     <Bound bound={data.bound} />
+    <Phone phone={data.phone} levels={data.mail.levels} />
     <Night night={data.night} />
     <Morning morning={data.morning} hero={data.hero} looks={data.looks} />
   </main>

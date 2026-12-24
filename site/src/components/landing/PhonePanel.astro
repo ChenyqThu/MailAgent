@@ -1,0 +1,997 @@
+---
+/**
+ * 能操作的 iPhone 版。画面照着真实的 App（ios/MailAgent/UI/），尺寸按 393 点宽的屏幕等比缩放，
+ * 样式里的 --pt 是 1 点。交互在 phone.ts。HTML 直接就是打开后的「今日」页。
+ *
+ * [data-slot] 是助手能待的地方：它待在哪一格由 phone.ts 决定，空着的格子画一个小的占位。
+ */
+import type { CollectionEntry } from 'astro:content'
+import Icon from './Icon.astro'
+import Perch from './Perch.astro'
+
+interface Props {
+  app: CollectionEntry<'landing'>['data']['phone']['app']
+  levels: CollectionEntry<'landing'>['data']['mail']['levels']
+  time: string
+}
+const { app, levels, time } = Astro.props
+const { brief, briefOne, briefClear, search, assistant } = app
+const strings = { brief, briefOne, briefClear, title: assistant.title, none: search.none, tip: search.tip, noneTip: search.noneTip }
+const talk = { answers: assistant.answers, other: assistant.other }
+const [, reply] = app.mails
+/** 12 月 20 日是星期日，今天 22 日 */
+const SUNDAY = 20
+const TODAY = 2
+const busyDays = [2, 3, 4, 5]
+const HUES = [285, 215, 150]
+---
+
+<div
+  class="phone"
+  role="group"
+  aria-label={app.label}
+  data-panel
+  data-phone
+  data-page="today"
+  data-strings={JSON.stringify(strings)}
+  data-talk={JSON.stringify(talk)}
+>
+  <div class="screen">
+    <div class="status" aria-hidden="true">
+      <span>{time}</span><i></i>
+      <svg viewBox="0 0 66 14"><path d="M0 9h3v4H0zM5 6.5h3V13H5zM10 3.5h3V13h-3zM15 1h3v12h-3zM24 4.6a9.5 9.5 0 0 1 13 0l-1.7 1.8a7 7 0 0 0-9.6 0zM27 7.7a5 5 0 0 1 7 0l-3.5 3.8zM42 3.5A2.5 2.5 0 0 1 44.5 1h15A2.5 2.5 0 0 1 62 3.5v7a2.5 2.5 0 0 1-2.5 2.5h-15a2.5 2.5 0 0 1-2.5-2.5zM63.2 5c1.4.5 1.4 3.5 0 4z"></path></svg>
+    </div>
+
+    <section class="page" tabindex="-1" data-name="today" aria-label={app.tabs.today}>
+      <h3>{app.tabs.today}</h3>
+      <p class="date">{app.date}</p>
+      <div class="brief">
+        <span class="slot" data-slot="today"><Perch /></span>
+        <p data-brief>{brief.replace('{n}', String(app.cards.length))}</p>
+      </div>
+      <ol class="deck" data-stack>
+        {
+          app.cards.map((card, i) => (
+            <li class="card" data-decision data-kind={card.kind} inert={i > 0}>
+              <p class="kind">
+                <b class:list={{ hot: card.kind === 'send' }}>{card.label}</b>
+                {card.wait}
+              </p>
+              <h4>{card.title}</h4>
+              <p class="why">{card.why}</p>
+              {card.body && <p class="body">{card.body}</p>}
+              <div class:list={['choices', card.kind]}>
+                {card.options.map((option, n) => (
+                  <button type="button" class:list={{ go: n === 0 && card.kind !== 'answer' }} data-pick={n} data-undo={option.undo}>
+                    {card.kind === 'send' && n === 0 && <Icon name="plane" />}
+                    {option.text}
+                  </button>
+                ))}
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+      <h4 class="section">{app.toReply}</h4>
+      <button type="button" class="row" data-open="mail-1">
+        <span><b>{reply.from}</b><time>{reply.at}</time></span>
+        <span>{reply.subject}</span>
+        <small>{app.toReplyNote}</small>
+      </button>
+    </section>
+
+    <section class="page" tabindex="-1" data-name="mail" aria-label={app.tabs.mail} hidden>
+      <h3>{app.tabs.mail}</h3>
+      <div class="filters">
+        {
+          Object.entries(app.filters).map(([key, name], i) => (
+            <button type="button" data-filter={key} aria-pressed={i === 0 ? 'true' : 'false'}>
+              {name}
+            </button>
+          ))
+        }
+      </div>
+      {
+        app.mails.map((mail, i) => (
+          <button type="button" class="row" data-open={`mail-${i}`} data-flags={mail.flags.join(' ')} hidden={!mail.flags.includes('need')}>
+            <span>
+              <b>{mail.from}</b>
+              <time>{mail.at}</time>
+            </span>
+            <strong>{mail.subject}</strong>
+            <span>{mail.text}</span>
+            <small>
+              {['critical', 'important'].includes(mail.level) && (
+                <>
+                  <em class={mail.level}>{levels[mail.level]}</em> ·{' '}
+                </>
+              )}
+              {mail.action}
+            </small>
+          </button>
+        ))
+      }
+    </section>
+
+    <section class="page" tabindex="-1" data-name="teams" aria-label={app.tabs.teams} hidden>
+      <h3>{app.tabs.teams}</h3>
+      <div class="filters">
+        {
+          Object.entries(app.chatFilters).map(([key, name], i) => (
+            <button type="button" data-filter={key} aria-pressed={i === 0 ? 'true' : 'false'}>
+              {name}
+            </button>
+          ))
+        }
+      </div>
+      {
+        app.chats.map((chat, i) => (
+          <button type="button" class="row chat" data-open={`chat-${i}`} data-flags={chat.flags.join(' ')} hidden={!chat.flags.includes('need')}>
+            <i style={`--h:${HUES[i]}`}>{chat.initial}</i>
+            <span>
+              <b>{chat.name}</b>
+              <time>{chat.at}</time>
+            </span>
+            <span>{chat.text}</span>
+          </button>
+        ))
+      }
+    </section>
+
+    <section class="page" tabindex="-1" data-name="calendar" aria-label={app.tabs.calendar} hidden>
+      <h3 class="centre">{app.tabs.calendar}</h3>
+      <ol class="week">
+        {
+          app.weekdays.map((day, i) => (
+            <li class:list={{ on: i === TODAY, busy: busyDays.includes(i) }}>
+              {day}
+              <b>{SUNDAY + i}</b>
+            </li>
+          ))
+        }
+      </ol>
+      {
+        app.agenda.map((group, i) => (
+          <div class:list={['day', { on: i === 0 }]}>
+            <h4>{group.day}</h4>
+            {group.items.map((item) => (
+              <p>
+                <time>
+                  <b>{item.from}</b>
+                  {item.to}
+                </time>
+                <span>
+                  {item.title}
+                  <small>{item.place}</small>
+                </span>
+              </p>
+            ))}
+          </div>
+        ))
+      }
+    </section>
+
+    <section class="page" tabindex="-1" data-name="search" aria-label={app.tabs.search} hidden>
+      <h3 class="centre">{app.tabs.search}</h3>
+      <label class="field">
+        <Icon name="search" />
+        <input type="search" data-query placeholder={search.placeholder} aria-label={search.placeholder} autocomplete="off" enterkeyhint="search" />
+      </label>
+      <div data-hits="mail" hidden><h4 class="section">{app.tabs.mail}</h4></div>
+      <div data-hits="teams" hidden><h4 class="section">{app.tabs.teams}</h4></div>
+      <p class="tip" data-search-tip role="status">{search.tip}</p>
+    </section>
+
+    {
+      [
+        ...app.mails.map((mail, i) => ({ id: `mail-${i}`, title: mail.subject, who: `${mail.from} · ${mail.at}`, summary: mail.summary, lines: mail.lines.map((text) => ({ who: '', text })) })),
+        ...app.chats.map((chat, i) => ({ id: `chat-${i}`, title: chat.name, who: '', summary: chat.summary, lines: chat.lines })),
+      ].map((item) => (
+        <section class="page detail" tabindex="-1" data-name={item.id} aria-label={item.title} hidden>
+          <header>
+            <button type="button" class="round" data-back aria-label={app.back}>
+              <Icon name="left" />
+            </button>
+            <h3>{item.title}</h3>
+            <button type="button" class="round" data-ask aria-label={app.ask}>
+              <span class="slot" data-slot={item.id} />
+            </button>
+          </header>
+          <p class="summary">
+            <Icon name="ask" />
+            {item.summary}
+          </p>
+          {item.who && <p class="from">{item.who}</p>}
+          <div class:list={{ bubbles: !item.who }}>
+            {item.lines.map((line, n) => (
+              <p>
+                {line.who && line.who !== item.lines[n - 1]?.who && <small>{line.who}</small>}
+                <span>{line.text}</span>
+              </p>
+            ))}
+          </div>
+        </section>
+      ))
+    }
+
+    <div class="dock" data-dock>
+      <p class="pill-note" role="status" data-undo-pill hidden><span></span><button type="button" data-undo-tap>{app.undo}</button></p>
+      <button type="button" class="ask" data-ask><span class="slot" data-slot="dock"></span>{app.ask}</button>
+      <div class="tabs">
+        <div>
+          {
+            (['today', 'mail', 'teams', 'calendar'] as const).map((name) => (
+              <button type="button" data-tab={name} aria-current={name === 'today' ? 'page' : undefined}>
+                <Icon name={name} />
+                {app.tabs[name]}
+              </button>
+            ))
+          }
+        </div>
+        <button type="button" data-tab="search" aria-label={app.tabs.search}><Icon name="search" /></button>
+      </div>
+    </div>
+
+    <section class="page sheet" tabindex="-1" data-name="assistant" aria-label={assistant.title} hidden>
+      <header>
+        <button type="button" class="round" data-close aria-label={assistant.close}><Icon name="chevron" /></button>
+        <h3 data-talk-title>{assistant.title}</h3>
+        <button type="button" class="round" data-fresh aria-label={assistant.fresh}><Icon name="edit" /></button>
+      </header>
+      <div class="welcome" data-welcome>
+        <span class="slot" data-slot="assistant"></span>
+        <h4>{assistant.welcome}</h4>
+        {assistant.answers.map(({ q }) => <button type="button" data-question>{q}</button>)}
+      </div>
+      <div class="talk" data-conversation hidden>
+        <p class="mine" data-mine></p>
+        <p class="answer" data-answer aria-live="polite"></p>
+        <p class="step"><span class="slot" data-slot="talk"></span><span data-step-text></span></p>
+      </div>
+      <form class="composer" data-composer>
+        <input type="text" placeholder={assistant.placeholder} aria-label={assistant.placeholder} autocomplete="off" enterkeyhint="send" maxlength="80" />
+        <button type="submit" aria-label={assistant.send}><Icon name="up" /></button>
+      </form>
+    </section>
+
+    <button type="button" class="launch" data-launch tabindex="-1" aria-hidden="true"><span class="slot" data-slot="launch"></span></button>
+  </div>
+</div>
+
+<script>
+  import './phone'
+</script>
+
+<style>
+  .phone {
+    /* 屏幕 393 点宽；下限保证字还看得清 */
+    --pt: clamp(0.84px, 0.105svh, 0.94px);
+    --fg: #17181b;
+    --fg-2: #4d515a;
+    --fg-3: #656973;
+    --fill: #f4f4f5;
+    --line: rgb(0 0 0 / 0.08);
+    padding: calc(var(--pt) * 11);
+    border-radius: calc(var(--pt) * 66);
+    background: #15110f;
+    box-shadow:
+      inset 0 0 0 1.5px rgb(255 255 255 / 0.2),
+      0 40px 70px -34px rgb(40 8 24 / 0.62);
+    color: var(--fg);
+  }
+  .screen {
+    position: relative;
+    width: calc(var(--pt) * 393);
+    height: calc(var(--pt) * 820);
+    border-radius: calc(var(--pt) * 55);
+    background: #fff;
+    font-size: calc(var(--pt) * 17);
+    line-height: 1.35;
+    overflow: clip;
+  }
+  .screen :global(button) {
+    -webkit-tap-highlight-color: transparent;
+  }
+  h3,
+  h4 {
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .status {
+    position: absolute;
+    z-index: 6;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: calc(var(--pt) * 58);
+    padding: calc(var(--pt) * 8) calc(var(--pt) * 32) 0 calc(var(--pt) * 44);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .status i {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--pt) * 12);
+    width: calc(var(--pt) * 120);
+    height: calc(var(--pt) * 35);
+    border-radius: 99px;
+    background: #000;
+    translate: -50% 0;
+  }
+  .status svg {
+    width: calc(var(--pt) * 72);
+    fill: currentColor;
+  }
+
+  .page {
+    position: absolute;
+    inset: 0;
+    padding: calc(var(--pt) * 66) calc(var(--pt) * 20) 0;
+    background: #fff;
+    overflow: hidden;
+  }
+  .page:focus {
+    outline: none;
+  }
+  .phone [hidden] {
+    display: none;
+  }
+  .page > h3 {
+    font-size: calc(var(--pt) * 34);
+    line-height: 1.2;
+  }
+  .page > h3.centre {
+    margin-bottom: calc(var(--pt) * 14);
+    font-size: calc(var(--pt) * 17);
+    text-align: center;
+  }
+  .date {
+    font-size: calc(var(--pt) * 14);
+    font-weight: 500;
+    color: var(--fg-3);
+  }
+
+  /* ── 助手能待的格子 ── */
+  .slot {
+    position: relative;
+    flex: none;
+    display: block;
+    width: calc(var(--pt) * var(--size, 30));
+    aspect-ratio: 1;
+  }
+  .slot :global(.perch) {
+    inset: 0;
+    width: 100%;
+  }
+  .slot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(closest-side, #fff 96%, #fff0) 54% 42% / 10% 22% no-repeat,
+      radial-gradient(closest-side, #fff 96%, #fff0) 79% 40% / 10% 22% no-repeat,
+      var(--worn);
+  }
+  /* 助手自己在这一格的时候 */
+  .slot:global(:has(.perch):is([data-at='phone'] *, html:not(.follow) *))::before,
+  .launch .slot::before {
+    display: none;
+  }
+
+  .brief {
+    --size: 42;
+    display: flex;
+    gap: calc(var(--pt) * 13);
+    align-items: center;
+    min-height: calc(var(--pt) * 48);
+    margin-block: calc(var(--pt) * 12) calc(var(--pt) * 14);
+  }
+
+  /* ── 等你决定的一叠 ── */
+  .deck {
+    position: relative;
+    height: var(--height, auto);
+    margin-inline: calc(var(--pt) * -4);
+    transition: height 0.4s var(--ease-out);
+  }
+  .card {
+    position: relative;
+    z-index: calc(4 - var(--at, 0));
+    display: flex;
+    flex-direction: column;
+    padding: calc(var(--pt) * 16) calc(var(--pt) * 18);
+    border-radius: calc(var(--pt) * 20);
+    background: #fff;
+    color: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    box-shadow:
+      0 0 0 0.5px var(--line),
+      0 calc(var(--pt) * 5) calc(var(--pt) * 22) rgb(0 0 0 / 0.1);
+    transform: translateY(calc(var(--at, 0) * var(--pt) * 11)) scale(calc(1 - var(--at, 0) * 0.045));
+    transform-origin: 50% 100%;
+    transition:
+      transform 0.4s var(--ease-out),
+      opacity 0.25s;
+    touch-action: pan-y;
+  }
+  .card + .card {
+    position: absolute;
+    inset: 0;
+  }
+  .deck:global([data-live]) .card {
+    position: absolute;
+    inset: 0 0 auto;
+  }
+  .card:nth-child(2) {
+    --at: 1;
+  }
+  .card:nth-child(3) {
+    --at: 2;
+  }
+  .card > * {
+    transition: opacity 0.2s;
+  }
+  .card[inert] > * {
+    opacity: 0;
+  }
+  .card[inert] {
+    height: var(--front, 100%);
+    overflow: hidden;
+  }
+  .card:global([data-dragging]) {
+    transition: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .card:global([data-out='right']) {
+    transform: translateX(118%) rotate(7deg);
+  }
+  .card:global([data-out='left']) {
+    transform: translateX(-118%) rotate(-7deg);
+  }
+  .card:global([data-gone]) {
+    visibility: hidden;
+  }
+  .kind {
+    display: flex;
+    justify-content: space-between;
+    font-size: calc(var(--pt) * 14);
+    color: var(--fg-3);
+  }
+  .kind b {
+    font-weight: 600;
+    color: var(--ui-accent);
+  }
+  .kind .hot {
+    color: #b81c30;
+  }
+  .card h4 {
+    margin-top: calc(var(--pt) * 7);
+    font-size: calc(var(--pt) * 20);
+    line-height: 1.3;
+    text-wrap: pretty;
+  }
+  .why {
+    margin-top: calc(var(--pt) * 6);
+    font-size: calc(var(--pt) * 15);
+    color: var(--fg-2);
+  }
+  .body {
+    margin-top: calc(var(--pt) * 10);
+    padding: calc(var(--pt) * 12) calc(var(--pt) * 14);
+    border-radius: calc(var(--pt) * 12);
+    background: var(--fill);
+    font-size: calc(var(--pt) * 15);
+    line-height: 1.4;
+    white-space: pre-line;
+  }
+  .choices {
+    display: flex;
+    gap: calc(var(--pt) * 8);
+    margin-top: calc(var(--pt) * 16);
+  }
+  .choices.answer {
+    flex-direction: column;
+  }
+  .choices button {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--pt) * 7);
+    min-height: calc(var(--pt) * 46);
+    padding: 0 calc(var(--pt) * 14);
+    border-radius: 99px;
+    background: rgb(23 24 27 / 0.07);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: transform 0.15s;
+  }
+  .choices.answer button {
+    justify-content: flex-start;
+    border-radius: calc(var(--pt) * 12);
+  }
+  .choices button:active,
+  .ask:active,
+  .round:active,
+  .welcome button:active {
+    transform: scale(0.97);
+  }
+  .choices .go {
+    flex-grow: 1.4;
+    background: var(--ui-accent);
+    color: #fff;
+  }
+  .choices .go :global(.icon) {
+    fill: currentColor;
+    stroke: none;
+  }
+
+  /* ── 列表 ── */
+  .section {
+    margin-top: calc(var(--pt) * 20);
+    font-size: calc(var(--pt) * 20);
+  }
+  .row {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: calc(var(--pt) * 11) 0 calc(var(--pt) * 12);
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    color: var(--fg-2);
+    font-size: calc(var(--pt) * 15);
+  }
+  .row > * {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row > span:has(> b) {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+  .row b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: calc(var(--pt) * 17);
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .row strong {
+    font-size: calc(var(--pt) * 16);
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .row time,
+  .row small {
+    font-size: calc(var(--pt) * 13.5);
+    color: var(--fg-3);
+  }
+  .row small {
+    margin-top: calc(var(--pt) * 3);
+  }
+  .row[data-flags~='unread']::before {
+    content: '';
+    position: absolute;
+    left: calc(var(--pt) * -14);
+    top: calc(var(--pt) * 19);
+    width: calc(var(--pt) * 8);
+    height: calc(var(--pt) * 8);
+    border-radius: 50%;
+    background: var(--ui-accent);
+  }
+  .row em {
+    font-style: normal;
+    font-weight: 600;
+  }
+  .row .critical {
+    color: #b81c30;
+  }
+  .row .important {
+    color: #805c16;
+  }
+  .filters {
+    display: flex;
+    gap: calc(var(--pt) * 8);
+    margin: calc(var(--pt) * 12) 0 calc(var(--pt) * 6);
+  }
+  .filters button {
+    padding: calc(var(--pt) * 7) calc(var(--pt) * 14);
+    border-radius: 99px;
+    background: var(--fill);
+    font-size: calc(var(--pt) * 15);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .filters [aria-pressed='true'] {
+    background: var(--fg);
+    color: #fff;
+  }
+  .chat {
+    display: grid;
+    grid-template-columns: calc(var(--pt) * 48) minmax(0, 1fr);
+    column-gap: calc(var(--pt) * 12);
+  }
+  .chat i {
+    grid-row: 1 / 3;
+    align-self: center;
+    display: grid;
+    place-items: center;
+    height: calc(var(--pt) * 48);
+    border-radius: 50%;
+    background: oklch(0.52 0.11 var(--h));
+    color: #fff;
+    font-size: calc(var(--pt) * 19);
+    font-style: normal;
+    font-weight: 600;
+  }
+  .chat > span {
+    grid-column: 2;
+  }
+  .chat[data-flags~='unread']::before {
+    left: auto;
+    right: 0;
+    top: auto;
+    bottom: calc(var(--pt) * 20);
+  }
+
+  /* ── 日历 ── */
+  .week {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    margin-inline: calc(var(--pt) * -10);
+    padding-bottom: calc(var(--pt) * 10);
+    border-bottom: 1px solid var(--line);
+    font-size: calc(var(--pt) * 13);
+    text-align: center;
+    color: var(--fg-3);
+  }
+  .week b {
+    display: grid;
+    place-items: center;
+    width: calc(var(--pt) * 38);
+    height: calc(var(--pt) * 38);
+    margin: calc(var(--pt) * 2) auto 0;
+    border-radius: 50%;
+    font-size: calc(var(--pt) * 18);
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .week .on b {
+    background: var(--ui-accent);
+    color: #fff;
+  }
+  .week .busy::after {
+    content: '';
+    display: block;
+    width: calc(var(--pt) * 5);
+    height: calc(var(--pt) * 5);
+    margin: calc(var(--pt) * 3) auto 0;
+    border-radius: 50%;
+    background: var(--fg-3);
+  }
+  .day h4 {
+    margin: calc(var(--pt) * 16) 0 calc(var(--pt) * 7);
+    font-size: calc(var(--pt) * 17);
+    font-weight: 600;
+  }
+  .day.on h4 {
+    color: var(--ui-accent);
+  }
+  .day p {
+    display: flex;
+    gap: calc(var(--pt) * 22);
+    padding: calc(var(--pt) * 10) calc(var(--pt) * 14);
+    border-radius: calc(var(--pt) * 12);
+    background: var(--fill);
+  }
+  .day time,
+  .day small {
+    font-size: calc(var(--pt) * 14);
+    color: var(--fg-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .day time b {
+    display: block;
+    font-size: calc(var(--pt) * 17);
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .day small {
+    display: block;
+  }
+
+  /* ── 搜索 ── */
+  .field {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--pt) * 9);
+    height: calc(var(--pt) * 44);
+    padding: 0 calc(var(--pt) * 14);
+    border-radius: 99px;
+    background: var(--fill);
+    box-shadow: 0 0 0 0.5px var(--line);
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    /* 小于 16px 时 iOS 点进输入框会放大整页 */
+    font: 16px/1.2 var(--font);
+    appearance: none;
+  }
+  input::-webkit-search-cancel-button {
+    display: none;
+  }
+  input:focus {
+    outline: none;
+  }
+  .field:focus-within,
+  .composer:focus-within {
+    box-shadow: 0 0 0 2px rgb(190 78 24 / 0.45);
+  }
+  input::placeholder {
+    color: var(--fg-3);
+  }
+  .tip {
+    margin-top: calc(var(--pt) * 28);
+    text-align: center;
+    white-space: pre-line;
+    color: var(--fg-3);
+  }
+
+  /* ── 点进去的一封信、一个会话 ── */
+  header {
+    display: grid;
+    grid-template-columns: calc(var(--pt) * 46) minmax(0, 1fr) calc(var(--pt) * 46);
+    align-items: center;
+    gap: calc(var(--pt) * 10);
+    margin: 0 calc(var(--pt) * -8) calc(var(--pt) * 16);
+  }
+  header h3 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: calc(var(--pt) * 17);
+    text-align: center;
+  }
+  .round {
+    display: grid;
+    place-items: center;
+    height: calc(var(--pt) * 46);
+    border-radius: 50%;
+    background: var(--fill);
+    box-shadow: 0 0 0 0.5px var(--line);
+  }
+  .round :global(.icon) {
+    width: calc(var(--pt) * 22);
+    height: calc(var(--pt) * 22);
+    stroke-width: 2;
+  }
+  .summary {
+    display: flex;
+    gap: calc(var(--pt) * 9);
+    padding: calc(var(--pt) * 12) calc(var(--pt) * 14);
+    border-radius: calc(var(--pt) * 16);
+    background: var(--fill);
+    font-size: calc(var(--pt) * 15);
+    color: var(--fg-2);
+  }
+  .summary :global(.icon) {
+    margin-top: 0.15em;
+    color: var(--ui-accent);
+  }
+  .from {
+    margin: calc(var(--pt) * 20) 0 calc(var(--pt) * 6);
+    font-weight: 600;
+  }
+  .detail div p {
+    margin-top: calc(var(--pt) * 12);
+    line-height: 1.5;
+  }
+  .bubbles p {
+    width: fit-content;
+    max-width: 88%;
+  }
+  .bubbles small {
+    display: block;
+    margin: calc(var(--pt) * 8) 0 calc(var(--pt) * 3) calc(var(--pt) * 14);
+    font-size: calc(var(--pt) * 13);
+    color: var(--fg-3);
+  }
+  .bubbles span {
+    display: block;
+    padding: calc(var(--pt) * 9) calc(var(--pt) * 15);
+    border-radius: calc(var(--pt) * 19);
+    background: var(--fill);
+  }
+
+  /* ── 底部：撤销、问助手、标签栏 ── */
+  .dock {
+    position: absolute;
+    z-index: 3;
+    inset: auto calc(var(--pt) * 10) calc(var(--pt) * 14);
+    display: grid;
+    gap: calc(var(--pt) * 8);
+  }
+  .ask,
+  .tabs > *,
+  .pill-note {
+    background: rgb(244 244 245 / 0.86);
+    box-shadow:
+      0 0 0 0.5px var(--line),
+      0 calc(var(--pt) * 4) calc(var(--pt) * 16) rgb(0 0 0 / 0.07);
+    backdrop-filter: blur(16px) saturate(1.6);
+  }
+  .ask {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--pt) * 11);
+    height: calc(var(--pt) * 50);
+    padding: 0 calc(var(--pt) * 14);
+    border-radius: 99px;
+    color: var(--fg-3);
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(var(--pt) * 62);
+    gap: calc(var(--pt) * 8);
+    height: calc(var(--pt) * 62);
+    font-size: calc(var(--pt) * 10.5);
+    font-weight: 600;
+  }
+  .tabs > * {
+    display: grid;
+    place-items: center;
+    border-radius: 99px;
+  }
+  .tabs > div {
+    grid-template-columns: repeat(4, 1fr);
+    padding: calc(var(--pt) * 4);
+  }
+  .tabs div button {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: calc(var(--pt) * 2);
+    width: 100%;
+    height: 100%;
+    border-radius: 99px;
+    transition: background 0.2s;
+  }
+  .tabs :global(.icon) {
+    width: calc(var(--pt) * 25);
+    height: calc(var(--pt) * 25);
+    stroke-width: 2;
+  }
+  .tabs [aria-current] {
+    color: var(--ui-accent-hover);
+  }
+  .tabs div [aria-current] {
+    background: rgb(23 24 27 / 0.09);
+  }
+  .pill-note {
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    height: calc(var(--pt) * 46);
+    padding: 0 calc(var(--pt) * 6) 0 calc(var(--pt) * 18);
+    border-radius: 99px;
+    font-size: calc(var(--pt) * 15);
+    font-weight: 500;
+  }
+  .pill-note button {
+    height: 100%;
+    padding: 0 calc(var(--pt) * 14);
+    font-weight: 600;
+    color: var(--ui-accent);
+  }
+
+  /* ── 问助手 ── */
+  .sheet {
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+  }
+  .sheet header {
+    margin-bottom: calc(var(--pt) * 12);
+  }
+  .welcome {
+    --size: 64;
+    display: grid;
+    justify-items: start;
+    gap: calc(var(--pt) * 9);
+  }
+  .welcome h4 {
+    margin: calc(var(--pt) * 6) 0 calc(var(--pt) * 4);
+    font-size: calc(var(--pt) * 22);
+  }
+  .welcome button {
+    min-height: calc(var(--pt) * 46);
+    padding: 0 calc(var(--pt) * 19);
+    border-radius: 99px;
+    background: rgb(23 24 27 / 0.07);
+    font-weight: 600;
+    text-align: left;
+  }
+  .talk {
+    display: grid;
+    gap: calc(var(--pt) * 18);
+  }
+  .mine {
+    justify-self: end;
+    max-width: 85%;
+    padding: calc(var(--pt) * 10) calc(var(--pt) * 15);
+    border-radius: calc(var(--pt) * 19);
+    background: var(--fill);
+  }
+  .answer {
+    line-height: 1.5;
+    white-space: pre-line;
+  }
+  .answer:empty {
+    display: none;
+  }
+  .step {
+    --size: 40;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--pt) * 12);
+    font-size: calc(var(--pt) * 15);
+    color: var(--fg-3);
+  }
+  .composer {
+    display: flex;
+    align-items: center;
+    height: calc(var(--pt) * 52);
+    margin: auto calc(var(--pt) * -8) calc(var(--pt) * 26);
+    padding: 0 calc(var(--pt) * 6) 0 calc(var(--pt) * 18);
+    border-radius: 99px;
+    background: var(--fill);
+    box-shadow: 0 0 0 0.5px var(--line);
+  }
+  .composer button {
+    display: grid;
+    place-items: center;
+    width: calc(var(--pt) * 40);
+    height: calc(var(--pt) * 40);
+    border-radius: 50%;
+    background: rgb(23 24 27 / 0.09);
+    color: var(--fg-3);
+  }
+  .composer input:not(:placeholder-shown) + button {
+    background: var(--ui-accent);
+    color: #fff;
+  }
+
+  /* ── 助手跳进来之前的那一屏 ── */
+  .launch {
+    --size: 226;
+    position: absolute;
+    z-index: 5;
+    inset: 0;
+    display: none;
+    place-items: center;
+    background: color-mix(in oklab, var(--dusk) 24%, #fff);
+  }
+  .phone:global([data-page='launch']) .launch {
+    display: grid;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--ui-accent);
+    outline-offset: 2px;
+  }
+</style>

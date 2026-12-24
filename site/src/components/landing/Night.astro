@@ -2,7 +2,6 @@
 /** 22:00，免打扰。助手盖着设置里的那张「免打扰」卡片睡觉；设置页换新样式时改 .quiet 这一块。 */
 import type { CollectionEntry } from 'astro:content'
 import Clock from './Clock.astro'
-import Icon from './Icon.astro'
 import Perch from './Perch.astro'
 
 interface Props {
@@ -16,16 +15,17 @@ const { night } = Astro.props
     <div class="column">
       <Perch asleep />
       <div class="card quiet" data-panel>
-        <Icon name="moon" />
         <div>
           <h3>{night.quiet.label}</h3>
           <p>{night.quiet.helper}</p>
         </div>
-        <p class="hours"><span>{night.quiet.from}</span>–<span>{night.quiet.to}</span></p>
+        <p class="hours">
+          <i class="on" aria-hidden="true"></i><span>{night.quiet.from}</span>{night.quiet.until}<span>{night.quiet.to}</span>
+        </p>
       </div>
     </div>
     <div data-copy data-depth="0.12">
-      <Clock time={night.time} after="17:30" />
+      <Clock time={night.time} after="18:40" />
       <h2>{night.title.map((line) => <span>{line}</span>)}</h2>
       <p class="lead">{night.body}</p>
       <p class="lead honest">{night.honest}</p>
@@ -65,10 +65,12 @@ const { night } = Astro.props
   .quiet > div {
     flex: 1 1 200px;
   }
-  .quiet > :global(.icon) {
-    width: 24px;
-    height: 24px;
-    color: var(--ui-fg-2);
+  .on {
+    width: 34px;
+    height: 20px;
+    margin-right: 4px;
+    border-radius: 10px;
+    background: radial-gradient(circle at 24px 50%, #fff 7.5px, #fff0 8px) var(--ui-accent);
   }
   h3 {
     font-size: 17px;
@@ -84,9 +86,9 @@ const { night } = Astro.props
     font-variant-numeric: tabular-nums;
   }
   .hours span {
-    padding: 7px 14px;
+    padding: 6px 13px;
     border-radius: 9px;
-    background: var(--ui-fill);
+    box-shadow: inset 0 0 0 1px var(--ui-edge);
     font-size: 16px;
     font-weight: 500;
     color: var(--ui-fg);

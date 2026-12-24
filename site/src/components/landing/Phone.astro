@@ -1,0 +1,126 @@
+---
+/** 18:40，下班路上。助手跳进手机里，旁边是 iPhone 版的下载。手机里的 demo 在 PhonePanel.astro。 */
+import type { CollectionEntry } from 'astro:content'
+import { getLocale, localizePath } from '../../lib/i18n'
+import Clock from './Clock.astro'
+import PhonePanel from './PhonePanel.astro'
+
+interface Props {
+  phone: CollectionEntry<'landing'>['data']['phone']
+  levels: CollectionEntry<'landing'>['data']['mail']['levels']
+}
+const { phone, levels } = Astro.props
+const guide = localizePath(getLocale(Astro.url), '/101/phone/')
+---
+
+<section class="scene phone" id="iphone" data-scene="phone" data-ground="dusk" data-inside>
+  <div class="wrap columns">
+    <div class="words" data-copy data-depth="0.08">
+      <Clock time={phone.time} after="17:30" />
+      <h2>{phone.title.map((line) => <span>{line}</span>)}</h2>
+      <p class="lead">{phone.body}</p>
+      <p class="try">{phone.try}</p>
+    </div>
+    <div class="device">
+      <PhonePanel app={phone.app} levels={levels} time={phone.time} />
+    </div>
+    <div class="get" data-copy>
+      <a class="qr" href="/ios"><img src="/ios-qr.svg" alt="" width="148" height="148" loading="lazy" />{phone.get.scan}</a>
+      <a class="pill" href="/ios">{phone.get.button}</a>
+      <p>{phone.get.needs}</p>
+      <p>{phone.honest}</p>
+      {phone.note && <p>{phone.note}</p>}
+      <p><a href={guide}>{phone.get.guide}</a></p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .columns {
+    grid-template: 'words device get' / minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: clamp(28px, 4.4vw, 72px);
+  }
+  /* 从链接跳过来时，让整台手机都在屏幕里 */
+  @media (min-width: 1001px) {
+    .phone {
+      scroll-margin-top: min(0px, 28svh - 352px);
+    }
+  }
+  .words {
+    grid-area: words;
+  }
+  /* 夹在手机旁边的一栏比别的屏窄，字小一点才不折行 */
+  .phone .words h2 {
+    font-size: clamp(36px, 3.7vw, 54px);
+  }
+  .device {
+    grid-area: device;
+  }
+  .get {
+    grid-area: get;
+    max-width: 21em;
+    font-size: 16px;
+    line-height: 1.7;
+  }
+  .try {
+    margin-top: 18px;
+    font-weight: 600;
+  }
+  .get p {
+    margin-top: 14px;
+  }
+  .qr {
+    display: block;
+    width: fit-content;
+    margin-bottom: 20px;
+    padding: 12px 12px 10px;
+    border-radius: 20px;
+    background: #fff;
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+  }
+  .qr img {
+    margin-inline: auto;
+  }
+  .get .pill {
+    display: none;
+    margin-bottom: 4px;
+  }
+  /* 拿着手机看的人扫不了自己的屏幕，换成按钮 */
+  @media (hover: none) and (pointer: coarse) {
+    .get .pill {
+      display: inline-flex;
+    }
+  }
+  @media (hover: none) and (pointer: coarse) and (max-width: 640px) {
+    .qr {
+      display: none;
+    }
+  }
+  @media (max-width: 1239px) {
+    .columns {
+      grid-template:
+        'words device' 1fr
+        'get device' auto / minmax(0, 1fr) auto;
+      row-gap: 32px;
+    }
+    .words {
+      align-self: end;
+    }
+    .get {
+      align-self: start;
+    }
+  }
+  @media (max-width: 1000px) {
+    .columns {
+      grid-template: 'words' 'device' 'get' / minmax(0, 1fr);
+    }
+    .device {
+      justify-self: center;
+    }
+    .get {
+      max-width: 30em;
+    }
+  }
+</style>

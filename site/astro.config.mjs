@@ -15,6 +15,8 @@ export default defineConfig({
     '/docs': '/101/overview/',
     '/en/101': '/en/101/overview/',
     '/en/docs': '/en/101/overview/',
+    // iPhone 版的安装链接，安装码和桌面端的「去装 iPhone 版」都经过这里
+    '/ios': 'https://testflight.apple.com/join/m95FMkVq',
     // 已经下线的功能
     '/101/group-chat': '/101/ai-chat/',
     '/en/101/group-chat': '/en/101/ai-chat/',
@@ -105,6 +107,7 @@ export default defineConfig({
           translations: { 'en-US': 'Connect & Remote' },
           items: [
             { slug: '101/connectors' },
+            { slug: '101/phone' },
             { slug: '101/feishu' },
             { slug: '101/remote-web' },
           ],

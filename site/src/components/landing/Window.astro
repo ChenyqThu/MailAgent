@@ -8,8 +8,10 @@ interface Props {
   deck: CollectionEntry<'landing'>['data']['deck']
 }
 const { deck } = Astro.props
-const rail: IconName[] = ['today', 'tasks', 'mail', 'teams', 'matters', 'calendar']
-const { cards, rail: railLabels, ...strings } = deck
+const rail: IconName[] = ['today', 'tasks', 'mail', 'teams', 'matters', 'chat', 'calendar']
+const { cards, rail: railLabels, replies, ...strings } = deck
+/** 发送和开始建议有推荐项，回车就选它；答题卡没有，从 1 数起 */
+const advised = (kind: string) => kind !== 'answer'
 const ready = cards.filter((c) => c.kind === 'send').length
 const heading = deck.headBoth
   .replace('{ready}', String(ready))
@@ -19,8 +21,8 @@ const heading = deck.headBoth
 <div class="ui" data-deck data-strings={JSON.stringify(strings)}>
   <div class="titlebar" aria-hidden="true">
     <i></i><i></i><i></i>
-    <Icon name="sidebar" /><Icon name="back" />
-    <span><Icon name="search" /><Icon name="bell" /></span>
+    <Icon name="sidebar" /><Icon name="back" /><Icon name="forward" />
+    <span><Icon name="search" /><Icon name="bell" /><Icon name="ask" /></span>
   </div>
   <div class="rail" aria-hidden="true">
     {
@@ -28,15 +30,19 @@ const heading = deck.headBoth
         <div class:list={{ on: i === 0 }}>
           <Icon name={name} />
           {railLabels[i]}
+          {i === 0 && <b data-badge>{cards.length}</b>}
         </div>
       ))
     }
   </div>
   <div class="board">
     <div class="column">
+      <p class="date">{deck.date}</p>
       <h2 data-heading>{heading}</h2>
+      <p class="looked">{deck.looked}</p>
       <div class="bar">
         <h3>{deck.section}</h3>
+        <p class="add" data-add aria-hidden="true"><Icon name="plus" />{deck.quickAdd}</p>
         <p class="outbound" data-outbound role="status" hidden>
           <Icon name="clock" /><span data-outbound-text></span>
           <button type="button" data-outbound-undo>{deck.undo}</button>
@@ -67,6 +73,10 @@ const heading = deck.headBoth
                     <em>{deck.draft}</em>
                   </p>
                   <p class="subject">{card.subject}</p>
+                  <p class="files">
+                    <Icon name="clip" />
+                    {deck.noAttachments}
+                  </p>
                   <div class="text" data-draft>
                     {card.text}
                   </div>
@@ -86,20 +96,35 @@ const heading = deck.headBoth
                 </div>
               )}
               <div class="actions">
-                {card.options.map((option, n) => (
-                  <button type="button" class:list={{ go: n === 0 }} data-choose={n}>
-                    {n === 0 && <small>{deck.recommended}</small>}
-                    {option}
+                {card.options.map((option, n) => {
+                  const go = n === 0 && advised(card.kind)
+                  return (
+                    <button type="button" class:list={{ go }} data-choose={n} data-label={option} data-key={go ? 'enter' : n + 1}>
+                      {go && <small>{deck.recommended}</small>}
+                      {option}
+                      <kbd aria-hidden="true">{go ? '↵' : n + 1}</kbd>
+                    </button>
+                  )
+                })}
+                {advised(card.kind) && (
+                  <button type="button" data-open data-key={card.options.length + 1}>
+                    {deck.open}
+                    <kbd aria-hidden="true">{card.options.length + 1}</kbd>
                   </button>
-                ))}
+                )}
                 <span>
+                  {card.kind === 'answer' && (
+                    <input type="text" data-note placeholder={deck.note} aria-label={deck.note} enterkeyhint="send" />
+                  )}
                   {card.text && (
-                    <button type="button" class="quiet" data-edit>
+                    <button type="button" class="quiet" data-edit data-key="e">
                       {deck.edit}
+                      <kbd aria-hidden="true">E</kbd>
                     </button>
                   )}
-                  <button type="button" class="quiet" data-aside>
+                  <button type="button" class="quiet" data-aside data-key="s">
                     {deck.aside}
+                    <kbd aria-hidden="true">S</kbd>
                   </button>
                 </span>
               </div>
@@ -113,9 +138,29 @@ const heading = deck.headBoth
         </li>
       </ol>
       <p class="hint" role="status">
-        <span data-hint>{deck.hint.replace('{label}', cards[0].options[0])}</span>
+        <span data-hint>{deck.hintLeft}</span>
         <button type="button" data-undo hidden>{deck.undo}</button>
+        <span class="more" data-more>{deck.more.replace('{n}', String(cards.length - 1))}</span>
       </p>
+      <div class="replies" aria-hidden="true">
+        <p><b>{replies.title}</b>{replies.count}</p>
+        {
+          replies.rows.map((row) => (
+            <div>
+              <Icon name="mail" />
+              <p>
+                {row.text}
+                <small>{row.note}</small>
+              </p>
+              <span>{row.from}</span>
+              <b>{replies.actions[0]}</b>
+              {replies.actions.slice(1).map((action) => (
+                <span>{action}</span>
+              ))}
+            </div>
+          ))
+        }
+      </div>
     </div>
   </div>
 </div>
@@ -163,6 +208,7 @@ const heading = deck.headBoth
     color: var(--ui-fg-2);
   }
   .rail div {
+    position: relative;
     display: grid;
     justify-items: center;
     gap: 4px;
@@ -177,9 +223,24 @@ const heading = deck.headBoth
     background: rgb(225 225 228);
     color: var(--ui-accent-hover);
   }
+  .rail b {
+    position: absolute;
+    top: 3px;
+    right: 8px;
+    min-width: 15px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: var(--ui-accent);
+    color: #fff;
+    font-size: 10px;
+    line-height: 15px;
+  }
+  .rail b:empty {
+    display: none;
+  }
   .board {
     margin-right: 8px;
-    padding: 22px 24px 48px;
+    padding: 22px 24px 0;
     border-radius: 12px 12px 0 0;
     background: var(--ui-board);
   }
@@ -197,6 +258,21 @@ const heading = deck.headBoth
     font-size: 14px;
     font-weight: 600;
   }
+  .date,
+  .looked {
+    font-size: 13px;
+    color: var(--ui-fg-2);
+  }
+  .add {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .bar:has(.outbound:not([hidden])) .add {
+    display: none;
+  }
 
   .bar {
     display: flex;
@@ -204,7 +280,7 @@ const heading = deck.headBoth
     justify-content: space-between;
     gap: 12px;
     min-height: 32px;
-    margin-block: 6px;
+    margin: 12px 0 6px;
   }
   .outbound {
     position: relative;
@@ -360,6 +436,13 @@ const heading = deck.headBoth
     margin-top: 2px;
     font-weight: 600;
   }
+  .files {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--ui-fg-2);
+  }
   .text {
     white-space: pre-line;
     color: var(--ui-fg-1);
@@ -397,7 +480,46 @@ const heading = deck.headBoth
   }
   .actions > span {
     display: flex;
-    margin-left: auto;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+  .actions input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    margin-right: 8px;
+    padding: 0 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: 9px;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+  .actions > span:has(input) {
+    flex-basis: 100%;
+  }
+  .actions input::placeholder {
+    color: var(--ui-fg-3);
+  }
+  .actions input:focus {
+    outline: 2px solid rgb(190 78 24 / 0.45);
+    outline-offset: 0;
+  }
+  kbd {
+    min-width: 18px;
+    margin-right: -4px;
+    padding: 0 4px;
+    border: 1px solid var(--ui-line);
+    border-radius: 5px;
+    background: var(--ui-fill);
+    font: 500 11px/16px var(--font);
+    text-align: center;
+    color: var(--ui-fg-2);
+  }
+  .go kbd {
+    border-color: transparent;
+    background: rgb(60 12 0 / 0.2);
+    color: #fff;
   }
   .actions button,
   .empty button {
@@ -473,6 +595,52 @@ const heading = deck.headBoth
     font-size: 13px;
     color: var(--ui-fg-3);
   }
+  .more {
+    margin-left: auto;
+  }
+  /* 只露出开头，底下被首屏的边切掉 */
+  .replies {
+    height: 104px;
+    margin-top: 14px;
+    overflow: hidden;
+    font-size: 13px;
+    color: var(--ui-fg-2);
+    mask: linear-gradient(#000 40%, transparent);
+  }
+  .replies > p {
+    display: flex;
+    justify-content: space-between;
+  }
+  .replies b {
+    font-weight: 600;
+    color: var(--ui-fg);
+  }
+  .replies div {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-top: 12px;
+    white-space: nowrap;
+  }
+  .replies div p {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    color: var(--ui-fg);
+  }
+  .replies small {
+    display: block;
+    font-size: 13px;
+    color: var(--ui-fg-2);
+  }
+
+  /* 键位提示只给有键盘的看 */
+  @media (hover: none), (max-width: 640px) {
+    kbd {
+      display: none;
+    }
+  }
 
   @media (max-width: 640px) {
     .ui {
@@ -483,13 +651,21 @@ const heading = deck.headBoth
     }
     .board {
       margin: 0 6px;
-      padding: 18px 14px 36px;
+      padding: 18px 14px 32px;
     }
     .card {
       padding: 14px 14px 12px;
     }
-    .actions button {
+    .actions button,
+    .actions input {
       min-height: 40px;
+    }
+    /* 小于 16px 时 iOS 点进输入框会放大整页 */
+    .actions input {
+      font-size: 16px;
+    }
+    .replies {
+      display: none;
     }
     .meta {
       flex-wrap: wrap;

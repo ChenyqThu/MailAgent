@@ -4,6 +4,8 @@ import { calm, clamp, draggable, springBack } from './motion'
 /** 与产品一致：点了发送先排队，这么多秒内可以撤销 */
 const UNDO_SECONDS = 10
 const THROW = 120
+/** 不能往那边拖的时候，只跟着手走这么一点 */
+const STIFF = 0.16
 const NOTICE_MS = 6000
 
 export interface Letter {
@@ -21,8 +23,10 @@ export function initDeck(root: HTMLElement, bot: Bot, letter: Letter) {
   const $ = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!
   const strings: Record<string, string> = JSON.parse(root.dataset.strings!)
   const cards = [...root.querySelectorAll<HTMLElement>('[data-card]')]
-  const label = (card: HTMLElement, n = 0) =>
-    card.querySelector(`[data-choose="${n}"]`)!.lastChild!.textContent!.trim()
+  const label = (card: HTMLElement, n: number) =>
+    card.querySelector<HTMLElement>(`[data-choose="${n}"]`)!.dataset.label!
+  /** 向右拖等于按推荐项。发出去的事不能一拖就发，答题卡没有推荐项，这两种只能往左 */
+  const goesRight = (card: HTMLElement) => card.dataset.kind === 'start'
   let queue = [...cards]
   let lastAnswered: HTMLElement | null = null
 
@@ -39,6 +43,8 @@ export function initDeck(root: HTMLElement, bot: Bot, letter: Letter) {
     const ready = queue.filter((c) => c.dataset.kind === 'send').length
     const asks = queue.length - ready
     const head = ready && asks ? 'headBoth' : ready ? 'headReady' : asks ? 'headAsks' : 'headNone'
+    $('badge').textContent = queue.length ? String(queue.length) : ''
+    $('more').textContent = queue.length > 1 ? strings.more.replace('{n}', String(queue.length - 1)) : ''
     $('heading').textContent = strings[head]
       .replace('{ready}', String(ready))
       .replace('{asks}', String(asks))
@@ -50,7 +56,7 @@ export function initDeck(root: HTMLElement, bot: Bot, letter: Letter) {
     clearTimeout(noticeTimer)
     lastAnswered = null
     $('undo').hidden = true
-    $('hint').textContent = queue[0] ? strings.hint.replace('{label}', label(queue[0])) : ''
+    $('hint').textContent = queue[0] ? strings[goesRight(queue[0]) ? 'hint' : 'hintLeft'] : ''
   }
   function showAnswered(card: HTMLElement, text: string) {
     clearTimeout(noticeTimer)
@@ -136,6 +142,7 @@ export function initDeck(root: HTMLElement, bot: Bot, letter: Letter) {
     const button = (e.target as Element).closest('button')
     if (!button) return
     if (button.dataset.choose) choose(Number(button.dataset.choose))
+    else if ('open' in button.dataset) document.querySelector('#matter')!.scrollIntoView()
     else if ('aside' in button.dataset) setAside()
     else if ('edit' in button.dataset) {
       const draft = queue[0].querySelector<HTMLElement>('[data-draft]')!
@@ -162,6 +169,27 @@ export function initDeck(root: HTMLElement, bot: Bot, letter: Letter) {
     const card = (e.target as Element).closest('[data-card]')
     card?.querySelector<HTMLElement>('[data-edited]')?.removeAttribute('hidden')
   })
+  // 和产品一样能用键盘答：指针停在窗口上，或者焦点在里面的时候
+  addEventListener('keydown', (e) => {
+    const focus = document.activeElement as HTMLElement
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || !queue[0]) return
+    if (focus.matches('input, [contenteditable="plaintext-only"]')) {
+      if (e.key === 'Escape') focus.blur()
+      const note = 'note' in focus.dataset ? (focus as HTMLInputElement).value.trim() : ''
+      if (e.key !== 'Enter' || !note) return
+      // 焦点马上会到下一张的按钮上，别让这一下回车又按到它
+      e.preventDefault()
+      const card = leave('right')
+      bot.smile()
+      return showAnswered(card, strings.noted.replace('{note}', note))
+    }
+    if (!root.matches(':hover') && !root.contains(focus)) return
+    if (e.key === 'Enter' && focus !== document.body) return
+    const button = queue[0].querySelector<HTMLElement>(`[data-key="${CSS.escape(e.key.toLowerCase())}"]`)
+    if (!button) return
+    e.preventDefault()
+    button.click()
+  })
   root.addEventListener('focusout', (e) => {
     const draft = e.target as HTMLElement
     if ('draft' in draft.dataset) draft.contentEditable = 'false'
@@ -169,16 +197,18 @@ export function initDeck(root: HTMLElement, bot: Bot, letter: Letter) {
 
   for (const card of cards) {
     draggable(card, {
-      start: (e) => !(e.target as Element).closest('[contenteditable="plaintext-only"]'),
-      move(dx) {
+      start: (e) => !(e.target as Element).closest('input, [contenteditable="plaintext-only"]'),
+      move(x) {
+        const dx = x > 0 && !goesRight(card) ? x * STIFF : x
         card.style.transform = `translateX(${dx}px) rotate(${clamp(dx / 60, -4, 4)}deg)`
         card.style.setProperty('--pull', String(clamp(dx / THROW, -1, 1)))
         card.style.setProperty('--tint', dx < 0 ? 'var(--ui-fg-2)' : 'var(--ui-accent)')
       },
-      end(dx) {
+      end(x) {
+        const dx = x > 0 && !goesRight(card) ? x * STIFF : x
         card.style.transform = ''
         card.style.removeProperty('--pull')
-        if (dx > THROW) choose(0)
+        if (dx > THROW && goesRight(card)) choose(0)
         else if (dx < -THROW) setAside()
         else springBack(card, dx, 0, clamp(dx / 60, -4, 4))
       },

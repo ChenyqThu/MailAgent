@@ -31,6 +31,12 @@ const { agent } = Astro.props
   :global(.follow) .agent {
     visibility: visible;
   }
+  .agent[data-front] {
+    z-index: 4;
+  }
+  .agent[data-front][data-through] {
+    pointer-events: none;
+  }
   .agent:focus-visible {
     outline-width: 4px;
   }

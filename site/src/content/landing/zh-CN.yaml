@@ -2,10 +2,11 @@
 # 产品界面里的词（按钮、栏目、状态）照抄产品语言包，不在这里另起名字。
 seo:
   title: MailAgent，帮你看邮件的桌面助手
-  description: 它把邮件、Teams 和日程先过一遍，好回的信替你打好草稿，拿不准的留着问你。macOS 和 Windows 都有，代码开源。
+  description: 它把邮件、Teams 和日程先过一遍，好回的信替你打好草稿，拿不准的留着问你。macOS 和 Windows 都有，出门还能用 iPhone 接着看。代码开源。
 
 nav:
   bound: 会不会乱来
+  phone: iPhone 版
   guide: 使用指南
 
 # 跟着滚动走的助手。names 是点它换装时报的名字，照抄产品「现成的形象」
@@ -32,19 +33,35 @@ hero:
   winExtra: macOS 也有。代码开源，AI 模型用你自己的密钥。
   copyLink: 复制下载链接
   copied: 复制好了，去电脑上打开
-  phoneExtra: 手机上装不了，得用电脑。
+  phoneExtra: 先在电脑上装好，手机才有得连。
+  iphone: 装 iPhone 版
   notes:
     - { from: 邮件 · 周岚, text: 单价最后是多少？ }
     - { from: Teams · 设计组, text: 评审挪到周四下午行吗 }
     - { from: 日程 · 14:00, text: 和周岚过合同 }
 
 deck:
-  rail: [今日, 任务, 邮件, Teams, 事项, 日历]
+  rail: [今日, 任务, 邮件, Teams, 事项, AI 对话, 日历]
+  date: 12月22日周二
+  looked: 从昨天 18:00 起，看了 5 封邮件、2 个 Teams 会话和今天 1 场会
   headBoth: 准备好了 {ready} 件，{asks} 件等你决定
   headAsks: '{asks} 件等你决定'
   headReady: 准备好了 {ready} 件
   headNone: 没有要你处理的
   section: 需要我
+  quickAdd: 快速添加
+  open: 去事项页
+  noAttachments: 不带附件
+  note: 或者写一句给助手的话，回车交给助手
+  noted: 已交给助手：「{note}」
+  more: 后面还有 {n} 张
+  replies:
+    title: 待回复
+    count: 近 7 天 · 2 个线程
+    actions: [去回复, 已完成, 无需回复]
+    rows:
+      - { text: 首页第二版, note: 需要审阅 · 29 分钟前收到, from: 陶然 }
+      - { text: 报价有效期, note: 需要决策 · 1 天前收到, from: 青禾印刷 }
   recommended: 推荐
   aside: 放一边
   edit: 改一下
@@ -58,7 +75,8 @@ deck:
   unsent: 已撤销：什么都没有发出
   chose: 已选「{label}」
   setAside: 已放一边
-  hint: 拖动牌面：向右是「{label}」，向左放一边
+  hint: 拖动牌面：向右作答，向左放一边
+  hintLeft: 拖动牌面：向左放一边
   emptyTitle: 没有事情在等
   emptyHint: 今天已处理 3 件，新的决策卡会出现在这里
   again: 再看一遍
@@ -82,7 +100,7 @@ deck:
       sources:
         - { icon: calendar, text: 上次会议 · 12 月 10 日 }
         - { icon: mail, text: 周岚：付款节点咱们下次再说 }
-      options: [交给助手, 我来做, 不需要]
+      options: [交给助手, 我来做, 不需要, 稍后]
     - kind: answer
       chip: 回答问题
       meta: 设计评审 · 行动项在等回答
@@ -98,8 +116,17 @@ mail:
   title: [周岚催报价呢，, 给你放最上面了。]
   body: 每封信进来它都先读一遍，看对方想要什么、急不急、用不用你回，读完再排先后。行业周报它也看了，没什么事。
   inbox: 收件箱
+  compose: 写邮件
+  tabs: [重点, 其他]
+  count: 3 未读 · 总计 28
   sort: { date: 日期, importance: 重要性 }
   levels: { critical: 紧急, important: 重要, normal: 一般, low: 低 }
+  tools: { reply: 回复, linked: 已在事项中 }
+  belongs: 这封邮件属于事项
+  matter: 春季供应商合同
+  analysisLabel: AI 分析
+  replyActions: [编辑, 用此建议回复]
+  facts: { priority: 优先级, action: 处理方式 }
   letter: |-
     合同我这边基本没问题了，就差个价格。
     单价最后是多少？今天下班前能回我吗？老板明天一早要看。
@@ -122,14 +149,18 @@ matter:
   body: 邮件里说了一半，Teams 里说了一半，会还约在下午两点。它把这些凑到一页上，顺便写清楚现在卡在谁手里。
   name: 春季供应商合同
   state: 价格谈妥了，就差付款节点。
+  goalLabel: 目标
+  goal: 月底前签完
   dueLabel: 截止
-  due: 12 月 26 日
+  due: 12 月 25 日
   waitingLabel: 在等
   waiting: 周岚，3 天了
   groups: { mine: 需要我, others: 等别人 }
   mine: 回周岚：单价和交期
   others: 周岚确认付款节点
+  panels: [{ name: 资料, count: 3 }, { name: 干系人, count: 2 }, { name: 进展, count: 6 }, { name: 助手该知道什么 }]
   recent: 最近的进展
+  addProgress: 记进展
   scraps:
     - { icon: mail, source: 邮件 · 周岚, text: 付款节点我还得问一下财务，咱们下次再说。, entry: 周岚：付款节点要先问财务, when: 周五 }
     - { icon: teams, source: Teams · 法务, text: 违约条款照去年的写就行，我看过了。, entry: 法务：违约条款照去年的写, when: 昨天 }
@@ -141,6 +172,12 @@ task:
   body: 你就说这么一句，剩下的它自己去翻邮件和附件。做到哪儿了随时能看，不对劲就叫它停。比完给你一份文档，数字从哪封信里来的都写着。
   placeholder: 写一件事，回车交给助手
   hand: 交给助手
+  filters: [全部, 我的, 助手的]
+  grouping: 按状态
+  me: 我
+  source: 自己写的
+  counter: 第 {n} / {total} 步
+  say: 和它说一句
   name: 比一下三家包装盒的报价
   byAgent: 助手来做
   running: 正在做
@@ -191,12 +228,173 @@ bound:
     - { text: 在网页上点提交, says: 提交了就是真的了，你先过一眼。 }
     - { text: 把内容交给外面的 AI, says: 要给外人看的，得你先看过。 }
 
+# 手机里的 demo：界面词照抄 App（ios/MailAgent/UI/），内容接着白天的故事
+phone:
+  time: '18:40'
+  title: [你下班吧，, 我跟着你走。]
+  body: 路上掏出手机，它就在里头。回信写好了，你点一下就发；有它拿不准的，挑个答案就行。
+  honest: 它干活的地方还是你那台电脑，所以电脑得开着。手机扫个码就连上了，中间全程加密。
+  try: 这台手机能点，随便试。
+  get:
+    scan: 用 iPhone 扫一下
+    needs: 现在是 TestFlight 测试版，要 iOS 26 或更新。电脑上得先装好 MailAgent 6.0.0。
+    button: 装 iPhone 版
+    guide: 怎么连到电脑
+  app:
+    label: iPhone 版的演示，可以操作。内容是编的
+    tabs: { today: 今日, mail: 邮件, teams: Teams, calendar: 日历, search: 搜索 }
+    date: 12月22日 周二
+    brief: '{n} 件事等你决定，1 封邮件要回。'
+    briefOne: 1 件事等你决定，1 封邮件要回。
+    briefClear: 1 封邮件要回。
+    cards:
+      - kind: send
+        label: 写好的回信
+        wait: 等了 9 分钟
+        title: 回复周岚：付款按三七来
+        why: 邮件 · 发给 周岚
+        body: |-
+          周岚你好，
+
+          付款按三七来，没问题。合同明天上午盖好章寄给你。
+        options: [{ text: 发送, undo: 回信 10 秒后发出 }, { text: 不发, undo: 这封不发 }]
+      - kind: answer
+        label: 助手有个问题
+        wait: 等了 28 分钟
+        title: 评审改到周五上午了，要不要提醒大家带样稿？
+        why: 设计评审
+        options: [{ text: 提醒一下, undo: 已选「提醒一下」 }, { text: 不用，他们记得, undo: 已选「不用，他们记得」 }]
+      - kind: start
+        label: 助手发现一件事
+        wait: 等了 2 小时
+        title: 青禾的报价只留到周五
+        why: 三家里它最便宜。要不要我先写封信，问问能不能多留一周？
+        options: [{ text: 交给助手, undo: 已交给助手 }, { text: 稍后, undo: 稍后再提醒你 }, { text: 不需要, undo: 不再提这件事 }]
+    toReply: 要回的邮件
+    toReplyNote: 需要审阅 · 等了 1 小时
+    undo: 撤销
+    ask: 问助手…
+    back: 返回
+    filters: { need: 需要处理, all: 全部, unread: 未读, flagged: 标旗 }
+    chatFilters: { need: 等你回, all: 全部, unread: 未读 }
+    mails:
+      - from: 周岚
+        at: '18:31'
+        subject: 'Re: 春季报价单'
+        text: 付款按三七来可以吗？财务这边点头了。
+        level: critical
+        action: 需要回复
+        flags: [need, unread]
+        summary: 就剩付款这一条了。她这边财务已经同意三七付，等你点头。
+        lines: [单价和交期我这边都没问题了。, 付款按三七来可以吗？财务这边点头了。可以的话，我明天就等你们的盖章版。]
+      - from: 陶然
+        at: '17:38'
+        subject: 首页第二版
+        text: 按钮挪好了，还想听听你对首图的意见。
+        level: important
+        action: 需要审阅
+        flags: [need, unread, flagged]
+        summary: 按钮已经改好。他想知道首图用实拍还是插画。
+        lines: [按钮按你说的挪下来了。, 首图我出了两版，一张实拍，一张插画。你更喜欢哪个？]
+      - from: 青禾印刷
+        at: '16:02'
+        subject: 报价有效期
+        text: 这一版价格保留到本周五，过期按新纸价算。
+        level: important
+        action: 需要决策
+        flags: [need]
+        summary: 报价周五到期，之后会涨。
+        lines: [您好，这一版价格我们保留到本周五。纸价还在涨，过期就要按新价算了，麻烦您尽早定。]
+      - from: 行政部
+        at: '09:05'
+        subject: 周四体检提醒
+        text: 记得空腹，早上八点半之前到。
+        level: normal
+        action: 仅供参考
+        flags: []
+        summary: 周四早上八点半前到，前一天晚上十点后别吃东西。
+        lines: [体检安排在周四上午，请在八点半之前到。, 前一天晚上十点以后不要再吃东西，水可以喝。]
+    chats:
+      - name: 设计组
+        initial: 设
+        at: '18:12'
+        text: 陶然：那就周五上午十点，老地方？
+        flags: [need, unread]
+        summary: 评审想定在周五上午十点，等你点个头。
+        lines: [{ who: 陶然, text: 周四下午大家都有事，改周五吧 }, { who: 小满, text: 我周五上午都行 }, { who: 陶然, text: 那就周五上午十点，老地方？ }]
+      - name: 法务 何森
+        initial: 何
+        at: '16:40'
+        text: 终稿我看完了，没别的问题
+        flags: []
+        summary: 合同终稿法务已经过了，可以盖章。
+        lines: [{ who: 何森, text: 终稿我看完了，没别的问题 }, { who: 何森, text: 盖章前把日期补上就行 }]
+      - name: 周末爬山
+        initial: 爬
+        at: 昨天
+        text: 小满：山上有雪，鞋穿厚点
+        flags: []
+        summary: 周六早上七点集合，提醒大家穿厚鞋。
+        lines: [{ who: 小满, text: 周六七点，南门集合 }, { who: 小满, text: 山上有雪，鞋穿厚点 }]
+    weekdays: [日, 一, 二, 三, 四, 五, 六]
+    agenda:
+      - day: 今天，12月22日 星期二
+        items: [{ from: '14:00', to: '14:45', title: 和周岚过合同, place: 线上 }]
+      - day: 12月23日 星期三
+        items: [{ from: '10:00', to: '10:45', title: 周会, place: 3 楼会议室 }]
+      - day: 12月24日 星期四
+        items: [{ from: '08:30', to: '11:00', title: 体检, place: 记得空腹 }]
+      - day: 12月25日 星期五
+        items: [{ from: '10:00', to: '11:00', title: 设计评审, place: 老地方 }]
+    search: { placeholder: 搜邮件和 Teams, tip: 试试「报价」，或者「周五」。, none: "没有找到「{q}」", noneTip: 换个词试试。 }
+    assistant:
+      title: 助手
+      welcome: 想问什么？
+      placeholder: 问点什么
+      close: 收起
+      fresh: 新对话
+      send: 发送
+      answers:
+        - q: 今天还有什么没办完
+          step: 正在看今天的邮件、日程和事项
+          a: |-
+            就剩两件。
+
+            周岚在等你一句话，回信我写好了，就在「今日」里。陶然的首页第二版还等你看，明天上午回他也来得及。
+
+            别的都办完了，安心回家。
+          sent: |-
+            就剩一件。
+
+            陶然的首页第二版还等你看，明天上午回他也来得及。周岚那封刚才已经发了。
+
+            别的都办完了，安心回家。
+        - q: 明天几点得到公司
+          step: 正在看明天的日程
+          a: |-
+            十点前到就行，第一件事是 10:00 的周会。
+
+            后天早上体检，要空腹，所以明天晚饭早点吃。
+        - q: 周岚那边谈到哪了
+          step: 正在看事项「春季供应商合同」
+          a: |-
+            单价 128 元、交期四周，都定了。付款她那边同意三七付，就等你回话。
+
+            法务也看过终稿了，盖章前把日期补上就行。
+          sent: |-
+            单价 128 元、交期四周、三七付款，都定了。你的回信也发过去了。
+
+            法务看过终稿了，明天上午盖章寄出，盖之前把日期补上。
+      other:
+        step: 正在看相关的邮件和日程
+        a: 我这会儿在官网上值班，没连着谁的邮箱，只备了几个问题的回答。等你装好、连上自己的电脑，再来问我。
+
 night:
   time: '22:00'
   title: [十点了，, 我不吵你了。]
   body: 到了免打扰时间，它不会再给你弹通知。邮件和附件一直就在你这台电脑上，我们这儿没有。
   honest: 有件事得先说清楚：它读信要靠大模型，那一刻信的内容会发给你选的那家模型服务商。用哪家、用谁的密钥，你自己定。
-  quiet: { label: 免打扰, helper: 这段时间内不发主动通知。, from: '22:00', to: '08:00' }
+  quiet: { label: 免打扰, helper: 这段时间内不发主动通知，可以跨午夜。, from: '22:00', until: 至, to: '08:00' }
 
 morning:
   time: '08:00'
