@@ -500,8 +500,8 @@ export class TeamsBridgeManager {
           category: 'action_required',
           source: 'teams',
           severity: 'critical',
-          title: 'Microsoft Teams sign-in expired',
-          body: msg.reason || 'Please sign in to Microsoft Teams again to resume sync.',
+          title: 'Teams 登录已失效',
+          body: 'Teams 消息已停止同步。点这条通知，重新登录后恢复。',
           dedupeKey: 'teams:reauth_required',
           payload: { link: { type: 'teams_reauth' } }
         })
@@ -1012,9 +1012,9 @@ export class TeamsBridgeManager {
         source: 'teams',
         severity: isExpired ? 'critical' : 'warning',
         title: isExpired
-          ? 'Microsoft Teams sign-in expired'
-          : `Microsoft Teams sign-in expires in ${Math.max(0, Math.floor(authDaysLeft))} day(s)`,
-        body: 'Corporate 30-day session window reached; click to re-authorize Microsoft Teams.',
+          ? 'Teams 登录已到期'
+          : `Teams 登录还有 ${Math.max(0, Math.floor(authDaysLeft))} 天到期`,
+        body: '公司账号的 Teams 登录一般 30 天到期。点这条通知，重新登录 Teams。',
         dedupeKey: isExpired ? 'teams:reauth_expired' : 'teams:reauth_expiring_soon',
         payload: { link: { type: 'teams_reauth' } }
       })

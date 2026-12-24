@@ -483,6 +483,45 @@ describe('TeamsBridgeManager, AuthBrowser & IPC handlers', () => {
     await mgr2.stop()
   })
 
+  it('tells the user in the notification center when the bridge needs a new sign-in', async () => {
+    const publish = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response('{}', { status: 200 }))
+    const fakeChild = new FakeUtilityProcess()
+    const mgr = new TeamsBridgeManager({
+      resolveDataDir: () => dataDir,
+      resolveLogRoot: () => tempRoot,
+      resolvePort: () => 18799,
+      forkProcess: () => fakeChild,
+      fetchFn: (async () => {
+        const initMsg = fakeChild.postedMessages.find((m) => m.type === 'init-secrets') as
+          | { startupNonce?: string }
+          | undefined
+        return Response.json({
+          ok: true,
+          data: { status: 'ok', instanceNonce: initMsg?.startupNonce, authState: 'OK' }
+        })
+      }) as unknown as typeof fetch,
+      staleSweep: () => undefined
+    })
+    await mgr.setEnabled(true)
+
+    fakeChild.emit('message', { type: 'auth-state-changed', authState: 'OK' })
+    expect(publish).not.toHaveBeenCalled()
+
+    fakeChild.emit('message', { type: 'auth-state-changed', authState: 'REAUTH_REQUIRED' })
+    expect(publish).toHaveBeenCalledTimes(1)
+    const [url, init] = publish.mock.calls[0]
+    expect(String(url)).toMatch(/\/notifications\/publish$/)
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      category: 'action_required',
+      title: 'Teams 登录已失效',
+      dedupe_key: 'teams:reauth_required',
+      payload: { link: { type: 'teams_reauth' } }
+    })
+    await mgr.stop()
+  })
+
   it('does not reset restartAttempts immediately on probeHealth; resets only after stable run timer (P2-07)', async () => {
     vi.useFakeTimers()
     const fakeChild = new FakeUtilityProcess()

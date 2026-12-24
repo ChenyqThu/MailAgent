@@ -6,7 +6,8 @@
  *   then retries Graph exchange once before reporting failure.
  * - Proactive timer (15m tick): triggers HTTP refresh when core age >= 20h, and
  *   invokes silent browser refresh when refreshTokenIssuedAtMs >= 20h or HTTP refresh
- *   fails with invalid_grant / interaction_required.
+ *   fails with invalid_grant / interaction_required. The same tick repairs a session that
+ *   lacks the message cookies, and reports REAUTH_REQUIRED when it cannot.
  */
 import {
   TEAMS_DEFAULT_AUTH_MAX_AGE_DAYS,
@@ -29,7 +30,12 @@ import {
   readSessionState,
   saveSessionState
 } from './session-store'
-import { extractGraphToken, extractSubstrateToken, getValidGraphToken } from './token-extractor'
+import {
+  extractGraphToken,
+  extractMessageAuth,
+  extractSubstrateToken,
+  getValidGraphToken
+} from './token-extractor'
 import { fetchPushAccessToken, isRefreshTokenExpired, refreshTokensViaHttp } from './token-refresh-http'
 
 export type SilentBrowserRefreshFn = (
@@ -69,6 +75,7 @@ export function getAuthState(): TeamsAuthState {
 export function setAuthState(next: TeamsAuthState, reason?: string): void {
   if (currentAuthState !== next) {
     currentAuthState = next
+    if (next === 'REAUTH_REQUIRED') log.warn('token-refresh', `Sign-in required: ${reason ?? ''}`)
     onAuthStateChange?.(next, reason)
   } else {
     currentAuthState = next
@@ -129,9 +136,27 @@ export async function applyBrowserSessionResult(
     return err(createError('AUTH_REQUIRED', 'Session cleared during refresh', { retryable: false }))
   }
   clearTokenCache()
+  // The Teams page sets its message cookies after its tokens, so a capture can miss them.
+  if (!extractMessageAuth()) {
+    const completed = await refreshTokensViaHttp('core')
+    if (
+      opts.expectedGeneration !== undefined &&
+      getSessionGeneration() !== opts.expectedGeneration
+    ) {
+      return err(
+        createError('AUTH_REQUIRED', 'Session cleared during refresh', { retryable: false })
+      )
+    }
+    if (!completed.ok) {
+      log.warn(
+        'token-refresh',
+        `Browser session has no message cookies and HTTP refresh failed: ${completed.error.message}`
+      )
+    }
+  }
   onSessionUpdated?.()
   setAuthState('OK')
-  return ok(nextState)
+  return ok(readSessionState() ?? nextState)
 }
 
 async function runSilentBrowserRefresh(startGen: number): Promise<Result<void, BridgeError>> {
@@ -326,7 +351,7 @@ export async function runProactiveRefreshTick(deps: {
   const coreAge = session.lastCoreRefreshAtMs ? now - session.lastCoreRefreshAtMs : threshold
   const rtAge = session.refreshTokenIssuedAtMs ? now - session.refreshTokenIssuedAtMs : 0
 
-  if (coreAge < threshold && rtAge < threshold) {
+  if (coreAge < threshold && rtAge < threshold && extractMessageAuth(session)) {
     return { ran: false, reason: 'fresh' }
   }
 
@@ -334,6 +359,11 @@ export async function runProactiveRefreshTick(deps: {
   const coreRes = await refreshCoreTokens({ forceBrowser: rtAge >= threshold })
   if (!coreRes.ok) {
     return { ran: true, reason: `core_failed:${coreRes.error.code}` }
+  }
+  // Every sync call needs these cookies, and none of them can trigger a refresh without them.
+  if (!extractMessageAuth()) {
+    setAuthState('REAUTH_REQUIRED', 'Teams message credentials could not be restored')
+    return { ran: true, reason: 'messaging_unavailable' }
   }
 
   if (hadGraph) {

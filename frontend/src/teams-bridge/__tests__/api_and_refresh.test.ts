@@ -19,7 +19,7 @@ import {
   setTeamsDataDir,
   writeSessionState
 } from '../auth/session-store'
-import { extractRegionConfig } from '../auth/token-extractor'
+import { extractMessageAuth, extractRegionConfig } from '../auth/token-extractor'
 import {
   _resetTokenRefreshForTests,
   applyBrowserSessionResult,
@@ -28,6 +28,8 @@ import {
   refreshCoreTokens,
   refreshGraphToken,
   runProactiveRefreshTick,
+  setAuthState,
+  setAuthStateListener,
   setSilentBrowserRefreshHandler
 } from '../auth/token-refresh'
 import { clearRegionCache } from '../utils/auth-guards'
@@ -465,6 +467,84 @@ describe('teams-bridge API P0 #5-#9, proactive refresh & secret redaction', () =
     })
     expect(staleTick.ran).toBe(true)
     expect(staleTick.reason).toBe('core_failed:REAUTH_REQUIRED')
+  })
+
+  function mockTokenEndpoints(opts: { skypeStatus: number }): void {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const s = String(url)
+      if (s.includes('/oauth2/v2.0/token')) {
+        const body = String(init?.body ?? '')
+        const scope = body.includes('substrate.office.com')
+          ? 'https://substrate.office.com/SubstrateSearch-Internal.ReadWrite'
+          : body.includes('api.spaces.skype.com')
+            ? 'https://api.spaces.skype.com/Authorization.ReadWrite'
+            : 'https://chatsvcagg.teams.microsoft.com/user_impersonation'
+        return Response.json({
+          access_token: makeFakeJwt({
+            oid: '11111111-1111-1111-1111-111111111111',
+            exp: futureExp + 3600
+          }),
+          expires_in: 3600,
+          scope
+        })
+      }
+      if (s.includes('authsvc.teams.microsoft.com')) {
+        if (opts.skypeStatus !== 200) return new Response('{}', { status: opts.skypeStatus })
+        const skypeToken = makeFakeJwt({ skypeid: 'orgid:111', exp: futureExp + 3600 })
+        return Response.json({ tokens: { skypeToken, expiresIn: 3600 } })
+      }
+      return new Response('{}', { status: 404 })
+    })
+  }
+
+  it('completes the message cookies when the silent refresh captures the page before it sets them', async () => {
+    mockTokenEndpoints({ skypeStatus: 200 })
+    const current = readSessionState()!
+    setSilentBrowserRefreshHandler(async () => ({
+      ok: true,
+      value: { cookies: [], origins: current.origins, userAgent: 'UA' }
+    }))
+
+    const res = await refreshCoreTokens({ forceBrowser: true })
+
+    expect(res.ok).toBe(true)
+    expect(extractMessageAuth()).not.toBeNull()
+  })
+
+  it('repairs a stored session without message cookies on the next tick instead of waiting 20h', async () => {
+    mockTokenEndpoints({ skypeStatus: 200 })
+    const now = Date.now()
+    await writeSessionState({
+      ...readSessionState()!,
+      cookies: [],
+      refreshTokenIssuedAtMs: now,
+      lastCoreRefreshAtMs: now
+    })
+    setAuthState('OK')
+
+    const tick = await runProactiveRefreshTick({ isPaused: () => false })
+
+    expect(tick).toEqual({ ran: true, reason: 'refreshed' })
+    expect(extractMessageAuth()).not.toBeNull()
+  })
+
+  it('asks for a new sign-in when the tick cannot restore the message cookies', async () => {
+    mockTokenEndpoints({ skypeStatus: 403 })
+    const now = Date.now()
+    await writeSessionState({
+      ...readSessionState()!,
+      cookies: [],
+      refreshTokenIssuedAtMs: now,
+      lastCoreRefreshAtMs: now
+    })
+    setAuthState('OK')
+    const states: string[] = []
+    setAuthStateListener((state) => states.push(state))
+
+    const tick = await runProactiveRefreshTick({ isPaused: () => false })
+
+    expect(tick).toEqual({ ran: true, reason: 'messaging_unavailable' })
+    expect(states).toEqual(['REAUTH_REQUIRED'])
   })
 
   it('tracks interactiveAuthAtMs separately from silent refreshes for 30-day expiry warnings', async () => {
