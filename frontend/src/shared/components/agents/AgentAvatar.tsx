@@ -23,8 +23,9 @@ import { BotAvatar } from '@shared/bot-avatar/BotAvatar'
 import { useBotAvatarTheme } from '@shared/bot-avatar/useBotAvatarTheme'
 import { COLORS } from '@shared/bot-avatar/colors'
 import { BOT_AVATAR_EXPRESSIONS } from '@shared/bot-avatar/looks'
+import { PRESETS, SWATCHES } from '@shared/bot-avatar/presets'
 import { BOT_AVATAR_SHAPES } from '@shared/bot-avatar/shapes'
-import type { BotColor, BotLook, BotStyle } from '@shared/bot-avatar/types'
+import type { BotLook, BotStyle } from '@shared/bot-avatar/types'
 import { isAgentAvatarImage, resolveAgentAvatar } from './agentAvatarIdentity'
 import { avatarShellClass } from './avatarShell'
 import { fileToAvatarImage, type AvatarImageFailure } from './avatarImage'
@@ -92,32 +93,6 @@ const MARK_STATES: readonly AssistantState[] = [
   'done',
   'stuck',
   'error'
-]
-
-const PRESETS: readonly { id: string; look: Required<Omit<BotLook, 'style'>> }[] = [
-  { id: 'blueCircle', look: { shape: 'circle', color: 'blue', expression: 'neutral' } },
-  { id: 'greenSquare', look: { shape: 'squircle', color: 'green', expression: 'neutral' } },
-  { id: 'purpleGhost', look: { shape: 'ghost', color: 'purple', expression: 'neutral' } },
-  { id: 'tealCloud', look: { shape: 'cloud', color: 'teal', expression: 'neutral' } },
-  { id: 'yellowHexagon', look: { shape: 'hexagon', color: 'yellow', expression: 'neutral' } },
-  { id: 'redTriangle', look: { shape: 'triangle', color: 'red', expression: 'neutral' } },
-  { id: 'pinkOctopus', look: { shape: 'octopus', color: 'pink', expression: 'surprised' } },
-  { id: 'orangePebble', look: { shape: 'pebble', color: 'orange', expression: 'happy' } }
-]
-
-/** 色块的展示顺序。词表自己的顺序参与默认外观的派生，不能为了好看去改 */
-const SWATCHES: readonly BotColor[] = [
-  'blue',
-  'purple',
-  'pink',
-  'red',
-  'orange',
-  'yellow',
-  'green',
-  'teal',
-  'brown',
-  'gray',
-  'white'
 ]
 
 function BotOption({

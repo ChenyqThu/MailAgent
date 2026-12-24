@@ -3,7 +3,6 @@ import UIKit
 enum Theme {
     static let accent = UIColor(named: "AccentColor")!
     static let fill = rgb(0xBE4E18, 0xBE4E18)
-    static let bot = rgb(0xE36F3D, 0xFF8B5E)
     static let canvas = rgb(0xFFFFFF, 0x101113)
     /// 抽屉的底色，比前面那一页暗一点
     static let back = rgb(0xF1F1F3, 0x08090A)

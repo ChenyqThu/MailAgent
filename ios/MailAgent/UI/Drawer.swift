@@ -46,7 +46,7 @@ final class DrawerController: UIViewController, UICollectionViewDelegate {
         let line = UIView().size(nil, 1 / max(1, traitCollection.displayScale))
         line.backgroundColor = Theme.line
 
-        let head = UIStackView(.horizontal, 10, .center, [BotView(28), UILabel("MailAgent", .text(.title3, .bold))])
+        let head = UIStackView(.horizontal, 10, .center, [BotView(28, on: Theme.back), UILabel("MailAgent", .text(.title3, .bold))])
         for v in [head, list, line, foot] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(v) }
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([

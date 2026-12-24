@@ -8,7 +8,7 @@ final class ConnectController: UIViewController {
         view.backgroundColor = Theme.canvas
         let title = UILabel("先连上你的 Mac", .text(.title1, .bold), lines: 0)
         let text = UILabel("邮件、日历和 Teams 都由 Mac 上的 MailAgent 处理。手机连上它，就能看、能回，也能让助手接着干活。", .text(.body), Theme.fg2, lines: 0)
-        let top = UIStackView(.vertical, 12, .leading, [BotView(76), title, text])
+        let top = UIStackView(.vertical, 12, .leading, [BotView(76, alive: true), title, text])
         top.setCustomSpacing(28, after: top.arrangedSubviews[0])
 
         let others = UIStackView(.horizontal, 8, .center, [

@@ -8,7 +8,7 @@ final class TodayController: PageController, UICollectionViewDelegate {
     private var decisions: [Decision] = []
     private var events: [AgendaEntry] = []
     private var source: UICollectionViewDiffableDataSource<Section, Item>!
-    private let deck = DeckView()
+    private let deck = DeckView(), bot = BotView(44, alive: true)
 
     override var isEmpty: Bool { today == nil }
 
@@ -36,8 +36,8 @@ final class TodayController: PageController, UICollectionViewDelegate {
         // 换一张卡片，高度跟着变
         list.selfSizingInvalidation = .enabledIncludingConstraints
 
-        let brief = UICollectionView.CellRegistration<UICollectionViewListCell, String> { cell, _, text in
-            let row = UIStackView(.horizontal, 12, .top, [BotView(30), UILabel(text, .text(.body), lines: 0)])
+        let brief = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [bot] cell, _, text in
+            let row = UIStackView(.horizontal, 14, .center, [bot, UILabel(text, .text(.body), lines: 0)])
             cell.backgroundConfiguration = .clear()
             cell.contentView.subviews.forEach { $0.removeFromSuperview() }
             cell.contentView.fill(row, .init(top: 4, leading: 20, bottom: 14, trailing: 20))

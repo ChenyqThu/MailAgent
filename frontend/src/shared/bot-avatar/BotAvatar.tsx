@@ -6,7 +6,7 @@
 //   动画（animated）  素材自己的动画。一页里只给一个，新增位点要过性能评估。
 // 换状态时两档都先放素材自己的过渡，静态档放完再停住。减少动效时直接换成静帧。
 
-import { EXPRESSIONS, type BotExpression, type Block, type StateId } from '@meowsora/bloub-core'
+import type { BotExpression } from '@meowsora/bloub-core'
 import { BloubBot } from '@meowsora/bloub-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -17,6 +17,7 @@ import { cn } from '@shared/lib/cn'
 import { bodyPlacement, orbitScale } from './body'
 import { BotSilhouette } from './BotSilhouette'
 import { BOT_EYE, COLORS } from './colors'
+import { FPS, HOLD_STATES, POSE, STILL_AT, SWIRL_CYCLE, faceIn } from './poses'
 import type { BotLook } from './types'
 import { useBotAvatarTheme } from './useBotAvatarTheme'
 import { usePointerGaze } from './usePointerGaze'
@@ -36,53 +37,6 @@ export interface BotAvatarProps {
   animated?: boolean
   /** 眼睛跟随整个窗口里的指针，只在 animated 时生效 */
   mouseInteractive?: boolean
-}
-
-type PlushPose = 'idle' | 'thinking' | 'wink' | 'asleep' | 'failed'
-
-/** 助手状态对应素材的哪个动作。毛绒款没有 swirl，忙的时候都是头顶三个点 */
-const POSE: Record<AssistantState, { flat: StateId; plush: PlushPose }> = {
-  resting: { flat: 'idle', plush: 'idle' },
-  checking: { flat: 'thinking', plush: 'thinking' },
-  running: { flat: 'swirl', plush: 'thinking' },
-  drafting: { flat: 'swirl', plush: 'thinking' },
-  waiting: { flat: 'idle', plush: 'idle' },
-  done: { flat: 'wink', plush: 'wink' },
-  stuck: { flat: 'idle', plush: 'asleep' },
-  error: { flat: 'idle', plush: 'failed' }
-}
-
-/** 停在动作的第几秒：三个点都在、光环最完整、眼睛已经眨上 */
-const STILL_AT: Record<AssistantState, number> = {
-  resting: 1,
-  checking: 1.1,
-  running: 0.55,
-  drafting: 0.55,
-  waiting: 1,
-  done: 0.8,
-  stuck: 1,
-  error: 1
-}
-
-/** 不循环的状态：动画档里也只放完过渡就停住 */
-const HOLD_STATES: ReadonlySet<AssistantState> = new Set(['stuck', 'error'])
-
-// swirl 只放一次，光环在 1.22 秒淡完。在这一刻接下一圈：接头两边都没有光环，不闪，也没有空档
-const SWIRL_CYCLE: Block[] = [{ state: 'swirl', duration: 1.22 }]
-
-const FPS = 30
-
-const LOOK_ASIDE = { yaw: -10, pitch: 0, roll: 0 }
-
-const FACES = new Map<string, BotExpression>(EXPRESSIONS.map((face) => [face.id, face]))
-// 素材的平静脸在扁平款里眼睛贴着右上边缘，换成毛绒款用的视线
-const NEUTRAL: BotExpression = {
-  ...(FACES.get('neutral') ?? EXPRESSIONS[0]),
-  gaze: { yaw: 12, pitch: 9, roll: -9 }
-}
-
-function faceOf(expression: string): BotExpression {
-  return (expression === 'neutral' ? undefined : FACES.get(expression)) ?? NEUTRAL
 }
 
 /** 换状态后的一小段时间里为真，让静态档也放完素材的过渡。第一次渲染不算换 */
@@ -127,8 +81,8 @@ export function BotAvatar({
   const following = animated && !reduced && mouseInteractive
   const gaze = usePointerGaze(frameRef, following && pose.flat === 'idle')
   const face = useMemo((): BotExpression => {
-    if (state === 'waiting' && !following) return { ...faceOf('surprised'), gaze: LOOK_ASIDE }
-    const base = faceOf(state === 'error' ? 'sad' : state === 'stuck' ? 'sleepy' : expression)
+    if (state === 'waiting' && !following) return faceIn(state, expression)
+    const base = faceIn(state === 'waiting' ? 'resting' : state, expression)
     if (!gaze) return base
     return { ...base, gaze: { yaw: gaze.x * 26, pitch: 4 - gaze.y * 20, roll: gaze.x * -6 } }
   }, [gaze, expression, state, following])

@@ -60,8 +60,19 @@ ios/build/bridge-venv/bin/python ios/bridge/check.py
 - `Core/`：请求、账户、数据结构、助手对话。界面只通过 `API` 取数据，`Link.swift` 是扫码直连。
 - `Demo/`：示例模式。拦下同样的请求，用虚构数据回答，界面代码和真实模式完全一样。
 - `UI/`：各个页面。
+- `Avatar/`：助手形象的脚本和贴图，由下面「助手形象」的命令生成，不要手改。
 - `bridge/`：直连的 Mac 端测试程序。`link.py` 负责配对、认设备和转发，`demo.py` 是虚构数据的后端。装上带「手机」设置页的桌面应用后就不再需要，可以删掉。
 - `App/Bench.swift`：调试版的启动参数，用来打开某一页、点按钮、测滚动帧率、保存画面。
+
+## 助手形象
+
+形状、颜色、表情和动作都来自桌面版。升级素材库，或者改了桌面上的词表和动作表以后，重新生成一次：
+
+```bash
+node frontend/scripts/ios-avatar/build.mjs
+```
+
+忘记生成时，`frontend/tests/scripts/ios-avatar.test.ts` 会失败。
 
 ## 检查
 

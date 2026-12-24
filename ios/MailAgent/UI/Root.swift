@@ -90,7 +90,7 @@ final class RootController: UITabBarController, UINavigationControllerDelegate {
 /// 底部常驻的助手条。向下滚动时系统会把它和标签栏收成一行。
 final class AssistantBar: UIControl {
     private let bot = BotView(26)
-    private let label = UILabel("问助手…", .text(.callout), Theme.fg3)
+    private let label = UILabel("", .text(.callout), Theme.fg3)
     /// 停在某件事上时，点开就是问它
     var about: Assistant.Context? { didSet { refresh() } }
 
@@ -101,8 +101,8 @@ final class AssistantBar: UIControl {
         fill(row, .init(top: 0, leading: 14, bottom: 0, trailing: 16))
         isAccessibilityElement = true
         accessibilityTraits = .button
-        accessibilityLabel = "问助手"
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: Assistant.changed, object: nil)
+        for name in [Assistant.changed, Identity.changed] { NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil) }
+        refresh()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -110,9 +110,12 @@ final class AssistantBar: UIControl {
     @objc private func refresh() {
         let store = Assistant.shared
         let isOther = about != nil && about != store.context
-        bot.mood = store.isRunning ? .busy : .idle
-        label.text = if store.isRunning { store.status } else if store.hasNews { "助手回复好了" } else if isOther { "问这件事…" }
-            else if let title = store.title { "接着聊：\(title)" } else { "问助手…" }
+        // 看过的回复不用再眨眼
+        bot.state = store.state == .done && !store.hasNews ? .resting : store.state
+        let name = Identity.shared.name
+        accessibilityLabel = "问\(name)"
+        label.text = if store.isRunning { store.status } else if store.hasNews { "\(name)回复好了" } else if isOther { "问这件事…" }
+            else if let title = store.title { "接着聊：\(title)" } else { "问\(name)…" }
         label.textColor = store.hasNews ? Theme.accent : Theme.fg3
         accessibilityValue = label.text
     }

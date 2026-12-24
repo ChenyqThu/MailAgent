@@ -39,6 +39,8 @@ final class Assistant {
     private var log: [Turn] = []
     var turns: [Turn] { log.filter { $0.role != .note } }
     private(set) var status = ""
+    /// 形象跟着换动作
+    private(set) var state = BotState.resting
     private(set) var isRunning = false
     private(set) var isLoading = false
     private(set) var loadProblem: String?
@@ -47,7 +49,7 @@ final class Assistant {
     private(set) var context: Context?
     /// 回复写完了，但对话页没开着
     private(set) var hasNews = false
-    var isOnScreen = false { didSet { if isOnScreen, hasNews { hasNews = false; post() } } }
+    var isOnScreen = false { didSet { if isOnScreen, hasNews { (hasNews, state) = (false, .resting); post() } } }
 
     private var job: Task<Void, Never>?, lastPost = Date.distantPast
     /// 换对话时加一，旧任务据此知道自己已经过时
@@ -60,7 +62,7 @@ final class Assistant {
         job?.cancel()
         era += 1
         (log, session, title, status, loadProblem) = ([], nil, nil, "", nil)
-        (isRunning, isLoading, hasNews) = (false, false, false)
+        (isRunning, isLoading, hasNews, state) = (false, false, false, .resting)
         self.context = context
         post()
     }
@@ -84,7 +86,7 @@ final class Assistant {
     /// - Parameter waiting: 离开时还没写完，取回来以后要提醒一声。
     func restore(_ id: Int, _ title: String?, _ context: Context?, waiting: Bool = false) {
         reset(about: context)
-        (session, self.title, isLoading, isRunning) = (id, title, true, waiting)
+        (session, self.title, isLoading, isRunning, state) = (id, title, true, waiting, waiting ? .checking : .resting)
         post()
         start { [self] in
             do {
@@ -110,7 +112,7 @@ final class Assistant {
         log += [Turn(id: UUID().uuidString, role: .me, text: question), reply]
         title = title ?? question
         isRunning = true
-        status = "正在想"
+        (status, state) = ("正在想", .checking)
         post()
         start { [self] in
             do { try await send(reply.id) } catch {
@@ -132,8 +134,9 @@ final class Assistant {
         job = Task {
             try? await work()
             guard era == mine else { return }
-            hasNews = isRunning && !isOnScreen && log.last?.isMe == false && log.last?.text.isEmpty == false
-            (isRunning, isLoading, status) = (false, false, "")
+            let isDone = isRunning && log.last?.isMe == false && log.last?.text.isEmpty == false
+            hasNews = isDone && !isOnScreen
+            (isRunning, isLoading, status, state) = (false, false, "", isDone && log.last?.problem == nil ? .done : .resting)
             post()
             try? await after?()
         }
@@ -167,7 +170,7 @@ final class Assistant {
                 switch event["type"] as? String {
                 case "text-delta":
                     edit(reply) { $0.text += event["delta"] as? String ?? "" }
-                    status = "正在写"
+                    (status, state) = ("正在写", .drafting)
                     post(often: false)
                 case "text-start": edit(reply) { if !$0.text.isEmpty { $0.text += "\n\n" } }
                 case "tool-input-start": tell(Self.doing(event["toolName"] as? String ?? ""))
@@ -208,15 +211,14 @@ final class Assistant {
                 let live = try await API.shared.gateway("GET", "/api/ai/run/active", ["sessionId": "\(id)"])
                 let stage = live["liveStage"] as? [String: Any]
                 (isRunning, waited) = (true, true)
-                let doing = switch stage?["stage"] as? String {
-                case "writing": "正在写"
-                case "calling-tool": Self.doing(stage?["toolName"] as? String ?? "")
-                default: "正在想"
+                switch stage?["stage"] as? String {
+                case "writing": tell("正在写", .drafting)
+                case "calling-tool": tell(Self.doing(stage?["toolName"] as? String ?? ""))
+                default: tell("正在想", .checking)
                 }
-                tell(doing)
             } catch API.Failure.server { break } catch let error as API.Failure where error == .macOffline || error == .noNetwork {
                 waited = true
-                if isRunning { tell("等连上 Mac 再接着显示") } else { throw error }
+                if isRunning { tell("等连上 Mac 再接着显示", .stuck) } else { throw error }
             }
             try await Task.sleep(for: .seconds(2))
         }
@@ -275,7 +277,7 @@ final class Assistant {
     }
 
     private func note(_ id: String, _ text: String) { edit(id) { $0.problem = text }; post() }
-    private func tell(_ text: String) { status = text; post() }
+    private func tell(_ text: String, _ state: BotState = .running) { (status, self.state) = (text, state); post() }
 
     /// 文字到得很密，界面最多每 80 毫秒更新一次。
     private func post(often: Bool = true) {

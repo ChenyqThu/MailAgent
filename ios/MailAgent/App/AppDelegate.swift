@@ -73,6 +73,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         remember()
         API.shared.mode = mode
         Assistant.shared.reset()
+        Identity.shared.start()
         swap(ShellController(Place.load()))
     }
 
@@ -86,6 +87,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         case .demo: break
         }
         Task { await API.shared.cache.clear() }
+        Identity.shared.forget()
         window?.rootViewController = nil
         Place.forget()
         if let saved { return enter(saved) }

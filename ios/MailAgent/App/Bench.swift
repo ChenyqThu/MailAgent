@@ -68,6 +68,7 @@ enum Bench {
                 let nav = UINavigationController(rootViewController: SettingsController())
                 root.present(nav, animated: false)
                 if parts.last == "icons" { nav.pushViewController(IconController(), animated: false) }
+                if parts.last == "look" { nav.pushViewController(LookController(), animated: false) }
                 if parts.last == "connection" { nav.pushViewController(ConnectionController(), animated: false) }
             default: break
             }

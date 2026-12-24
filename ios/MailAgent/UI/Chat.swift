@@ -35,14 +35,11 @@ final class ChatController: UIViewController, Placed, UICollectionViewDelegate {
         title = name
         navigationItem.largeTitleDisplayMode = .never
         if let n = info?.memberCount, isGroup, n > 0 { navigationItem.subtitle = "\(n) 人" }
-        let ask = UIBarButtonItem(image: BotView.image(26))
-        ask.accessibilityLabel = "问助手"
-        ask.primaryAction = UIAction(image: BotView.image(26)) { [weak self, weak ask] _ in
+        navigationItem.rightBarButtonItem = AskItem { [weak self] ask in
             guard let self else { return }
             let about = "用户正在手机上看 Teams 会话「\(name)」：conversation_id=\(id)。需要消息内容时用工具读取。"
             (tabBarController as? RootController)?.ask(about: .init(name: name, note: about, hints: ["这里在说什么", "帮我想一句回复"]), from: ask)
         }
-        navigationItem.rightBarButtonItem = ask
 
         var config = UICollectionLayoutListConfiguration(appearance: .plain)
         config.showsSeparators = false
@@ -78,7 +75,7 @@ final class ChatController: UIViewController, Placed, UICollectionViewDelegate {
                 box.backgroundColor = Theme.card
                 box.layer.cornerRadius = 16
                 box.layer.cornerCurve = .continuous
-                box.fill(UIStackView(.horizontal, 10, .top, [BotView(22), UILabel(text, .text(.subheadline), Theme.fg2, lines: 0)]), .init(top: 12, leading: 14, bottom: 12, trailing: 14))
+                box.fill(UIStackView(.horizontal, 10, .top, [BotView(22, on: Theme.card), UILabel(text, .text(.subheadline), Theme.fg2, lines: 0)]), .init(top: 12, leading: 14, bottom: 12, trailing: 14))
                 cell.contentView.fill(box, .init(top: 4, leading: 16, bottom: 10, trailing: 16))
             case .day(let text), .note(_, let text):
                 let label = UILabel(text, .text(.footnote), Theme.fg3, lines: 2)

@@ -20,7 +20,7 @@ xcrun swiftc -D DEBUG -swift-version 6 -default-isolation MainActor \
   -module-name MailAgent $common -I $iroh -L $iroh -lIrohLib $packages/artifacts/iroh-ffi/Iroh/Iroh.xcframework/ios-arm64-maccatalyst/libiroh_ffi.a \
   -framework SystemConfiguration -framework Network -lresolv \
   -o $out/MacOS/MailAgent App/*.swift Core/*.swift Demo/*.swift UI/*.swift
-cp Demo/demo.json $out/Resources/
+cp Demo/demo.json Avatar/* $out/Resources/
 xcrun actool Assets.xcassets --compile $out/Resources --platform macosx --ui-framework-family uikit --target-device ipad --minimum-deployment-target $os > /dev/null
 sed -e 's/$(PRODUCT_MODULE_NAME)/MailAgent/;s/$(EXECUTABLE_NAME)/MailAgent/;s/$(PRODUCT_NAME)/MailAgent/;s/$(PRODUCT_BUNDLE_PACKAGE_TYPE)/APPL/' \
   -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/ink.chenge.mailagent.ios.mac/;s/\$([A-Z_]*)/1/" Info.plist > $out/Info.plist

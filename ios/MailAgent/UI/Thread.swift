@@ -72,9 +72,7 @@ final class ThreadController: UIViewController, Placed, WKNavigationDelegate, WK
         archive.accessibilityLabel = "归档"
         let flag = UIBarButtonItem(image: UIImage(systemName: mail.is_flagged ? "flag.fill" : "flag"), primaryAction: UIAction { [weak self] _ in self?.toggleFlag() })
         flag.accessibilityLabel = mail.is_flagged ? "取消标旗" : "标旗"
-        let ask = UIBarButtonItem(image: BotView.image(26))
-        ask.accessibilityLabel = "问助手"
-        ask.primaryAction = UIAction(image: BotView.image(26)) { [weak self, weak ask] _ in
+        let ask = AskItem { [weak self] ask in
             guard let self else { return }
             (tabBarController as? RootController)?.ask(about: .mail(id, subject, from: mail.name), from: ask)
         }

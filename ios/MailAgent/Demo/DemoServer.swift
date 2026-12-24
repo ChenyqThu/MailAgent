@@ -86,6 +86,9 @@ nonisolated final class DemoStore: @unchecked Sendable {
             switch path.first {
             case "today": return ["reply": rows("reply"), "teamsAttention": rows("attention"), "nextHardPoint": NSNull()]
             case "decisions": return ["items": rows("decisions")]
+            case "agent" where path == ["agent", "assistant-identity"]:
+                if method == "PUT" { data["identity"] = body }
+                return data["identity"] ?? ["name": NSNull(), "avatar": NSNull()]
             case "assistant": return assistant(method, Array(path.dropFirst()), body)
             case "matters": return matters(method, Array(path.dropFirst()), body)
             case "calendar": return rows("events").filter { ($0["startIso"] as! String) >= query["fromIso"] ?? "" && ($0["startIso"] as! String) < query["toIso"] ?? "~" }

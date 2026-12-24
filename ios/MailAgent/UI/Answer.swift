@@ -109,7 +109,8 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
     private let store = Assistant.shared
     private let scroll = UIScrollView(), column = UIStackView(.vertical, 18, .fill, [])
     private let composer = Composer("问点什么"), chip = UIButton(configuration: .gray()), latest = UIButton(configuration: .glass())
-    private let busy = UIStackView(.horizontal, 10, .center, []), busyText = UILabel("", .text(.subheadline), Theme.fg3)
+    private let busy = UIStackView(.horizontal, 10, .center, []), bot = BotView(28), busyText = UILabel("", .text(.subheadline), Theme.fg3)
+    private var wink: Task<Void, Never>?
     private let hints = UIStackView(.vertical, 8, .leading, [])
     private var answers: [String: AnswerView] = [:], follow = true
 
@@ -140,7 +141,7 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
         setContentScrollView(scroll, for: .top)
         column.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(column)
-        busy.addArrangedSubview({ let b = BotView(24); b.mood = .busy; return b }())
+        busy.addArrangedSubview(bot)
         busy.addArrangedSubview(busyText)
 
         chip.configuration?.cornerStyle = .capsule
@@ -175,7 +176,7 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
 
         composer.onSend = { [weak self] in self?.send($0) }
         composer.onStop = { [weak self] in self?.store.stop() }
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: Assistant.changed, object: nil)
+        for name in [Assistant.changed, Identity.changed] { NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil) }
         // 长回答的高度比页面布局晚一步才算出来
         sizing = scroll.observe(\.contentSize) { [weak self] _, _ in
             MainActor.assumeIsolated { if let self, self.follow, !self.scroll.isTracking { self.toBottom(false) } }
@@ -222,7 +223,7 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
             chip.accessibilityLabel = "关于\(name)，点一下去掉"
         }
         composer.isRunning = store.isRunning && !store.isLoading
-        title = store.title ?? "助手"
+        title = store.title ?? Identity.shared.name
         contentUnavailableConfiguration = unavailable
         if store.turns.isEmpty {
             if contentUnavailableConfiguration == nil { return welcome() }
@@ -250,8 +251,32 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
             }
         }
         busyText.text = store.status
-        if store.isRunning { column.addArrangedSubview(busy); busy.isHidden = false } else { busy.isHidden = true }
+        let wasBusy = !busy.isHidden && busy.superview != nil
+        if store.isRunning {
+            wink?.cancel()
+            wink = nil
+            busy.alpha = 1
+            bot.state = store.state
+            column.addArrangedSubview(busy)
+            busy.isHidden = false
+        } else if store.state == .done, wasBusy {
+            finish()
+        } else { busy.isHidden = true }
         view.setNeedsLayout()
+    }
+
+    /// 写完了，眨一下眼再收起来。
+    private func finish() {
+        guard wink == nil else { return }
+        bot.state = .done
+        wink = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.4))
+            guard !Task.isCancelled, let self else { return }
+            UIView.animate(withDuration: 0.25) { self.busy.alpha = 0 } completion: { _ in
+                guard !Task.isCancelled, !self.store.isRunning else { return }
+                self.busy.isHidden = true
+            }
+        }
     }
 
     /// 旧对话还没取回来时的画面
@@ -289,7 +314,7 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
         answers = [:]
         hints.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let title = UILabel(store.context == nil ? "想问什么？" : "关于这个，想问什么？", .text(.title2, .bold))
-        hints.addArrangedSubview(BotView(52))
+        hints.addArrangedSubview(BotView(56, alive: true))
         hints.addArrangedSubview(title)
         hints.setCustomSpacing(14, after: hints.arrangedSubviews[0])
         hints.setCustomSpacing(16, after: title)

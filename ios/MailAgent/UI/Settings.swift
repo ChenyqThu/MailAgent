@@ -5,7 +5,7 @@ import UIKit
 final class SettingsController: UITableViewController {
     private struct Row {
         let title: String
-        var value: String?, note: String?, accessory: UIView?
+        var image: UIImage?, value: String?, note: String?, accessory: UIView?
         var open: (() -> UIViewController)?
     }
 
@@ -28,12 +28,13 @@ final class SettingsController: UITableViewController {
         paused.accessibilityLabel = "全部暂停"
         quiet.accessibilityLabel = "免打扰"
         (from.accessibilityLabel, until.accessibilityLabel, brief.accessibilityLabel) = ("免打扰开始", "免打扰结束", "每日简报")
-        NotificationCenter.default.addObserver(self, selector: #selector(build), name: API.healthChanged, object: nil)
+        for name in [API.healthChanged, Identity.changed] { NotificationCenter.default.addObserver(self, selector: #selector(build), name: name, object: nil) }
     }
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         build()
+        Identity.shared.load()
         Task {
             // 取不到就不显示这一组：Mac 没连上，或者版本较旧
             try? await API.shared.load("/api/assistant/settings", as: AssistantSettings.self) { now, _ in
@@ -53,8 +54,9 @@ final class SettingsController: UITableViewController {
             (nil, nil, [Row(title: "连接", value: API.shared.health?.localizedDescription ?? link) { ConnectionController() }]),
             (nil, nil, [Row(title: "外观", accessory: look), Row(title: "App 图标", value: Look.iconName) { IconController() }])
         ]
+        let identity = Identity.shared
+        var rows = identity.canEdit ? [Row(title: "名字和形象", image: BotView.image(28), value: identity.name) { LookController() }] : []
         if let assistant {
-            var rows: [Row] = []
             if let level = assistant.autonomy {
                 let levels = [("careful", "谨慎", "看到新的事先问你，点了头才动手。"), ("proactive", "主动", "有把握的先做，做完拿给你看。要发出去的，由你按发送。")]
                 let now = levels.firstIndex { $0.0 == level } ?? 0
@@ -67,8 +69,8 @@ final class SettingsController: UITableViewController {
             rows.append(Row(title: "每日简报", note: "工作日从这个时间起生成。", accessory: brief))
             rows.append(Row(title: "免打扰", note: "这段时间不主动提醒，可以跨午夜。", accessory: quiet))
             if assistant.quiet_enabled { rows += [Row(title: "开始", accessory: from), Row(title: "结束", accessory: until)] }
-            blocks.append(("助手", "和 Mac 上是同一份设置，在哪边改都一样。", rows))
         }
+        if !rows.isEmpty { blocks.append(("助手", "和 Mac 上是同一份设置，在哪边改都一样。", rows)) }
         let info = Bundle.main.infoDictionary ?? [:]
         blocks.append((nil, nil, [
             Row(title: "隐私政策") { SFSafariViewController(url: URL(string: "https://mailagent.chenge.ink/privacy/")!) },
@@ -132,6 +134,7 @@ final class SettingsController: UITableViewController {
     override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
         let cell = tableView.dequeueReusableCell(withIdentifier: "c", for: path), row = blocks[path.section].rows[path.row]
         var config = row.note == nil ? UIListContentConfiguration.valueCell() : .subtitleCell()
+        config.image = row.image
         config.text = row.title
         config.secondaryText = row.note ?? row.value
         config.secondaryTextProperties.color = Theme.fg3
