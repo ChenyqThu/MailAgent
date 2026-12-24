@@ -85,8 +85,8 @@ function buildAllTools() {
       generatedDir: '/tmp/unused-generated',
       sessionId: 1
     },
-    // L4 群聊 g2 — 群工具面四件（CORE_UNGATED，无 skill 归属）。🔴 同上那条红字纪律的第二种
-    // 形状：不是 flag 而是一整块 opts，漏了它 FORWARD 守护就看不见这四个名字。
+    // L4 群聊 g2 — 主 agent 的群工具三件（CORE_UNGATED，无 skill 归属）。🔴 同上那条红字纪律的
+    // 第二种形状：不是 flag 而是一整块 opts，漏了它 FORWARD 守护就看不见这三个名字。
     groupTools: { enabled: true, isGroupSession: false, hooks: fakeGroupHooks(), sessionId: 1 },
     // Matters MVP P3/P4 — the default matter family. 🔴 P3 landed the nine
     // tools WITHOUT adding them here, which is exactly why the FORWARD guard below never noticed
@@ -336,7 +336,7 @@ describe('buildGatewayTools per-agent mount gating (S6 W3-1b)', () => {
         sessionId: 1
       },
       // L4 群聊 g2 — 群工具面同样是 CORE_UNGATED，这个探针必须把它们建出来，否则下面的
-      // floor sweep 会去断言四个它自己没要过的工具。
+      // floor sweep 会去断言三个它自己没要过的工具。
       groupTools: { enabled: true, isGroupSession: false, hooks: fakeGroupHooks(), sessionId: 1 },
       toolSearchEnabled: true,
       computerUse: {},

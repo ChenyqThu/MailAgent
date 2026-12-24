@@ -566,7 +566,7 @@ export async function prepareChatRun(
   // here (single source for all three entrypoints — handleChat / compact overflow retry /
   // approvalResume — because every one of them goes through prepareChatRun; approvalResume
   // deliberately does no lookup of its own). `isGroupSession` = the session is an origin='group'
-  // row → the main-agent版 group_post / group_create must NOT register (a group run reaching
+  // row → the main-agent版 group_post must NOT register (a group run reaching
   // into groups is the recursion this guards). 🔴 fail-CLOSED: a throwing lookup counts as a
   // group session — the opposite of resolveSessionAgent's fail-open, because the risk here is a
   // group run gaining the tools, not a lost identity. `enabled` = labs.groupAgents (owner_settings,

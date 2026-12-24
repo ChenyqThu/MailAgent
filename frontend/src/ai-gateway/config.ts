@@ -533,7 +533,7 @@ export interface AiGatewayConfig {
    *  registration gate for the main-agent版 group tools: `isGroupSession = facts != null`, and
    *  🔴 fail-closed — a throwing lookup counts as a group session (tools NOT registered), the
    *  opposite direction of resolveSessionAgent's fail-open, because the risk here is a group run
-   *  gaining group_post / group_create (recursion), not a lost identity. Covers all three
+   *  gaining group_post (recursion), not a lost identity. Covers all three
    *  entrypoints (handleChat / compact retry / approvalResume) because they all go through
    *  prepareChatRun. The Electron wrapper reads ai_chat.db members_json + report_agent rows
    *  (config fetch best-effort — see GroupSessionMember). Omitted (tests / group feature not

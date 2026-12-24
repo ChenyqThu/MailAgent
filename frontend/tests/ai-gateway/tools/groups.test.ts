@@ -212,10 +212,9 @@ const POST = { session_id: SUB_A, text: '子群里说一句' }
 // ── G1–G3 factory surfaces ──────────────────────────────────────────────────────────────────────
 
 describe('group tool factories — surfaces', () => {
-  test('G1 main-agent factory keys = the four names, all ∈ GATEWAY_GROUP_TOOL_NAMES', () => {
+  test('G1 main-agent factory keys = the two reads + group_post, never group_create', () => {
     const { tools } = mainTools(world())
-    expect(Object.keys(tools).sort()).toEqual(FOUR)
-    for (const k of Object.keys(tools)) expect(GATEWAY_GROUP_TOOL_NAMES).toContain(k)
+    expect(Object.keys(tools).sort()).toEqual(['group_history', 'group_members', 'group_post'])
   })
 
   test('G2 member factory keys ⊆ {group_history, group_members}, no writes at all', () => {
@@ -539,9 +538,72 @@ describe('judge group_post / group_create', () => {
     expect(systemRows(w, MAIN).at(-1)).toEqual({ kind: 'judge_denied', reason: 'subgroup_cap' })
     expect(calls(w.hooks.createGroupSession)).toBe(1)
   })
+
+  test('G14 group_create three steps: config failure → deleteSession + throw; without deleteSession → config_applied:false', async () => {
+    const create = {
+      title: '讨论组',
+      member_agent_ids: ['j', 'a', 'b'],
+      opening_text: '大家好',
+      judge_agent_id: 'a',
+      modes: { a: 'realtime' as const }
+    }
+    // happy path: step 2 only runs when there is something to apply
+    const w0 = world()
+    const out = (await runWrite(judgeTools(w0).tools.group_create!, create)) as Record<
+      string,
+      unknown
+    >
+    expect(lastCall(w0.hooks.setGroupConfig)).toEqual([
+      77,
+      { judgeAgentId: 'a', modes: { a: 'realtime' } }
+    ])
+    expect(out).toMatchObject({ session_id: 77, config_applied: true, woke: ['a', 'b'] })
+    const w1 = world()
+    await runWrite(judgeTools(w1).tools.group_create!, {
+      title: 't',
+      member_agent_ids: ['j', 'a'],
+      opening_text: 'o'
+    })
+    expect(calls(w1.hooks.setGroupConfig)).toBe(0)
+
+    // step 2 fails, compensation available → delete + rethrow the ORIGINAL error
+    const w2 = world()
+    ;(w2.hooks.setGroupConfig as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error('config boom')
+    )
+    await expect(runWrite(judgeTools(w2).tools.group_create!, create)).rejects.toMatchObject({
+      code: 'E_INTERNAL',
+      message: expect.stringContaining('config boom')
+    })
+    expect(lastCall(w2.hooks.deleteSession)).toEqual([77])
+    expect(calls(w2.deliver)).toBe(0)
+
+    // step 2 fails, no compensation hook → the group stays, config_applied:false, opening still delivered
+    const w3 = world()
+    ;(w3.hooks.setGroupConfig as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error('config boom')
+    )
+    w3.hooks.deleteSession = undefined
+    const degraded = (await runWrite(judgeTools(w3).tools.group_create!, create)) as Record<
+      string,
+      unknown
+    >
+    expect(degraded).toMatchObject({ session_id: 77, config_applied: false, woke: ['a', 'b'] })
+    expect(calls(w3.deliver)).toBe(1)
+
+    // step 3 (opening) fails → compensation, throw
+    const w4 = world()
+    w4.deliver = vi.fn(async () => {
+      throw new Error('seam boom')
+    })
+    await expect(runWrite(judgeTools(w4).tools.group_create!, create)).rejects.toMatchObject({
+      message: expect.stringContaining('seam boom')
+    })
+    expect(lastCall(w4.hooks.deleteSession)).toEqual([77])
+  })
 })
 
-// ── G12–G14 main agent ──────────────────────────────────────────────────────────────────────────
+// ── G12–G13 main agent ──────────────────────────────────────────────────────────────────────────
 
 describe('main-agent group tools', () => {
   test('G12 user_requested is server-verified: title in last human message → auto_user_requested_verified; else ask', async () => {
@@ -570,21 +632,6 @@ describe('main-agent group tools', () => {
     const before = calls(w.hooks.lastHumanMessageText)
     expect(await needs(nosession.tools.group_post!, verified, 'tc-6')).toBe(true)
     expect(calls(w.hooks.lastHumanMessageText)).toBe(before)
-    // group_create: keyword → auto, none → ask
-    const create = {
-      title: '讨论组',
-      member_agent_ids: ['a', 'b'],
-      opening_text: '大家好',
-      user_requested: true
-    }
-    w.last = '帮我建个群，把 a 和 b 拉进来'
-    expect(await needs(tools.group_create!, create, 'tc-7')).toBe(false)
-    await execute(tools.group_create!, create, 'tc-7')
-    expect(collector.at(-1)?.approvalStatus).toBe('auto_user_requested_verified')
-    w.last = '今天天气不错'
-    expect(await needs(tools.group_create!, create, 'tc-8')).toBe(true)
-    w.last = 'please create a group for a and b'
-    expect(await needs(tools.group_create!, create, 'tc-9')).toBe(false)
   })
 
   test('G13 group_post: non-group target → E_NOT_GROUP; missing scheduler → E_GROUP_NOT_ORCHESTRATED before any append', async () => {
@@ -620,97 +667,12 @@ describe('main-agent group tools', () => {
     // a human-approved main-agent write audits 'approved' (no user_requested claim)
     expect(systemRows(w, MAIN)).toEqual([])
   })
-
-  test('G14 group_create three steps: config failure → deleteSession + throw; without deleteSession → config_applied:false', async () => {
-    const create = {
-      title: '讨论组',
-      member_agent_ids: ['a', 'b'],
-      opening_text: '大家好',
-      judge_agent_id: 'a',
-      modes: { a: 'realtime' as const }
-    }
-    // happy path: step 2 only runs when there is something to apply; invokedBy main_agent, parent from input
-    const w0 = world()
-    const happy = mainTools(w0)
-    const out = (await runWrite(happy.tools.group_create!, {
-      ...create,
-      parent_session_id: MAIN
-    })) as Record<string, unknown>
-    expect(lastCall(w0.hooks.createGroupSession)[0]).toEqual({
-      title: '讨论组',
-      memberAgentIds: ['a', 'b'],
-      parentSessionId: MAIN,
-      invokedBy: 'main_agent'
-    })
-    expect(lastCall(w0.hooks.setGroupConfig)).toEqual([
-      77,
-      { judgeAgentId: 'a', modes: { a: 'realtime' } }
-    ])
-    expect(out).toMatchObject({
-      session_id: 77,
-      title: '讨论组',
-      members: ['a', 'b'],
-      parent_session_id: MAIN,
-      config_applied: true,
-      woke: ['a', 'b']
-    })
-    expect(w0.appended.find((a) => a.sessionId === 77)!.msg).toMatchObject({
-      role: 'user',
-      content: '大家好'
-    })
-    expect(happy.collector[0]?.approvalStatus).toBe('approved')
-    const plain = mainTools(world())
-    const w1 = world()
-    await runWrite(mainTools(w1).tools.group_create!, {
-      title: 't',
-      member_agent_ids: ['a'],
-      opening_text: 'o'
-    })
-    expect(calls(w1.hooks.setGroupConfig)).toBe(0)
-    expect(lastCall(w1.hooks.createGroupSession)[0]).toMatchObject({ parentSessionId: null })
-    void plain
-
-    // step 2 fails, compensation available → delete + rethrow the ORIGINAL error
-    const w2 = world()
-    ;(w2.hooks.setGroupConfig as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('config boom')
-    )
-    await expect(runWrite(mainTools(w2).tools.group_create!, create)).rejects.toMatchObject({
-      code: 'E_INTERNAL',
-      message: expect.stringContaining('config boom')
-    })
-    expect(lastCall(w2.hooks.deleteSession)).toEqual([77])
-    expect(calls(w2.deliver)).toBe(0)
-
-    // step 2 fails, no compensation hook → the group stays, config_applied:false, opening still delivered
-    const w3 = world()
-    ;(w3.hooks.setGroupConfig as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-      new Error('config boom')
-    )
-    w3.hooks.deleteSession = undefined
-    const degraded = (await runWrite(mainTools(w3).tools.group_create!, create)) as Record<
-      string,
-      unknown
-    >
-    expect(degraded).toMatchObject({ session_id: 77, config_applied: false, woke: ['a', 'b'] })
-    expect(calls(w3.deliver)).toBe(1)
-
-    // step 3 (opening) fails → compensation, throw
-    const w4 = world()
-    w4.deliver = vi.fn(async () => {
-      throw new Error('seam boom')
-    })
-    await expect(runWrite(mainTools(w4).tools.group_create!, create)).rejects.toMatchObject({
-      message: expect.stringContaining('seam boom')
-    })
-    expect(lastCall(w4.hooks.deleteSession)).toEqual([77])
-  })
 })
 
-// ── G18–G21 主 agent 入群（T4）────────────────────────────────────────────────────────────────
+// ── G18–G20 主 agent 入群（T4）────────────────────────────────────────────────────────────────
 // 保留字 'main' 没有 report_agent 行；在工具面上它只是又一个成员 id —— 三个工厂零特判。钉的是：
 // 成员 run 仍只有两件读；主持人 run 四件恒免卡、子群名单必须含它、投递行以它为 speaker；
-// 主 agent 单聊版对「自己已是成员的群」拒 group_post、拒把自己拉进 group_create
+// 主 agent 单聊版对「自己已是成员的群」拒 group_post
 // （E_GROUP_SELF_MEMBER：一个身份一条入口）。
 
 describe('T4 主 agent 入群', () => {
@@ -793,20 +755,6 @@ describe('T4 主 agent 入群', () => {
     await expect(
       runWrite(tools.group_post!, { session_id: PLAIN, text: 'hi' }, 'tc-plain')
     ).rejects.toMatchObject({ code: 'E_NOT_GROUP' })
-  })
-
-  test('G21 主 agent 单聊版 group_create：member_agent_ids 含 main → E_GROUP_SELF_MEMBER，一步都不走', async () => {
-    const w = world()
-    const { tools } = mainTools(w)
-    await expect(
-      runWrite(
-        tools.group_create!,
-        { title: 't', member_agent_ids: ['a', MAIN_AGENT_MEMBER_ID], opening_text: 'o' },
-        'tc-cm'
-      )
-    ).rejects.toMatchObject({ code: 'E_GROUP_SELF_MEMBER' })
-    expect(calls(w.hooks.createGroupSession)).toBe(0)
-    expect(calls(w.deliver)).toBe(0)
   })
 })
 
@@ -914,8 +862,8 @@ describe('structural guards', () => {
     ).toBe(tools)
     const stripped = stripOwnerDeniedTools(tools, { group_post: { tier: 'deny', source: 'owner' } })
     expect(stripped).not.toBe(tools)
-    expect(Object.keys(stripped).sort()).toEqual(['group_create', 'group_history', 'group_members'])
-    expect(Object.keys(tools).sort()).toEqual(FOUR)
+    expect(Object.keys(stripped).sort()).toEqual(['group_history', 'group_members'])
+    expect(Object.keys(tools).sort()).toEqual(['group_history', 'group_members', 'group_post'])
   })
 })
 

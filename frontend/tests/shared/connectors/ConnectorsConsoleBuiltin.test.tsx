@@ -197,6 +197,27 @@ describe('ConnectorsConsole — 内置工具左栏', () => {
     expect(masterRow('draft').getAttribute('aria-selected')).toBe('true')
   })
 
+  test('只给群主持人用的「创建群聊」不列出来，同组其他工具照常', async () => {
+    const row = {
+      group: 'agents',
+      defaultTier: 'ask',
+      tier: null,
+      effectiveTier: 'ask',
+      dangerAuto: false
+    } as const
+    chatApi.getToolPrefs.mockResolvedValue(
+      payload({
+        tools: [
+          { ...row, toolName: 'group_post', configurable: true },
+          { ...row, toolName: 'group_create', configurable: false }
+        ]
+      })
+    )
+    renderUi()
+    expect(await screen.findByText('chat.toolTitle.group_post')).toBeTruthy()
+    expect(screen.queryByText('chat.toolTitle.group_create')).toBeNull()
+  })
+
   test('内置工具页不碰外部连接：零 /api/connector 请求，外部连接关着也照常显示', async () => {
     renderUi()
     await waitFor(() =>

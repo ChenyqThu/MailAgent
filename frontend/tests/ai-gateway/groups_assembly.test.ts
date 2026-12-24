@@ -12,7 +12,7 @@
 //   AS13     createAiGatewayServer 把投递缝写回 cfg.deliverGroupMessage。
 //   AS14     lifecycle 的 computeJudgeScopeStale：members_json 原文 sha256 与 judgeScopeHash 比对。
 //
-// 工具工厂本体（createGroupTools）在本文件里用 vi.mock 换成「按名造四个假工具」——这里只关心
+// 工具工厂本体（createGroupTools）在本文件里用 vi.mock 换成「按名造三个假工具」——这里只关心
 // 装配门的开合，工具行为在 tools/groups.test.ts；GATEWAY_GROUP_TOOL_NAMES 仍取真模块。
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -66,6 +66,7 @@ vi.mock('electron', () => ({
     }
   }
 }))
+const MAIN_GROUP_TOOL_NAMES = vi.hoisted(() => ['group_history', 'group_members', 'group_post'])
 vi.mock('../../src/ai-gateway/tools/groups', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../src/ai-gateway/tools/groups')>()
   return {
@@ -73,7 +74,7 @@ vi.mock('../../src/ai-gateway/tools/groups', async (importOriginal) => {
     createGroupTools: vi.fn(
       (): Record<string, Tool> =>
         Object.fromEntries(
-          original.GATEWAY_GROUP_TOOL_NAMES.map((name) => [
+          MAIN_GROUP_TOOL_NAMES.map((name) => [
             name,
             { description: name, execute: async () => ({}) } as unknown as Tool
           ])
@@ -443,7 +444,7 @@ describe('buildGatewayTools — 主 agent 版群工具装配门（AC1）', () =>
   const names = (tools: ToolSet): string[] =>
     Object.keys(tools).filter((n) => (GATEWAY_GROUP_TOOL_NAMES as readonly string[]).includes(n))
 
-  test('AS10 六分支：labs on + 非群 + guard → 四名；isGroupSession / team 身份 / enabled=false / 无 guard / headless / im → 缺席', () => {
+  test('AS10 六分支：labs on + 非群 + guard → 三名；isGroupSession / team 身份 / enabled=false / 无 guard / headless / im → 缺席', () => {
     const hooks = fakeHooks()
     const on = buildGatewayTools({
       domain,
@@ -451,7 +452,7 @@ describe('buildGatewayTools — 主 agent 版群工具装配门（AC1）', () =>
       contextMode: 'manual_chat',
       groupTools: groupTools({ hooks })
     })
-    expect(names(on).sort()).toEqual([...GATEWAY_GROUP_TOOL_NAMES].sort())
+    expect(names(on).sort()).toEqual(MAIN_GROUP_TOOL_NAMES)
     const factory = vi.mocked(createGroupTools)
     const lastCall = factory.mock.calls.at(-1) as unknown[] | undefined
     expect(lastCall?.[2]).toBe(hooks)
@@ -500,7 +501,7 @@ describe('buildGatewayTools — 主 agent 版群工具装配门（AC1）', () =>
     }
   })
 
-  test('AS11 owner deny group_post → 结果不含 group_post（stripOwnerDeniedTools 接线），其余三名仍在', () => {
+  test('AS11 owner deny group_post → 结果不含 group_post（stripOwnerDeniedTools 接线），两个读工具仍在', () => {
     const tools = buildGatewayTools({
       domain,
       approvalGuard: new ApprovalGuard(),
@@ -512,7 +513,7 @@ describe('buildGatewayTools — 主 agent 版群工具装配门（AC1）', () =>
       }
     })
     expect(tools.group_post).toBeUndefined()
-    expect(names(tools).sort()).toEqual(['group_create', 'group_history', 'group_members'])
+    expect(names(tools).sort()).toEqual(['group_history', 'group_members'])
   })
 })
 

@@ -1,9 +1,10 @@
 // L4 群聊 g2 — the agent-facing GROUP tool family: group_history / group_members / group_post /
 // group_create. Three factories = three venues (父 design §4 权限矩阵):
-//   • createGroupTools       — the MAIN agent in a plain manual_chat session: all four, any group
-//                              EXCEPT one it is itself a member of (T4: group_post there /
-//                              group_create with itself → E_GROUP_SELF_MEMBER — one identity,
-//                              one entrance: as a member it speaks IN the group).
+//   • createGroupTools       — the MAIN agent in a plain manual_chat session: the two reads and
+//                              group_post, any group EXCEPT one it is itself a member of (T4:
+//                              → E_GROUP_SELF_MEMBER — one identity, one entrance: as a member
+//                              it speaks IN the group). No group_create: the app has no page
+//                              that shows a group, so its replies would spend tokens unseen.
 //   • createGroupMemberTools — a group MEMBER's speaking turn: the two reads, scope pinned to its
 //                              own group (anything else → E_GROUP_SCOPE with zero hook calls).
 //   • createGroupJudgeTools  — a group JUDGE's speaking turn: all four, scope = the family
@@ -31,7 +32,7 @@
 // `judge_denied` system row in the judge's own group (the forensic surface — group runs never
 // persist chat_tool_call). The main-agent factory keeps the full ladder (owner present) and its
 // `user_requested` skip is SERVER-VERIFIED: the claim only counts when the last human message the
-// lifecycle read from the DB names the target group (post) or asks for a group (create).
+// lifecycle read from the DB names the target group.
 
 import type { Tool } from 'ai'
 import type { GroupConfig } from '@shared/chat_model'
@@ -146,7 +147,7 @@ interface GroupDeliveryRow {
   metadata: Record<string, unknown>
 }
 
-/** What a factory contributes to the two WRITE tools; `null` = the venue holds no writes. */
+/** What a factory contributes to the WRITE tools; `null` = the venue holds no writes. */
 interface GroupWriteCtx {
   hooks: GroupToolHooks
   guard: ApprovalGuard
@@ -155,7 +156,6 @@ interface GroupWriteCtx {
   toolApprovalPrefs?: GatewayToolApprovalPrefs['tools']
   a2uiEnabled?: boolean
   oneShot?: boolean
-  invokedBy: 'main_agent' | 'judge'
   // (param is `tool`, not `name` — a line-anchored `name: '<snake>'` is what validate_catalog's
   // scan_tiers pairs with a risk literal; G16 guards this.)
   policyEvaluate: (
@@ -169,8 +169,9 @@ interface GroupWriteCtx {
    *  self-member refusal needs the roster; the judge has none). */
   assertPostTarget?: (target: number, facts: GroupSessionFacts) => void
   /** run prologue of group_create; returns the parent id this venue actually uses (the judge
-   *  ALWAYS overrides it with its own group — a judge can never pick another parent). */
-  beforeCreate: (input: GroupCreateInput) => Promise<number | null>
+   *  ALWAYS overrides it with its own group — a judge can never pick another parent).
+   *  Absent = the venue has no group_create (main agent). */
+  beforeCreate?: (input: GroupCreateInput) => Promise<number>
   deliveryRow: (text: string) => GroupDeliveryRow
   /** After a delivery was queued (judge: the `judge_post` system row in its own group). */
   afterDelivered?: (target: number, messageId: number, queued: string[]) => void
@@ -215,7 +216,7 @@ function scopeError(target: number, why: string): DomainError {
 
 /** T4 (design M5) — 一个身份一条入口：主 agent 已是目标群成员时只能在群里以成员身份发言，不能再从
  *  单聊投递（投递行 speakerAgentId=null 会绕过调度器的自排除 → 自问自答；群里也会同时出现
- *  [主助理] 与成员名两个称呼）。建群同理：不能把自己拉进去，想入群由人在成员选择器里操作。
+ *  [主助理] 与成员名两个称呼）。
  *  与 E_GROUP_SCOPE 同为工具层码（DomainError 抛给模型，永不进 ERROR_CODE_TO_HTTP）。 */
 function selfMemberError(why: string): DomainError {
   return new DomainError('E_GROUP_SELF_MEMBER', `${why}: 你已是该群成员，请直接在群里发言`)
@@ -449,6 +450,9 @@ function defineGroupTools(ctx: GroupToolsCtx): Record<string, Tool> {
     w.guard
   )
 
+  const { beforeCreate } = w
+  if (!beforeCreate) return tools
+
   tools.group_create = auditedWriteTool(
     {
       name: 'group_create',
@@ -467,13 +471,13 @@ function defineGroupTools(ctx: GroupToolsCtx): Record<string, Tool> {
       oneShot: w.oneShot,
       policyEvaluate: (input: GroupCreateInput) => w.policyEvaluate('group_create', input),
       run: async (input: GroupCreateInput) => {
-        const parentSessionId = await w.beforeCreate(input)
+        const parentSessionId = await beforeCreate(input)
         const seam = takeSeam()
         const created = await wh.createGroupSession({
           title: input.title,
           memberAgentIds: input.member_agent_ids,
           parentSessionId,
-          invokedBy: w.invokedBy
+          invokedBy: 'judge'
         })
         const patch: Partial<GroupConfig> & { modes?: Record<string, 'realtime' | 'mention'> } = {
           ...(input.judge_agent_id ? { judgeAgentId: input.judge_agent_id } : {}),
@@ -516,11 +520,7 @@ function defineGroupTools(ctx: GroupToolsCtx): Record<string, Tool> {
   return tools
 }
 
-/** The verified-request predicate of group_create (main agent): the last human message asked for
- *  a group. Literal phrase match only — no fuzzy / LLM judgement (design §9.1). */
-const GROUP_CREATE_REQUEST_RE = /建群|拉群|开个群|建个群|create (a )?(group|chat group)/i
-
-/** 主 agent 单聊版：四件，scope = 任意群。 */
+/** 主 agent 单聊版：两件读 + group_post，scope = 任意群。 */
 export function createGroupTools(
   collector: GatewayToolAuditCollector,
   guard: ApprovalGuard,
@@ -538,23 +538,17 @@ export function createGroupTools(
   }
 ): Record<string, Tool> {
   // Server-verified `user_requested` (拍板 Q3): the model's claim is only honoured when the last
-  // human message the lifecycle read from the DB names the target group's title (post) or asks
-  // for a group (create). Reads ONLY hooks.lastHumanMessageText — never the request payload.
+  // human message the lifecycle read from the DB names the target group's title. Reads ONLY
+  // hooks.lastHumanMessageText — never the request payload.
   const mainPolicyEvaluate = async (
-    tool: 'group_post' | 'group_create',
+    _tool: 'group_post' | 'group_create',
     input: { session_id?: number; user_requested?: boolean }
   ): Promise<DomainPolicyVerdict> => {
     if (input.user_requested !== true) return { decision: 'ask', rule_id: null }
     const last = opts.sessionId == null ? null : hooks.lastHumanMessageText(opts.sessionId)
     if (last == null) return { decision: 'ask', rule_id: null }
-    const ok =
-      tool === 'group_post'
-        ? (() => {
-            const t = input.session_id == null ? null : hooks.getSessionTitle(input.session_id)
-            return t != null && t.length > 0 && last.includes(t)
-          })()
-        : GROUP_CREATE_REQUEST_RE.test(last)
-    return ok
+    const title = input.session_id == null ? null : hooks.getSessionTitle(input.session_id)
+    return title != null && title.length > 0 && last.includes(title)
       ? { decision: 'auto_allow', rule_id: null, audit_status: 'auto_user_requested_verified' }
       : { decision: 'ask', rule_id: null }
   }
@@ -572,19 +566,12 @@ export function createGroupTools(
       toolApprovalPrefs: opts.toolApprovalPrefs,
       a2uiEnabled: opts.a2uiEnabled,
       oneShot: opts.oneShot,
-      invokedBy: 'main_agent',
       policyEvaluate: mainPolicyEvaluate,
       beforePost: () => undefined,
       assertPostTarget: (target, facts) => {
         if (facts.members.some((m) => m.agentId === MAIN_AGENT_MEMBER_ID)) {
           throw selfMemberError(`the main agent is already a member of group ${target}`)
         }
-      },
-      beforeCreate: async (input) => {
-        if (input.member_agent_ids.includes(MAIN_AGENT_MEMBER_ID)) {
-          throw selfMemberError('the main agent cannot add itself to a group it creates')
-        }
-        return input.parent_session_id ?? null
       },
       deliveryRow: () => ({
         role: 'user',
@@ -695,7 +682,6 @@ export function createGroupJudgeTools(
       contextMode: opts.contextMode,
       toolApprovalPrefs: denyOnlyPrefs(opts.toolApprovalPrefs),
       a2uiEnabled: opts.a2uiEnabled,
-      invokedBy: 'judge',
       policyEvaluate: judgePolicyEvaluate,
       beforePost: (target) => {
         assertFamily(target)

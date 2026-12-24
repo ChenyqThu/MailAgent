@@ -92,8 +92,8 @@ function buildAllTools(contextMode?: AgentContextMode) {
       generatedDir: '/tmp/unused-generated',
       sessionId: 1
     },
-    // L4 群聊 g2 — 群工具面四件（labs labs_group_agents）。isGroupSession:false = 主 agent 单聊
-    // 那条装配路径（群 run 内的成员 / 法官工厂不经 buildGatewayTools）。
+    // L4 群聊 g2 — 主 agent 的群工具三件（labs labs_group_agents）。isGroupSession:false = 主 agent
+    // 单聊那条装配路径（群 run 内的成员 / 法官工厂不经 buildGatewayTools）。
     groupTools: { enabled: true, isGroupSession: false, hooks: fakeGroupHooks(), sessionId: 1 },
     toolSearchEnabled: true,
     computerUse: {},
@@ -120,6 +120,9 @@ const CONDITIONAL_HEADLESS_READ_TOOLS = new Set(['agent_catalog_list', 'agent_ca
 /** L4 批次3 — `matter_item_report` joins for the same reason one venue over: it needs a
  *  server-assembled Matter+item+dispatch anchor, so no manual/im build can ever contain it. */
 const MATTER_RUN_ONLY_TOOLS = new Set(['matter_update_propose', 'matter_item_report'])
+/** group_create comes only from createGroupJudgeTools, which a group run calls without going
+ *  through buildGatewayTools. */
+const GROUP_JUDGE_ONLY_TOOLS = new Set(['group_create'])
 /** 有意不进 `GATEWAY_TOOL_CLASSES` 的工具（registration 门 + classOfTool 的 fail-closed exec
  *  兜底当两道腰带）。task 08-25 起是**空集** —— 唯一的成员 `matter_suggest_related_resources`
  *  随关键词命中式资料推荐一起退役。留着这个集合是因为它同时是「有没有这种特例」的问句：
@@ -1049,7 +1052,8 @@ describe('buildGatewayTools × contextMode (registration-time filter wiring)', (
         (name) =>
           !CONDITIONAL_HEADLESS_READ_TOOLS.has(name) &&
           // P4 — run-context-only tools are absent from EVERY manual assembly by construction.
-          !MATTER_RUN_ONLY_TOOLS.has(name)
+          !MATTER_RUN_ONLY_TOOLS.has(name) &&
+          !GROUP_JUDGE_ONLY_TOOLS.has(name)
       ),
       ...MANUAL_ONLY_UNCLASSIFIED_TOOLS
     ].sort()
@@ -1141,7 +1145,8 @@ describe('drift guards — classification completeness + eval catalog mirror', (
       // P4 — the matter-run context is the only assembly that can produce matter_update_propose.
       ...Object.keys(buildMatterRunTools()),
       // L4 批次3 — likewise the item-dispatch context for matter_item_report.
-      ...Object.keys(buildItemRunTools())
+      ...Object.keys(buildItemRunTools()),
+      ...GROUP_JUDGE_ONLY_TOOLS
     ])
     for (const name of Object.keys(GATEWAY_TOOL_CLASSES)) {
       expect(real.has(name), `${name} classified but not a real gateway tool`).toBe(true)

@@ -146,7 +146,7 @@ export function readMessageVia(metadata: string | null): 'main_agent' | 'judge_p
   }
 }
 
-/** g2 — 本会话最近一条 role='user' 行的正文（主 agent 版 group_post / group_create 的
+/** g2 — 本会话最近一条 role='user' 行的正文（主 agent 版 group_post 的
  *  user_requested 核验只读这一份服务端事实，绝不读请求 body）。近 30 行里没有人类消息 → null
  *  → 工厂退 ask。 */
 export function lastHumanMessageText(sessionId: number): string | null {

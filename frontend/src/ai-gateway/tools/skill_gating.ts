@@ -230,13 +230,13 @@ export const CORE_UNGATED_GATEWAY_TOOLS: ReadonlySet<string> = new Set([
   // task 09-02 —— generate_image（图像生成 / 编辑）。无 skill 归属（Python 无对等能力），
   // 永不 skill-gated；开关面 = 设置-AI 的 IMAGE_GEN_MODEL 有没有配 + outbound class 的场地地板。
   'generate_image',
-  // L4 群聊 g2 —— 群工具面四件（labs labs_group_agents）。Python 无 group builtin skill，
+  // L4 群聊 g2 —— 主 agent 的群工具三件（labs labs_group_agents）。Python 无 group builtin skill，
   // GATEWAY_SKILL_TOOLS 无映射，永不 skill-gated；它们的开关面是 labs 实验开关 + class
-  // capability_change 的场地地板 + 群 run 内的工厂选择，都不是 skill toggle。
+  // capability_change 的场地地板，都不是 skill toggle。group_create 只在群 run 的主持人工厂里
+  // 造出，不经过 applySkillGating，所以不在这里。
   'group_history',
   'group_members',
   'group_post',
-  'group_create',
   // Lazy tool schema discovery meta-tool (WS-2 Plane 1): CORE_UNGATED because skill toggles must
   // never drop tool_search itself; it only indexes admitted deferred tools.
   'tool_search',

@@ -98,7 +98,7 @@ describe('tool description — 中文显示名注入', () => {
       'web_search',
       'notion_agent_chat',
       'submit_feedback',
-      'group_create',
+      'group_post',
       'suggest_followups'
     ]) {
       expect(names.has(sentinel), `FULL 装配面缺 ${sentinel}`).toBe(true)

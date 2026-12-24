@@ -172,6 +172,11 @@ function StatusDot({ status }: { status: ConnectorSummary['status'] }): React.Re
   return <span aria-hidden="true" className="mx-1 size-1.5 shrink-0 rounded-full bg-ink-fg-3" />
 }
 
+/** group_create 只给群主持人用，不看这里的档位，主助手也拿不到它，所以不列。 */
+function withoutJudgeOnlyTools(payload: ToolApprovalPrefsPayload): ToolApprovalPrefsPayload {
+  return { ...payload, tools: payload.tools.filter((row) => row.toolName !== 'group_create') }
+}
+
 /** 左清单里带标题的一组。 */
 function MasterGroup({
   title,
@@ -213,6 +218,7 @@ export function ConnectorsConsolePage({
   const prefsQuery = useQuery<ToolApprovalPrefsPayload>({
     queryKey: qk.toolApprovalPrefs(),
     queryFn: () => api.chat.getToolPrefs(),
+    select: withoutJudgeOnlyTools,
     enabled: view === 'tools',
     staleTime: 10_000,
     retry: false

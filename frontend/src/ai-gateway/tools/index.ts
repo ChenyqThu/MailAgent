@@ -201,8 +201,8 @@ export interface BuildGatewayToolsOpts {
     invokedBy: 'user' | 'main_agent'
   }) => number
   setAgentSessionJobId?: (sessionId: number, jobId: number) => void
-  /** L4 群聊 g2 — the MAIN-agent group tools (group_history / group_members / group_post /
-   *  group_create, tools/groups.ts). 三者缺一不注册：`enabled` = manual_chat AND labs
+  /** L4 群聊 g2 — the MAIN-agent group tools (group_history / group_members / group_post,
+   *  tools/groups.ts). 三者缺一不注册：`enabled` = manual_chat AND labs
    *  labs_group_agents on (prepareChatRun 热读，失败 false)；`isGroupSession` = the session
    *  itself is origin='group' (prepareChatRun via cfg.resolveGroupSession, 🔴 fail-closed: a
    *  failed lookup counts as a group session → not registered — a group run must never hold the
@@ -623,13 +623,13 @@ export function buildGatewayTools(
       })
     )
   }
-  // g2 — the MAIN-agent版 group tools (group_history / group_members / group_post / group_create).
+  // g2 — the MAIN-agent版 group tools (group_history / group_members / group_post).
   // Three server facts gate it, all threaded from prepareChatRun: manual venue, no team identity
   // (a team session must not reach into groups — same recursion guard as custom_agent_call), and
   // 🔴 `isGroupSession !== true` — a group session's OWN run never holds this版 (its speaker turns
   // get the member / judge factories via cfg.buildGroupSpeakerTools instead). `enabled` is
   // labs.groupAgents; unlike custom_agent_call there is NO parentSessionId condition — a
-  // session-less chat may still list / create groups (sessionId null only退 user_requested to ask).
+  // session-less chat may still read groups (sessionId null only退 user_requested to ask).
   // Class capability_change (policy.ts) is the second lock for headless / im.
   if (
     contextMode === 'manual_chat' &&

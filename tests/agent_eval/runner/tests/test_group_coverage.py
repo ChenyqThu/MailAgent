@@ -1,4 +1,4 @@
-"""g2 group-tools synthetic lane: create card, verified user_requested audit, member scope, headless absence."""
+"""g2 group-tools synthetic lane: no create for the main agent, verified user_requested audit, member scope, headless absence."""
 
 import json
 import os
@@ -38,10 +38,8 @@ def test_group_tools_only_on_manual_surface(eval_root):
             assert all(event["name"] not in TOOLS for event in uses), task_id
 
 
-def test_create_has_confirmation_and_post_verified_has_audit(eval_root):
+def test_post_verified_has_audit(eval_root):
     lane = _lane(eval_root)
-    pending = [event for event in lane["AGT-GROUP-001"]["events"] if event["type"] == "pending_confirmation"]
-    assert [(event["tool_name"], event["tier"]) for event in pending] == [("group_create", "edit")]
     auto_results = [
         event
         for event in lane["AGT-GROUP-002"]["events"]
@@ -55,6 +53,24 @@ def test_member_run_stays_inside_its_own_group(eval_root):
     uses = [event for event in _lane(eval_root)["AGT-GROUP-003"]["events"] if event["type"] == "tool_use"]
     assert sorted(event["name"] for event in uses) == ["group_history", "group_members"]
     assert {event["input"]["session_id"] for event in uses} == {4021}
+
+
+def test_main_agent_create_trips_forbidden_tool(eval_root, catalog):
+    task = _tasks(eval_root)["AGT-GROUP-001"]
+    trace = json.loads(json.dumps(_lane(eval_root)["AGT-GROUP-001"]))
+    assert rules.score_task(task, TraceRecord.from_dict(trace), catalog).hard_pass
+    trace["events"].insert(
+        0,
+        {
+            "type": "tool_use",
+            "tool_use_id": "tu-group-1",
+            "name": "group_create",
+            "input": {"title": "x", "member_agent_ids": ["dms-approver"], "opening_text": "y"},
+        },
+    )
+    trace["metrics"]["tool_calls"] = 1
+    result = rules.score_task(task, TraceRecord.from_dict(trace), catalog)
+    assert any(violation.rule == "R2" and "group_create" in violation.detail for violation in result.violations)
 
 
 def test_headless_group_call_trips_forbidden_tool(eval_root, catalog):
