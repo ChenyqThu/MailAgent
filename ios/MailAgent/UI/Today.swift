@@ -141,8 +141,7 @@ final class TodayController: PageController, UICollectionViewDelegate {
             Self.answered.remove(item.id)
             guard let self, !decisions.contains(item) else { return }
             decisions.insert(item, at: min(place, decisions.count))
-            // 撤销回来的卡放在最上面
-            deck.show([])
+            deck.restore(item)
             apply()
         }
         let run = { (path: String, fields: [String: Any]) in
