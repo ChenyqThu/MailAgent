@@ -231,6 +231,8 @@ def test_phone_cancels_while_waiting(store):
         "/api/exec/run",
         "/api/mcp-service/keys",
         "/api/%73ettings",
+        "/api/agent/profile/docs/memory",
+        "/api/agent/assistant-identity/more",
         "/api",
         "/api/",
         "//api/email/list",
@@ -241,6 +243,10 @@ def test_phone_cancels_while_waiting(store):
 )
 def test_everything_else_is_refused(path):
     assert not allowed(path)
+
+
+def test_phone_can_read_and_change_how_the_assistant_looks():
+    assert allowed("/api/agent/assistant-identity")
 
 
 def test_refused_paths_never_reach_the_app(store):

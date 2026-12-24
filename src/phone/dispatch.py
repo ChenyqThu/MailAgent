@@ -31,13 +31,16 @@ AREAS = frozenset(
         "today",
     }
 )
+# agent 下面还有助手的提示词和记忆，所以只放行名字和形象这一个
+PATHS = frozenset({"/api/agent/assistant-identity"})
 # 手机只能带这几个头，别的不会转给后端
 _HEADERS = frozenset({"accept", "content-type", "idempotency-key"})
 
 
 def allowed(path: str) -> bool:
-    parts = unquote(path.partition("?")[0]).split("/")
-    return len(parts) > 2 and parts[0] == "" and parts[1] == "api" and parts[2] in AREAS
+    path = unquote(path.partition("?")[0])
+    parts = path.split("/")
+    return path in PATHS or (len(parts) > 2 and parts[0] == "" and parts[1] == "api" and parts[2] in AREAS)
 
 
 async def dispatch(
