@@ -20,7 +20,7 @@ final class LookController: UIViewController, UICollectionViewDataSource, UIColl
     }
 
     private let choices = BotEngine.shared.choices, identity = Identity.shared
-    private let preview = BotView(104, alive: true), name = UITextField(), style = UISegmentedControl()
+    private let preview = BotView(104, pace: .lively), name = UITextField(), style = UISegmentedControl()
     private var list: UICollectionView!, rest: Task<Void, Never>?
 
     init() { super.init(nibName: nil, bundle: nil) }
@@ -202,7 +202,7 @@ final class LookController: UIViewController, UICollectionViewDataSource, UIColl
 
 /// 一格：形象、色块，或者一行字。
 private final class ChoiceCell: UICollectionViewCell {
-    private let bot = BotView(40, alive: false), swatch = UIView(), rim = UIView(), name = UILabel("", .text(.footnote), Theme.fg2), plate = UIView(), stack = UIStackView(.vertical, 6, .center, [])
+    private let bot = BotView(40, pace: .still), swatch = UIView(), rim = UIView(), name = UILabel("", .text(.footnote), Theme.fg2), plate = UIView(), stack = UIStackView(.vertical, 6, .center, [])
     private var ring: UIColor? { didSet { rim.layer.borderColor = ring?.resolvedColor(with: traitCollection).cgColor } }
 
     override init(frame: CGRect) {

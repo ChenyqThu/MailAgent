@@ -8,7 +8,7 @@ final class TodayController: PageController, UICollectionViewDelegate {
     private var decisions: [Decision] = []
     private var events: [AgendaEntry] = []
     private var source: UICollectionViewDiffableDataSource<Section, Item>!
-    private let deck = DeckView(), bot = BotView(44, alive: true)
+    private let deck = DeckView(), bot = BotView(44, pace: .lively)
 
     override var isEmpty: Bool { today == nil }
 

@@ -41,6 +41,8 @@ final class Assistant {
     private(set) var status = ""
     /// 形象跟着换动作
     private(set) var state = BotState.resting
+    /// 助手条和「问助手」按钮上的形象用这个：看过的回复不用再眨眼
+    var ambient: BotState { state == .done && !hasNews ? .resting : state }
     private(set) var isRunning = false
     private(set) var isLoading = false
     private(set) var loadProblem: String?

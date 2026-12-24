@@ -314,7 +314,7 @@ final class AssistantController: UIViewController, UIScrollViewDelegate {
         answers = [:]
         hints.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let title = UILabel(store.context == nil ? "想问什么？" : "关于这个，想问什么？", .text(.title2, .bold))
-        hints.addArrangedSubview(BotView(56, alive: true))
+        hints.addArrangedSubview(BotView(56, pace: .lively))
         hints.addArrangedSubview(title)
         hints.setCustomSpacing(14, after: hints.arrangedSubviews[0])
         hints.setCustomSpacing(16, after: title)

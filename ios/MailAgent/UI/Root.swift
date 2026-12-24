@@ -89,7 +89,7 @@ final class RootController: UITabBarController, UINavigationControllerDelegate {
 
 /// 底部常驻的助手条。向下滚动时系统会把它和标签栏收成一行。
 final class AssistantBar: UIControl {
-    private let bot = BotView(26)
+    private let bot = BotView(26, pace: .blinking)
     private let label = UILabel("", .text(.callout), Theme.fg3)
     /// 停在某件事上时，点开就是问它
     var about: Assistant.Context? { didSet { refresh() } }
@@ -110,8 +110,7 @@ final class AssistantBar: UIControl {
     @objc private func refresh() {
         let store = Assistant.shared
         let isOther = about != nil && about != store.context
-        // 看过的回复不用再眨眼
-        bot.state = store.state == .done && !store.hasNews ? .resting : store.state
+        bot.state = store.ambient
         let name = Identity.shared.name
         accessibilityLabel = "问\(name)"
         label.text = if store.isRunning { store.status } else if store.hasNews { "\(name)回复好了" } else if isOther { "问这件事…" }

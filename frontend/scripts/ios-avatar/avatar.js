@@ -59,6 +59,9 @@ function node(tag, attributes, ...children) {
   return [tag, { ...attributes, fill }, children.filter(Boolean)]
 }
 
+/** 素材在第几秒第一次完全闭上眼 */
+const SHUT_AT = 1.481
+
 /** 贴图用文件名指代，由原生加载 */
 const FILES = new Proxy({}, { get: (_, file) => file })
 
@@ -67,6 +70,7 @@ class Avatar {
     this.settling = !options.calm && (this.settling || (this.options?.state ?? options.state) !== options.state)
     if (this.options?.state !== options.state) this.since = undefined
     this.options = options
+    this.blinking = false
     this.apply()
   }
 
@@ -105,6 +109,24 @@ class Avatar {
     if (now - this.since < STILL_AT[this.options.state] * 1000) return
     this.settling = false
     this.apply()
+  }
+
+  /** 停着的形象眨一下眼。正在动的自己会眨 */
+  blink() {
+    this.blinking = this.props.frozenAt !== undefined
+    this.blinkSince = undefined
+  }
+
+  /** 从停着的那一帧走到闭眼，再原路退回。首尾是同一帧，画面不跳 */
+  wink(now) {
+    if (!this.blinking) return
+    this.blinkSince ??= now
+    const { frozenAt } = this.props
+    const gone = (now - this.blinkSince) / 1000
+    const left = 2 * (SHUT_AT - frozenAt) - gone
+    this.blinking = left > 0
+    this.player.update({ ...this.props, frozenAt: frozenAt + Math.max(0, Math.min(gone, left)) })
+    this.dirty = true
   }
 
   draw() {
@@ -152,6 +174,8 @@ globalThis.bloub = {
     avatars.delete(id)
   },
 
+  blink: (id) => avatars.get(id)?.blink(),
+
   /** 和 set 分两次调用：毛绒款换贴图要等 set 返回以后才生效 */
   draw: (id) => avatars.get(id).draw(),
 
@@ -160,12 +184,15 @@ globalThis.bloub = {
     const frames = [...waiting.values()]
     waiting.clear()
     for (const frame of frames) frame(now)
-    for (const avatar of avatars.values()) avatar.settle(now)
+    for (const avatar of avatars.values()) {
+      avatar.settle(now)
+      avatar.wink(now)
+    }
     return [...avatars].filter(([, avatar]) => avatar.dirty).map(([id]) => id)
   },
 
   /** 还有没有形象在动 */
-  busy: () => waiting.size > 0,
+  busy: () => waiting.size > 0 || [...avatars.values()].some((avatar) => avatar.blinking),
 
   /** 灰色贴图着色用的四张对照表：红、绿、蓝、透明度 */
   tint(hex, part) {

@@ -42,6 +42,15 @@ final class BotEngine: NSObject {
     func set(_ id: Int, _ options: Options, for view: BotView) {
         views.setObject(view, forKey: id as NSNumber)
         set(id, options)
+        run()
+    }
+
+    func blink(_ id: Int) {
+        _ = call("blink", id)
+        run()
+    }
+
+    private func run() {
         guard call("busy")?.toBool() == true else { return }
         if link == nil {
             let link = CADisplayLink(target: self, selector: #selector(tick))
@@ -56,7 +65,7 @@ final class BotEngine: NSObject {
     func drop(_ id: Int) { _ = call("drop", id) }
     func draw(_ id: Int) -> Sketch? { Sketch(call("draw", id)?.toString()) }
 
-    /// 静止的一帧，给导航栏按钮这类只收图片的地方。
+    /// 静止的一帧，给设置行这类只收图片的地方。
     func still(_ options: Options) -> Sketch? {
         let id = next()
         set(id, options)
@@ -83,18 +92,28 @@ final class BotEngine: NSObject {
 
 /// 助手的形象。默认是 Mac 上选的那个样子；`side` 是身体的直径，光环和头顶的点会伸出去一点。
 final class BotView: UIView {
+    enum Pace {
+        /// 一直不动，用在给人挑的格子里
+        case still
+        /// 忙着才动
+        case working
+        /// 忙着才动，闲着隔几秒眨一下眼，其余时间停住。用在常驻的小形象上
+        case blinking
+        /// 闲着也一直动，一页里只给一个
+        case lively
+    }
+
     var state = BotState.resting { didSet { if state != oldValue { update() } } }
     /// 指定样子，不跟着助手走
     var look: BotLook? { didSet { if look != oldValue { update() } } }
-    private let side: CGFloat, paper: UIColor, isAlive: Bool?
+    private let side: CGFloat, paper: UIColor, pace: Pace
     private let art = BotCanvas(), photo = UIImageView(), dot = UIView()
     private let id = BotEngine.shared.next()
+    private var nextBlink: Timer?
 
-    /// - Parameters:
-    ///   - paper: 放在什么底色上，眼睛就是什么颜色。
-    ///   - alive: 不填时忙着才动。填真的闲着也眨眼，一页里只给一个；填假的一直不动，用在给人挑的格子里。
-    init(_ side: CGFloat, on paper: UIColor = Theme.canvas, alive: Bool? = nil) {
-        (self.side, self.paper, isAlive) = (side, paper, alive)
+    /// - Parameter paper: 放在什么底色上，眼睛就是什么颜色。
+    init(_ side: CGFloat, on paper: UIColor = Theme.canvas, pace: Pace = .working) {
+        (self.side, self.paper, self.pace) = (side, paper, pace)
         super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         size(side, side)
         isUserInteractionEnabled = false
@@ -127,6 +146,7 @@ final class BotView: UIView {
 
     @objc private func update() {
         let engine = BotEngine.shared, image = look == nil ? Identity.shared.photo : nil
+        nextBlink?.invalidate()
         guard window != nil else { return engine.drop(id) }
         dot.layer.borderColor = paper.resolvedColor(with: traitCollection).cgColor
         UIView.animate(withDuration: 0.2) { self.dot.alpha = self.state == .waiting ? 1 : 0 }
@@ -134,8 +154,21 @@ final class BotView: UIView {
         art.isHidden = image != nil
         guard image == nil else { return engine.drop(id) }
         let isBusy = [.checking, .running, .drafting].contains(state)
-        engine.set(id, Self.options(look ?? Identity.shared.look, state, side, paper, traitCollection, animated: isAlive ?? isBusy), for: self)
+        engine.set(id, Self.options(look ?? Identity.shared.look, state, side, paper, traitCollection, animated: pace == .lively || pace != .still && isBusy), for: self)
         redraw()
+        // 做完、等你、卡住时的眼睛有别的意思，不眨
+        if pace == .blinking, state == .resting, !Theme.calm { blinkLater() }
+    }
+
+    private func blinkLater() {
+        nextBlink = .scheduledTimer(withTimeInterval: .random(in: 4...8), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                BotEngine.shared.blink(self.id)
+                self.blinkLater()
+            }
+        }
+        nextBlink?.tolerance = 1
     }
 
     func redraw() {
@@ -144,7 +177,7 @@ final class BotView: UIView {
         art.sketch = sketch
     }
 
-    /// 导航栏和工具栏按钮用的图片，深浅色各一版。`side` 是身体的直径，四周按最宽的章鱼和最高的水滴留了位置。
+    /// 只收图片的地方用，深浅色各一版。`side` 是身体的直径，四周按最宽的章鱼和最高的水滴留了位置。
     static func image(_ side: CGFloat) -> UIImage {
         let asset = UIImageAsset(), format = UIGraphicsImageRendererFormat.default()
         let body = CGRect(x: (side * 0.1).rounded(.up), y: (side * 0.18).rounded(.up), width: side, height: side)
@@ -167,21 +200,33 @@ final class BotView: UIView {
     }
 }
 
-/// 导航栏和工具栏上的「问助手」。
+private final class AskButton: UIButton {
+    override var isHighlighted: Bool {
+        didSet { UIView.animate(springDuration: 0.2) { self.alpha = self.isHighlighted ? 0.6 : 1 } }
+    }
+}
+
+/// 导航栏和工具栏上的「问助手」。头像是活的，助手忙的时候跟着换动作。
 final class AskItem: UIBarButtonItem {
+    private let bot = BotView(24, pace: .blinking)
+
     init(_ ask: @escaping (UIBarButtonItem) -> Void) {
         super.init()
-        primaryAction = UIAction { [weak self] _ in self.map(ask) }
-        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: Identity.changed, object: nil)
+        let button = AskButton(primaryAction: UIAction { [weak self] _ in self.map(ask) }).size(36, 36)
+        button.addSubview(bot)
+        NSLayoutConstraint.activate([bot.centerXAnchor.constraint(equalTo: button.centerXAnchor), bot.centerYAnchor.constraint(equalTo: button.centerYAnchor)])
+        customView = button
+        for name in [Assistant.changed, Identity.changed] { NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil) }
         refresh()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     @objc private func refresh() {
-        // 图片宽过 32 点，系统就把圆按钮拉成胶囊
-        image = BotView.image(24)
-        accessibilityLabel = "问\(Identity.shared.name)"
+        let store = Assistant.shared
+        bot.state = store.ambient
+        customView?.accessibilityLabel = "问\(Identity.shared.name)"
+        customView?.accessibilityValue = store.isRunning ? store.status : nil
     }
 }
 
