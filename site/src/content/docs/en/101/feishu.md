@@ -93,17 +93,17 @@ MailAgent can also send an alert to Feishu when the service runs into trouble, s
 
 ### Setting it up
 
-Both are under **Settings → Notifications & Resident**.
+Both are under **Settings → Notifications & Resident → "Feishu"**.
 
 **Important mail**:
 
 1. In the Feishu developer console, create **another** custom app for your organization, separate from the one for chat. Get its App ID and App Secret, and look up the Chat ID of the group or person who should receive the messages.
-2. Fill in all three under "Feishu app bot" and turn on "Enable Feishu notifications".
+2. Fill in all three under "Feishu app bot" and turn on "Push important mail to Feishu".
 
 **Service alerts**:
 
 1. Add a custom bot to a Feishu group and copy its webhook address. If the bot has signature verification (签名校验) turned on, copy the signing secret too.
-2. Fill them in under "Feishu alert bot", turn on "Enable alerts", and choose which levels to send.
+2. Fill them in under "Feishu alert bot", turn on "Send errors to a Feishu group", and choose the alert levels.
 
 When you're done, click "Restart now" in the banner at the top. Changes take effect once the background service has restarted.
 
@@ -113,7 +113,7 @@ Both switches are off by default. Nothing is sent until you turn them on and fil
 
 ### FAQ
 
-- **It's on, but nothing arrives?** Check that all the credentials are filled in and that you've restarted the background service. Then check that the email really was marked Critical or Important; ordinary mail isn't pushed. Mail in custom folders isn't pushed by default either; turn on "Notify" for that folder under **Settings → Accounts & Sync**.
+- **It's on, but nothing arrives?** Check that all the credentials are filled in and that you've restarted the background service. Then check that the email really was marked Critical or Important; ordinary mail isn't pushed. Mail in custom folders isn't pushed by default either; turn on "Notify" for that folder under **Settings → Accounts & Sync → "Folders"**.
 - **No "Create draft" button on the card?** That email doesn't have a suggested reply yet. Write the reply in MailAgent instead.
 - **Want to turn it off?** Turn off the switch on the same page, then restart the background service.
 

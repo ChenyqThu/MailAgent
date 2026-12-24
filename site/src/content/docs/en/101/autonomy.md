@@ -3,7 +3,7 @@ title: A More Proactive Assistant
 description: Autonomy has two levels, Careful and Proactive. They decide whether the assistant asks before acting on something new or goes ahead when it's confident. Work hours, quiet hours, briefs, and budgets decide when it comes to you.
 ---
 
-When new mail and Teams messages come in, the assistant reads them in the background to see whether there's something for you to do. This page covers two things you can set: how far it may go on its own, and when it comes to you. Both are under **Settings → Matters** and take effect right away.
+When new mail and Teams messages come in, the assistant reads them in the background to see whether there's something for you to do. This page covers two things you can set: how far it may go on its own, and when it comes to you. They are under **Settings → Matters**, in "Autonomy" and "Proactive assistant", and take effect right away.
 
 ## Autonomy: Careful or Proactive
 

@@ -44,7 +44,7 @@ Each recipient appears as a small tag. As you type, names and organizations are 
 
 The toolbar has headings (Paragraph, Heading 1–3), font and size, bold / italic / underline / strikethrough, text color and highlight, numbered and bullet lists, blockquotes, code blocks, links, inline code, dividers, tables (insert, add or remove rows and columns, merge or split cells), @-mentions of contacts, and undo / redo. You can also type `/` in the body to insert common blocks.
 
-- **Line height**: the line height you choose is written into the email itself, so the recipient sees the same spacing you do. Set the default with "Compose line height" under **Settings → General & Appearance**.
+- **Line height**: the line height you choose is written into the email itself, so the recipient sees the same spacing you do. Set the default with "Compose line height" under **Settings → General & Appearance → "Message text"**.
 - **Links**: select some text and paste a URL, and the text becomes a link.
 - **Images**: paste an image from the clipboard or drag it in, and it goes where your cursor is. If an image is over the size limit, you're asked to send it as an attachment instead.
 
@@ -66,7 +66,7 @@ Whether mail you send is filed into Sent automatically is controlled by a switch
 :::
 
 :::note[If you run your own DavMail]
-The "Built-in DavMail" under **Settings → Accounts & Sync** uses Microsoft Graph, so the EWS shutdown doesn't affect it. A DavMail you installed yourself that still uses EWS is affected: EWS is blocked by default from **2026-10-01** and retired completely on 2027-04-01. To switch, see [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/).
+The "Built-in DavMail" under **Settings → Accounts & Sync → "Mail account & connection"** uses Microsoft Graph, so the EWS shutdown doesn't affect it. A DavMail you installed yourself that still uses EWS is affected: EWS is blocked by default from **2026-10-01** and retired completely on 2027-04-01. To switch, see [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/).
 :::
 
 ## FAQ

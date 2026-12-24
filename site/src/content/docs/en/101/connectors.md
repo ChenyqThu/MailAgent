@@ -47,7 +47,7 @@ For a new connection, tools that only read start at "No approval needed". Tools 
 Now and then a service retires a tool. It's then marked "Gone": its settings are kept, but the AI can't use it. When enough of them pile up, you can clear them all at once.
 
 :::note[Same idea as the built-in tools]
-Built-in tools for mail, calendar, and so on are covered in [Permissions and Approvals](/en/101/approvals/). Connector tools use the same three levels. Both are managed under **Settings → Tools & MCP**, each in its own section.
+Built-in tools for mail, calendar, and so on are covered in [Permissions and Approvals](/en/101/approvals/). Connector tools use the same three levels. Both are managed under **Settings → Tools & MCP**: built-in tools on the "Built-in tools" page and connections on the "Connectors" page.
 :::
 
 ## Connections in custom and report agents

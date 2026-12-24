@@ -33,7 +33,7 @@ The model picker groups models by provider, with brand icons, what each one supp
 
 ## Global default and fallback models
 
-**Settings → Models & AI** has a "Global default model", used by chat and by any background task that doesn't have its own. Below it are "Fallback models". If the default model fails because it's unavailable, its key is missing, or the provider refuses the request, these are tried in order. Each custom agent, and follow-up on each matter, can either use these global settings or have its own model and fallbacks.
+**Settings → Models & AI → "Default models"** has a "Global default model", used by chat and by any background task that doesn't have its own. Below it are "Fallback models". If the default model fails because it's unavailable, its key is missing, or the provider refuses the request, these are tried in order. Each custom agent, and follow-up on each matter, can either use these global settings or have its own model and fallbacks.
 
 ## Custom headers
 
@@ -41,7 +41,7 @@ If a provider needs extra headers on each request, add them in that provider's s
 
 ## Masking private details before they're sent
 
-Each provider has an "Outbound privacy masking" switch. When it's on, API keys, ID numbers, phone numbers, email addresses, and anything matching your own rules are replaced with placeholders on your computer before a request goes to that provider, then put back when the reply arrives. Set up the rules under **Settings → Models & AI → "Outbound Privacy Masking"**. Text inside images isn't masked.
+Each provider has an "Outbound privacy masking" switch. When it's on, API keys, ID numbers, phone numbers, email addresses, and anything matching your own rules are replaced with placeholders on your computer before a request goes to that provider, then put back when the reply arrives. Set up the rules under **Settings → Models & AI → "Outbound privacy masking"**. Text inside images isn't masked.
 
 ## Image models
 

@@ -56,7 +56,7 @@ MailAgent 是一体化的桌面 App，内置完整的同步与 AI 服务——�
 | Notion（可选） | 不填也能用：同步、搜索、AI 分类、事项、通讯录、资料库全部在本地运行。想额外镜像一份到 Notion，一键授权即可。 |
 
 :::caution[自己搭的 DavMail 要看一眼]
-「设置 → 账户与同步」里的「内置 DavMail」走微软的 Graph 接口，不受 EWS 关停影响，Windows 上的本机 Outlook 和 macOS 的 Mail.app 也不受影响。自己安装、还在用 EWS 的 DavMail 会受影响：微软从 **2026-10-01** 起默认阻断 EWS，2027-04-01 完全停用。换成「内置 DavMail」就行，见[用 DavMail 接入企业邮箱](/101/davmail-setup/)。
+「设置 → 账户与同步 → 邮件账户与连接」里的「内置 DavMail」走微软的 Graph 接口，不受 EWS 关停影响，Windows 上的本机 Outlook 和 macOS 的 Mail.app 也不受影响。自己安装、还在用 EWS 的 DavMail 会受影响：微软从 **2026-10-01** 起默认阻断 EWS，2027-04-01 完全停用。换成「内置 DavMail」就行，见[用 DavMail 接入企业邮箱](/101/davmail-setup/)。
 :::
 
 ## 接下来

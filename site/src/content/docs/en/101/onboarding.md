@@ -41,7 +41,7 @@ Click "Connect Notion" (连接 Notion) and approve access once in your browser. 
 
 If you'd rather use a Notion integration you made yourself, you can enter its key and the two database IDs here by hand.
 
-When you're done, click "Start sync" (开始同步). With DavMail, you are then asked which folders to sync. You can skip that too and change it later under **Settings → Accounts & Sync**.
+When you're done, click "Start sync" (开始同步). With DavMail, you are then asked which folders to sync. You can skip that too and change it later under **Settings → Accounts & Sync → "Folders"**.
 
 ## Step 4: Download your mail
 
@@ -69,9 +69,9 @@ Switches you change here take effect after you quit and reopen MailAgent. Finall
 
 These two aren't in the wizard. Both are under **Settings → Accounts & Sync**:
 
-**"Mode" in the sync scope section** decides how far back mail has to be before it is kept only on your computer and not written to Notion. "Relative days" counts back from today and moves forward every day; "Fixed date" pins it to one day. It **does not affect local sync**: older mail is still downloaded to your computer, just not written to Notion.
+**"Mode"** (under "Writing and syncing back" on the "Notion integration" page) decides how far back mail has to be before it is kept only on your computer and not written to Notion. "Relative days" counts back from today and moves forward every day; "Fixed date" pins it to one day. It **does not affect local sync**: older mail is still downloaded to your computer, just not written to Notion.
 
-**"Past mail"** fills in Inbox and Sent messages that are missing on your computer. Pick a start and an end date, at most 365 days apart. It works only with DavMail or with Outlook on Windows. Mail you already have is skipped. The mail it adds is classified by AI as usual, but no Feishu notifications are sent for it.
+**"Past mail"** (on the "Sync" page) fills in Inbox and Sent messages that are missing on your computer. Pick a start and an end date, at most 365 days apart. It works only with DavMail or with Outlook on Windows. Mail you already have is skipped. The mail it adds is classified by AI as usual, but no Feishu notifications are sent for it.
 
 ## Next up
 

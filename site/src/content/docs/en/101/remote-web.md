@@ -28,7 +28,7 @@ Your Mac is where the remote web app gets its data. If it's asleep, off, or offl
 
 The remote web app doesn't work out of the box. The App takes care of the part on your computer; your job is to open it up to the outside safely. There are roughly three steps:
 
-1. **Make sure the local API service is running.** Under **Settings → Storage & Remote**, check that "Enable local API service" is on; "Status & access" shows whether it's running. It listens on `127.0.0.1:8200` by default, reachable only from your computer. AI Chat, saving drafts, and the notification center all depend on it too, so don't turn it off.
+1. **Make sure the local API service is running.** Under **Settings → Storage & Remote → "Remote access"**, check that "Run the local API service" is on; "Status & access" shows whether it's running. It listens on `127.0.0.1:8200` by default, reachable only from your computer. AI Chat, saving drafts, and the notification center all depend on it too, so don't turn it off.
 
 2. **Create a reverse tunnel** from that local port to a public address, such as `https://<your-domain>`. A service like Cloudflare Tunnel is a common choice. The advantage is that your Mac doesn't need a public IP address, and you don't have to forward ports on your router.
 

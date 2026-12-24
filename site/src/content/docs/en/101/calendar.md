@@ -17,7 +17,7 @@ Open the event and you'll see the time, place, organizer, and attendees. Click t
 
 ## Syncing your whole calendar (optional)
 
-Invites alone won't show you meetings created directly in Outlook, or shared calendars. To see everything on your Outlook calendar, turn on CalDAV sync. You can do that in [first-time setup](/en/101/onboarding/), or later in the "Calendar sync" section under **Settings → Accounts & Sync**. Once it's on, the App checks for changes about every 60 seconds. By default it covers the past 30 days and the next 180, which is plenty for everyday use.
+Invites alone won't show you meetings created directly in Outlook, or shared calendars. To see everything on your Outlook calendar, turn on CalDAV sync. You can do that in [first-time setup](/en/101/onboarding/), or later in the "Calendar sync" section under **Settings → Accounts & Sync → "Sync"**. Once it's on, the App checks for changes about every 60 seconds. By default it covers the past 30 days and the next 180, which is plenty for everyday use.
 
 :::note[Changes can take up to an hour]
 Because of a technical limit in DavMail, MailAgent can't always tell right away that your calendar has changed. In the worst case, something you edit in Outlook takes about an hour to show up. If you can't wait, click "Sync" in the toolbar.
@@ -92,6 +92,6 @@ Events are stored in MailAgent's local database first. If you've turned on the N
 - **I changed a meeting in Outlook, but MailAgent hasn't updated.** It can take up to about an hour. Click "Sync" to pull it right away.
 - **I accepted an invite in MailAgent, but Outlook still says I haven't responded.** This is a known limitation. MailAgent only emails your response to the organizer, who receives it as usual. It doesn't change the response status on your own copy in Exchange, because DavMail would then send a second response for you. So Outlook and OWA still show the meeting as not responded, and after the next sync MailAgent goes back to "Needs action" too. If you need both to match, accept it once more in Outlook.
 - **The sync button is gray, or shows an error.** Most likely the DavMail connection has a problem; see [Troubleshooting](/en/101/troubleshooting/).
-- **A meeting I'm looking for isn't there.** By default only the past 30 days and the next 180 are synced. You can change "Days in the past" and "Days in the future" in the "Calendar sync" section under **Settings → Accounts & Sync**.
+- **A meeting I'm looking for isn't there.** By default only the past 30 days and the next 180 are synced. You can change "Days in the past" and "Days in the future" in the "Calendar sync" section under **Settings → Accounts & Sync → "Sync"**.
 
 > Learn more: for working with the calendar from the command line, see the [command reference](/agent/commands/).

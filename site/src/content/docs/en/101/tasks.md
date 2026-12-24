@@ -68,7 +68,7 @@ To deal with many tasks at once, use "Select" in the grouping menu.
 
 - **Handing over a task doesn't let the assistant send things out.** It always asks before sending a Teams message. By default it also asks before sending mail, changing your calendar, or running commands, unless you've loosened that under [Permissions and Approvals](/en/101/approvals/).
 - **A task runs for 30 minutes at most** each time, then stops.
-- **Spending is capped.** Adjust "Limit per task" and "Daily task total" under **Settings → Matters**. Once the day's total is used up, new tasks wait until the next day.
+- **Spending is capped.** Adjust "Limit per task" and "Daily task total" under **Settings → Matters → "Proactive assistant"**. Once the day's total is used up, new tasks wait until the next day.
 - **Only the last two weeks of finished tasks are listed.** Look in the matter they belong to for older ones.
 - **Some tasks can't be moved to another matter**: those the assistant is working on, those waiting for your answer, and those with changes waiting for your review. Deal with them first, then move them.
 - **When should I create a matter?** When something needs background, people, and reference material, create a [matter](/en/101/matters/) for it and move its tasks in. One-off tasks can stay in "Inbox".

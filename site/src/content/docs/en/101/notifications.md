@@ -52,7 +52,7 @@ System alerts clear themselves. Once the problem behind one goes away, for examp
 
 Some things also show a system notification, in addition to the notification center. Click it to switch to MailAgent and go to the right place. By default you get these for new mail marked Critical or Important that needs action, meeting reminders (10 minutes ahead), notifications in the "Action" category, and serious alerts. Results from background agents and reports, and ordinary alerts, only go to the bell.
 
-To get more or fewer, go to **Settings → Notifications & Resident** and set each kind separately:
+To get more or fewer, go to **Settings → Notifications & Resident → "Channels by scenario"** and set each kind separately:
 
 - **Email alerts**: whether to show them, for "Urgent only" or "Urgent and important (recommended)" (in the mail list, these priorities are called Critical and Important), and whether to include buttons on macOS. There are two: one opens the AI to draft a reply or follow up (AI 拟稿 / 跟进), the other reminds you again in an hour (1小时后提醒). Their labels are in Chinese only for now.
 - **Meeting reminders**: how many minutes ahead, and whether to include a button to join.
@@ -61,7 +61,7 @@ To get more or fewer, go to **Settings → Notifications & Resident** and set ea
 
 For emails, meetings, and background jobs you can choose "System + in-app notifications", "System notifications only", "In-app notifications only", or "Off". By default, there's no system notification while you're using MailAgent, or if Feishu has already sent you the same email.
 
-The first time, you need to allow notifications from MailAgent in macOS. If none arrive, click "Send test notification" on the same page to check.
+The first time, you need to allow notifications from MailAgent in macOS. If none arrive, go to **Settings → Notifications & Resident → "System notifications & menu bar"** and click "Request permission & send test notification" to check.
 
 ## FAQ
 

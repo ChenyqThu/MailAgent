@@ -56,7 +56,7 @@ MailAgent is a single desktop App with sync and AI built in—no separate Python
 | Notion (optional) | Not required—sync, search, AI classification, matters, contacts, and the library all run locally. A Notion workspace is only needed if you want an additional mirror there, and one-click authorization sets it up. |
 
 :::caution[Running your own DavMail?]
-The built-in DavMail under **Settings → Accounts & Sync** uses the Microsoft Graph API, so the EWS shutdown does not affect it. Classic Outlook on Windows and Mail.app on macOS are not affected either. A DavMail you installed yourself that still uses EWS is: Microsoft blocks EWS by default from **2026-10-01** and retires it completely on 2027-04-01. Switch to the built-in DavMail; see [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/).
+The built-in DavMail under **Settings → Accounts & Sync → "Mail account & connection"** uses the Microsoft Graph API, so the EWS shutdown does not affect it. Classic Outlook on Windows and Mail.app on macOS are not affected either. A DavMail you installed yourself that still uses EWS is: Microsoft blocks EWS by default from **2026-10-01** and retires it completely on 2027-04-01. Switch to the built-in DavMail; see [Connect Your Corporate Mailbox via DavMail](/en/101/davmail-setup/).
 :::
 
 ## Next up

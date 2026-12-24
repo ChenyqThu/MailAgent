@@ -45,19 +45,19 @@ The sign-in link is valid for about 10 minutes. If it expires, click "Get a new 
 
 ### Step 4: Choose folders to sync
 
-The inbox and sent items sync by default. You can add other folders you created in Outlook here, or skip this and change it later in **Settings → Accounts & Sync**.
+The inbox and sent items sync by default. You can add other folders you created in Outlook here, or skip this and change it later in **Settings → Accounts & Sync → "Folders"**.
 
 ## Managing it day to day
 
-Everything is in the "Built-in DavMail" card under **Settings → Accounts & Sync**: check that it is "Running", start, restart, or stop it, or sign in with a different account. DavMail runs while the App is open, and the App restarts it if it quits unexpectedly.
+Everything is in the "Built-in DavMail" card under **Settings → Accounts & Sync → "Mail account & connection"**: check that it is "Running", start, restart, or stop it, or sign in with a different account. DavMail runs while the App is open, and the App restarts it if it quits unexpectedly.
 
-"Messages read per folder" defaults to 500, which means only the latest 500 messages in each folder are read. A larger number reaches older mail but makes every sync slower. Mail already stored on your computer is not affected.
+"Messages read per folder", on the "Folders" page of the same group, defaults to 500, which means only the latest 500 messages in each folder are read. A larger number reaches older mail but makes every sync slower. Mail already stored on your computer is not affected.
 
 ## When the sign-in expires
 
 Work account sign-ins expire, and your company's policy decides how soon. The App assumes 30 days by default and reminds you before that.
 
-Once it expires, new mail stops arriving; mail that has already synced is not affected. To recover, sign in again: open "Re-authorize / switch account" under **Settings → Accounts & Sync** and repeat Step 3 above. Mail sync resumes on its own.
+Once it expires, new mail stops arriving; mail that has already synced is not affected. To recover, sign in again: open "Re-authorize / switch account" under **Settings → Accounts & Sync → "Mail account & connection"** and repeat Step 3 above. Mail sync resumes on its own.
 
 If an administrator removes your device from the company, the existing sign-in stops working right away, and you need to sign in again in the same way.
 
@@ -137,7 +137,7 @@ After editing `davmail.properties`, restart it with `pm2 restart davmail-poc`.
 
 ### Point MailAgent at it
 
-**Desktop App**: during first-time setup, choose the option to connect to an existing external DavMail. If you already use the App, go to Settings → Accounts & Sync and click "Switch to external DavMail". Then check the address, ports, and encryption key. If DavMail is not in the default location, also add `DAVMAIL_ROOT=/absolute/path/davmail` to the `.env` file in the [data directory](/en/101/updates/) so the App can find its configuration.
+**Desktop App**: during first-time setup, choose the option to connect to an existing external DavMail. If you already use the App, go to Settings → Accounts & Sync → "Mail account & connection", open "Use an external self-hosted DavMail bridge", and click "Switch to external DavMail". Then check the address, ports, and encryption key. If DavMail is not in the default location, also add `DAVMAIL_ROOT=/absolute/path/davmail` to the `.env` file in the [data directory](/en/101/updates/) so the App can find its configuration.
 
 **From source**: in the `.env` file at the repository root:
 
@@ -157,7 +157,7 @@ The encryption key can be any string, but don't change it once it is set. DavMai
 
 ### Sign in, and sign in again
 
-In the desktop App, go to Settings → Accounts & Sync, click "Re-authenticate" on the "Exchange account sign-in" row, and follow Step 3 above.
+In the desktop App, go to Settings → Accounts & Sync → "Mail account & connection", click "Re-authenticate" on the "Exchange account sign-in" row, and follow Step 3 above.
 
 Without the desktop App, use the command line. The second command writes the sign-in to disk, so `MAILAGENT_CLI_API_KEY` must be set first (see the [auth contract](/agent/auth/)):
 

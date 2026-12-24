@@ -21,7 +21,7 @@ This is expected, because the installer isn't code-signed yet. Click **More info
 
 ### It stays on the starting screen for a long time
 
-After an upgrade, updating the database of a large mailbox can take a while. That's normal; let it finish and don't force the App to quit. If nothing seems to move for more than a few minutes, quit and open it once more. If that doesn't help, export a diagnostics bundle from Settings (see "Digging deeper" below) and attach it to your report.
+After an upgrade, updating the database of a large mailbox can take a while. That's normal; let it finish and don't force the App to quit. If nothing seems to move for more than a few minutes, quit and open it once more. If that doesn't help, export a diagnostics bundle from Settings → General & Appearance → "About & updates" (see "Digging deeper" below) and attach it to your report.
 
 ### "Database check failed" (数据库校验失败) appears at startup
 
@@ -77,7 +77,7 @@ AppleScript needs this to read Mail.app's own data. Go to **System Settings → 
 
 ### DavMail can't connect, or says the sign-in has expired
 
-Go to **Settings → Accounts & Sync** and check the status of "Built-in DavMail":
+Go to **Settings → Accounts & Sync → "Mail account & connection"** and check the status of "Built-in DavMail":
 
 - If it says "Installed (stopped)", click "Start".
 - If it says "Running" but no new mail arrives, your work account sign-in has probably expired. Open "Re-authorize / switch account" and sign in again; see [When the sign-in expires](/en/101/davmail-setup/#when-the-sign-in-expires).
@@ -130,7 +130,7 @@ mailagent admin dead-letter retry <internal_id>
 
 ## Digging deeper
 
-If you use the installed App, go to **Settings → General & Appearance → "Diagnostics"** and click "Export bundle". It packs the last 7 days of logs and a copy of your settings with private details removed, ready to attach when you report a problem.
+If you use the installed App, go to the "Diagnostics" section under **Settings → General & Appearance → "About & updates"** and click "Export bundle". It packs the last 7 days of logs and a copy of your settings with private details removed, ready to attach when you report a problem.
 
 Developers running the backend from source can read the log directly:
 
@@ -146,11 +146,11 @@ The installed App's logs are in `logs/` inside the data folder (`~/Library/Appli
 
 ### Syncing several folders (DavMail only)
 
-By default, MailAgent only syncs your inbox and sent mail. If you've organized mail into your own folders in Exchange, add them under **Settings → Accounts & Sync → "Custom folder sync"**. They're treated exactly like your inbox, with AI classification, Notion sync, full-text search, and all the same actions, and each folder has its own icon and its own switches for notifications and AI classification.
+By default, MailAgent only syncs your inbox and sent mail. If you've organized mail into your own folders in Exchange, add them in the "Custom folder sync" section under **Settings → Accounts & Sync → "Folders"**. They're treated exactly like your inbox, with AI classification, Notion sync, full-text search, and all the same actions, and each folder has its own icon and its own switches for notifications and AI classification.
 
 ### Knowledge base (KOS)
 
-KOS is a knowledge base that brings together your mail, personal notes, and product knowledge, so the AI can check what's already known before it writes a reply or answers you. It's off by default. Set it up under **Settings → Knowledge & Integrations**, starting with the credentials for the external knowledge base. Once it's on, the most visible change is that answers in AI Chat cite their sources instead of just stating a conclusion. Without credentials it simply does nothing, and nothing else is affected.
+KOS is a knowledge base that brings together your mail, personal notes, and product knowledge, so the AI can check what's already known before it writes a reply or answers you. It's off by default. Set it up under **Settings → Knowledge & Integrations → "Knowledge brain (KOS)"**, starting with the credentials for the external knowledge base. Once it's on, the most visible change is that answers in AI Chat cite their sources instead of just stating a conclusion. Without credentials it simply does nothing, and nothing else is affected.
 
 ---
 

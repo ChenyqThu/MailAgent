@@ -64,7 +64,7 @@ Seven signals mark a matter as needing attention: Waiting overdue, Action overdu
 
 You can also **hand an action item to the assistant** and watch its status: Queued, Running, Waiting on you, Proposed, Done, Failed, or Canceled. If a key piece of information is missing, it stops and asks you instead of making something up, and only carries on with a new run after you answer.
 
-The model, thinking effort, fallback models, and web access ("Full access (default)", "Search only", or "Off") can be set globally or for a single matter. The global settings are under **Settings → Matters**, and you can also open them from a matter's details.
+The model, thinking effort, fallback models, and web access ("Full access (default)", "Search only", or "Off") can be set globally or for a single matter. The global settings are under **Settings → Matters → "Tags & follow-up"**, and you can also open them from a matter's details.
 
 With a matter open, click "Ask AI" at the far right of the title bar (`⌘J`) to start a chat about it. The current status, the number of open action items and stakeholders, and a summary of pinned resources come along as context. If you ask it to change the matter, by default it just does. Changing the background, goal, or completion criteria, or accepting a proposal that would alter the status, priority, or due date, brings up an approval card first.
 

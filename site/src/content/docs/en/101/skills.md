@@ -12,18 +12,18 @@ Skills are sorted by where they came from: built-in (shipped with the product an
 When you turn a skill off, its tools and instructions are left out of your next chat. That only decides whether the whole package is there. Whether each tool needs approval is set elsewhere.
 
 :::note[Turning a skill on isn't the same as approving its tools]
-"Skills" is about whether a whole package is available. For the chat tools that come with a skill, such as those in the "Skill management" and "Agent config" groups, whether they need approval is set under **Settings → Tools & MCP**, not on this card. See [Permissions and Approvals](/en/101/approvals/).
+"Skills" is about whether a whole package is available. For the chat tools that come with a skill, such as those in the "Skill management" and "Agent config" groups, whether they need approval is set under **Settings → Tools & MCP → "Built-in tools"**, not on this card. See [Permissions and Approvals](/en/101/approvals/).
 :::
 
 ## Installing third-party skills
 
-Ask the assistant in a chat to install an external skill package. It asks for your confirmation before downloading and again before installing, and that can't be turned off; see [Permissions and Approvals](/en/101/approvals/). You can also install one yourself under **Settings → Models & AI → "Install skills"**, from a GitHub repository, an npm package, a download link, or a local folder. Once installed, it appears in the list marked "Third-party".
+Ask the assistant in a chat to install an external skill package. It asks for your confirmation before downloading and again before installing, and that can't be turned off; see [Permissions and Approvals](/en/101/approvals/). You can also install one yourself in the "Install skills" section under **Settings → Models & AI → "Skills"**, from a GitHub repository, an npm package, a download link, or a local folder. Once installed, it appears in the list marked "Third-party".
 
 ## Turning the way you work into a skill
 
 You don't need to write any code. Describe a way of working you use often, and the assistant will:
 
-1. **Draft it**: it writes a skill draft, which you can see under **Settings → Models & AI → "Skill drafts"**, and runs a set of static checks on it;
+1. **Draft it**: it writes a skill draft, which you can see in the "Skill drafts" section under **Settings → Models & AI → "Skills"**, and runs a set of static checks on it;
 2. **Ask you to confirm**: a card shows which files the draft contains and how the checks went;
 3. **Publish it**: it's only installed after you confirm. An option on the card decides whether it's turned on at the same time.
 
@@ -43,7 +43,7 @@ If you want to make a skill available as a standard interface for other agents o
 
 ## FAQ
 
-- **A skill shows 0 tools. Is it broken?** Not necessarily. The list counts tools offered through the API. Some skills, such as the ones for managing skills and custom agents, work through chat tools instead. Those aren't counted here, and their approval levels are under **Settings → Tools & MCP**.
+- **A skill shows 0 tools. Is it broken?** Not necessarily. The list counts tools offered through the API. Some skills, such as the ones for managing skills and custom agents, work through chat tools instead. Those aren't counted here, and their approval levels are under **Settings → Tools & MCP → "Built-in tools"**.
 - **Does publishing take effect right away?** Publishing installs it. If you chose to turn it on at the same time, it's available from your next chat.
 - **What should I do when trust has expired?** Once you've checked that the change to its files is fine, go back to the skill list and click "Trust this version" again.
 

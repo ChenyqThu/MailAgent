@@ -16,7 +16,7 @@ description: "把 MailAgent Skill 层接进 MCP 客户端：mailagent-mcp consol
 工具从 manifest 的 `mcp_exposed` 字段生成，命名 `mailagent_<tool>`（如 `mailagent_email_search`）。每个工具都带 `title` 和 `annotations`（只读、破坏性、幂等、是否接触外部），客户端据此把读工具设为免审批、写工具设为需批准。
 
 :::tip[不用命令行]
-桌面 App 的「设置 → MCP 服务」可以直接新建密钥、复制客户端配置、查看最近调用。Notion 等云端 Agent 走 HTTP 端点 `/mcp`，需要公网 HTTPS 地址，页面里有配置引导。
+桌面 App 的「设置 → 工具与 MCP → 对外 MCP 服务」可以直接新建密钥、复制客户端配置、查看最近调用。Notion 等云端 Agent 走 HTTP 端点 `/mcp`，需要公网 HTTPS 地址，页面里有配置引导。
 :::
 
 ### 两个环境变量
@@ -68,7 +68,7 @@ MCP 客户端用一段 JSON 声明怎么拉起 server。把 `mailagent-mcp` 配�
 | Streamable HTTP | `<MAILAGENT_API_BASE>/mcp` |
 | HTTP + SSE（旧版） | `<MAILAGENT_API_BASE>/mcp/sse` |
 
-两者都用同一把 key，放在请求头 `Authorization: Bearer mak_…` 里。桌面 App 的「设置 → MCP 服务」可以按所选传输生成这段配置。
+两者都用同一把 key，放在请求头 `Authorization: Bearer mak_…` 里。桌面 App 的「设置 → 工具与 MCP → 对外 MCP 服务」可以按所选传输生成这段配置。
 
 :::caution[key 不进 repo]
 `MAILAGENT_AGENT_KEY` 是明文 `mak_…`。配置文件若入库 / 同步，请用客户端支持的 secret 注入方式，别把 key 提交进版本库。

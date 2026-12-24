@@ -24,7 +24,7 @@ You can keep several things open in one window:
 | Cycle through tabs | `⌃⇥` / `⌃⇧⇥` |
 | Jump to tabs 1–9 | `⌘1`–`⌘9` |
 
-By default, clicking an email **reuses the same browsing tab**, so tabs don't pile up. To hold on to one, right-click the email and choose "Open in new tab", or click the pin on the tab, "Keep tab". A kept tab isn't replaced by your next click, and an email that's already open won't open a second time. A tab with an unsaved reply isn't replaced either. If you'd rather have a new tab for every click, turn on "Open each email in a new tab" under **Settings → General & Appearance** (off by default).
+By default, clicking an email **reuses the same browsing tab**, so tabs don't pile up. To hold on to one, right-click the email and choose "Open in new tab", or click the pin on the tab, "Keep tab". A kept tab isn't replaced by your next click, and an email that's already open won't open a second time. A tab with an unsaved reply isn't replaced either. If you'd rather have a new tab for every click, turn on "Open each email in a new tab" under **Settings → General & Appearance → "Tab workspace"** (off by default).
 
 ## Folders and counts
 
@@ -32,7 +32,7 @@ The folder menu at the top of the list switches between Inbox, Outbox (the mail 
 
 ## Custom folders
 
-MailAgent syncs your inbox and sent mail by default. If you have other folders in Outlook you want handled too, tick them under **Settings → Accounts & Sync → "Custom folder sync"** (DavMail only), save, and restart the background service to start syncing. The folders you add get everything the built-in ones do: AI classification, Notion sync, and full-text search.
+MailAgent syncs your inbox and sent mail by default. If you have other folders in Outlook you want handled too, tick them in the "Custom folder sync" section under **Settings → Accounts & Sync → "Folders"** (DavMail only), save, and restart the background service to start syncing. The folders you add get everything the built-in ones do: AI classification, Notion sync, and full-text search.
 
 Each synced folder has its own settings:
 
@@ -85,7 +85,7 @@ They're produced by AI classification. Whether that runs through your own model 
 
 ## One-key translation
 
-Reading an email in another language? Press `⌥T` and the body is translated into Chinese, which is the only target language for now. Press it again to go back to the original, or have it translated again. The model and key for translation are under **Settings → Models & AI → "Email translation"**. If nothing happens, the key is probably missing or its test failed.
+Reading an email in another language? Press `⌥T` and the body is translated into Chinese, which is the only target language for now. Press it again to go back to the original, or have it translated again. The model and key for translation are in the "Email translation" section under **Settings → Models & AI → "Default models"**. If nothing happens, the key is probably missing or its test failed.
 
 ## Remote images are blocked by default
 

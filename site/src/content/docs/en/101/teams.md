@@ -11,7 +11,7 @@ Messages are stored in the local database on your computer, and your sign-in is 
 
 Teams is off by default, so you won't see it in the left navigation at first.
 
-1. Go to **Settings → Accounts & Sync**, find the "Microsoft Teams" section, and turn on "Enable Microsoft Teams".
+1. Go to **Settings → Accounts & Sync → "Microsoft Teams"** and turn on "Sync Teams".
 2. Click "Sign in" and sign in with your work account in the window that opens. This step only works in the desktop App.
 3. Once you're signed in, "Teams" appears below "Mail" in the left navigation, and messages start syncing.
 
@@ -25,7 +25,7 @@ The conversation list is on the left. You can filter it by "All", "Needs reply",
 
 The search box looks through messages already synced to your computer. If you search in Chinese, type at least two characters. For anything older, click "Search older messages on Teams". The `⌘K` [search](/en/101/search/) has a "Teams" category too.
 
-By default, reading a message here only updates your place on this computer; in Teams itself it stays unread. To keep the two in step, turn on "Auto-sync read status to Teams" in Settings, or click "Sync Read" in a conversation.
+By default, reading a message here only updates your place on this computer; in Teams itself it stays unread. To keep the two in step, turn on "Auto-sync read status to Teams" under **Settings → Accounts & Sync → "Microsoft Teams"**, or click "Sync Read" in a conversation.
 
 ## Replying
 
@@ -41,7 +41,7 @@ Click "Insights" at the top right of a conversation to open a side panel:
 
 - **Agent Proposed Drafts**: replies the assistant has drafted. They're never sent on their own. Choose "Insert into composer" to edit one first, or "Approve & Send".
 - **Needs Reply**: questions and @-mentions in this conversation you haven't answered. You can jump to the original message, click "Mark solved", be reminded again in an hour, or dismiss it.
-- **Conversation Digests**: the main points of what's unread and what happened today, each linked to the original message. Automatic digests are off by default; click "Enable unread digests" to turn them on. You can change the model under **Settings → Models & AI**.
+- **Conversation Digests**: the main points of what's unread and what happened today, each linked to the original message. Automatic digests are off by default; click "Enable unread digests" to turn them on. You can change the model under **Settings → Models & AI → "Default models"**.
 
 For one-on-one chats and messages that @-mention you, the assistant also checks whether there's something for you to do, and if so puts it in [Tasks](/en/101/tasks/) and [Today](/en/101/today/). It leaves group chats alone unless you're mentioned. To have it keep an eye on a particular group, click "Watch this group" in "Insights".
 
@@ -58,4 +58,4 @@ On macOS, Teams meetings in your [calendar](/en/101/calendar/) are matched to th
 - **Muted or hidden conversations only keep their basic details up to date**; their messages aren't synced.
 - **Before you approve the assistant's draft, you may have to tick a box confirming who it goes to.** This happens when the conversation includes people outside your organization, has more than 10 members, or its member list hasn't been checked yet.
 - **Want to stop it for a while?** Click "Pause Teams Sync". It goes offline, and you can still read and search everything already synced.
-- **Want to keep less history?** Fill in "Local retention days" in Settings, and older messages and images are cleaned up regularly.
+- **Want to keep less history?** Fill in "Local retention days" under **Settings → Accounts & Sync → "Microsoft Teams"**, and older messages and images are cleaned up regularly.
