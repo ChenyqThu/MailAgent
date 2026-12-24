@@ -75,7 +75,7 @@ def test_teams_messages_are_read_from_the_index(tmp_path, query):
             lambda c: sources.search_teams(c, interpret(query, now=NOW), None, timezone.utc),
             "teams_message ",
         )
-    assert plans and all("COVERING INDEX idx_teams_msg_search" in p for p in plans)
+    assert plans and all("COVERING INDEX idx_teams_msg_search_covering" in p for p in plans)
 
 
 def test_two_character_words_do_not_read_library_text(tmp_path):

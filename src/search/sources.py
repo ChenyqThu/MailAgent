@@ -425,7 +425,7 @@ def search_teams(
     )
     params = [account[0]]
     if matches is not None:
-        # 加号让 SQLite 扫 idx_teams_msg_search，不按主键逐条读带正文的消息表。
+        # 加号让 SQLite 扫 idx_teams_msg_search_covering，不按主键逐条读带正文的消息表。
         sql += " AND +id IN (SELECT value FROM json_each(?))"
         params.append(json.dumps(list(matches)))
     days: dict[tuple[str, Any], Row] = {}

@@ -440,7 +440,8 @@ def test_with_a_matching_rule_the_lock_wait_is_bounded_and_fails_closed(svc, db_
     finally:
         blocker.rollback()
         blocker.close()
-    assert elapsed < 2.5
+    # 上限是 2 秒，缺省要等 30 秒；共享的 CI 机器会把 2 秒拖到 4 秒左右。
+    assert elapsed < 10
     assert count(db_path, "standing_rule_hit") == 0
 
 

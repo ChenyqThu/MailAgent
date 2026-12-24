@@ -185,7 +185,9 @@ _DDL_STATEMENTS: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS idx_teams_msg_client_id ON teams_message(account_id, conversation_id, client_message_id) WHERE client_message_id IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS idx_teams_msg_sent_at ON teams_message(account_id, sent_at_ms)",
     # 统一搜索取命中消息的时间和发送人时只扫这个索引，不读带正文的整张表。条件要和查询逐字一致。
-    "CREATE INDEX IF NOT EXISTS idx_teams_msg_search ON teams_message(account_id, sent_at_ms, conversation_id, sender_name) WHERE kind NOT IN ('system', 'call') AND deleted_at_ms IS NULL",
+    # 末尾两列是条件里用到的：安装包自带的 SQLite 3.50 要索引里有它们，才肯只读索引。
+    "DROP INDEX IF EXISTS idx_teams_msg_search",
+    "CREATE INDEX IF NOT EXISTS idx_teams_msg_search_covering ON teams_message(account_id, sent_at_ms, conversation_id, sender_name, kind, deleted_at_ms) WHERE kind NOT IN ('system', 'call') AND deleted_at_ms IS NULL",
     """
     CREATE TABLE IF NOT EXISTS teams_message_raw (
         message_rowid   INTEGER PRIMARY KEY
