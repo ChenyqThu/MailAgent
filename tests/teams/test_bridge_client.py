@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
@@ -106,3 +111,44 @@ async def test_bridge_client_disables_trust_env_and_redirects() -> None:
         assert http_client.follow_redirects is False
     finally:
         await client.aclose()
+
+
+class _ShortIdleBridge(BaseHTTPRequestHandler):
+    """Keep-alive server that, like the Node bridge, drops connections left idle."""
+
+    protocol_version = "HTTP/1.1"
+    timeout = 0.2
+
+    def do_GET(self) -> None:
+        body = json.dumps({"ok": True, "data": {"seq": 1}}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+
+@pytest.mark.asyncio
+async def test_bridge_client_survives_event_loop_stall_longer_than_server_idle_timeout() -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _ShortIdleBridge)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    client = TeamsBridgeClient(token="tok-abc", port=server.server_address[1])
+    try:
+        await client.get_push_status()
+
+        async def stall() -> None:
+            time.sleep(0.6)
+
+        # Runs at the first suspension point inside the next request, i.e. after a
+        # pooled connection was picked but before anything was written to it.
+        stalled = asyncio.create_task(stall())
+        assert await client.get_push_status() == {"seq": 1}
+        await stalled
+    finally:
+        await client.aclose()
+        server.shutdown()
+        server.server_close()

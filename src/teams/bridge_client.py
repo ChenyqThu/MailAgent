@@ -114,6 +114,10 @@ class TeamsBridgeClient:
                 "timeout": self._timeout,
                 "trust_env": False,
                 "follow_redirects": False,
+                # A stalled event loop can let the bridge time out an idle connection after
+                # httpx picked it for a request, which then fails with ReadError. Loopback
+                # connects are cheap, so never reuse one.
+                "limits": httpx.Limits(max_keepalive_connections=0),
             }
             if self._transport is not None:
                 kwargs["transport"] = self._transport
