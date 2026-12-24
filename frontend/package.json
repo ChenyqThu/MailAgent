@@ -1,6 +1,6 @@
 {
   "name": "mailagent-frontend",
-  "version": "5.1.0",
+  "version": "6.0.0",
   "description": "MailAgent macOS Electron desktop client (V1)",
   "main": "./out/main/index.js",
   "author": "chenyqthu",
@@ -45,7 +45,6 @@
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "@meowsora/bloub-core": "3.0.0-rc.2",
-    "@meowsora/bloub-plush": "3.0.0-rc.2",
     "@meowsora/bloub-react": "3.0.0-rc.2",
     "@tiptap/extension-highlight": "^3.23.6",
     "@tiptap/extension-image": "^3.23.6",

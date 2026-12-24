@@ -40,6 +40,7 @@ import { SavedIndicator } from '../parts/SavedIndicator'
 import { useSaveStatus } from '../parts/saveStatus'
 import { Section } from '../parts/Section'
 import { AddPhoneDialog } from './AddPhoneDialog'
+import { InstallLink } from './InstallLink'
 import { PHONE_NAME_MAX } from './phoneName'
 import { RelaySettings } from './RelaySettings'
 
@@ -103,9 +104,12 @@ export function PhonePage(): React.ReactElement {
                 title={t('settings.phone.empty.title')}
                 hint={t('settings.phone.empty.hint')}
                 action={
-                  <Button ref={addRef} onClick={add}>
-                    {t('settings.phone.add.title')}
-                  </Button>
+                  <div className="flex items-center gap-4">
+                    <Button ref={addRef} onClick={add}>
+                      {t('settings.phone.add.title')}
+                    </Button>
+                    <InstallLink />
+                  </div>
                 }
               />
             ) : (

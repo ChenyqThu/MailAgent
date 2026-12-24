@@ -1939,6 +1939,7 @@
         "title": "No phone connected yet",
         "hint": "Install MailAgent on your iPhone, then come back here to scan the code."
       },
+      "install": "Get the iPhone app",
       "unsupported": {
         "title": "This Mac can't connect to a phone directly",
         "hint": "Direct connection needs Apple silicon, and this Mac has an Intel chip. You can use a phone browser instead, after setting up Cloudflare yourself.",

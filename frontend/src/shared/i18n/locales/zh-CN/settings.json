@@ -1939,6 +1939,7 @@
         "title": "还没有连上手机",
         "hint": "先在 iPhone 上装好 MailAgent，再回到这里扫码。"
       },
+      "install": "去装 iPhone 版",
       "unsupported": {
         "title": "这台 Mac 不能和手机直连",
         "hint": "直连需要 Apple 芯片，这台 Mac 是 Intel 芯片。可以改用手机浏览器访问，要先自己配置 Cloudflare。",

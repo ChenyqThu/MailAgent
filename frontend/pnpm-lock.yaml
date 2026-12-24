@@ -33,9 +33,6 @@ importers:
       '@meowsora/bloub-core':
         specifier: 3.0.0-rc.2
         version: 3.0.0-rc.2
-      '@meowsora/bloub-plush':
-        specifier: 3.0.0-rc.2
-        version: 3.0.0-rc.2
       '@meowsora/bloub-react':
         specifier: 3.0.0-rc.2
         version: 3.0.0-rc.2(react@19.2.6)

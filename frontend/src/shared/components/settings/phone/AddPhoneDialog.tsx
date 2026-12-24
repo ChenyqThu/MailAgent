@@ -31,6 +31,7 @@ import { qk } from '@shared/lib/queryKeys'
 import { toastFailure } from '@shared/lib/toastFailure'
 import { toastInfo } from '@shared/state/toast'
 
+import { InstallLink } from './InstallLink'
 import { PHONE_NAME_MAX } from './phoneName'
 
 type Step = 'making' | 'failed' | 'scan' | 'ask' | 'expired' | 'cancelled' | 'done'
@@ -231,7 +232,12 @@ export function AddPhoneDialog({
               {step === 'making' || step === 'scan' ? (
                 <div>
                   <ol className="list-decimal space-y-2.5 pl-5 text-body text-ink-fg marker:text-ink-fg-3">
-                    <li>{t('settings.phone.add.step1')}</li>
+                    <li>
+                      {t('settings.phone.add.step1')}
+                      <div className="text-aux">
+                        <InstallLink />
+                      </div>
+                    </li>
                     <li>{t('settings.phone.add.step2')}</li>
                     <li>{t('settings.phone.add.step3')}</li>
                   </ol>

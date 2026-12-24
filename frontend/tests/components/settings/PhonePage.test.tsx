@@ -9,23 +9,30 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { PhoneDto, PhoneInviteDto, PhonesData } from '@shared/api/phones'
 import i18n from '@shared/i18n'
 
-const { api, navigate, toastFailure, toastInfo, toastSuccess } = vi.hoisted(() => ({
-  api: {
-    getPhones: vi.fn(),
-    createInvite: vi.fn(),
-    closeInvite: vi.fn(),
-    answerInvite: vi.fn(),
-    renamePhone: vi.fn(),
-    disconnectPhone: vi.fn(),
-    updatePhoneSettings: vi.fn(),
-    testRelay: vi.fn()
-  },
-  navigate: vi.fn(),
-  toastFailure: vi.fn(),
-  toastInfo: vi.fn(),
-  toastSuccess: vi.fn()
-}))
+const { api, navigate, openExternalUrl, toastFailure, toastInfo, toastSuccess } = vi.hoisted(
+  () => ({
+    api: {
+      getPhones: vi.fn(),
+      createInvite: vi.fn(),
+      closeInvite: vi.fn(),
+      answerInvite: vi.fn(),
+      renamePhone: vi.fn(),
+      disconnectPhone: vi.fn(),
+      updatePhoneSettings: vi.fn(),
+      testRelay: vi.fn()
+    },
+    navigate: vi.fn(),
+    openExternalUrl: vi.fn(),
+    toastFailure: vi.fn(),
+    toastInfo: vi.fn(),
+    toastSuccess: vi.fn()
+  })
+)
 vi.mock('@shared/api/phones', () => api)
+vi.mock('@shared/ipc/client', async (original) => ({
+  ...(await original<typeof import('@shared/ipc/client')>()),
+  openExternalUrl
+}))
 vi.mock('@shared/lib/toastFailure', () => ({ toastFailure }))
 vi.mock('@shared/state/toast', async (original) => ({
   ...(await original<typeof import('@shared/state/toast')>()),
@@ -142,6 +149,19 @@ describe('页面', () => {
     expect(screen.queryByText('已连上的手机')).toBeNull()
     expect(screen.queryByRole('switch')).toBeNull()
     expect(await button('高级')).toBeTruthy()
+  })
+
+  test('还没装 App：空页面和弹窗里都能打开官网的安装页', async () => {
+    show()
+    fireEvent.click(await button('去装 iPhone 版'))
+    await openAdd()
+    fireEvent.click(
+      within(await dialog('添加手机')).getByRole('button', { name: '去装 iPhone 版' })
+    )
+    expect(openExternalUrl.mock.calls).toEqual([
+      ['https://mailagent.chenge.ink/101/phone/'],
+      ['https://mailagent.chenge.ink/101/phone/']
+    ])
   })
 
   test('在线、经中继、离线分别写明', async () => {
